@@ -5,3 +5,6 @@ public/_debug/
 .atl/
 # Local ODD work artifacts (machine-specific evidence, never published)
 odd/
+# Local builds and each one's Claude Code settings (never versioned)
+dist/
+.claude/
