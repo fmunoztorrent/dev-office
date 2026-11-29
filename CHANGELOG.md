@@ -4,6 +4,8 @@ All notable changes to Dev Team Office. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-11-29
+
 A renderer SDK, so any graphics engine can draw the office; an interface with two clear voices (the game looks like a game, and the settings like a tool), its icons in pixel art; and people who talk one at a time, with bubbles that never cover each other.
 
 ### Added
@@ -536,7 +538,8 @@ First release meant to be installed from the internet.
 - The office as a frontend: agents run the pipelines in their own sessions.
 - Pipelines from the whiteboard, ⚙ Settings and the characters' appearance.
 
-[Unreleased]: https://github.com/fmunoztorrent/dev-office/compare/v0.31.0...HEAD
+[Unreleased]: https://github.com/fmunoztorrent/dev-office/compare/v0.32.0...HEAD
+[0.32.0]: https://github.com/fmunoztorrent/dev-office/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/fmunoztorrent/dev-office/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/fmunoztorrent/dev-office/compare/v0.29.1...v0.30.0
 [0.29.1]: https://github.com/fmunoztorrent/dev-office/compare/v0.29.0...v0.29.1
