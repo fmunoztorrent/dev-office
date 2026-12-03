@@ -981,7 +981,7 @@ Uso:
                                   pane por subagente (⚙ › Terminal › Cada subagente en su pane).
   dev-team-office setup [--only claude,codex,…] [--dry-run]
                                   Conecta cada agente de código que encuentra (Pi, Claude Code, OpenCode, Codex,
-                                  Gemini, Cursor): su integración en vivo, los hooks, el servidor MCP y los skills.
+                                  Antigravity, Gemini, Cursor): su integración en vivo, los hooks, el servidor MCP y los skills.
   dev-team-office doctor          Revisa la instalación (Node, lanzador, oficina, cada agente).
   dev-team-office uninstall [--only …] [--purge]
                                   Deshace setup (--purge también borra la base).
@@ -1066,11 +1066,12 @@ API: docs/api.es.md (POST /v1/events/<source>, GET /v1/state, WS /v1/ws)`,
     paneOpened: '{pane}', paneOffline: '(la oficina no está corriendo: el pane se abrió, pero no aparece en el juego)',
   },
   install: {
-    unknown: 'no conozco: {names} (usa pi, opencode, claude o codex)', lib: 'Librería común en {path}',
+    unknown: 'no conozco: {names} (usa pi, opencode, claude, codex o antigravity)', lib: 'Librería común en {path}',
     pi: 'Pi: extensión en {ext} y skill en {skill}/', piHint: '    Abre pi en tu proyecto: levanta la oficina si no está corriendo y registra el proyecto (/office en Pi).',
     opencode: 'OpenCode: plugin en {plugin}', opencodeHint: '    Abre opencode en tu proyecto: se conecta solo a la oficina.',
     claude: 'Claude Code: hook en {hook}', 
     codex: 'Codex: hook en {hook}',
+    antigravity: 'Antigravity: hook en {hook}',
   },
   btw: {
     empty: '¿btw qué? Escribe la pregunta después de btw', busy: 'El agente de turno todavía está contestando la pregunta anterior',
@@ -1109,7 +1110,7 @@ API: docs/api.es.md (POST /v1/events/<source>, GET /v1/state, WS /v1/ws)`,
     pluginUpdateHint: 'No pude actualizar el plugin de Claude Code. Hazlo con: claude plugin marketplace update {market} && claude plugin update {id} (y reinicia Claude Code)',
     skillForeign: '{path} ya existe y no es de la oficina: no lo toqué (ese skill de la oficina no quedó instalado)',
     skillFailed: 'No se pudo instalar {path}: {error}',
-    noAgents: 'No encontré agentes de código (Pi, Claude Code, OpenCode, Codex, Gemini, Cursor). Instala uno y vuelve a correr `dev-team-office setup`.',
+    noAgents: 'No encontré agentes de código (Pi, Claude Code, OpenCode, Codex, Antigravity, Gemini, Cursor). Instala uno y vuelve a correr `dev-team-office setup`.',
     removedLine: '✓ {agent}: quité {what}',
     removedPath: '✓ quité {path}',
     removedProfile: '✓ quité nuestra línea del PATH de {file}',

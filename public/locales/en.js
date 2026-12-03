@@ -980,8 +980,8 @@ Usage:
                                   What a subagent is doing, live. Inside herdr the office opens it by itself,
                                   one pane per subagent (⚙ › Terminal › Each subagent in its own pane).
   dev-team-office setup [--only claude,codex,…] [--dry-run]
-                                  Connects every coding agent found (Pi, Claude Code, OpenCode, Codex, Gemini,
-                                  Cursor): its live integration, hooks, the MCP server and the skills.
+                                  Connects every coding agent found (Pi, Claude Code, OpenCode, Codex,
+                                  Antigravity, Gemini, Cursor): its live integration, hooks, the MCP server and the skills.
   dev-team-office doctor          Checks the installation (Node, launcher, office, each agent).
   dev-team-office uninstall [--only …] [--purge]
                                   Undoes setup (--purge also deletes the database).
@@ -1066,11 +1066,12 @@ API: docs/api.md (POST /v1/events/<source>, GET /v1/state, WS /v1/ws)`,
     paneOpened: '{pane}', paneOffline: '(the office is not running: the pane opened, but it does not show up in the game)',
   },
   install: {
-    unknown: 'unknown: {names} (use pi, opencode, claude or codex)', lib: 'Shared library at {path}',
+    unknown: 'unknown: {names} (use pi, opencode, claude, codex or antigravity)', lib: 'Shared library at {path}',
     pi: 'Pi: extension at {ext} and skill at {skill}/', piHint: '    Open pi in your project: it starts the office if needed and registers the project (/office in Pi).',
     opencode: 'OpenCode: plugin at {plugin}', opencodeHint: '    Open opencode in your project: it connects to the office by itself.',
     claude: 'Claude Code: hook at {hook}', 
     codex: 'Codex: hook at {hook}',
+    antigravity: 'Antigravity: hook at {hook}',
   },
   btw: {
     empty: 'btw what? Write the question after btw', busy: 'The agent on duty is still answering the previous question',
@@ -1109,7 +1110,7 @@ API: docs/api.md (POST /v1/events/<source>, GET /v1/state, WS /v1/ws)`,
     pluginUpdateHint: 'Could not update the Claude Code plugin. Do it with: claude plugin marketplace update {market} && claude plugin update {id} (and restart Claude Code)',
     skillForeign: '{path} already exists and is not the office\'s: left alone (that office skill was not installed)',
     skillFailed: 'Could not install {path}: {error}',
-    noAgents: 'No coding agents found (Pi, Claude Code, OpenCode, Codex, Gemini, Cursor). Install one and run `dev-team-office setup` again.',
+    noAgents: 'No coding agents found (Pi, Claude Code, OpenCode, Codex, Antigravity, Gemini, Cursor). Install one and run `dev-team-office setup` again.',
     removedLine: '✓ {agent}: removed {what}',
     removedPath: '✓ removed {path}',
     removedProfile: '✓ removed our PATH line from {file}',

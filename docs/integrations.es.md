@@ -14,6 +14,7 @@ Cómo le habla cada agente a la oficina, qué le instala `dev-team-office setup`
 | Codex | hooks en `~/.codex/hooks.json` (confía en ellos una vez con `/hooks`) | `[mcp_servers.dev-team-office]` en `~/.codex/config.toml` | `~/.agents/skills/` |
 | OpenCode | plugin en `~/.config/opencode/plugins/` | `mcp` en `opencode.json(c)` | `~/.agents/skills/` |
 | Pi | extensión en `~/.pi/agent/extensions/` (también reporta lo que hacen sus subagentes) | `~/.pi/agent/mcp.json` (Pi ≥ 1.0 o pi-mcp-adapter) | `~/.agents/skills/` |
+| Antigravity | hooks en `~/.gemini/config/hooks.json` | `mcpServers` en `~/.gemini/config/mcp_config.json` | `~/.agents/skills/` |
 | Gemini CLI | — | `mcpServers` en `~/.gemini/settings.json` | — |
 | Cursor | — | `mcpServers` en `~/.cursor/mcp.json` | — |
 
@@ -43,6 +44,10 @@ Las tareas paralelas se identifican por `tool_use_id`/`agent_id`, así que cada 
 ### Codex (hooks)
 
 `setup` copia [`hook.mjs`](../integrations/codex/hook.mjs) a `~/.dev-team-office/codex/` y lo agrega a `~/.codex/hooks.json` para todos los eventos (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `SubagentStart/Stop`, `Stop`…). La oficina traduce las herramientas de Codex: `shell` → comando, `apply_patch` → edición del archivo, `update_plan` → la pizarra. Codex pide confiar una vez en los hooks nuevos (`/hooks`). Sus agentes en TOML (`.codex/agents/*.toml`) declaran su rol con `role = "backend"`.
+
+### Antigravity (hooks)
+
+`setup` copia [`hook.mjs`](../integrations/antigravity/hook.mjs) a `~/.dev-team-office/antigravity/`, agrega la entrada `dev-team-office` en `~/.gemini/config/hooks.json` (`SessionStart`, `PreInvocation`, `PostToolUse`, `Stop` — se omite `PreToolUse` para no alterar los permisos), registra el servidor MCP en `~/.gemini/config/mcp_config.json` y deja los skills en `~/.agents/skills/`. La oficina traduce las herramientas de Antigravity (`run_command`, `edit_file`, `write_file`, `read_file`, `grep_search`, `find_by_name`, `list_dir`, `search_web`, `update_steps`, `invoke_subagent`, `ask_question`) y el hook siempre imprime `{}` en stdout sin alterar permisos.
 
 ### OpenCode
 
