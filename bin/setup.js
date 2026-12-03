@@ -129,6 +129,35 @@ function unmergeHooks(file, ctx) {
 
 const hooksIn = (file) => { const { data } = readJson(file); return !!data && hasOurHooks(data.hooks); };
 
+// Antigravity stores hooks in ~/.gemini/config/hooks.json keyed by a named hook object (`{ "dev-team-office": { ... } }`).
+// PreToolUse is omitted because Antigravity requires an explicit permission decision and fails closed on {}.
+function antigravityHooks(command) {
+  const h = { type: 'command', command, timeout: 5 };
+  return {
+    SessionStart: [h],
+    PreInvocation: [h],
+    PostToolUse: [{ matcher: '*', hooks: [h] }],
+    Stop: [h],
+  };
+}
+
+function mergeAntigravityHooks(file, fresh, ctx) {
+  const { data, error } = readJson(file);
+  if (error) return { ok: false, line: error };
+  writeJson(file, { ...data, [MARK]: fresh }, ctx);
+  return { ok: true };
+}
+
+function unmergeAntigravityHooks(file, ctx) {
+  const { data, error } = readJson(file);
+  if (error || !data?.[MARK]) return false;
+  const { [MARK]: _, ...rest } = data;
+  writeJson(file, rest, ctx);
+  return true;
+}
+
+const antigravityHooksIn = (file) => !!readJson(file).data?.[MARK];
+
 // ---------------------------------------------------------------- MCP in each client
 
 /** `mcpServers` in a JSON file (Claude Code ~/.claude.json, Gemini, Cursor). */
@@ -410,8 +439,28 @@ export const AGENTS = {
     files: [],
     steps: () => ({ mcp: jsonMcp(path.join(home(), '.cursor', 'mcp.json'), (ctx) => ({ command: ctx.shim, args: ['mcp'] })) }),
   },
+  antigravity: {
+    label: 'Antigravity',
+    // Do not match ~/.gemini alone (Gemini CLI uses it too): look for Antigravity's own binary, data dir or config files.
+    found: () => !!which('agy') || exists(path.join(home(), '.gemini', 'antigravity')) || exists(path.join(home(), '.gemini', 'config', 'mcp_config.json')) || exists(path.join(home(), '.gemini', 'config', 'hooks.json')),
+    files: ['antigravity'],
+    steps: () => {
+      const cfg = path.join(home(), '.gemini', 'config');
+      const hooks = path.join(cfg, 'hooks.json');
+      return {
+        integration: fileStep(path.join(officeDir(), 'antigravity', 'hook.mjs')),
+        hooks: {
+          apply: (ctx) => mergeAntigravityHooks(hooks, antigravityHooks(`${sq(ctx.shim)} hook antigravity`), ctx),
+          remove: (ctx) => unmergeAntigravityHooks(hooks, ctx),
+          check: () => antigravityHooksIn(hooks),
+        },
+        mcp: jsonMcp(path.join(cfg, 'mcp_config.json'), (ctx) => ({ command: ctx.shim, args: ['mcp'] })),
+        skills: skillsAt(path.join(home(), '.agents', 'skills')),
+      };
+    },
+  },
 };
-const ALIASES = { claude: 'claude-code', open: 'opencode', 'gemini-cli': 'gemini' };
+const ALIASES = { claude: 'claude-code', open: 'opencode', 'gemini-cli': 'gemini', agy: 'antigravity' };
 export const agentId = (n) => (AGENTS[n] ? n : ALIASES[n] || null);
 
 // ---------------------------------------------------------------- the launcher
@@ -623,7 +672,7 @@ export function uninstall({ only = [], dry = false, purge = false, cli = process
     const link = path.join(process.env.DEV_TEAM_OFFICE_BIN_DIR || path.join(home(), '.local', 'bin'), 'dev-team-office');
     try { if (fs.readlinkSync(link) === shimPath()) { if (!dry) fs.rmSync(link); lines.push(t('setup.removedPath', { path: tilde(link) })); } } catch { /* not ours */ }
     for (const f of removePathFromProfiles({ dry })) lines.push(t('setup.removedProfile', { file: tilde(f) }));
-    for (const p of ['bin', 'lib', 'claude-code', 'codex', 'app', ...(purge ? ['office.db', 'office.db-wal', 'office.db-shm', 'office.log', 'claude-runs'] : [])]) {
+    for (const p of ['bin', 'lib', 'claude-code', 'codex', 'antigravity', 'app', ...(purge ? ['office.db', 'office.db-wal', 'office.db-shm', 'office.log', 'claude-runs'] : [])]) {
       const full = path.join(officeDir(), p);
       if (exists(full)) { if (!dry) fs.rmSync(full, { recursive: true, force: true }); lines.push(t('setup.removedPath', { path: tilde(full) })); }
     }
