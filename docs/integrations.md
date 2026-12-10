@@ -14,6 +14,7 @@ How each agent talks to the office, what `dev-team-office setup` installs for it
 | Codex | hooks in `~/.codex/hooks.json` (trust them once with `/hooks`) | `[mcp_servers.dev-team-office]` in `~/.codex/config.toml` | `~/.agents/skills/` |
 | OpenCode | plugin in `~/.config/opencode/plugins/` | `mcp` in `opencode.json(c)` | `~/.agents/skills/` |
 | Pi | extension in `~/.pi/agent/extensions/` (it also reports what its subagents do) | `~/.pi/agent/mcp.json` (Pi ≥ 1.0 or pi-mcp-adapter) | `~/.agents/skills/` |
+| Antigravity | hooks in `~/.gemini/config/hooks.json` | `mcpServers` in `~/.gemini/config/mcp_config.json` | `~/.agents/skills/` |
 | Gemini CLI | — | `mcpServers` in `~/.gemini/settings.json` | — |
 | Cursor | — | `mcpServers` in `~/.cursor/mcp.json` | — |
 
@@ -43,6 +44,10 @@ Parallel tasks are identified by `tool_use_id`/`agent_id`, so each one lands on 
 ### Codex (hooks)
 
 `setup` copies [`hook.mjs`](../integrations/codex/hook.mjs) to `~/.dev-team-office/codex/` and adds it to `~/.codex/hooks.json` for every event (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `SubagentStart/Stop`, `Stop`…). The office translates Codex's tools: `shell` → command, `apply_patch` → editing the file, `update_plan` → the whiteboard. Codex asks you to trust new hooks once (`/hooks`). Its TOML agents (`.codex/agents/*.toml`) declare their role with `role = "backend"`.
+
+### Antigravity (hooks)
+
+`setup` copies [`hook.mjs`](../integrations/antigravity/hook.mjs) to `~/.dev-team-office/antigravity/`, adds a `dev-team-office` entry to `~/.gemini/config/hooks.json` (`SessionStart`, `PreInvocation`, `PostToolUse`, `Stop` — `PreToolUse` is omitted so permissions are never altered), registers the MCP server in `~/.gemini/config/mcp_config.json` and installs the skills in `~/.agents/skills/`. The office translates Antigravity's tools (`run_command`, `edit_file`, `write_file`, `read_file`, `grep_search`, `find_by_name`, `list_dir`, `search_web`, `update_steps`, `invoke_subagent`, `ask_question`) and the hook always prints `{}` on stdout without altering permissions.
 
 ### OpenCode
 

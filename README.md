@@ -60,6 +60,7 @@ The installer puts `dev-team-office` in `~/.local/bin` (it offers to add it to y
 | Codex | hooks | ✓ | ✓ | ✓ |
 | OpenCode | plugin | ✓ | ✓ | ✓ |
 | Pi | extension (its subagents too) | ✓ | ✓ | ✓ |
+| Antigravity | hooks | — | ✓ | ✓ |
 | Gemini CLI · Cursor | — | — | ✓ | — |
 
 Any other agent can report over HTTP or WebSocket: see [connecting a harness](docs/connect-a-harness.md).

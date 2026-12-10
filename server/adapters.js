@@ -107,6 +107,71 @@ function fromCodex(p) {
   return fromClaudeCode(p);
 }
 
+// Antigravity lifecycle hooks: camelCase JSON payloads (conversationId, workspacePaths,
+// hookEventName, toolCall { id, name, args }, lastUserInput, invocationNum, error).
+const ANTIGRAVITY_TOOLS = {
+  run_command: 'Bash', edit_file: 'Edit', write_file: 'Write', read_file: 'Read',
+  grep_search: 'Grep', find_by_name: 'Glob', list_dir: 'Glob', search_web: 'WebSearch',
+  update_steps: 'TodoWrite', invoke_subagent: 'Task', ask_question: 'AskUserQuestion',
+};
+const ANTIGRAVITY_STEP_STATUS = {
+  pending: 'pending', in_progress: 'in_progress', done: 'completed',
+  completed: 'completed', skipped: 'completed', failed: 'pending',
+};
+
+function antigravityTool(name, raw) {
+  const tool = ANTIGRAVITY_TOOLS[name] || name;
+  let input = raw && typeof raw === 'object' ? { ...raw } : {};
+  if (tool === 'Bash' && !input.command && typeof input.CommandLine === 'string') input.command = input.CommandLine;
+  if ((tool === 'Edit' || tool === 'Write' || tool === 'Read') && !input.file_path && typeof input.Path === 'string') input.file_path = input.Path;
+  if (tool === 'TodoWrite' && Array.isArray(input.steps)) {
+    input = { todos: input.steps.map((x) => ({ content: x?.title ?? x?.content ?? '', status: ANTIGRAVITY_STEP_STATUS[x?.status] || 'pending' })) };
+  }
+  if (tool === 'Task') {
+    input = { ...input, subagent_type: input.TypeName || input.subagent_type || input.Role, description: input.Role || input.description || input.TypeName, prompt: input.Prompt ?? input.prompt };
+  }
+  if (tool === 'AskUserQuestion' && Array.isArray(input.questions) && !input.question) input.question = input.questions[0]?.question || '';
+  return { tool, input };
+}
+
+function fromAntigravity(p) {
+  const session = p.conversationId || p.session_id;
+  const cwd = p.cwd || (Array.isArray(p.workspacePaths) ? p.workspacePaths[0] : undefined);
+  const event = p.hookEventName || p.hook_event_name;
+  const b = { session, cwd };
+  switch (event) {
+    case 'SessionStart': return { ...b, kind: 'session_start', text: p.modelName };
+    case 'PreInvocation': {
+      // PreInvocation fires before every model call in a turn: only emit `task` on the first one.
+      if (p.invocationNum && p.invocationNum > 1) return null;
+      return typeof p.lastUserInput === 'string' && p.lastUserInput.trim() ? { ...b, kind: 'task', text: p.lastUserInput.trim() } : null;
+    }
+    case 'PreToolUse': {
+      if (!p.toolCall?.name) return null;
+      const { tool, input } = antigravityTool(p.toolCall.name, p.toolCall.args);
+      return { ...b, kind: 'tool_start', tool, input, toolUseId: p.toolCall.id };
+    }
+    case 'PostToolUse': {
+      if (!p.toolCall?.name) return null;
+      const { tool, input } = antigravityTool(p.toolCall.name, p.toolCall.args);
+      const err = typeof p.error === 'string' && p.error.length > 0 ? p.error : undefined;
+      // Antigravity's PreToolUse requires a permission decision and fails closed on {}, so the
+      // integration hooks PostToolUse instead; emit both tool_start and tool_end so badges,
+      // todos, subagents and counters still update.
+      return [
+        { ...b, kind: 'tool_start', tool, input, toolUseId: p.toolCall.id },
+        { ...b, kind: 'tool_end', tool, input, toolUseId: p.toolCall.id, ok: !err, ...(err ? { text: err } : {}) },
+      ];
+    }
+    case 'Stop': {
+      const err = typeof p.error === 'string' && p.error.trim() ? p.error.trim() : undefined;
+      return { ...b, kind: 'turn_end', ...(err ? { error: err } : {}) };
+    }
+    case 'PostInvocation': return null;
+    default: return null;
+  }
+}
+
 // Generic format (used by the OpenCode and Pi plugins, and any other agent).
 function fromGeneric(p) {
   return Array.isArray(p) ? p : [p];
@@ -116,6 +181,7 @@ export const ADAPTERS = {
   'claude-code': fromClaudeCode,
   claude: fromClaudeCode,
   codex: fromCodex,
+  antigravity: fromAntigravity,
   generic: fromGeneric,
 };
 

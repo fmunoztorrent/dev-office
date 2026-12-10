@@ -91,7 +91,7 @@ startup_timeout_sec = 20
 { "mcp": { "dev-team-office": { "type": "local", "command": ["/Users/your-user/.dev-team-office/bin/dev-team-office", "mcp"], "enabled": true } } }
 ```
 
-**Pi** (`~/.pi/agent/mcp.json`: Pi 1.x's own MCP and pi-mcp-adapter read the same file), **Gemini CLI** (`~/.gemini/settings.json`), **Cursor** (`~/.cursor/mcp.json`), **Claude Desktop** and others with `mcpServers`:
+**Pi** (`~/.pi/agent/mcp.json`: Pi 1.x's own MCP and pi-mcp-adapter read the same file), **Antigravity** (`~/.gemini/config/mcp_config.json`), **Gemini CLI** (`~/.gemini/settings.json`), **Cursor** (`~/.cursor/mcp.json`), **Claude Desktop** and others with `mcpServers`:
 
 ```json
 { "mcpServers": { "dev-team-office": { "command": "/Users/your-user/.dev-team-office/bin/dev-team-office", "args": ["mcp"] } } }

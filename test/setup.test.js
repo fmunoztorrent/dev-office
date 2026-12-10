@@ -38,14 +38,18 @@ const CODEX_HOOKS = P('.codex', 'hooks.json');
 const OPENCODE = P('.config', 'opencode', 'opencode.jsonc');
 const GEMINI = P('.gemini', 'settings.json');
 const CURSOR = P('.cursor', 'mcp.json');
+const AGY_HOOKS = P('.gemini', 'config', 'hooks.json');
+const AGY_MCP = P('.gemini', 'config', 'mcp_config.json');
 write(CLAUDE, JSON.stringify({ model: 'opus', hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'echo mío' }] }] } }));
 write(P('.claude.json'), JSON.stringify({ numStartups: 7, mcpServers: { otro: { command: 'x' } } }));
 write(CODEX_TOML, 'model = "gpt-5"\n\n[mcp_servers.otro]\ncommand = "x"\n');
 write(OPENCODE, '{\n  // mi config\n  "$schema": "https://opencode.ai/config.json",\n  "mcp": {\n    "docs": { "type": "remote", "url": "https://x" } // docs\n  }\n}\n');
 write(GEMINI, '{"theme":"dark"}');
 fs.mkdirSync(P('.cursor'), { recursive: true });
+write(AGY_HOOKS, JSON.stringify({ 'mi-hook': { PreToolUse: [{ matcher: 'run_command', hooks: [{ type: 'command', command: 'echo mio' }] }] } }));
+write(AGY_MCP, JSON.stringify({ mcpServers: { otro: { command: 'x' } } }));
 write(P('.pi', 'agent', 'mcp.json'), JSON.stringify({ mcpServers: { engram: { command: 'engram', args: ['mcp'], lifecycle: 'lazy' } } }));
-const before = { claude: read(CLAUDE), toml: read(CODEX_TOML), opencode: read(OPENCODE), gemini: read(GEMINI), claudeJson: read(P('.claude.json')), piMcp: read(P('.pi', 'agent', 'mcp.json')) };
+const before = { claude: read(CLAUDE), toml: read(CODEX_TOML), opencode: read(OPENCODE), gemini: read(GEMINI), agyHooks: read(AGY_HOOKS), agyMcp: read(AGY_MCP), claudeJson: read(P('.claude.json')), piMcp: read(P('.pi', 'agent', 'mcp.json')) };
 
 test('la copia instalada nunca es temporal, aunque el HOME viva en la carpeta temporal (CI, un contenedor)', () => {
   // this HOME is under os.tmpdir(): the installed copy must not be "reinstalled" over itself
@@ -69,7 +73,7 @@ test('una simulación (--dry-run) no escribe nada', () => {
 
 test('antes de setup, la oficina sabe qué agentes instalados no le cuentan lo que hacen (y cómo conectarlos)', () => {
   const list = unconnected();
-  assert.deepEqual(list.map((a) => a.id).sort(), ['claude-code', 'codex', 'opencode', 'pi'], 'los que sólo tienen MCP (Gemini, Cursor) no reportan actividad');
+  assert.deepEqual(list.map((a) => a.id).sort(), ['antigravity', 'claude-code', 'codex', 'opencode', 'pi'], 'los que sólo tienen MCP (Gemini, Cursor) no reportan actividad');
   assert.deepEqual(list.find((a) => a.id === 'claude-code'), { id: 'claude-code', label: 'Claude Code', fix: 'dev-team-office setup --only claude-code' });
 });
 
@@ -77,7 +81,7 @@ test('setup conecta cada agente encontrado sin pisar lo que había', () => {
   const out = setup({ cli: false });
   assert.equal(out.ok, true);
   const by = Object.fromEntries(out.agents.map((a) => [a.id, a]));
-  assert.deepEqual(Object.keys(by).sort(), ['claude-code', 'codex', 'cursor', 'gemini', 'opencode', 'pi']);
+  assert.deepEqual(Object.keys(by).sort(), ['antigravity', 'claude-code', 'codex', 'cursor', 'gemini', 'opencode', 'pi']);
   for (const a of out.agents) assert.deepEqual(a.failed, [], `${a.id}: ${out.lines.join('\n')}`);
 
   // the stable launcher (used by the hooks and the MCP) and the command in ~/.local/bin
@@ -129,10 +133,20 @@ test('setup conecta cada agente encontrado sin pisar lo que había', () => {
   assert.deepEqual({ ...piMcp[MARK], description: undefined }, { command: shim, args: ['mcp'], description: undefined });
   assert.equal(typeof piMcp[MARK].description, 'string');
   assert.ok(piMcp.engram, 'los servidores que ya tenía Pi se quedan');
+
+  // Antigravity: its hook entry in hooks.json, the MCP in mcp_config.json, and shared skills
+  const agyHooks = json(AGY_HOOKS);
+  assert.ok(agyHooks['mi-hook']);
+  assert.equal(agyHooks[MARK].PreToolUse, undefined);
+  assert.match(agyHooks[MARK].PostToolUse[0].hooks[0].command, /hook antigravity$/);
+  const agyMcp = json(AGY_MCP).mcpServers;
+  assert.ok(agyMcp.otro);
+  assert.deepEqual(agyMcp[MARK], { command: shim, args: ['mcp'] });
+  assert.ok(fs.existsSync(P('.dev-team-office', 'antigravity', 'hook.mjs')));
 });
 
 test('correrlo de nuevo no duplica nada', () => {
-  const snap = () => [read(CLAUDE), read(CODEX_TOML), read(CODEX_HOOKS), read(OPENCODE), read(GEMINI), read(CURSOR), read(P('.claude.json')), read(P('.pi', 'agent', 'mcp.json'))];
+  const snap = () => [read(CLAUDE), read(CODEX_TOML), read(CODEX_HOOKS), read(OPENCODE), read(GEMINI), read(CURSOR), read(AGY_HOOKS), read(AGY_MCP), read(P('.claude.json')), read(P('.pi', 'agent', 'mcp.json'))];
   const first = snap();
   setup({ cli: false });
   assert.deepEqual(snap(), first);
@@ -145,12 +159,14 @@ test('después de setup no falta ninguno', () => {
 test('el hook del lanzador nunca rompe al agente: sin oficina sale con 0 y en silencio', () => {
   const r = execFileSync(shimPath(), ['hook', 'codex'], { input: JSON.stringify({ session_id: 's', hook_event_name: 'Stop', cwd: HOME }), env: { ...process.env, DEV_TEAM_OFFICE_URL: 'http://127.0.0.1:9', PATH: '/usr/bin:/bin' } });
   assert.equal(r.toString(), '');
+  const agy = execFileSync(shimPath(), ['hook', 'antigravity'], { input: JSON.stringify({ conversationId: 's', hookEventName: 'Stop', cwd: HOME }), env: { ...process.env, DEV_TEAM_OFFICE_URL: 'http://127.0.0.1:9', PATH: '/usr/bin:/bin' } });
+  assert.equal(agy.toString().trim(), '{}');
 });
 
 test('doctor revisa cada parte y uninstall deja todo como estaba (los datos se quedan)', async () => {
   const d = await doctor({ base: 'http://127.0.0.1:9' });
-  const agentLines = d.checks.filter((c) => /Claude Code|Codex|OpenCode|Gemini|Cursor|Pi:/.test(c.text));
-  assert.equal(agentLines.length, 6);
+  const agentLines = d.checks.filter((c) => /Antigravity|Claude Code|Codex|OpenCode|Gemini|Cursor|Pi:/.test(c.text));
+  assert.equal(agentLines.length, 7);
   assert.ok(agentLines.every((c) => c.ok), JSON.stringify(agentLines));
   assert.ok(d.checks.find((c) => /no está corriendo/.test(c.text)).optional, 'la oficina apagada no es una falla');
 
@@ -164,8 +180,10 @@ test('doctor revisa cada parte y uninstall deja todo como estaba (los datos se q
   assert.equal(read(OPENCODE), before.opencode);
   assert.equal(json(GEMINI).theme, 'dark');
   assert.deepEqual(json(GEMINI).mcpServers, {});
+  assert.deepEqual(json(AGY_HOOKS), JSON.parse(before.agyHooks));
+  assert.deepEqual(json(AGY_MCP), JSON.parse(before.agyMcp));
   assert.deepEqual(json(P('.pi', 'agent', 'mcp.json')), JSON.parse(before.piMcp));
-  for (const f of [shimPath(), path.join(BIN_DIR, 'dev-team-office'), P('.agents', 'skills', 'dev-team-office'), P('.claude', 'skills', 'dev-team-office'), P('.pi', 'agent', 'extensions', 'dev-team-office.ts')]) assert.equal(fs.existsSync(f), false, f);
+  for (const f of [shimPath(), path.join(BIN_DIR, 'dev-team-office'), P('.agents', 'skills', 'dev-team-office'), P('.claude', 'skills', 'dev-team-office'), P('.pi', 'agent', 'extensions', 'dev-team-office.ts'), P('.dev-team-office', 'antigravity', 'hook.mjs')]) assert.equal(fs.existsSync(f), false, f);
   assert.ok(fs.existsSync(P('.dev-team-office', 'office.db')), 'la base no se borra sin --purge');
 });
 
@@ -219,7 +237,7 @@ test('doctor avisa de skills de otra versión, y setup las deja al día', async 
   setup({ cli: false });
   assert.equal(fs.existsSync(P('.agents', 'skills', 'stay-focused', 'sobra.txt')), false);
   d = await doctor({ base: 'http://127.0.0.1:9' });
-  assert.ok(d.checks.filter((c) => /Claude Code|Codex|OpenCode|Pi:/.test(c.text)).every((c) => c.ok));
+  assert.ok(d.checks.filter((c) => /Antigravity|Claude Code|Codex|OpenCode|Pi:/.test(c.text)).every((c) => c.ok));
   uninstall({ cli: false });
 });
 

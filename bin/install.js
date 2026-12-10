@@ -1,4 +1,4 @@
-// `dev-team-office install [pi|opencode|claude|codex]`: puts each integration's files in place.
+// `dev-team-office install [pi|opencode|claude|codex|antigravity]`: puts each integration's files in place.
 // The office is the frontend; the work is done by these pieces inside each agent, with the shared
 // library at ~/.dev-team-office/lib/devteam.mjs. `setup` (bin/setup.js) uses this and also wires
 // the hooks, the MCP server and the skills (bin/skills.js) into each agent's configuration.
@@ -55,8 +55,12 @@ export const TARGETS = {
     const hook = copy('codex/hook.mjs', path.join(OFFICE_DIR, 'codex', 'hook.mjs'));
     return [t('install.codex', { hook: tilde(hook) })];
   },
+  antigravity() {
+    const hook = copy('antigravity/hook.mjs', path.join(OFFICE_DIR, 'antigravity', 'hook.mjs'));
+    return [t('install.antigravity', { hook: tilde(hook) })];
+  },
 };
-const ALIASES = { 'claude-code': 'claude', open: 'opencode' };
+const ALIASES = { 'claude-code': 'claude', open: 'opencode', agy: 'antigravity' };
 
 /** Empty `which`: every integration. With `{ all: false }`, empty means none (only the shared parts). */
 export function install(which = [], { all = true } = {}) {
