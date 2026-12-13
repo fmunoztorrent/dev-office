@@ -6,7 +6,7 @@ This guide covers day-to-day work with the office. If you have not installed it 
 
 ## The idea
 
-**The game is the frontend and the agent is the backend.** Coding agents (Pi, Claude Code, OpenCode, Codex) do the work and tell the office what they do, through their hooks, plugins or extension. The office draws it: each subagent is a character of the team (product, analysis, manager, tech lead, QA, backend, frontend, design). It also sends them tasks and pipelines. It never runs work on its own.
+**The game is the frontend and the agent is the backend.** Coding agents (Pi, Claude Code, OpenCode, Codex) do the work and tell the office what they do, through their hooks, plugins or extension. The office draws it: each subagent is a character of the team (the manager, who orchestrates, and backend, frontend and QA, who come when there is work of theirs). It also sends them tasks and pipelines. It never runs work on its own.
 
 ## Three ways to watch
 
@@ -76,7 +76,7 @@ The same office can be seen in the browser at `http://127.0.0.1:4317`, **full sc
 - **⚙** (top right, or `c`): settings. **⛶** (or `f`): the browser's full screen. **🏢** (top left, or `o`): which office to watch, if the company has more than one.
 - **📰** (bottom left, or `a`): the **activity**, a log you read over the office, told like a story: what the agents do in plain words, one line per person and stretch of work that grows as they go (“Diego reads 3 files, searches the code and runs the tests”), never a command or a tool’s name (hover a line for the detail; the terminal has it all) and, with *office life* checked (it is saved), the chit-chat, dreams, lunch and fires. Closed, a counter tells you what is new.
 - **📋** (bottom left, or `w`): the **work**: the session you follow, its task, its progress and its flow by role, the pipelines and tasks sent (with ✕ to cancel them), the demos, a new brief, and the team, each one with what they are doing (click one to open their sheet).
-- **Click a character, or a newcomer (a subagent):** **their sheet** opens on the right: who they are and what they are doing, *What they did lately* (told like the activity), and **what you can do with them**, one click each: the questions that make sense for them (the analyst, what problem the project solves; the tech lead, how it is built; someone working, what they are doing and how much is left), the whiteboard, the daily or the architecture. Below, the box to write anything else (Enter sends, Shift+Enter is a new line); the conversation appears as soon as there is one. A question is answered by their agent — a newcomer's, by their own subagent's session — and they say it in the office too (see [btw](#btw-a-side-question)). Someone who is not working has nothing to tell you: their sheet only shows what they did last. 👋 greets them. Your own (the PO's) talks to the whole team and takes you to whoever you need.
+- **Click a character, or a newcomer (a subagent):** **their sheet** opens on the right: who they are and what they are doing, *What they did lately* (told like the activity), and **what you can do with them**, one click each: the questions that make sense for them (the manager, how the team is doing, what is blocked and how the project is built; someone working, what they are doing and how much is left), the whiteboard, the daily or the architecture. Below, the box to write anything else (Enter sends, Shift+Enter is a new line); the conversation appears as soon as there is one. A question is answered by their agent — a newcomer's, by their own subagent's session — and they say it in the office too (see [btw](#btw-a-side-question)). Someone who is not working has nothing to tell you: their sheet only shows what they did last. 👋 greets them.
 - **Click the whiteboard** (or `t`): a new brief. `esc` closes the sheet or the activity.
 - **Background services:** when an agent leaves a service running (a dev server with Claude Code's `run_in_background`, `npm run dev > dev.log 2>&1 &`…), a unit of the server rack lights up in cyan and the **▶** chip shows up in the HUD. **Click the rack** or the chip (or `l`): the list of services and a terminal with what the chosen one prints, live. Inside herdr, **⧉ Open in herdr** follows its log in a pane of its own (`tail -F`). The office only watches them: the agent starts and stops them.
 
@@ -122,7 +122,7 @@ The subagent is still run by its harness; the pane only **shows** it, with `dev-
 
 An agent may stop to ask you: a permission ("Allow?"), a choice between options, a question. Inside herdr you answer without going to its pane:
 
-- **In the game (browser):** the **✋** chip at the top left ("Pi is asking you") opens the question, with a button per option. Also `r`, or a click on the PO (you) or on the manager while he waits with his hand up. `1`–`9` choose, and "Cancel the question" presses Esc.
+- **In the game (browser):** the **✋** chip at the top left ("Pi is asking you") opens the question, with a button per option. Also `r`, or a click on the manager while he waits with his hand up. `1`–`9` choose, and "Cancel the question" presses Esc.
 - **In the monitor:** the **WAITING FOR YOU** section. `r` lists the options, `1`–`9` answer, `x` cancels and `esc` goes back.
 
 Your answer is pressed in the agent's pane, as if you were there: the arrows to the option, and Enter. If the question changed or was already answered in the pane, nothing is pressed and the office shows what the screen says now. The office reads the questions from the screen (Claude Code's permissions, Pi's and OpenCode's questions, an extension's "Allow?"), so it works with any agent. Outside herdr it cannot see the agents' screens: you answer in the agent's terminal.
@@ -141,20 +141,19 @@ What the office cannot answer for you (a login the agent asks for, a question ou
 
 ## Who to talk to
 
-Each one in the office is there for something, and their sheet says so (your own, the PO's, or `?`, has the whole guide, with a button to each one):
+Each one in the office is there for something, and their sheet says so (the manager's, or `?`, has the whole guide):
 
 | You want… | Go to | How |
 |---|---|---|
-| To understand the project's **business**: who uses it, what problem it solves, what a feature does, the scope, what is still undefined | **the business analyst** | a question on her sheet; she answers about the product, never the technical side |
-| To know something **technical**: how it is built, which repositories and parts a change touches, where each thing is, how risky it is | **the tech lead** | a question on his sheet; he answers from the repositories |
+| To know how the team is doing, what is blocked, or something about the project: how it is built, which repositories a change touches, where each thing is | **the manager** | a question on his sheet (with `?`); he answers from the repositories |
 | To get something **done right now** | **the manager** | an order on his sheet (no `?`): it goes to work at once, to the repository you name |
 | A **whole piece of work**, with its analysis, development and tests | **the whiteboard** | a brief (`t`, or click the whiteboard) |
 
-The others (the designer, frontend, backend, QA, the visitors and the newcomers) are asked about **what they are doing**. While they are not working on anything there is nothing to ask: their sheet only shows what they did last, and a question to them (from the log or the API) gets who to go to instead, without running any agent.
+The others (frontend, backend, QA, the visitors and the newcomers) are asked about **what they are doing**. While they are not working on anything there is nothing to ask: their sheet only shows what they did last, and a question to them (from the log or the API) gets who to go to instead, without running any agent.
 
 ## btw: a side question
 
-From the game you can ask the **agent on duty** of the office you are watching something about the domain, the team or what they are doing, without interrupting its work: click a character and write your question on their sheet (on your own sheet, the PO's, you talk to the whole team), or press `b` in the terminal game. Also `dev-team-office btw "who is on the tests?"`.
+From the game you can ask the **agent on duty** of the office you are watching something about the domain, the team or what they are doing, without interrupting its work: click a character and write your question on their sheet (on the manager's, you talk to the whole team), or press `b` in the terminal game. Also `dev-team-office btw "who is on the tests?"`.
 
 **Talk to a character directly:** click them and write on their sheet, like a chat. A question (ending in `?`) goes to the agent of the **project and task that character is working on**, and they answer you about it (someone who is not working on anything tells you [who to talk to](#who-to-talk-to) instead), in their bubble and on their sheet, which keeps the conversation; anything else is said out loud and they answer in their own words. With a session chosen in 📋 Work, that one answers. In the terminal game: pick them (`tab`) and `m` or `b`.
 

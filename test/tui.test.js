@@ -28,12 +28,12 @@ test('dibuja la oficina completa sin errores en varios tamaños', () => {
 });
 
 test('dos burbujas juntas no se pisan', () => {
-  const sim = createSim();
-  const { po, analyst } = sim.agents;
-  Object.assign(po, { seated: false, x: 520, y: 148 });
-  Object.assign(analyst, { seated: false, x: 470, y: 148 });
-  po.say('Nueva tarea: login con Google');
-  analyst.say('Analizo el negocio');
+  const sim = createSim({ present: true });
+  const { manager, backend } = sim.agents;
+  Object.assign(manager, { seated: false, x: 520, y: 148 });
+  Object.assign(backend, { seated: false, x: 470, y: 148 });
+  manager.say('Nueva tarea: login con Google');
+  backend.say('Analizo el negocio');
   const scr = new Screen();
   scr.resize(160, 46);
   drawFrame(scr, computeLayout(160, 46), sim, model(), performance.now());

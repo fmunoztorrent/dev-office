@@ -22,7 +22,7 @@ function filled(store, dir) {
   const core = store.createAgent({ path: path.join(dir, 'core'), harness: 'claude-code', name: 'core', office: 'loyalty' }).agent;
   const bff = store.createAgent({ path: path.join(dir, 'bff'), harness: 'claude-code', name: 'bff', office: 'loyalty' }).agent;
   store.saveRelation({ from: bff.id, to: core.id, how: 'calls' });
-  store.setAppearance({ tl: { name: 'Tito' } });
+  store.setAppearance({ backend: { name: 'Tito' } });
   store.saveExpert({ skill: 'pagos', look: { name: 'Ana' } });
   store.savePrompt({ id: 'p1', agent: 'pi', text: 'hola', status: 'done' });
   store.createKnowledge({ kind: 'note', title: 'Cómo desplegamos', body: 'Con el pipeline.' });
@@ -48,14 +48,14 @@ test('sólo lo elegido vuelve al primer día; la empresa deja la oficina princip
     assert.ok(fs.existsSync(path.join(dir, 'core')), 'la carpeta del repo sigue ahí');
     // what was not chosen stays
     assert.equal(store.getPrefs().standards, 'Commits convencionales.');
-    assert.equal(store.getAppearance().tl?.name, 'Tito');
+    assert.equal(store.getAppearance().backend?.name, 'Tito');
     assert.equal(store.listExperts().length, 1);
     assert.equal(store.listKnowledge({}).length, 1);
 
     r = store.reset(['prefs', 'look', 'archive']);
     assert.equal(r.ok, true, r.error);
     assert.equal(store.getPrefs().standards || '', '');
-    assert.equal(store.getAppearance().tl, undefined);
+    assert.equal(store.getAppearance().backend, undefined);
     assert.deepEqual(store.listExperts(), []);
     assert.deepEqual(store.listKnowledge({}), []);
   } finally {

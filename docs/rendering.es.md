@@ -150,7 +150,7 @@ Los tipos (`Scene`, `Actor`, `World`, `Prop`, `Host`, `RendererInstance`, `Rende
 | `world` | El mundo que no se mueve (abajo). El mismo objeto en cada cuadro |
 | `date`, `zone` | La fecha y la hora de la oficina, en su zona horaria (un objeto parecido a Date) |
 | `weather`, `light`, `season` | El clima de afuera (`{ kind, temp, … }`), la luz que da (`{ night, … }`, de `daylight()`) y la estación |
-| `team` | El equipo, por rol (`po`, `analyst`, `manager`, `tl`, `qa`, `backend`, `frontend`, `designer`): un **actor** cada uno |
+| `team` | El equipo, por rol (`manager`, `frontend`, `backend`, `qa`): un **actor** cada uno (quien no está en la oficina va `hidden`) |
 | `visitors` | Los que llegaron: alguien nuevo (un subagente), los especialistas de visita (DevOps, seguridad) y los expertos (SME). También actores |
 | `turn` | `{ role, phase }`: quién está de turno y en qué fase (▶ RED sobre su cabeza) |
 | `board` | La pizarra: `{ title, todos: [{ id, content, status }], status, source }` |

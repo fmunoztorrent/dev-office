@@ -45,11 +45,11 @@ let overview = [];
 let loops = []; // the projects' loops (server/loops.js): the 🔁 chip and its dialog
 
 // the whiteboard: with tickets it expands to show them as post-its; without them, a new brief
-// the PO is you: with a question pending, clicking it (or the manager, hand up) opens the questions
+// with a question pending, clicking the manager (hand up) opens the questions
 const game = createGame($('office'), {
   // another renderer of the SDK (public/sdk/index.js), from the address: ?renderer=plan (the canvas's own by default)
   renderer: new URLSearchParams(location.search).get('renderer'),
-  onSelect: (id) => ((id === 'po' || id === 'manager') && asking.length ? promptsUi.open() : select(id)),
+  onSelect: (id) => (id === 'manager' && asking.length ? promptsUi.open() : select(id)),
   onBoardClick: () => (boardView.hasTickets() ? boardView.open() : openBrief()),
   onRackClick: () => servicesUi.open(),
   // the meeting table's rug: a daily or a retro
@@ -151,7 +151,7 @@ function connect() {
     if (msg.type === 'services' && msg.office === office?.id) onServices(msg.services);
     if (msg.type === 'prompts' && msg.office === office?.id) onPrompts(msg.prompts);
     if (msg.type === 'clarify' && msg.clarify?.office === office?.id) onClarify(msg.clarify);
-    if (msg.type === 'snapshot' || msg.type === 'appearance') { applyAppearance((msg.state || msg).appearance || {}); game.floors.setYou(TEAM.po); renderTeam(); renderSheet(true); settings?.appearanceChanged?.(); }
+    if (msg.type === 'snapshot' || msg.type === 'appearance') { applyAppearance((msg.state || msg).appearance || {}); renderTeam(); renderSheet(true); settings?.appearanceChanged?.(); }
     if (msg.type === 'snapshot' || msg.type === 'weather') { game.sim.setWeather((msg.state ? msg.state.weather : msg.weather) || null); }
     if (msg.type === 'event') onEvent(msg.event, msg.session);
     if (msg.type === 'ask') onAsk(msg.ask);
@@ -273,7 +273,7 @@ function attentionItems() {
   const items = [];
   for (const c of clarifications) {
     if (c.status !== 'asking') continue;
-    items.push({ key: `c:${c.id}`, who: TEAM.analyst.name, what: t('attention.clarify', { name: TEAM.analyst.name, n: c.questions.length }), since: c.createdAt, label: t('attention.answer'), go: () => openClarify(c.id) });
+    items.push({ key: `c:${c.id}`, who: TEAM.manager.name, what: t('attention.clarify', { name: TEAM.manager.name, n: c.questions.length }), since: c.createdAt, label: t('attention.answer'), go: () => openClarify(c.id) });
   }
   for (const p of asking) items.push({ key: `p:${p.id}:${p.rev}`, who: AGENT_NAME[p.agent] || p.agent || t('prompts.theAgent'), what: p.summary || '', since: p.since || Date.now(), label: t('attention.answer'), go: () => promptsUi.open() });
   for (const w of sessionWaits()) {
@@ -550,7 +550,7 @@ function openClarify(id) {
   const c = clarifications.find((x) => x.id === id && x.status === 'asking');
   if (!c) return;
   clarifyOpen = id;
-  $('cl-title').textContent = t('clarify.ui.title', { name: TEAM.analyst.name });
+  $('cl-title').textContent = t('clarify.ui.title', { name: TEAM.manager.name });
   $('cl-brief').textContent = `${c.name}: ${c.text}`;
   const ol = $('cl-questions');
   ol.innerHTML = '';
@@ -591,7 +591,7 @@ function onPrefs(p) {
   // the graphic theme: another cast (all women in the anime one) and another drawing of the people
   if (setTheme(p.theme) || game.theme !== (p.theme || 'pixel')) {
     game.setTheme(p.theme);
-    game.floors.setYou(TEAM.po);
+   
     renderTeam(); renderSheet(true);
     settings?.appearanceChanged?.();
   }
@@ -907,7 +907,7 @@ function addLog(ev, opts) {
     text = `${ph.icon} ${ph.label}${ev.text ? `: ${ev.text}` : ''}`;
   }
   if (ev.kind === 'phase_end') text = t('events.turnEnd', { text: ev.text ? `: ${ev.text}` : '' });
-  if (ev.kind === 'task' && ev.role === 'po' && ev.text) text = t('events.asks', { text: ev.text.length > 220 ? `${ev.text.slice(0, 219)}…` : ev.text }); // what you asked for
+  if (ev.kind === 'task' && ev.text) text = t('events.asks', { text: ev.text.length > 220 ? `${ev.text.slice(0, 219)}…` : ev.text }); // what you asked for
   if (ev.kind === 'pane_open' || ev.kind === 'pane_close') text = `🪟 ${ev.pane} · ${ev.text}${ev.kind === 'pane_close' ? ' ✔' : ''}`;
   if (ev.kind === 'standup') text = t('events.standup', { text: ev.text || '' });
   if (ev.kind === 'clarify') text = t(`events.clarify.${ev.phase}`, { project: ev.project || '', n: ev.n || 0, text: ev.text || '' });
@@ -963,17 +963,16 @@ function talk(role, line) {
 }
 
 const asked = new Map(); // a question (its text, then its id) → whose chat it goes to (a newcomer's is not their role's)
-// Who you ask about the project whatever they are doing (server/asks.js, ADVISORS): the analyst (the
-// business), the tech lead (the technical side) and the manager (the team, and orders). The rest are
-// asked about what they are doing, so only while they do something.
+// Who you ask about the project whatever they are doing (server/asks.js, ADVISORS): the manager (the
+// team, the project, and orders). The rest are asked about what they are doing, so only while they do something.
 const busyNow = (p) => !!p && (!!p.ghost || p.badges?.size > 0 || ['working', 'thinking', 'red', 'blocked', 'waiting'].includes(p.state));
-const idleWorker = (id = selected) => !!id && id !== 'po' && !ADVISORS.has(id) && !busyNow(who(id));
+const idleWorker = (id = selected) => !!id && !ADVISORS.has(id) && !busyNow(who(id));
 
-/** Who to talk to for what: buttons to the analyst, the tech lead, the manager and the whiteboard. */
+/** Who to talk to for what: buttons to the manager and the whiteboard. */
 function routes() {
   const li = el('li', 'talk-guide');
   const row = el('div', 'routes');
-  for (const [key, role] of [['business', 'analyst'], ['tech', 'tl'], ['now', 'manager']]) {
+  for (const [key, role] of [['now', 'manager']]) {
     const p = who(role);
     if (!p) continue;
     const b = el('button', 'route', t(`ui.route.${key}`, { name: p.cfg.name }));
@@ -1010,7 +1009,7 @@ function say(text) {
   if (ws?.readyState !== 1) { talk(selected, { who: 'them', text: t('conn.offline'), status: 'failed' }); return; }
   talk(selected, { who: 'you', text: q });
   const p = who();
-  if (selected !== 'po' && isQuestion(q)) {
+  if (isQuestion(q)) {
     const line = talk(selected, { who: 'them', text: '', status: 'asking', ask: 'pending', question: q });
     asked.set(q, selected);
     const ref = `ask:${++askSeq}`;
@@ -1033,7 +1032,7 @@ function say(text) {
       .then((r) => { const line = r?.ok ? r.said : r?.error || '✖'; talk('manager', { who: 'them', text: line, by: 'manager', status: r?.ok ? undefined : 'failed' }); game.agents.manager?.say(line, 4000); });
     return;
   }
-  send({ type: 'chat', text: q, role: selected === 'po' ? undefined : selected });
+  send({ type: 'chat', text: q, role: selected });
 }
 
 // btw: a side question to the agent on duty (about the domain, the team or the office). It answers
@@ -1048,7 +1047,7 @@ function onAsk(a) {
   if (!a || (office && a.office !== office.id)) return;
   // the conversation with whom was asked: its pending line becomes the answer
   if (!asked.has(a.id) && asked.has(a.question)) { asked.set(a.id, asked.get(a.question)); asked.delete(a.question); }
-  const role = asked.get(a.id) || a.role || 'tl';
+  const role = asked.get(a.id) || a.role || 'manager';
   const list = talks.get(role) || [];
   let line = list.find((x) => x.ask === a.id) || list.findLast((x) => x.ask === 'pending' && x.question === a.question);
   if (!line && a.status === 'asking') line = talk(role, { who: 'them', text: '', status: 'asking', question: a.question });
@@ -1074,8 +1073,8 @@ $('btw-close').onclick = () => { clearTimeout(btwTimer); $('btw-card').hidden = 
 
 /** Someone said something out loud: whoever answers in the office (their bubble) goes to the chat. */
 function heardReply(ev) {
-  const role = ev.role && ev.role !== 'po' ? ev.role : 'po';
-  const who = role === 'po' ? 'manager' : role; // you are the PO: the team answers you
+  const role = ev.role || 'manager';
+  const who = role; // you give the orders: the team answers you
   const text = game.agents[who]?.bubble?.text;
   if (!talks.get(role)?.some((x) => x.who === 'you' && x.text === ev.text)) talk(role, { who: 'you', text: ev.text, from: ev.from });
   if (text) talk(role, { who: 'them', text, by: who });
@@ -1091,7 +1090,7 @@ const GO = {
 };
 function actionsFor(id = selected) {
   const waiting = !isNewcomer(id) && sessionWaits().some((w) => w.holder === id);
-  return sheetActions(id, { idle: idleWorker(id), present: (r) => !!who(r), waiting }).map((a) => {
+  return sheetActions(id, { idle: idleWorker(id), waiting }).map((a) => {
     if (a.ask) return { ask: true, label: `💬 ${t(`ui.act.${a.ask}`)}`, run: () => say(t(`ui.act.${a.ask}`)) };
     if (a.go === 'route') return { label: t(`ui.route.${a.key}`, { name: who(a.to).cfg.name }), color: who(a.to).cfg.shirt, run: () => select(a.to) };
     return { label: t(`ui.act.${a.go}`), run: GO[a.go] };
@@ -1240,7 +1239,7 @@ function select(id) {
   renderTalk();
   if (id && changed) {
     const p = who(id);
-    $('say-text').placeholder = t(`ui.${{ po: 'talkTeamPh', manager: 'talkManagerPh', analyst: 'talkAnalystPh', tl: 'talkTlPh' }[id] || 'talkPh'}`, { name: p.cfg.name });
+    $('say-text').placeholder = t(`ui.${{ manager: 'talkManagerPh' }[id] || 'talkPh'}`, { name: p.cfg.name });
     $('say-text').value = '';
     fitSay();
   }
@@ -1335,9 +1334,8 @@ function deskTip(id, at) {
   const busy = ['working', 'thinking', 'red', 'blocked', 'waiting'].includes(a.state);
   const now = busy ? `${moodOf(a)}${a.text ? `: ${a.text}` : ''}` : a.tag?.text ? `${moodOf(a)} · ${a.tag.text}` : moodOf(a);
   const role = a.ghost ? t(a.specialist ? 'ui.visitorOf' : 'ui.newcomerOf', { role: personOf(a.role)?.title || a.role, project: a.project || '' }).replace(/ · $/, '') : cfg.title;
-  const acts = id === 'po' || id === 'manager' ? (asking.length ? [t('ui.tip.answer')] : []) : [];
-  acts.push(id === 'po' ? t('ui.tip.you') : t('ui.tip.card'));
-  if (id !== 'po') acts.push(t('ui.tip.talk', { name: cfg.name }), t('ui.tip.poke'));
+  const acts = id === 'manager' && asking.length ? [t('ui.tip.answer')] : [];
+  acts.push(t('ui.tip.card'), t('ui.tip.talk', { name: cfg.name }), t('ui.tip.poke'));
   if (a.badges?.size) acts.push(t('ui.subagents', { n: a.badges.size }));
   tip.replaceChildren(
     el('b', '', cfg.name), el('span', 'tip-role', ` · ${role}`),
@@ -1676,7 +1674,7 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'e' && e2eUi.any) { e.preventDefault(); e2eUi.open(); }
   else if (k === 'r') { if (promptsUi.open()) e.preventDefault(); }
   // who to talk to for what: your own sheet (the PO's) has the guide
-  else if (e.key === '?') { e.preventDefault(); select(selected === 'po' ? null : 'po'); }
+  else if (e.key === '?') { e.preventDefault(); select(selected === 'manager' ? null : 'manager'); }
 });
 
 applyI18n();

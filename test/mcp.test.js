@@ -253,14 +253,14 @@ test('join_office en una carpeta sin subagentes: la oficina le da su equipo y to
     const { call } = await session(mcp, 'claude-code');
     let r = await call('join_office');
     assert.equal(r.error, false, r.text);
-    assert.match(r.text, /✓ It had no subagents with a role, so the office gave it its team \(Example Team\): 7 subagent\(s\) in \.claude\/agents\/\. Restart Claude Code to load them/);
-    assert.deepEqual(fs.readdirSync(path.join(dir, '.claude', 'agents')).sort(), ['ex-architect.md', 'ex-backend.md', 'ex-devops.md', 'ex-explorer.md', 'ex-frontend.md', 'ex-qa.md', 'ex-security.md']);
+    assert.match(r.text, /✓ It had no subagents with a role, so the office gave it its team \(Example Team\): 6 subagent\(s\) in \.claude\/agents\/\. Restart Claude Code to load them/);
+    assert.deepEqual(fs.readdirSync(path.join(dir, '.claude', 'agents')).sort(), ['ex-architect.md', 'ex-backend.md', 'ex-devops.md', 'ex-frontend.md', 'ex-qa.md', 'ex-security.md']);
     assert.equal(r.json.given.fresh, true);
     const by = Object.fromEntries(r.json.team.map((x) => [x.name, [x.role, x.character]]));
     assert.deepEqual(by['ex-qa'], ['qa', 'Andrés']);
-    assert.deepEqual(by['ex-architect'], ['tl', 'Tomás']);
+    assert.deepEqual(by['ex-architect'], ['manager', 'Marco']);
     assert.match(r.text, /ex-backend → Diego \(Backend\)\n/);
-    assert.match(r.text, /ex-devops → Rafa \(DevOps\/SRE\)\n.*\n.*\n.*\n  ex-security → Inés \(Seguridad\)\n/, 'los especialistas de visita también');
+    assert.match(r.text, /ex-devops → Rafa \(DevOps\/SRE\)\n.*\n.*\n  ex-security → Inés \(Seguridad\)\n/, 'los especialistas de visita también');
     // the session that asked and the one already open know who is who
     const sessions = server.company.get('main').sessions;
     assert.equal(sessions.get('cc-20')?.agentRoles?.['ex-qa'], 'qa');
@@ -281,7 +281,7 @@ test('join_office en una carpeta sin subagentes: la oficina le da su equipo y to
     fs.mkdirSync(path.join(half, '.git'));
     fs.writeFileSync(path.join(half, '.claude', 'agents', 'tester.md'), '---\nname: tester\nrole: qa\ndescription: tests\n---\nhola\n');
     r = await call('join_office', { path: half });
-    assert.match(r.text, /✓ It had no subagent for Tech Lead, Backend, Analista de negocio, Frontend, so the office added ex-architect, ex-backend, ex-explorer, ex-frontend from its team \(Example Team\) in \.claude\/agents\/\. Claude Code loads them in a few seconds\./);
+    assert.match(r.text, /✓ It had no subagent for Manager, Backend, Frontend, so the office added ex-architect, ex-backend, ex-frontend from its team \(Example Team\) in \.claude\/agents\/\. Claude Code loads them in a few seconds\./);
     assert.ok(!fs.existsSync(path.join(half, '.claude', 'agents', 'ex-qa.md')));
     assert.match(r.text, /tester → Andrés \(QA\)/);
 
@@ -311,7 +311,7 @@ test('POST /v1/agents/:id/team: lo que usa el /office de Pi', async () => {
     let out = await post(`/v1/agents/${agent.id}/team`, {});
     assert.equal(out.installed, true, JSON.stringify(out));
     assert.equal(out.dir, path.join(dir, '.pi', 'agents'));
-    assert.equal(out.agent.roles['ex-architect'], 'tl');
+    assert.equal(out.agent.roles['ex-architect'], 'manager');
     out = await post(`/v1/agents/${agent.id}/team`, {});
     assert.deepEqual([out.installed, out.reason], [false, 'has-team']);
     assert.equal((await fetch(`${server.url}/v1/agents/nadie/team`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status, 404);
@@ -357,8 +357,8 @@ test('`dev-team-office join` desde la terminal: lo mismo que join_office', async
     assert.match(out.text, /✓ Registrado: api — pi en .* \(proyecto pagos\)/);
     assert.match(out.text, /power-sync → Diego \(Backend\)/);
     // the subagents it brings are Claude Code's: Pi gets the office team in .pi/agents
-    assert.match(out.text, /le dio su equipo \(Example Team\): 7 subagente\(s\) en \.pi\/agents\/\. Pi los usa desde la próxima llamada a un subagente/);
-    assert.equal(fs.readdirSync(path.join(dir, '.pi', 'agents')).length, 7);
+    assert.match(out.text, /le dio su equipo \(Example Team\): 6 subagente\(s\) en \.pi\/agents\/\. Pi los usa desde la próxima llamada a un subagente/);
+    assert.equal(fs.readdirSync(path.join(dir, '.pi', 'agents')).length, 6);
     assert.ok(!out.text.includes('"team"'), 'sin el JSON de la herramienta');
     assert.deepEqual(server.store.listAgents().map((a) => [a.path, a.harness, a.office]), [[dir, 'pi', 'pagos']]);
     // and in English, for a user who chose it

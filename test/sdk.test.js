@@ -146,7 +146,7 @@ test('el kit de conformidad: el canvas del juego (sus dos vistas) y el plano pas
   const bad = checkRenderer({
     id: 'roto',
     create: () => ({
-      draw(scene) { scene.team.po.x = 0; },                   // it changes the scene
+      draw(scene) { scene.team.manager.x = 0; },              // it changes the scene
       pick: () => ({ what: 'board' }),                         // not a target
       project: (x, y, z) => ({ x: x / 1500 + 3, y: (y - z) / 700 }), // off the canvas
     }),

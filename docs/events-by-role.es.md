@@ -2,7 +2,7 @@
 
 [English](events-by-role.md) · **Español**
 
-Un agente como Pi trabaja solo, pero sigue un flujo de equipo: piensa como arquitecto, escribe un test que falla como QA, implementa como backend, vuelve a QA para verlo en verde, revisa como tech lead… Esta propuesta le da a ese flujo **eventos explícitos**, para que la oficina muestre quién tiene el turno y en qué fase está.
+Un agente como Pi trabaja solo, pero sigue un flujo de equipo: piensa como arquitecto, escribe un test que falla como QA, implementa como backend, vuelve a QA para verlo en verde, revisa el código… Esta propuesta le da a ese flujo **eventos explícitos**, para que la oficina muestre quién tiene el turno y en qué fase está.
 
 ## Dos fuentes de eventos
 
@@ -20,10 +20,10 @@ Las dos comparten la sesión a través de `DEV_TEAM_OFFICE_SESSION`: la define l
 {
   "session": "pi-1234",
   "kind": "phase",
-  "role": "qa",            // analyst | manager | tl | qa | backend | frontend | designer | devops | security (+ alias: arquitecto, tester, ux, sre, appsec…)
+  "role": "qa",            // manager | backend | frontend | qa | devops | security (+ alias: tester, sre, appsec…; retirados: po/analyst → manager, tl → backend, designer → frontend)
   "phase": "red",          // ver catálogo; acepta alias en inglés (implement, approve, architecture…)
   "text": "2 tests fallan: orders.cancel.test.ts",
-  "from": "tl"             // opcional; por defecto, el rol que tenía el turno
+  "from": "backend"        // opcional; por defecto, el rol que tenía el turno
 }
 ```
 
@@ -47,28 +47,28 @@ Qué hace el servidor con una fase:
 
 ## Catálogo de fases
 
-**La PO es el usuario:** da las órdenes y decide qué se hace, así que un agente nunca la juega. Lo que un agente reporta como `po` (historias, criterios, prioridades, aceptación) se dibuja como la analista.
+**Las órdenes las das tú** y decides qué se hace; el manager orquesta. Las historias, criterios, prioridades y la aceptación son del manager; el diseño, de frontend; los reviews, de backend. Un `po`, `analyst`, `tl` o `designer` que todavía mande un agente se dibuja como el manager, el manager, backend y frontend.
 
 | Rol | Fase | Significado | En la oficina |
 |---|---|---|---|
-| `analyst` | `historia` | Escribe la historia de usuario | Va a la pizarra y la presenta |
-| `analyst` | `criterios` | Define los criterios de aceptación | Pizarra |
-| `analyst` | `prioriza` | Propone el orden del backlog | Pizarra |
-| `analyst` | `acepta` | El incremento cumple los criterios | Salta ✅ con confeti |
-| `analyst` | `rechaza` | No cumple los criterios | Se sacude, burbuja naranja ❌ |
-| `analyst` | `analiza` | Entiende el dominio y el código existente | Piensa 🧐 |
-| `analyst` | `investiga` | Busca en docs o en la web | Trabaja 🔎 |
-| `analyst` | `requisitos` | Documenta los requisitos | Pizarra |
+| `manager` | `historia` | Escribe la historia de usuario | Va a la pizarra y la presenta |
+| `manager` | `criterios` | Define los criterios de aceptación | Pizarra |
+| `manager` | `prioriza` | Propone el orden del backlog | Pizarra |
+| `manager` | `acepta` | El incremento cumple los criterios | Salta ✅ con confeti |
+| `manager` | `rechaza` | No cumple los criterios | Se sacude, burbuja naranja ❌ |
+| `manager` | `analiza` | Entiende el dominio y el código existente | Piensa 🧐 |
+| `manager` | `investiga` | Busca en docs o en la web | Trabaja 🔎 |
+| `manager` | `requisitos` | Documenta los requisitos | Pizarra |
 | `manager` | `planifica` | Divide el trabajo | Pizarra |
 | `manager` | `asigna` | Reparte el trabajo | Trabaja 📨 |
 | `manager` | `desbloquea` | Resuelve un impedimento | Va al escritorio del bloqueado y lo libera |
 | `manager` | `release` | Publica | 🚀 todo el equipo celebra en la mesa |
-| `tl` | `arquitectura` | Diseño técnico | Pizarra 🏛️ |
-| `tl` | `adr` | Registra una decisión | Pizarra |
-| `tl` | `review` | Revisa código | Va al escritorio del último dev 🔍 |
-| `tl` | `aprueba` | Aprueba el review | Salta 👍 |
-| `tl` | `cambios` | Pide cambios | Burbuja naranja ✋ |
-| `tl` | `refactor` | Refactor transversal | Trabaja ♻️ |
+| `manager` | `arquitectura` | Diseño técnico | Pizarra 🏛️ |
+| `manager` | `adr` | Registra una decisión | Pizarra |
+| `backend` | `review` | Revisa código | Va al escritorio del último dev 🔍 |
+| `backend` | `aprueba` | Aprueba el review | Salta 👍 |
+| `backend` | `cambios` | Pide cambios | Burbuja naranja ✋ |
+| `backend` | `refactor` | Refactor transversal | Trabaja ♻️ |
 | `qa` | `plan-pruebas` | Define los casos de prueba | Piensa 🧪 |
 | `qa` | `red` | Escribe un test que falla (TDD) | Etiqueta y monitor en rojo 🔴; el fallo esperado no es un bug |
 | `qa` | `green` | La suite pasa | Checks verdes y confeti 🟢 |
@@ -79,9 +79,9 @@ Qué hace el servidor con una fase:
 | `backend` / `frontend` | `fix` | Corrige | Trabaja 🔧 |
 | `backend` / `frontend` | `refactor` | Refactoriza en verde | Trabaja ♻️ |
 | `backend` | `migracion` | Migra datos | Trabaja; el rack de servidores parpadea |
-| `designer` | `ux` | Flujos y wireframes | Trabaja ✏️ |
-| `designer` | `ui` | UI visual y tokens | Trabaja 🎨 |
-| `designer` | `revision-visual` | Revisa lo implementado | Va al escritorio de frontend 👀 |
+| `frontend` | `ux` | Flujos y wireframes | Trabaja ✏️ |
+| `frontend` | `ui` | UI visual y tokens | Trabaja 🎨 |
+| `frontend` | `revision-visual` | Revisa lo implementado | Va al escritorio de frontend 👀 |
 | `devops` | `infra` (`infraestructura`, `ci`) | CI/CD, contenedores, infraestructura | Rafa sube por el ascensor y trabaja 🏗️ en un escritorio libre |
 | `security` | `audita` (`audit`, `security-review`, `threat-model`, `hardening`) | Revisa la seguridad | Inés sube por el ascensor y trabaja 🛡️ en un escritorio libre |
 | cualquiera | `bloqueado` | No puede avanzar | ⛔ y el manager se acerca |
@@ -93,22 +93,22 @@ Una fase desconocida no se descarta: se muestra como trabajo genérico con su no
 ## Flujos de referencia
 
 ```
-Feature backend TDD   analyst criterios → analyst analiza → tl arquitectura → qa red → backend implementa
-                      → qa green → backend refactor → qa green → tl review → tl aprueba → analyst acepta
+Feature backend TDD   manager criterios → manager analiza → manager arquitectura → qa red → backend implementa
+                      → qa green → backend refactor → qa green → backend review → backend aprueba → manager acepta
 
-Feature con UI        analyst historia → designer ux → designer ui → qa red → frontend implementa → qa green
-                      → designer revision-visual → tl review → analyst acepta
+Feature con UI        manager historia → frontend ux → frontend ui → qa red → frontend implementa → qa green
+                      → frontend revision-visual → backend review → manager acepta
 
-Full-stack            tl arquitectura → manager planifica → qa red → backend implementa → qa green
-                      → qa red → frontend implementa → qa green → qa regresion → tl review → analyst acepta
+Full-stack            manager arquitectura → manager planifica → qa red → backend implementa → qa green
+                      → qa red → frontend implementa → qa green → qa regresion → backend review → manager acepta
 
-Bug                   qa bug → qa red → backend fix → qa green → qa regresion → tl review
+Bug                   qa bug → qa red → backend fix → qa green → qa regresion → backend review
 
-Refactor              tl arquitectura → qa green (línea base) → backend refactor → qa green → tl review
+Refactor              manager arquitectura → qa green (línea base) → backend refactor → qa green → backend review
 
-Spike                 analyst investiga → tl adr → analyst prioriza
+Spike                 manager investiga → manager adr → manager prioriza
 
-Review con cambios    tl review → tl cambios → backend fix → qa green → tl review → tl aprueba
+Review con cambios    backend review → backend cambios → backend fix → qa green → backend review → backend aprueba
 ```
 
 Para verlo sin Pi: `dev-team-office demo --pi`, la tecla `p` en la oficina o el botón **▶ Demo TDD (Pi)** en la vista web.

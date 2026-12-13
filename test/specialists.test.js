@@ -20,16 +20,16 @@ test('qué trabajo es de DevOps y cuál de seguridad: comandos, archivos, herram
   for (const c of ['npm audit --production', 'pnpm audit', 'snyk test', 'trivy image app:1.2', 'semgrep --config auto', 'gitleaks detect', 'pip-audit', 'cargo audit']) assert.equal(bash(c), 'security', c);
   // what was already someone else's stays theirs
   assert.equal(bash('npm test'), 'qa');
-  assert.equal(bash('git push origin main'), 'tl');
-  assert.equal(bash('npx eslint .'), 'tl');
+  assert.equal(bash('git push origin main'), 'backend');
+  assert.equal(bash('npx eslint .'), 'backend');
   assert.equal(bash('npm run dev'), 'frontend');
   // files
   const edit = (file_path) => roleForTool('Edit', { file_path });
   for (const f of ['.github/workflows/ci.yml', 'Dockerfile', 'docker-compose.yml', 'compose.prod.yaml', 'infra/main.tf', 'k8s/deployment.yaml', 'charts/api/values.yaml', '.gitlab-ci.yml', 'Jenkinsfile', 'fly.toml', 'vercel.json']) assert.equal(edit(f), 'devops', f);
   for (const f of ['SECURITY.md', '.github/dependabot.yml', 'certs/server.pem', '.gitleaks.toml', 'src/security/csp.js']) assert.equal(edit(f), 'security', f);
   assert.equal(edit('tests/security/auth.test.js'), 'qa', 'un test es de QA');
-  assert.equal(edit('.github/CODEOWNERS'), 'tl');
-  assert.equal(edit('config/app.yaml'), 'tl');
+  assert.equal(edit('.github/CODEOWNERS'), 'backend');
+  assert.equal(edit('config/app.yaml'), 'backend');
   // MCP tools
   assert.equal(roleForTool('mcp__github__run_secret_scanning'), 'security');
   assert.equal(roleForTool('mcp__sentry__get_issue'), 'devops');
@@ -40,7 +40,7 @@ test('qué trabajo es de DevOps y cuál de seguridad: comandos, archivos, herram
   assert.equal(roleForText('Revisar la seguridad del login'), 'security');
   assert.equal(roleForText('Set up the CI/CD pipeline and Docker images'), 'devops');
   assert.equal(roleForText('Configurar el despliegue en Kubernetes'), 'devops');
-  assert.equal(roleForText('Inyección de dependencias en el servicio'), 'tl', 'no es seguridad');
+  assert.equal(roleForText('Inyección de dependencias en el servicio'), 'backend', 'no es seguridad');
   assert.equal(roleForText('', 'sre'), 'devops');
   assert.equal(roleForText('', 'security-reviewer'), 'security');
   assert.equal(roleFromText('Prepare the release notes'), 'manager', 'publicar sigue siendo del manager');
@@ -74,7 +74,7 @@ test('la oficina lleva la cuenta de los especialistas aunque no tengan escritori
 function office(seed = 5) {
   let t = 0;
   const random = () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
-  const sim = createSim({ clock: () => t, random, wall: () => new Date(2026, 9, 16, 10).getTime() + t });
+  const sim = createSim({ clock: () => t, random, wall: () => new Date(2026, 9, 16, 10).getTime() + t, present: true, linger: Infinity });
   const run = (s) => { for (let i = 0; i < s * 20; i++) { t += 50; sim.step(0.05, t); } };
   return { sim, run };
 }

@@ -264,13 +264,13 @@ export class Office extends EventEmitter {
         s.turn = s.phase = null;
         s.flow = [];
         s.todos = s.status === 'done' ? [] : s.todos;
-        return { ...ev, role: role || 'po', text: clip(r.text, 200) };
+        return { ...ev, role: role || 'manager', text: clip(r.text, 200) };
       case 'todos':
         s.todos = normTodos(r.todos);
         return { ...ev, role: 'manager', text: t('events.updateBoard') };
-      case 'thinking': return { ...ev, role: role || s.turn || 'tl', text: clip(r.text || t('events.thinking')), badge: t('badge.think') };
+      case 'thinking': return { ...ev, role: role || s.turn || 'backend', text: clip(r.text || t('events.thinking')), badge: t('badge.think') };
       case 'waiting': return { ...ev, role: (sub && role) || 'manager', text: clip(r.text || t('events.waiting'), 140) };
-      case 'error': return { ...ev, ok: false, role: role || 'tl', text: clip(providerError(r.text) || t('events.error'), 140) };
+      case 'error': return { ...ev, ok: false, role: role || 'backend', text: clip(providerError(r.text) || t('events.error'), 140) };
       // the office asked the agent to compact (server/compact.js): how, and why
       // (failed: the agent could not; it says why, and it is asked again later)
       case 'autocompact': {
@@ -306,7 +306,7 @@ export class Office extends EventEmitter {
       // A side question (btw) to the agent on duty: the question, and its answer (or why there was none).
       case 'btw': {
         const phase = ['ask', 'answer', 'failed'].includes(r.phase) ? r.phase : 'ask';
-        return { ...ev, role: role || 'tl', phase, askId: clip(r.askId, 40), agent: clip(r.agent, 30), from: clip(r.from || t('events.you'), 30), text: clip(r.text, phase === 'answer' ? 4000 : 300), ...(r.subId ? { subId: clip(String(r.subId), 60) } : {}) };
+        return { ...ev, role: role || 'manager', phase, askId: clip(r.askId, 40), agent: clip(r.agent, 30), from: clip(r.from || t('events.you'), 30), text: clip(r.text, phase === 'answer' ? 4000 : 300), ...(r.subId ? { subId: clip(String(r.subId), 60) } : {}) };
       }
       case 'stage_end': return role ? { ...ev, role, ok: r.ok !== false, text: clip(r.text, 160) } : null;
       // The agent says which subagent is which role (when starting a pipeline): it is not drawn, it is learned.
@@ -333,7 +333,7 @@ export class Office extends EventEmitter {
       }
       case 'clarify': {
         const phase = ['review', 'ask', 'sent', 'failed', 'cancelled'].includes(r.phase) ? r.phase : 'review';
-        return { ...ev, role: 'analyst', phase, clarifyId: clip(r.clarifyId, 40), n: Number(r.n) || 0, project: clip(r.project, 60), text: clip(r.text, 600) };
+        return { ...ev, role: 'manager', phase, clarifyId: clip(r.clarifyId, 40), n: Number(r.n) || 0, project: clip(r.project, 60), text: clip(r.text, 600) };
       }
       // a project's loop (server/loops.js): a step goes, passes, goes again or waits for you; the manager runs it
       case 'loop': {
@@ -345,7 +345,7 @@ export class Office extends EventEmitter {
         const phase = ['start', 'fail', 'end'].includes(r.phase) ? r.phase : 'start';
         return { ...ev, role: 'qa', phase, ok: r.ok !== false, text: clip(r.text, 200), badge: '🎭 e2e', project: clip(r.project, 40) };
       }
-      case 'dispatch': return { ...ev, role: 'po', from: clip(r.from || t('events.you'), 30), agent: clip(r.agent, 30), mode: r.mode === 'launch' ? 'launch' : 'session', text: clip(r.text, 200) };
+      case 'dispatch': return { ...ev, role: 'manager', from: clip(r.from || t('events.you'), 30), agent: clip(r.agent, 30), mode: r.mode === 'launch' ? 'launch' : 'session', text: clip(r.text, 200) };
       case 'poke': return normRole(r.role) ? { ...ev, role: normRole(r.role), from: clip(r.from || t('events.you'), 30), text: '👋' } : null;
       // a service the agent left running in the background starts or ends (server/services.js)
       case 'service_up':
@@ -358,7 +358,7 @@ export class Office extends EventEmitter {
       case 'pane_state':
         if (!r.pane) return null;
         return {
-          ...ev, role: role || roleForText(r.text, r.agent) || 'tl', pane: clip(r.pane, 40), text: clip(r.text || r.pane, 120),
+          ...ev, role: role || roleForText(r.text, r.agent) || 'backend', pane: clip(r.pane, 40), text: clip(r.text || r.pane, 120),
           ...(r.kind === 'pane_state' ? { state: ['working', 'blocked', 'idle', 'done'].includes(r.state) ? r.state : 'idle' } : {}),
           ...(r.agent ? { agent: clip(r.agent, 30) } : {}),
         };

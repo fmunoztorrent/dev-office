@@ -4,19 +4,22 @@
 // that do not set a model of their own (each one, its role's). Shared by the server, the web and the
 // terminal.
 
-export const MODEL_ROLES = ['default', 'manager', 'tl', 'analyst', 'backend', 'frontend', 'qa', 'designer', 'devops', 'security'];
+export const MODEL_ROLES = ['default', 'manager', 'backend', 'frontend', 'qa', 'devops', 'security'];
+// The roles the team no longer has: a profile's model for the TL or the analyst (planning, review) goes to the manager,
+// the designer's to the frontend (unless that role already has its own).
+const RETIRED_ROLES = { tl: 'manager', analyst: 'manager', designer: 'frontend', po: 'manager' };
 export const PROFILE_HARNESSES = ['claude-code', 'pi', 'opencode', 'codex'];
 
 export const DEFAULT_PROFILES = {
   anthropic: {
     label: 'Anthropic',
     harnesses: ['claude-code', 'pi', 'opencode'],
-    roles: { default: 'anthropic/claude-sonnet-5-5', tl: 'anthropic/claude-opus-5-5', qa: 'anthropic/claude-haiku-5-5' },
+    roles: { default: 'anthropic/claude-sonnet-5-5', manager: 'anthropic/claude-opus-5-5', qa: 'anthropic/claude-haiku-5-5' },
   },
   opencode: {
     label: 'OpenCode',
     harnesses: ['opencode'],
-    roles: { default: 'opencode/big-pickle', tl: 'opencode/deepseek-v4.1-flash-free', qa: 'opencode/glm-5.3-flash-free' },
+    roles: { default: 'opencode/big-pickle', manager: 'opencode/deepseek-v4.1-flash-free', qa: 'opencode/glm-5.3-flash-free' },
   },
 };
 // active: the profile a brief uses unless another one is picked; null: each agent's own model
@@ -43,7 +46,10 @@ export function normalizeModels(input) {
   for (const [id, p] of Object.entries(input.profiles || {})) {
     if (!ID.test(id) || !p || typeof p !== 'object') return { ok: false, error: `models.profiles.${id}` };
     const roles = {};
-    for (const [role, model] of Object.entries(p.roles || {})) {
+    // the current roles first, so a retired one never overwrites theirs
+    const entries = Object.entries(p.roles || {}).sort(([a], [b]) => !!RETIRED_ROLES[a] - !!RETIRED_ROLES[b]);
+    for (let [role, model] of entries) {
+      if (RETIRED_ROLES[role]) { role = RETIRED_ROLES[role]; if (roles[role]) continue; }
       if (!MODEL_ROLES.includes(role)) return { ok: false, error: `models.profiles.${id}.roles.${role}` };
       const m = String(model ?? '').trim();
       if (!m) continue;

@@ -21,15 +21,15 @@ test('el elenco anime: sus nombres, todas mujeres (aunque un look guardado diga 
     assert.equal(c.beard, false);
     assert.equal(c.name, (ANIME_TEAM[id] || ANIME_VISITORS[id]).name);
   }
-  assert.deepEqual([TEAM.backend.title, TEAM.designer.title, defaultLook('qa').name], ['Backend', 'Diseñadora', 'Nanami']);
+  assert.deepEqual([TEAM.backend.title, TEAM.frontend.title, defaultLook('qa').name], ['Backend', 'Frontend', 'Nanami']);
   // a look saved as a man: here, a woman (her name stays: it was chosen)
-  applyAppearance({ tl: { name: 'Tomás', sex: 'm', beard: true } });
-  assert.deepEqual([TEAM.tl.name, TEAM.tl.sex, TEAM.tl.beard], ['Tomás', 'f', false]);
+  applyAppearance({ backend: { name: 'Tomás', sex: 'm', beard: true } });
+  assert.deepEqual([TEAM.backend.name, TEAM.backend.sex, TEAM.backend.beard], ['Tomás', 'f', false]);
   setExperts([{ id: 'x1', skill: 'pci-dss', look: { name: 'Bruno', sex: 'm', beard: true } }]);
   assert.deepEqual([expertPerson('x1').sex, expertPerson('x1').beard], ['f', false]);
   setTheme('pixel');
   applyAppearance({});
-  assert.deepEqual([TEAM.backend.name, TEAM.backend.sex, TEAM.tl.beard], ['Diego', 'm', true]);
+  assert.deepEqual([TEAM.backend.name, TEAM.backend.sex, !!TEAM.backend.beard], ['Diego', 'm', false]);
   assert.equal(setTheme('vaporwave'), false, 'un tema que no existe es el de siempre');
 });
 
@@ -38,8 +38,8 @@ test('en el tema anime, los recién llegados también son mujeres', (t) => {
   setTheme('anime');
   let now = 0;
   const sim = createSim({ clock: () => now, random: () => 0.3, wall: () => Date.UTC(2026, 9, 16, 13) });
-  for (const role of ['backend', 'qa', 'tl']) sim.handle({ kind: 'tool_start', role, session: 'main', tool: 'Edit', text: 'En lo suyo' }); // the role's own character is busy: a newcomer comes
-  for (const [subId, role] of [['a', 'backend'], ['b', 'qa'], ['c', 'tl']]) sim.handle({ kind: 'subagent_start', role, subId, text: `parte ${subId}` });
+  for (const role of ['backend', 'qa', 'frontend']) sim.handle({ kind: 'tool_start', role, session: 'main', tool: 'Edit', text: 'En lo suyo' }); // the role's own character is busy: a newcomer comes
+  for (const [subId, role] of [['a', 'backend'], ['b', 'qa'], ['c', 'frontend']]) sim.handle({ kind: 'subagent_start', role, subId, text: `parte ${subId}` });
   const ghosts = [...sim.ghosts];
   assert.equal(ghosts.length, 3);
   for (const g of ghosts) {
@@ -50,15 +50,15 @@ test('en el tema anime, los recién llegados también son mujeres', (t) => {
 });
 
 test('el estilo de cada una: el de su ficha, o uno fijo por su id; el pelo corto o largo del look manda', () => {
-  assert.deepEqual(animeStyle('designer'), { hairstyle: 'twintails', outfit: 'offshoulder', eyes: ANIME_TEAM.designer.eyes });
+  assert.deepEqual(animeStyle('frontend'), { hairstyle: 'bob', outfit: 'crop', eyes: ANIME_TEAM.frontend.eyes });
   assert.equal(animeStyle('coo').hairstyle, ANIME_FLOORS.coo.hairstyle);
-  assert.ok(['bob', 'short'].includes(animeStyle('designer', { long: false }).hairstyle));
+  assert.ok(['bob', 'short'].includes(animeStyle('backend', { long: false }).hairstyle));
   assert.ok(!['bob', 'short'].includes(animeStyle('frontend', { long: true }).hairstyle));
   const x = animeStyle('expert-42');
   assert.deepEqual(animeStyle('expert-42'), x, 'siempre la misma');
   assert.ok(HAIRSTYLES.includes(x.hairstyle) && OUTFITS.includes(x.outfit), JSON.stringify(x));
   for (let i = 0; i < 50; i++) assert.ok(OUTFITS.includes(animeStyle(`new:${i}`).outfit), 'cualquier id tiene su ropa');
-  assert.deepEqual(animeStyle('po', { hairstyle: 'braid', outfit: 'suit' }), { hairstyle: 'braid', outfit: 'suit', eyes: ANIME_TEAM.po.eyes }, 'lo que dice el look gana');
+  assert.deepEqual(animeStyle('manager', { hairstyle: 'braid', outfit: 'suit' }), { hairstyle: 'braid', outfit: 'suit', eyes: ANIME_TEAM.manager.eyes }, 'lo que dice el look gana');
 });
 
 /** A canvas context that only keeps count: drawing must not break and must leave the state as it found it. */

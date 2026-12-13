@@ -22,7 +22,7 @@ const until = async (fn, ms = 6000) => {
 function office(seed = 7) {
   let now = 0;
   const random = () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
-  const sim = createSim({ clock: () => now, random, wall: () => new Date(2026, 9, 16, 10, 0).getTime() + now });
+  const sim = createSim({ clock: () => now, random, wall: () => new Date(2026, 9, 16, 10, 0).getTime() + now, present: true, linger: Infinity });
   sim.setWeather({ kind: 'clear', temp: 20 });
   const said = [];
   for (const a of Object.values(sim.agents)) {
@@ -74,11 +74,8 @@ test('el sexo cambia los textos que hablan de la persona y su aspecto por defect
     assert.equal(t('state.done', { g: 'f' }), 'lista');
     assert.equal(t('state.done', { g: 'm' }), 'listo');
     assert.equal(t('state.blocked'), 'bloqueado', 'sin decir quién: el genérico');
-    assert.equal(TEAM.designer.title, 'Diseñadora');
-    applyAppearance({ designer: { sex: 'm' } });
-    assert.equal(TEAM.designer.title, 'Diseñador', 'el cargo que no se personalizó concuerda con su sexo');
-    applyAppearance({ designer: { sex: 'm', title: 'Ilustradora' } });
-    assert.equal(TEAM.designer.title, 'Ilustradora', 'uno personalizado queda como está');
+    applyAppearance({ frontend: { sex: 'm', title: 'Ilustradora' } });
+    assert.equal(TEAM.frontend.title, 'Ilustradora', 'uno personalizado queda como está');
     assert.ok(ta('sim.roundsReplies', { g: 'f' }).some((x) => /trabada/.test(x)));
   } finally { applyAppearance({}); setLanguage('es'); }
   assert.deepEqual(lookForSex('m'), { sex: 'm', long: false });
@@ -91,14 +88,14 @@ test('la personalidad cambia lo que hacen: las de siempre se portan igual; un QA
   const qa = traitsOf('qa');
   assert.equal(qa.chats, false, 'el QA de siempre no se pone a cotorrear');
   assert.equal(qa.tv, true);
-  assert.equal(traitsOf('po').chats, true);
+  assert.equal(traitsOf('manager').chats, true, 'el manager conversa con el equipo');
   try {
-    applyAppearance({ qa: { personality: 'chatty' }, po: { personality: 'focused' }, analyst: { personality: 'dreamer' } });
+    applyAppearance({ qa: { personality: 'chatty' }, manager: { personality: 'focused' }, frontend: { personality: 'dreamer' } });
     assert.equal(traitsOf('qa').chats, true);
     assert.ok(traitsOf('qa').social <= qa.social / 2, 'y le dan ganas de hablar mucho antes');
-    assert.equal(traitsOf('po').chats, false, 'una PO concentrada casi no cotorrea');
-    assert.ok(traitsOf('po').breaks > traitsOf('qa').breaks, 'ni se para tanto');
-    assert.ok(traitsOf('analyst').dream > 0, 'una analista soñadora sueña despierta');
+    assert.equal(traitsOf('manager').chats, false, 'un manager concentrado casi no cotorrea');
+    assert.ok(traitsOf('manager').breaks > traitsOf('qa').breaks, 'ni se para tanto');
+    assert.ok(traitsOf('frontend').dream > 0, 'una frontend soñadora sueña despierta');
     // in the office: the chatty QA ends up chatting with whoever is free
     const { sim, run } = office(11);
     sim.agents.qa.mind.social = 1.2;
@@ -162,17 +159,17 @@ test('desde la terminal: Personajes → sexo, personalidad y un color de piel es
     await until(() => stdout.out.includes('Pelo largo'));
     for (let i = 0; i < 4; i++) type('\x1b[B'); // Character → Name → Title → Sex
     await until(() => stdout.out.includes('Hombre'));
-    type('\x1b[C'); // Tomás: man → woman
+    type('\x1b[C'); // Marco: man → woman
     type('\x1b[B'); // Personality
-    type('\x1b[C'); // calm → dreamer
+    type('\x1b[C'); // chatty → focused
     type('\x1b[B'); // Style
     type('\x1b[C'); // normal → concise
     type('\x1b[B'); // Skin
     type('#5c3a21');
     type('\x13');
-    const look = await until(() => server.store.getAppearance().tl);
-    assert.deepEqual({ sex: look.sex, long: look.long, beard: look.beard, personality: look.personality, style: look.style, skin: look.skin }, { sex: 'f', long: true, beard: false, personality: 'dreamer', style: 'concise', skin: '#5c3a21' });
-    await until(() => TEAM.tl.sex === 'f');
+    const look = await until(() => server.store.getAppearance().manager);
+    assert.deepEqual({ sex: look.sex, long: look.long, beard: !!look.beard, personality: look.personality, style: look.style, skin: look.skin }, { sex: 'f', long: true, beard: false, personality: 'focused', style: 'concise', skin: '#5c3a21' });
+    await until(() => TEAM.manager.sex === 'f');
   } finally {
     type('\x1b');
     type('q');

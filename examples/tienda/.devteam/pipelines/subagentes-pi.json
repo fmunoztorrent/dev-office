@@ -5,7 +5,7 @@
     {
       "id": "diseno",
       "name": "Diseño técnico",
-      "role": "tl",
+      "role": "manager",
       "phase": "arquitectura",
       "agent": "architect",
       "prompt": "Delega esta etapa en el subagente «architect» con la herramienta subagent. Tarea: {{task}}. Pídele el plan en docs/plan.md.",

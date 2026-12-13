@@ -443,7 +443,7 @@ function drawDesk(g, a, now) {
   // carpetas = subagentes asignados
   for (let i = 0; i < Math.min(3, a.subagents); i++) rect(s.x - 46 + i * 6, s.y - 30 - i * 4, 18, 12, C.folder);
   // name plate
-  g.centered(s.x, g.row(s.y + 10), a.id === 'po' ? ` ${a.cfg.name} · ${t('team.you')} ` : ` ${a.cfg.name} `, hex(c.shirt), C.frame); // the PO is you
+  g.centered(s.x, g.row(s.y + 10), ` ${a.cfg.name} `, hex(c.shirt), C.frame);
 }
 
 // The newcomers (one per running subagent): the terminal has no transparency, so their colors are

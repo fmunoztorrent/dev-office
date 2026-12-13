@@ -1,6 +1,6 @@
 ---
 name: ex-architect
-role: tl
+role: manager
 description: Plans the work before implementing: decomposes the task into units, each with an implementer and a verification.
 thinking: high
 mode: task

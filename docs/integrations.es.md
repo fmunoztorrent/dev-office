@@ -59,7 +59,7 @@ Las tareas paralelas se identifican por `tool_use_id`/`agent_id`, así que cada 
 
 - **Extensión** ([`dev-team-office.ts`](../integrations/pi/dev-team-office.ts)): al abrir `pi` levanta la oficina si no está corriendo y registra el proyecto (`/office` a pedido); reporta el prompt, las herramientas y el fin del agente; recibe tareas y pipelines.
 - **Subagentes** (gentle-pi, pi-subagents): cada uno es otro `pi` con la misma extensión. Reporta a la sesión del padre y su trabajo lo hace el personaje de su `role:` (por ejemplo, todo lo que hace `ex-qa` lo hace QA, en RED o GREEN según su etiqueta). La lista `todo` de gentle-pi va a la pizarra.
-- **Skill** ([`skills/dev-team-office`](../skills/dev-team-office/SKILL.md), para cualquier harness): el agente declara qué rol tiene el turno y en qué fase está, por ejemplo `arquitecto → qa RED → backend implementa → qa GREEN → review → analyst acepta`. Cada traspaso se anima en la oficina, y las herramientas se atribuyen al rol de turno. El catálogo de eventos y los flujos están en [docs/events-by-role.es.md](events-by-role.es.md).
+- **Skill** ([`skills/dev-team-office`](../skills/dev-team-office/SKILL.md), para cualquier harness): el agente declara qué rol tiene el turno y en qué fase está, por ejemplo `arquitecto → qa RED → backend implementa → qa GREEN → review → manager acepta`. Cada traspaso se anima en la oficina, y las herramientas se atribuyen al rol de turno. El catálogo de eventos y los flujos están en [docs/events-by-role.es.md](events-by-role.es.md).
 
 ### Otros agentes
 

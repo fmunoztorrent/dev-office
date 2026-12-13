@@ -46,7 +46,7 @@ test('un agente conectado anuncia sus pipelines; la oficina se lo pide y dibuja 
     assert.deepEqual(agent.received.filter((m) => m.type === 'stage').map((m) => m.model), ['anthropic/claude-opus-5-5', 'anthropic/claude-haiku-5-5', 'anthropic/claude-sonnet-5-5', 'anthropic/claude-haiku-5-5', 'opus']);
     // the office drew the role flow with what the agent reported
     const s = server.office.sessionSummary('pi-7');
-    assert.deepEqual(s.flow.map((f) => `${f.role}:${f.phase}`), ['tl:arquitectura', 'qa:red', 'backend:implementa', 'qa:green', 'tl:review']);
+    assert.deepEqual(s.flow.map((f) => `${f.role}:${f.phase}`), ['manager:arquitectura', 'qa:red', 'backend:implementa', 'qa:green', 'backend:review']);
     assert.match(s.title, /Feature con TDD: Cupones de descuento/);
     assert.ok(server.office.snapshot().log.some((e) => e.kind === 'dispatch' && /Pipeline «Feature con TDD» para Pi/.test(e.text)));
   } finally {

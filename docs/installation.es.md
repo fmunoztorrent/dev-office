@@ -182,19 +182,18 @@ Los que no calzan con nada se listan para que les agregues `role:`. Desde ese mo
 
 ### Si tu agente no trae equipo
 
-`join` mira qué roles cubren los subagentes de tu agente, en el proyecto y en tu carpeta de usuario (`~/.claude/agents`, `~/.pi/agent/agents`…). Los que falten los pone el equipo de la oficina, en el proyecto. Si no trae ninguno, recibe los siete:
+`join` mira qué roles cubren los subagentes de tu agente, en el proyecto y en tu carpeta de usuario (`~/.claude/agents`, `~/.pi/agent/agents`…). Los que falten los pone el equipo de la oficina, en el proyecto. Si no trae ninguno, recibe los seis:
 
 | Subagente | Personaje | Qué hace |
 |---|---|---|
-| `ex-architect` | Tomás (Tech Lead) | Planifica antes de implementar; sólo lee |
-| `ex-explorer` | Valentina (Analista) | Explora y mapea el código; sólo lee |
+| `ex-architect` | Marco (Manager) | Planifica antes de implementar; sólo lee |
 | `ex-backend` | Diego (Backend) | Implementa con TDD |
 | `ex-frontend` | Lucía (Frontend) | Implementa la interfaz con TDD |
 | `ex-qa` | Andrés (QA) | Tests y escenarios, sin tocar el código |
 | `ex-devops` | Rafa (DevOps/SRE, de visita) | CI/CD, contenedores, infraestructura y despliegues; nunca aplica en ambientes compartidos sin tu OK |
 | `ex-security` | Inés (Seguridad, de visita) | Revisión de seguridad con severidad y evidencia; sólo lee |
 
-Los dos especialistas de visita sólo van a un proyecto cuyo equipo es el de la oficina (uno que ya tenía los cinco los recibe en su próximo `join`). A un proyecto que trae su propio equipo se le completa sin ellos; Rafa e Inés igual suben a la oficina cuando el trabajo del agente es suyo.
+Los dos especialistas de visita sólo van a un proyecto cuyo equipo es el de la oficina (uno que ya tenía los cuatro los recibe en su próximo `join`). A un proyecto que trae su propio equipo se le completa sin ellos; Rafa e Inés igual suben a la oficina cuando el trabajo del agente es suyo.
 
 Cada uno queda en el formato de tu agente:
 
@@ -205,7 +204,7 @@ Cada uno queda en el formato de tu agente:
 | Pi (gentle-pi) | `.pi/agents/*.md` | Tal cual | No: los usa desde el próximo subagente |
 | Codex | `.codex/agents/*.toml` | `developer_instructions`; el rol, en un comentario | Abre una sesión nueva |
 
-Por ejemplo, gentle-pi trae exploración, implementación, verificación y revisores (analista, backend, QA y tech lead): `/office` le agrega sólo `ex-frontend`.
+Por ejemplo, gentle-pi trae exploración, implementación, verificación y revisores (el manager, backend y QA): `/office` le agrega sólo `ex-frontend`.
 
 Son archivos tuyos: cámbialos, súbelos al repositorio o bórralos. `join` no pisa un archivo que ya existe y, con todos los roles cubiertos, no instala nada. Para otro pack: `dev-team-office join --team <pack>`; para ninguno: `--no-team`. A mano, en cualquier agente:
 
@@ -270,5 +269,5 @@ De cualquiera de las dos formas, `update` termina con `setup`, así que las skil
 | Pi no muestra nada | `dev-team-office doctor`; revisa que la extensión esté en `~/.pi/agent/extensions/` y que Pi sea ≥ 1.2 si usas gentle-pi |
 | Claude Code (en la terminal, o en la pestaña Code de la app de escritorio de Claude) no aparece | `dev-team-office doctor`; si dice que a Claude Code le falta algo, `dev-team-office setup --only claude-code`. La app de escritorio lee el mismo `~/.claude/settings.json`: conectado, sus sesiones también aparecen |
 | Codex no reporta | Confía en los hooks nuevos con `/hooks` |
-| Los subagentes salen con el personaje equivocado | Agrega `role: <rol>` a su archivo (`analyst`, `manager`, `tl`, `qa`, `backend`, `frontend`, `designer`) y vuelve a correr `join` |
+| Los subagentes salen con el personaje equivocado | Agrega `role: <rol>` a su archivo (`manager`, `backend`, `frontend`, `qa`, `devops`, `security`) y vuelve a correr `join` |
 | Dentro de herdr no se abren panes por subagente | ⚙ › Terminal › «Cada subagente en su pane», o `dev-team-office config herdr.subagents on` |

@@ -2,7 +2,7 @@
   "name": "Tienda (ejemplo)",
   "harness": "pi",
   "roles": {
-    "tl": {
+    "manager": {
       "agent": "architect",
       "model": "anthropic/claude-opus-5-5"
     },

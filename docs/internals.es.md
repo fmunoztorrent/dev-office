@@ -58,7 +58,7 @@ La oficina decide con código todo lo que el código puede decidir, y al modelo 
 | Los aprendizajes de la retro | `server/retro.js` los saca de lo que dijo la tarea |
 | La daily | `server/standup.js`, de la bitácora real |
 
-Al modelo se le pregunta sólo donde ayuda el criterio (el impacto de un pedido en `server/intelligence.js`, la revisión de la analista, una pregunta al margen, la frase del narrador), siempre es opcional, y lo que dice se contrasta con los mismos hechos.
+Al modelo se le pregunta sólo donde ayuda el criterio (el impacto de un pedido en `server/intelligence.js`, la revisión del manager, una pregunta al margen, la frase del narrador), siempre es opcional, y lo que dice se contrasta con los mismos hechos.
 
 ## El mapa del código
 
@@ -103,7 +103,7 @@ El trabajo sale: de ti a un agente
   server/tasks.js          los encargos: la cola, la entrega a una sesión abierta, o una nueva (un pane de herdr, o la CLI)
   server/registry.js       los agentes (registrados + sesiones abiertas), lo que trae su harness, a dónde va un prompt
   server/pipeline.js       los pipelines: el relevo entre la pizarra y la sesión que los corre
-  server/clarify.js        la revisión de la analista antes de que un encargo pase a trabajo, y tus respuestas
+  server/clarify.js        la revisión del manager antes de que un encargo pase a trabajo, y tus respuestas
   server/guides.js         los estándares de la empresa y las indicaciones de cada departamento y repositorio, sobre cada encargo
   server/asks.js           btw: preguntas al margen al agente de turno
   server/directives.js     la dirección: una orden para varios departamentos, primero su impacto, sus partes en orden

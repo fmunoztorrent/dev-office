@@ -65,7 +65,7 @@ To add something:
 ## Events and roles
 
 - Everything that enters the office is translated into the **generic format** ([`api.md`](api.md#generic-event-format)).
-- **Ten roles:** `po`, `analyst`, `manager`, `tl`, `qa`, `backend`, `frontend`, `designer`, and the visiting specialists `devops` and `security` (`VISITOR_ROLES`), who have no desk: in the game they are `sim.ghosts` with `specialist: true`, called by their work (`specialist()` in `public/sim.js`); `personOf(role)` gives anyone's look. The PO is the user: what an agent declares as `po` is drawn as the analyst (`agentRole`).
+- **Six roles:** `manager` (the orchestrator, always in the office), `backend`, `frontend` and `qa` (they come by the elevator when there is work of theirs and leave a while after it: `WORKERS`, `LINGER_MS`, `arrive()`/`comeAndGo()` in `public/sim.js`), and the visiting specialists `devops` and `security` (`VISITOR_ROLES`), who have no desk: in the game they are `sim.ghosts` with `specialist: true`, called by their work (`specialist()` in `public/sim.js`); `personOf(role)` gives anyone's look. The retired roles are mapped by `RETIRED` (`integrations/common/devteam.mjs`): `po` and `analyst` → manager, `tl` → backend, `designer` → frontend.
 - A subagent declares its own with `role:` in its file. If it does not, it is inferred from its name and then from its description ([`connect-a-harness.md`](connect-a-harness.md)).
 - A declared role that does not exist is **not** silently replaced: it is left out and reported.
 - **Everything a subagent does carries its `subId`.**

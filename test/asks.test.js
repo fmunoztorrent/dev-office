@@ -185,7 +185,7 @@ test('una pregunta a un recién llegado (un subagente) vuelve marcada para él: 
   assert.deepEqual(btw.map((e) => [e.phase, e.role, e.subId]), [['ask', 'backend', 'sub-7'], ['answer', 'backend', 'sub-7']]);
 }));
 
-test('el tech lead sabe de qué repositorios le hablas; la PM habla de producto; el manager responde de equipo', () => withServer(async (server, log) => {
+test('el manager sabe de qué repositorios le hablas y responde del equipo; un rol que ya no está le pregunta a él', () => withServer(async (server, log) => {
   const dir = tmp('dto-btw-tl-');
   const core = tmp('dto-btw-core-');
   server.store.createOffice({ name: 'Loyalty' });
@@ -193,20 +193,20 @@ test('el tech lead sabe de qué repositorios le hablas; la PM habla de producto;
   const bff = server.store.createAgent({ path: dir, harness: 'pi', name: 'loyalty-bff', office: 'loyalty', bin: FAKE }).agent;
   const coreA = server.store.createAgent({ path: core, harness: 'pi', name: 'loyalty-core', office: 'loyalty', bin: FAKE }).agent;
   server.store.saveRelation({ from: bff.id, to: coreA.id, how: 'calls' });
-  let out = server.asks.ask({ text: '¿cómo valida el token el loyalty core?', office: 'loyalty', role: 'tl' });
+  let out = server.asks.ask({ text: '¿cómo valida el token el loyalty core?', office: 'loyalty', role: 'manager' });
   await out.done;
   let prompt = readLog(log).at(-1).args.at(-1);
   assert.match(prompt, /Los repositorios de los que trata la pregunta \(1\):\n- loyalty-core \(/, 'nombrado con espacios en vez de guiones');
   assert.match(prompt, /lo usan: loyalty-bff/);
-  assert.match(prompt, /Respondes como el tech lead/);
+  assert.match(prompt, /Respondes como el manager, el que coordina el trabajo/);
+  // the tech lead and the analyst are gone: what you ask them goes to the manager
   out = server.asks.ask({ text: '¿para qué sirven los puntos?', office: 'loyalty', role: 'analyst' });
   await out.done;
   prompt = readLog(log).at(-1).args.at(-1);
-  assert.match(prompt, /Respondes como la PM del proyecto[\s\S]*Nunca entres en detalles técnicos/);
-  assert.doesNotMatch(prompt, /Los repositorios de los que trata/, 'la PM no recibe el bloque técnico');
+  assert.match(prompt, /Respondes como el manager/);
 }));
 
-test('una orden al manager va a trabajo de inmediato, al repositorio que nombra (sin la revisión de la analista)', () => withServer(async (server) => {
+test('una orden al manager va a trabajo de inmediato, al repositorio que nombra (sin la revisión del manager)', () => withServer(async (server) => {
   const a = tmp('dto-ord-a-'), b = tmp('dto-ord-b-');
   server.store.createOffice({ name: 'Loyalty' });
   server.company.load();
@@ -219,7 +219,7 @@ test('una orden al manager va a trabajo de inmediato, al repositorio que nombra 
   r = await post({ type: 'order', office: 'loyalty', text: 'Agrega en loyalty-core un endpoint de canje' });
   assert.equal(r.target, 'loyalty-core', 'el que nombra');
   assert.match(r.error, /\/nonexistent\/claude/, 'y fue a lanzarlo de inmediato (aquí su CLI no existe)');
-  assert.equal(server.clarify.list?.().length ?? 0, 0, 'la analista no la revisa');
+  assert.equal(server.clarify.list?.().length ?? 0, 0, 'nadie la revisa antes');
 }));
 
 test('si la CLI falla, se ve el error del proveedor, no las advertencias que imprimen sus extensiones antes', () => withServer(async (server) => {
@@ -248,12 +248,12 @@ test('quien no está trabajando no tiene nada que contar: te dice con quién hab
   const out = server.asks.ask({ text: '¿qué estás haciendo?', role: 'backend' });
   assert.equal(out.ok, false);
   assert.equal(out.code, 'idle');
-  assert.match(out.error, /Valentina[\s\S]*Tomás[\s\S]*Marco[\s\S]*pizarra/, 'a quién ir: negocio, técnico, ya, y la pizarra');
+  assert.match(out.error, /Marco[\s\S]*pizarra/, 'a quién ir: el manager, y la pizarra');
   assert.deepEqual(readLog(log), [], 'no se corrió ningún agente');
   assert.equal(office.log.filter((e) => e.kind === 'btw').length, 0, 'no va a la bitácora');
 
-  // the analyst, the tech lead and the manager are asked about the project, whatever they are doing
-  const done = await server.asks.ask({ text: '¿para quién es el carrito?', role: 'analyst' }).done;
+  // the manager is asked about the project, whatever he is doing
+  const done = await server.asks.ask({ text: '¿para quién es el carrito?', role: 'manager' }).done;
   assert.equal(done.status, 'answered');
   assert.match(readLog(log).at(-1).args.at(-1), /responde como esa persona, sobre este proyecto/);
 

@@ -95,7 +95,7 @@ test('sola, una vez al día después de las 9:30 de la oficina; sin nada que con
 test('en el juego la daily reúne en la mesa a quien trabajó y cada uno dice lo suyo; el manager abre y cierra', () => {
   let t = 0;
   let seed = 3;
-  const sim = createSim({ clock: () => t, random: () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296), wall: () => new Date(2026, 9, 16, 10).getTime() + t });
+  const sim = createSim({ clock: () => t, random: () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296), wall: () => new Date(2026, 9, 16, 10).getTime() + t, present: true, linger: Infinity });
   const said = [];
   for (const a of Object.values(sim.agents)) { const say = a.say.bind(a); a.say = (text, ...rest) => { said.push({ who: a.id, text }); say(text, ...rest); }; }
   sim.handle({ kind: 'standup', role: 'manager', text: 'Daily · Oficina · 2026-10-16', lines: [{ role: 'backend', text: 'Ayer: editando el carrito (2 pasos).' }, { role: 'qa', text: 'Ayer: probando el pago (1 paso).' }], waiting: ['¿Pesos o dólares?'], open: [] });
@@ -107,8 +107,14 @@ test('en el juego la daily reúne en la mesa a quien trabajó y cada uno dice lo
   assert.ok(lines.some((l) => l.startsWith('manager: ¡Buenos días! Daily')), lines.join('\n'));
   assert.ok(lines.includes('backend: Ayer: editando el carrito (2 pasos).'));
   assert.ok(lines.includes('qa: Ayer: probando el pago (1 paso).'));
-  assert.ok(lines.some((l) => /^manager: 1 cosa\(s\) esperan a la PO: ¿Pesos o dólares\?/.test(l)));
+  assert.ok(lines.some((l) => /^manager: 1 cosa\(s\) te esperan: ¿Pesos o dólares\?/.test(l)));
   assert.ok(sim.journal.some((j) => j.kind === 'standup'), 'queda en la bitácora de la oficina');
+  // whoever already went home is not at the table: the manager tells what they did
+  const away = createSim({ clock: () => t, random: () => 0.5, wall: () => new Date(2026, 9, 16, 10).getTime() + t });
+  away.handle({ kind: 'standup', role: 'manager', text: 'Daily', lines: [{ role: 'backend', text: 'Ayer: la API (2 pasos).' }] });
+  const sc2 = away.scenes.find((s) => s.kind === 'standup');
+  assert.deepEqual(sc2.members, ['manager']);
+  assert.ok(sc2.lines.some((l) => l.who === 'manager' && l.text === 'De parte de Diego (Backend): Ayer: la API (2 pasos).'), JSON.stringify(sc2.lines));
 });
 
 test('a pedido, para saber lo último: cada daily cuenta lo que pasó desde la anterior, y su texto entero vuelve', async () => {

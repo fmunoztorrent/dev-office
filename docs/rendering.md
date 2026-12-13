@@ -150,7 +150,7 @@ The types (`Scene`, `Actor`, `World`, `Prop`, `Host`, `RendererInstance`, `Rende
 | `world` | The world that does not move (below). The same object every frame |
 | `date`, `zone` | The office's date and time, in its time zone (a Date-like object) |
 | `weather`, `light`, `season` | The weather outside (`{ kind, temp, … }`), the light it gives (`{ night, … }`, from `daylight()`) and the season |
-| `team` | The team, by role (`po`, `analyst`, `manager`, `tl`, `qa`, `backend`, `frontend`, `designer`): one **actor** each |
+| `team` | The team, by role (`manager`, `frontend`, `backend`, `qa`): one **actor** each (a worker who is away is `hidden`) |
 | `visitors` | Whoever came: newcomers (a subagent), visiting specialists (DevOps, security) and experts (SME). Actors too |
 | `turn` | `{ role, phase }`: who is on duty and in which phase (▶ RED over their head) |
 | `board` | The whiteboard: `{ title, todos: [{ id, content, status }], status, source }` |

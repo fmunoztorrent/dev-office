@@ -223,12 +223,6 @@ export function createFloors({ clock = () => performance.now() } = {}) {
     if (arc) archive.data.archive = arc;
   }
 
-  /** You preside the executive floor: with your look as the PO (the offices' one). */
-  function setYou(look = {}) {
-    const c = exec.people.ceo.cfg;
-    for (const k of ['name', 'sex', 'shirt', 'pants', 'hair', 'skin', 'long', 'beard', 'glasses']) if (look[k] !== undefined) c[k] = look[k];
-  }
-
   /** The graphic theme's cast for the floors' people (public/themes.js): the anime one is all women. */
   function setTheme(theme) {
     for (const [kind, f] of [['exec', exec], ['archive', archive]]) {
@@ -240,7 +234,7 @@ export function createFloors({ clock = () => performance.now() } = {}) {
     }
   }
 
-  return { exec, archive, handle, setData, setYou, setTheme, step(dt, now) { exec.step(dt, now); archive.step(dt, now); } };
+  return { exec, archive, handle, setData, setTheme, step(dt, now) { exec.step(dt, now); archive.step(dt, now); } };
 }
 
 // ---------------------------------------------------------------- what each click means

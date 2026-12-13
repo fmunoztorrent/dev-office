@@ -6,7 +6,7 @@ Esta guía cubre el día a día con la oficina. Si todavía no la instalas, empi
 
 ## La idea
 
-**El juego es el frontend y el agente es el backend.** Los agentes de código (Pi, Claude Code, OpenCode, Codex) hacen el trabajo y le cuentan a la oficina lo que hacen, con sus hooks, plugins o extensión. La oficina lo dibuja: cada subagente es un personaje del equipo (producto, análisis, manager, tech lead, QA, backend, frontend, diseño). También les manda tareas y pipelines. Nunca ejecuta trabajo por su cuenta.
+**El juego es el frontend y el agente es el backend.** Los agentes de código (Pi, Claude Code, OpenCode, Codex) hacen el trabajo y le cuentan a la oficina lo que hacen, con sus hooks, plugins o extensión. La oficina lo dibuja: cada subagente es un personaje del equipo (el manager, que orquesta, y backend, frontend y QA, que llegan cuando hay trabajo suyo). También les manda tareas y pipelines. Nunca ejecuta trabajo por su cuenta.
 
 ## Las tres formas de mirar
 
@@ -77,7 +77,7 @@ La misma oficina se puede ver en el navegador en `http://127.0.0.1:4317`, **a pa
 - **⚙** (arriba a la derecha, o `c`): ajustes. **⛶** (o `f`): pantalla completa del navegador. **🏢** (arriba a la izquierda, o `o`): qué oficina ver, si la empresa tiene más de una.
 - **📰** (abajo a la izquierda, o `a`): la **actividad**, una bitácora que se lee sobre la oficina, contada como una historia: lo que hacen los agentes en palabras simples, una línea por persona y tramo de trabajo que crece a medida que avanza («Diego lee 3 archivos, busca en el código y corre las pruebas»), nunca un comando ni el nombre de una herramienta (el detalle está al pasar el puntero; todo, en la terminal) y, con *vida de la oficina* marcada (queda guardado), las conversaciones, los sueños, el almuerzo y los incendios. Cerrada, un contador avisa lo nuevo.
 - **📋** (abajo a la izquierda, o `w`): el **trabajo**: la sesión que sigues, su tarea, su avance y su flujo por roles, los pipelines y encargos enviados (con ✕ para cancelarlos), las demos, un encargo nuevo y el equipo, cada uno con lo que está haciendo (clic en uno abre su ficha).
-- **Clic en un personaje, o en un recién llegado (un subagente):** se abre **su ficha** a la derecha: quién es y qué está haciendo, *Lo último que hizo* (contado como en la actividad) y **lo que puedes hacer con esa persona**, un clic cada cosa: las preguntas que tienen sentido para ella (a la analista, qué problema resuelve el proyecto; al tech lead, cómo está armado; a quien trabaja, qué está haciendo y cuánto le falta), la pizarra, la daily o la arquitectura. Abajo, donde escribes cualquier otra cosa (Enter envía, Shift+Enter es una línea nueva); la conversación aparece apenas hay una. Una pregunta la contesta su agente —la de un recién llegado, la sesión de su propio subagente— y también la dice en la oficina (ver [btw](#btw-una-pregunta-al-margen)). Quien no está trabajando no tiene nada que contarte: su ficha sólo muestra lo último que hizo. 👋 lo saluda. La tuya (la de la PO) le habla a todo el equipo y te lleva con quien necesites.
+- **Clic en un personaje, o en un recién llegado (un subagente):** se abre **su ficha** a la derecha: quién es y qué está haciendo, *Lo último que hizo* (contado como en la actividad) y **lo que puedes hacer con esa persona**, un clic cada cosa: las preguntas que tienen sentido para ella (al manager, cómo va el equipo, qué está bloqueado y cómo está armado el proyecto; a quien trabaja, qué está haciendo y cuánto le falta), la pizarra, la daily o la arquitectura. Abajo, donde escribes cualquier otra cosa (Enter envía, Shift+Enter es una línea nueva); la conversación aparece apenas hay una. Una pregunta la contesta su agente —la de un recién llegado, la sesión de su propio subagente— y también la dice en la oficina (ver [btw](#btw-una-pregunta-al-margen)). Quien no está trabajando no tiene nada que contarte: su ficha sólo muestra lo último que hizo. 👋 lo saluda.
 - **Clic en la pizarra** (o `t`): nuevo encargo. `esc` cierra la ficha o la actividad.
 - **Servicios en segundo plano:** cuando un agente deja un servicio corriendo (un servidor de desarrollo con el `run_in_background` de Claude Code, `npm run dev > dev.log 2>&1 &`…), se enciende en cian una unidad del rack de servidores y aparece el chip **▶** en el HUD. **Clic en el rack** o en el chip (o `l`): la lista de servicios y una terminal con lo que imprime el elegido, en vivo. Dentro de herdr, **⧉ Abrir en herdr** sigue su log en un pane propio (`tail -F`). La oficina sólo los mira: los levanta y los detiene el agente.
 
@@ -128,7 +128,7 @@ El subagente lo sigue corriendo su harness; el pane sólo lo **muestra**, con `d
 
 Un agente puede detenerse a preguntarte: un permiso («Allow?»), elegir entre opciones, una pregunta. Dentro de herdr respondes sin ir a su pane:
 
-- **En el juego (navegador):** el chip **✋** arriba a la izquierda («Pi te pregunta») abre la pregunta, con un botón por opción. También `r`, o un clic en la PO (tú) o en el manager mientras espera con la mano levantada. `1`–`9` eligen, y «Cancelar la pregunta» aprieta Esc.
+- **En el juego (navegador):** el chip **✋** arriba a la izquierda («Pi te pregunta») abre la pregunta, con un botón por opción. También `r`, o un clic en el manager mientras espera con la mano levantada. `1`–`9` eligen, y «Cancelar la pregunta» aprieta Esc.
 - **En el monitor:** la sección **TE ESPERAN**. `r` lista las opciones, `1`–`9` responden, `x` cancela y `esc` vuelve.
 
 Tu respuesta se aprieta en el pane del agente, como si estuvieras ahí: las flechas hasta la opción, y Enter. Si la pregunta cambió o ya se respondió en el pane, no se aprieta nada y la oficina muestra lo que dice la pantalla ahora. La oficina lee las preguntas de la pantalla (los permisos de Claude Code, las preguntas de Pi y de OpenCode, el «Allow?» de una extensión), así que sirve con cualquier agente. Fuera de herdr no puede ver las pantallas de los agentes: respondes en la terminal del agente.
@@ -147,20 +147,19 @@ Lo que la oficina no puede responder por ti (un login que pide el agente, una pr
 
 ## Con quién hablar
 
-Cada uno en la oficina está para algo, y su ficha lo dice (la tuya, la de la PO, o `?`, tiene la guía completa, con un botón a cada uno):
+Cada uno en la oficina está para algo, y su ficha lo dice (la del manager, o `?`, tiene la guía completa):
 
 | Quieres… | Ve con | Cómo |
 |---|---|---|
-| Entender el **negocio** del proyecto: quién lo usa, qué problema resuelve, qué hace una funcionalidad, el alcance, lo que falta definir | **la analista de negocio** | una pregunta en su ficha; contesta sobre el producto, nunca lo técnico |
-| Saber algo **técnico**: cómo está hecho, qué repositorios y piezas toca un cambio, dónde está cada cosa, qué riesgo tiene | **el tech lead** | una pregunta en su ficha; contesta desde los repositorios |
+| Saber cómo va el equipo, qué está bloqueado o algo del proyecto: cómo está hecho, qué repositorios toca un cambio, dónde está cada cosa | **el manager** | una pregunta en su ficha (con `?`); contesta desde los repositorios |
 | Que algo **se haga ya** | **el manager** | una orden en su ficha (sin `?`): va a trabajo de inmediato, al repositorio que nombres |
 | Un **trabajo completo**, con su análisis, desarrollo y pruebas | **la pizarra** | un encargo (`t`, o clic en la pizarra) |
 
-A los demás (la diseñadora, frontend, backend, QA, los de visita y los recién llegados) se les pregunta **por lo que están haciendo**. Mientras no trabajan en nada no hay nada que preguntarles: su ficha sólo muestra lo último que hizo, y una pregunta a ellos (desde la bitácora o la API) recibe con quién ir, sin correr ningún agente.
+A los demás (frontend, backend, QA, los de visita y los recién llegados) se les pregunta **por lo que están haciendo**. Mientras no trabajan en nada no hay nada que preguntarles: su ficha sólo muestra lo último que hizo, y una pregunta a ellos (desde la bitácora o la API) recibe con quién ir, sin correr ningún agente.
 
 ## btw: una pregunta al margen
 
-Desde el juego puedes preguntarle algo al **agente de turno** de la oficina que miras, sobre el dominio, el equipo o lo que están haciendo, sin interrumpir su trabajo: haz clic en un personaje y escribe tu pregunta en su ficha (en tu propia ficha, la de la PO, le hablas a todo el equipo), o pulsa `b` en el juego de la terminal. También `dev-team-office btw "¿quién está con los tests?"`.
+Desde el juego puedes preguntarle algo al **agente de turno** de la oficina que miras, sobre el dominio, el equipo o lo que están haciendo, sin interrumpir su trabajo: haz clic en un personaje y escribe tu pregunta en su ficha (en la del manager, le hablas a todo el equipo), o pulsa `b` en el juego de la terminal. También `dev-team-office btw "¿quién está con los tests?"`.
 
 **Háblale directo a un personaje:** haz clic en él y escríbele en su ficha, como en un chat. Una pregunta (que termine en `?` o empiece con `¿`) va al agente del **proyecto y la tarea en que trabaja ese personaje**, y te contesta sobre eso (quien no está trabajando en nada te dice [con quién hablar](#con-quién-hablar)), en su burbuja y en su ficha, que guarda la conversación; lo demás lo dices en voz alta y te contesta con sus palabras. Con una sesión elegida en 📋 Trabajo, contesta esa. En el juego de la terminal: elígelo (`tab`) y `m` o `b`.
 

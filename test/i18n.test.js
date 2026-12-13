@@ -7,7 +7,7 @@ import WebSocket from 'ws';
 import en from '../public/locales/en.js';
 import es from '../public/locales/es.js';
 import { t, ta, listOf, setLanguage, getLanguage, LANGUAGES } from '../public/i18n.js';
-import { createSim, TEAM, applyAppearance, phaseInfo } from '../public/sim.js';
+import { createSim, TEAM, personOf, applyAppearance, phaseInfo } from '../public/sim.js';
 import { describe } from '../server/roles.js';
 import { openStore } from '../server/store.js';
 import { startServer } from '../server/server.js';
@@ -95,21 +95,21 @@ test('inglés por defecto; español al elegirlo (y uno desconocido vuelve al ing
   assert.equal(t('err.noDir', {}), 'the directory  does not exist', 'lo que falta queda vacío');
   assert.equal(listOf(['Ana', 'Leo', 'Sol']), 'Ana, Leo, and Sol');
   assert.equal(describe('Edit', { file_path: 'src/api.js' }), 'Editing api.js');
-  assert.equal(TEAM.designer.title, 'Designer');
+  assert.equal(personOf('security').title, 'Security');
   assert.equal(phaseInfo('historia').label, 'Story');
   setLanguage('es');
   try {
     assert.equal(t('conn.live'), 'en vivo');
     assert.equal(listOf(['Ana', 'Leo', 'Sol']), 'Ana, Leo y Sol');
     assert.equal(describe('Edit', { file_path: 'src/api.js' }), 'Editando api.js');
-    assert.equal(TEAM.designer.title, 'Diseñadora', 'el cargo que no se personalizó cambia de idioma');
+    assert.equal(personOf('security').title, 'Seguridad', 'el cargo que no se personalizó cambia de idioma');
     assert.equal(phaseInfo('historia').label, 'Historia');
     // a customized title stays as it is
-    applyAppearance({ designer: { title: 'Ilustradora' } });
+    applyAppearance({ frontend: { title: 'Ilustradora' } });
     setLanguage('en');
-    assert.equal(TEAM.designer.title, 'Ilustradora');
+    assert.equal(TEAM.frontend.title, 'Ilustradora');
     applyAppearance({});
-    assert.equal(TEAM.designer.title, 'Designer');
+    assert.equal(TEAM.frontend.title, 'Frontend');
     assert.equal(setLanguage('klingon'), 'en');
     assert.ok(ta('sim.replies').length > 3);
   } finally { setLanguage('en'); applyAppearance({}); }
@@ -135,7 +135,7 @@ test('la vida de la oficina habla el idioma del juego (con los nombres actuales 
     assert.ok(said.has('Bruno, pane w1:p3 is yours: DB'), [...said].join(' | '));
     sim.handle({ kind: 'waiting', text: 'Bash?' });
     run(15);
-    assert.ok(said.has('Sofía, can I have your OK? ✋'), [...said].join(' | ')); // at your desk: the PO is you
+    assert.ok(said.has('We need your OK! ✋'), [...said].join(' | ')); // the manager, at the whiteboard
   } finally { applyAppearance({}); }
 });
 

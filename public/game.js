@@ -751,7 +751,7 @@ export function createCanvasRenderer(host) {
     R(s.x - 38, s.y + 6, 76, 14, '#1b1f33');
     ctx.font = `${fpx(14)}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     // the PO is you (the user): the plate says so
-    ctx.fillStyle = c.shirt; ctx.fillText(fit(`${c.name} · ${a.id === 'po' ? t('team.you') : c.title}`, 72), s.x, s.y + 13);
+    ctx.fillStyle = c.shirt; ctx.fillText(fit(`${c.name} · ${c.title}`, 72), s.x, s.y + 13);
   }
   /**
    * A screen: off, or on with code (typed line by line and scrolling while they work; still, with

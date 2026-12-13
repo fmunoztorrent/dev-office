@@ -47,8 +47,8 @@ Hay un ejemplo completo en [`examples/tienda`](../examples/tienda). El agente vu
 {
   "name": "Tienda",
   "harness": "pi",                          // harness por defecto para buscar agentes: pi | claude-code | opencode
-  "roles": {                                // analyst, manager, tl, qa, backend, frontend, designer, devops, security
-    "tl": { "agent": "architect", "model": "anthropic/claude-opus-5-5" },
+  "roles": {                                // manager, backend, frontend, qa, devops, security
+    "manager": { "agent": "architect", "model": "anthropic/claude-opus-5-5" },
     "qa": { "agent": "tester", "model": "anthropic/claude-haiku-5-5" },
     "backend": { "agent": "backend-dev" }
   },
@@ -67,7 +67,7 @@ Los roles aceptan alias como `arquitecto`, `tester` o `ux`. `harnessOptions["cla
   "name": "Feature con TDD",
   "description": "Arquitecto → QA en rojo → backend → QA en verde → review",
   "stages": [
-    { "id": "diseno", "name": "Diseño técnico", "role": "tl", "phase": "arquitectura",
+    { "id": "diseno", "name": "Diseño técnico", "role": "manager", "phase": "arquitectura",
       "prompt": "Diseña cómo resolver: {{task}}. Deja el plan en docs/plan.md." },
     { "id": "red", "role": "qa", "phase": "red", "needs": ["diseno"],
       "check": { "run": "npm test", "expect": "fail" } },
@@ -75,7 +75,7 @@ Los roles aceptan alias como `arquitecto`, `tester` o `ux`. `harnessOptions["cla
     { "id": "green", "role": "qa", "phase": "green", "needs": ["impl"],
       "check": { "run": "npm test", "expect": "pass" },
       "onFail": { "goto": "impl", "max": 2 } },
-    { "id": "review", "role": "tl", "phase": "review", "needs": ["green"],
+    { "id": "review", "role": "backend", "phase": "review", "needs": ["green"],
       "harness": "claude-code", "agent": "code-reviewer", "model": "opus" }
   ]
 }

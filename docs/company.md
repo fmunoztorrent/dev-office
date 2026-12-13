@@ -40,7 +40,7 @@ Each project has:
 - **its repositories** (each with its agent) and, through them, its infrastructure;
 - **its people**: its characters (their own names, titles, personalities, styles and colors) — the team of the project;
 - **its instructions**: how to work there (conventions, what is never done, who to ask). They go on top of every brief, pipeline, directive and question to its repositories, like a ChatGPT or Claude project's;
-- **its autonomy**: guided (the analyst reviews each brief and the agent asks you when in doubt), balanced (it reviews, then the agent works to the end) or autonomous (no review); otherwise the company's (⚙ › Autonomy);
+- **its autonomy**: guided (the manager reviews each brief and the agent asks you when in doubt), balanced (it reviews, then the agent works to the end) or autonomous (no review); otherwise the company's (⚙ › Autonomy);
 - **its time zone** (optional: otherwise the company's), and with it its time, its lunch, its day and night, its season and **its weather**;
 - **its activity**: each agent event goes to its project — the one the agent itself states, its session's, its herdr pane's, or the one of the registered repository whose path contains its folder; otherwise, the main one.
 
@@ -89,7 +89,7 @@ A **repository** is a full path plus the agent (CLI) that serves it (Claude Code
 
 When the orchestrator delegates, the character that moves is that subagent's:
 
-- **Errementari:** spec → analyst, architect → Tech Lead, qa → QA, backend → backend, pipeline → manager.
+- **Errementari:** spec → manager, architect → backend, qa → QA, backend → backend, pipeline → manager.
 - **gentle-pi:** `subagent_run`, with sdd-* and review-*.
 
 ## Relations between repositories

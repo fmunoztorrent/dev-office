@@ -8,7 +8,7 @@ Para que la representación sea correcta —que el subagente de backend se sient
 
 ## El desacople, en una frase
 
-**La oficina conoce sólo sus 10 roles; el harness declara a qué rol corresponde cada uno de sus agentes.** El nombre del harness nunca entra al código de la oficina: no hay una tabla que diga «tal-agente es backend» en el servidor. Esa correspondencia la pone cada harness, en el frontmatter de sus propios archivos de agente, y viaja a la oficina como un dato.
+**La oficina conoce sólo sus 6 roles; el harness declara a qué rol corresponde cada uno de sus agentes.** El nombre del harness nunca entra al código de la oficina: no hay una tabla que diga «tal-agente es backend» en el servidor. Esa correspondencia la pone cada harness, en el frontmatter de sus propios archivos de agente, y viaja a la oficina como un dato.
 
 Esto tiene una consecuencia práctica: agregar un harness no se hace editando la oficina. Se hace declarando el mapeo del lado del harness.
 
@@ -28,26 +28,22 @@ Eres el agente que... (system prompt)
 ```
 
 - Campo exacto: `role:`
-- Valores aceptados (los 10 roles del juego): `po`, `analyst`, `manager`, `tl`, `qa`, `backend`, `frontend`, `designer`, `devops`, `security`. Los dos últimos son los especialistas de visita: no tienen escritorio y suben a la oficina mientras dura su trabajo.
-- **La PO es el usuario** (da las órdenes), así que un subagente nunca la juega: `role: po` se dibuja como `analyst`.
+- Valores aceptados (los 6 roles del juego): `manager`, `backend`, `frontend`, `qa`, `devops`, `security`. Los dos últimos son los especialistas de visita: no tienen escritorio y suben a la oficina mientras dura su trabajo.
+- **Los roles retirados siguen funcionando:** `po` y `analyst` se dibujan como `manager`, `tl` como `backend` y `designer` como `frontend`. Las órdenes las das tú; el manager orquesta.
 - Si el campo falta o trae un valor desconocido, no se rompe nada: la oficina cae en su heurística (más abajo).
 
-Este documento es la **fuente canónica** del contrato: la lista de los 10 roles, los alias que acepta cada uno, la regla de precedencia y qué pasa con una declaración vacía o rota. El skill **Dev Team Office: conectar un harness** (`dev-team-office-config`, instalado con `dev-team-office install`) ejecuta el procedimiento paso a paso y apunta acá para el contrato completo. Si el contrato cambia, se actualiza acá y el skill sólo lo referencia: así no pueden derivar uno del otro.
+Este documento es la **fuente canónica** del contrato: la lista de los 6 roles, los alias que acepta cada uno, la regla de precedencia y qué pasa con una declaración vacía o rota. El skill **Dev Team Office: conectar un harness** (`dev-team-office-config`, instalado con `dev-team-office install`) ejecuta el procedimiento paso a paso y apunta acá para el contrato completo. Si el contrato cambia, se actualiza acá y el skill sólo lo referencia: así no pueden derivar uno del otro.
 
 ### Alias que acepta `normRole`
 
-Además de los 10 valores, se aceptan alias en inglés y en español. El harness puede escribir cualquiera de estos y el valor se normaliza al rol:
+Además de los 6 valores, se aceptan alias en inglés y en español. El harness puede escribir cualquiera de estos y el valor se normaliza al rol:
 
 | Rol | Alias aceptados |
 |---|---|
-| `tl` | `arquitecto`, `arquitecta`, `architect`, `tech-lead`, `techlead`, `lead`, `reviewer` |
 | `qa` | `tester`, `test`, `testing`, `calidad` |
-| `analyst` | `analista`, `ba`, `business` |
-| `manager` | `pm`, `project-manager`, `scrum` |
-| `po` (se dibuja como `analyst`: la PO es el usuario) | `product-owner`, `producto`, `product` |
-| `backend` | `be`, `back` |
-| `frontend` | `fe`, `front` |
-| `designer` | `diseñador`, `diseñadora`, `disenador`, `disenadora`, `design`, `ux` |
+| `manager` | `pm`, `project-manager`, `scrum`; los retirados `po` (`product-owner`, `producto`, `product`) y `analyst` (`analista`, `ba`, `business`) |
+| `backend` | `be`, `back`; el retirado `tl` (`arquitecto`, `arquitecta`, `architect`, `tech-lead`, `techlead`, `lead`, `reviewer`) |
+| `frontend` | `fe`, `front`; el retirado `designer` (`diseñador`, `diseñadora`, `disenador`, `disenadora`, `design`, `ux`) |
 | `devops` | `sre`, `ops`, `infra`, `infrastructure`, `infraestructura`, `platform`, `plataforma`, `site-reliability`, `cicd`, `ci-cd` |
 | `security` | `seguridad`, `sec`, `secops`, `appsec`, `infosec`, `ciberseguridad`, `cybersecurity`, `security-engineer` |
 
@@ -57,9 +53,9 @@ El orden de resolución de un subagente es fijo:
 
 1. **El mapa aprendido/declarado del harness**: lo que salió de los `role:` del frontmatter y, para los subagentes que no declaran rol, lo que dice su nombre (`qa`, `architect`, `sdd-apply`…) o su descripción («Runs the e2e tests» → `qa`). Lo arma la detección del proyecto (los del proyecto ganan sobre los globales) y cada sesión lo aprende de su carpeta, aunque su agente no lo reporte. Gana.
 2. La **heurística** de texto y nombre: la oficina prueba el nombre del agente y el texto de la tarea contra sus reglas.
-3. Un **default** (`tl`) cuando nada de lo anterior resuelve.
+3. Un **default** (`backend`) cuando nada de lo anterior resuelve.
 
-Dicho de otro modo: si un harness declara `role: designer`, ese subagente cae en diseño **aunque el texto de la tarea mencione un endpoint** (que la heurística leería como `backend`). La declaración es autoritativa.
+Dicho de otro modo: si un harness declara `role: frontend`, ese subagente cae en frontend **aunque el texto de la tarea mencione un endpoint** (que la heurística leería como `backend`). La declaración es autoritativa.
 
 ## Instalación
 
@@ -201,7 +197,7 @@ cd "$(git rev-parse --show-toplevel)" && node --input-type=module -e 'import ass
 
 ### La precedencia, con un nombre neutro
 
-`power-sync` no describe ningún rol: sin declaración, la heurística no tiene de dónde agarrarse. Declarado `designer`, gana incluso frente a un texto de tarea que la heurística leería como `backend`:
+`power-sync` no describe ningún rol: sin declaración, la heurística no tiene de dónde agarrarse. Declarado `frontend`, gana incluso frente a un texto de tarea que la heurística leería como `backend`:
 
 ```bash
 cd "$(git rev-parse --show-toplevel)" && node --input-type=module -e '
@@ -215,13 +211,13 @@ const rolDe = (map, task) => {
   o.ingest("pi", { session: "s", cwd: "/x", kind: "tool_start", tool: "subagent_run", input: { agent: "power-sync", task } });
   return o.sessionSummary("s").subagents[0].role;
 };
-assert.equal(rolDe({ "power-sync": "designer" }, "crear endpoint de pagos"), "designer");
-assert.equal(rolDe({}, ""), "tl");
+assert.equal(rolDe({ "power-sync": "frontend" }, "crear endpoint de pagos"), "frontend");
+assert.equal(rolDe({}, ""), "backend");
 console.log("PASS: el rol declarado gana sobre la heurística de texto");
 '
 ```
 
-Éxito: `PASS: el rol declarado gana sobre la heurística de texto`. La primera aserción prueba que `designer` le gana a un texto que pide un endpoint; la segunda, que sin declaración y sin texto que oriente, `power-sync` cae en el default `tl`.
+Éxito: `PASS: el rol declarado gana sobre la heurística de texto`. La primera aserción prueba que `frontend` le gana a un texto que pide un endpoint; la segunda, que sin declaración y sin texto que oriente, `power-sync` cae en el default `backend`.
 
 ## Lo que de verdad aporta declarar `role:`
 
@@ -233,9 +229,9 @@ Medido en esta máquina:
 
 | Agente | Declaración | Texto de la tarea | Rol que resuelve |
 |---|---|---|---|
-| `power-sync` | — | — | `tl` (el default) |
+| `power-sync` | — | — | `backend` (el default) |
 | `power-sync` | `role: backend` | — | `backend` |
-| `power-sync` | mapa `designer` | `"crear endpoint de pagos"` (la heurística diría `backend`) | `designer` |
+| `power-sync` | mapa `frontend` | `"crear endpoint de pagos"` (la heurística diría `backend`) | `frontend` |
 
 La consecuencia es clara: si tu harness nombra a sus agentes con palabras que no dicen el rol (o los va a renombrar), declarar `role:` es lo que hace que el mapeo sea estable. Es barato (una línea por agente) y es la diferencia entre "hoy funciona por suerte" y "funciona porque lo dijiste".
 

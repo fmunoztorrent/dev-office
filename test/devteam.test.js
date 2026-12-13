@@ -30,9 +30,11 @@ test('rol declarado en el frontmatter: el harness manda sobre las tablas heredad
 
   // the declared role wins over the legacy table
   assert.equal(lib.roleOfAgent('custom-reviewer', 'qa'), 'qa');
-  assert.equal(lib.roleOfAgent('architect', 'designer'), 'designer'); // no 'tl'
+  assert.equal(lib.roleOfAgent('architect', 'qa'), 'qa'); // not the table's
+  // a retired role declared (designer, tl…) is the role that does its work now
+  assert.equal(lib.roleOfAgent('architect', 'designer'), 'frontend');
   // without a declared role the legacy table is still used (optional second parameter)
-  assert.equal(lib.roleOfAgent('architect'), 'tl');
+  assert.equal(lib.roleOfAgent('architect'), 'backend');
   assert.equal(lib.roleOfAgent('custom-reviewer'), null);
   // a declared role that cannot be normalized returns null: it is not replaced by the table
   assert.equal(lib.roleOfAgent('architect', 'not-a-role'), null);
@@ -40,15 +42,20 @@ test('rol declarado en el frontmatter: el harness manda sobre las tablas heredad
   assert.equal(lib.roleOfAgent('custom-reviewer', 'not-a-role'), null);
 });
 
-test('la PO es el usuario: un subagente o una etapa nunca la juega (es de la analista)', () => {
-  assert.equal(lib.roleOfAgent('story-writer', 'po'), 'analyst');
-  assert.equal(lib.roleOfAgent('product-owner'), 'analyst');
-  assert.equal(lib.roleOfAgent('sdd-proposal'), 'analyst');
-  assert.equal(lib.roleFromText('Escribe las historias de usuario y prioriza el backlog'), 'analyst');
-  assert.ok(!lib.AGENT_ROLE_IDS.includes('po') && lib.ROLE_IDS.includes('po'), 'el personaje sigue: eres tú');
-  const { stages, issues } = lib.resolvePipeline('p', { stages: [{ id: 'criterios', role: 'po' }] });
-  assert.deepEqual(issues, []);
-  assert.deepEqual([stages[0].role, stages[0].phase], ['analyst', 'criterios'], 'con la fase que tenía la PO');
+test('los roles que ya no están (PO, analista, TL, diseñadora): su trabajo es del manager, el backend o el frontend', () => {
+  assert.deepEqual(lib.ROLE_IDS, ['manager', 'qa', 'backend', 'frontend']);
+  assert.deepEqual(lib.RETIRED, { po: 'manager', analyst: 'manager', tl: 'backend', designer: 'frontend' });
+  assert.equal(lib.roleOfAgent('story-writer', 'po'), 'manager');
+  assert.equal(lib.roleOfAgent('product-owner'), 'manager');
+  assert.equal(lib.roleOfAgent('sdd-proposal'), 'manager');
+  assert.equal(lib.roleFromText('Escribe las historias de usuario y prioriza el backlog'), 'manager');
+  assert.equal(lib.agentRole('tech-lead'), 'backend');
+  assert.equal(lib.agentRole('ux'), 'frontend');
+  assert.ok(!lib.AGENT_ROLE_IDS.includes('po') && !lib.AGENT_ROLE_IDS.includes('tl'));
+  const { stages, issues } = lib.resolvePipeline('p', { stages: [{ id: 'criterios', role: 'po' }, { id: 'diseno', role: 'tl' }] }, { roles: { tl: { agent: 'architect' } } });
+  assert.deepEqual(issues, ['diseno: no encuentro el agente "architect"'], 'sólo falta su archivo: el rol se entendió');
+  assert.deepEqual([stages[0].role, stages[0].phase], ['manager', 'planifica'], 'con la fase del manager');
+  assert.deepEqual([stages[1].role, stages[1].agent], ['backend', 'architect'], 'un team.json de antes sigue sirviendo');
 });
 
 test('roleOfAgent: un rol declarado gana, y uno que no se puede normalizar NO cae en la heurística', () => {
@@ -58,7 +65,7 @@ test('roleOfAgent: un rol declarado gana, y uno que no se puede normalizar NO ca
   assert.equal(lib.roleOfAgent('power-sync', 'bakend'), null);
   assert.equal(lib.roleOfAgent('backend', 'bakend'), null); // a descriptive name does not rescue it either
   // without a declaration: the legacy heuristic still applies
-  assert.equal(lib.roleOfAgent('architect'), 'tl');
+  assert.equal(lib.roleOfAgent('architect'), 'backend');
   assert.equal(lib.roleOfAgent('power-sync'), null);
 });
 
@@ -68,7 +75,7 @@ test('detectHarness: los roles declarados en los agentes llegan al mapa de roles
   fs.writeFileSync(path.join(dir, '.claude', 'agents', 'custom-reviewer.md'), '---\nname: custom-reviewer\nrole: qa\n---\nRevisa.\n');
   fs.writeFileSync(path.join(dir, '.claude', 'agents', 'architect.md'), '---\nname: architect\nrole: designer\n---\nDiseña.\n');
   const { roles } = lib.detectHarness(dir);
-  assert.deepEqual([roles['custom-reviewer'], roles.architect], ['qa', 'designer']);
+  assert.deepEqual([roles['custom-reviewer'], roles.architect], ['qa', 'frontend']);
 });
 
 test('detectHarness: un rol declarado roto queda fuera del mapa y se reporta en roleIssues', () => {
@@ -120,7 +127,7 @@ test('detectHarness: un rol en blanco cae en la heurística y se reporta en role
     // the blank role does not replace the heuristic: the name resolves it, but it is reported
     fs.writeFileSync(path.join(dir, '.claude', 'agents', 'architect.md'), '---\nname: architect\nrole:\n---\nDiseña.\n');
     const { roles, roleIssues } = lib.detectHarness(dir);
-    assert.equal(roles.architect, 'tl');
+    assert.equal(roles.architect, 'backend');
     assert.equal(roleIssues.length, 1);
     assert.match(roleIssues[0], /en blanco/);
   } finally {
@@ -178,7 +185,7 @@ async function drive(pipelineRaw, { outputs = {}, gates = {}, onPrompt } = {}) {
 
 test('PipelineRun: orden por dependencias, contexto entre etapas y fases para la oficina', async () => {
   const { step, events, prompts, statuses } = await drive({ name: 'Demo', stages: [
-    { id: 'plan', name: 'Plan', role: 'tl', phase: 'arquitectura', agent: 'architect' },
+    { id: 'plan', name: 'Plan', role: 'manager', phase: 'arquitectura', agent: 'architect' },
     { id: 'api', name: 'API', role: 'backend', needs: ['plan'], prompt: 'Implementa {{task}} según:\n{{plan.output}}' },
     { id: 'qa', name: 'QA', role: 'qa', phase: 'verifica', needs: ['api'] },
   ] }, { outputs: { plan: 'usar tabla coupons' } });
@@ -188,8 +195,8 @@ test('PipelineRun: orden por dependencias, contexto entre etapas y fases para la
   assert.match(prompts[1].prompt, /Implementa Cupones según:\nusar tabla coupons/);
   assert.match(prompts[2].prompt, /### API \(Backend\)\napi ok/); // the previous stage's output
   // the office sees: the task, who each subagent is, each phase with its handover and the end
-  assert.deepEqual(events.filter((e) => e.kind === 'phase').map((e) => [e.role, e.phase, e.from]), [['tl', 'arquitectura', undefined], ['backend', 'implementa', 'tl'], ['qa', 'verifica', 'backend']]);
-  assert.deepEqual(events.find((e) => e.kind === 'agent_roles').roles, { architect: 'tl' });
+  assert.deepEqual(events.filter((e) => e.kind === 'phase').map((e) => [e.role, e.phase, e.from]), [['manager', 'arquitectura', undefined], ['backend', 'implementa', 'manager'], ['qa', 'verifica', 'backend']]);
+  assert.deepEqual(events.find((e) => e.kind === 'agent_roles').roles, { architect: 'manager' });
   assert.equal(events.at(-1).kind, 'done'); // the end goes last (after the board)
   assert.deepEqual(statuses.at(-1).stages.map((s) => s.status), ['done', 'done', 'done']);
   assert.equal(statuses.at(-1).status, 'done');
@@ -289,10 +296,10 @@ test('detectHarness: el pipeline que trae el harness del proyecto (Errementari, 
   for (const id of ['prompt', 'errementari:auto', 'errementari:feature', 'errementari:bugfix', 'errementari:chore', 'errementari:debug', 'claude-code:/release', 'devteam:mini']) assert.ok(ids.includes(id), id);
   assert.ok(!ids.includes('claude-code:/task') && !ids.includes('opencode:/task')); // /task is already Errementari's entry
   const feature = d.entries.find((e) => e.id === 'errementari:feature');
-  assert.deepEqual(feature.stages.map((s) => `${s.role}:${s.phase}`), ['analyst:analiza', 'tl:arquitectura', 'qa:red', 'backend:implementa', 'qa:green', 'tl:refactor', 'manager:release']);
+  assert.deepEqual(feature.stages.map((s) => `${s.role}:${s.phase}`), ['manager:analiza', 'backend:arquitectura', 'qa:red', 'backend:implementa', 'qa:green', 'backend:refactor', 'manager:release']);
   assert.equal(d.entries.find((e) => e.id === 'devteam:mini').needsSession, true);
   // which subagent is which character
-  assert.deepEqual([d.roles.pipeline, d.roles.spec, d.roles.architect, d.roles.qa], ['manager', 'analyst', 'tl', 'qa']);
+  assert.deepEqual([d.roles.pipeline, d.roles.spec, d.roles.architect, d.roles.qa], ['manager', 'manager', 'backend', 'qa']);
   // a folder without a harness: only the direct prompt
   assert.deepEqual(lib.detectHarness(tmp()).entries.filter((e) => !e.id.startsWith('pi:')).map((e) => e.id), ['prompt']);
 });

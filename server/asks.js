@@ -17,7 +17,7 @@ import { spawn as spawnChild } from 'node:child_process';
 import fs from 'node:fs';
 import { askCommand } from '../integrations/common/devteam.mjs';
 import { t, getLanguage, LANGUAGES } from '../public/i18n.js';
-import { clip } from './roles.js';
+import { clip, RETIRED } from './roles.js';
 import { MAIN_OFFICE } from './store.js';
 import { realDir } from './paths.js';
 import { childEnv } from './tasks.js';
@@ -32,10 +32,10 @@ const SOURCE_HARNESS = { 'claude-code': 'claude-code', claude: 'claude-code', co
 const FORKABLE = new Set(['claude-code', 'opencode']); // the ones that expose a session id their CLI understands
 const ANSWER_MAX = 4000; // an explanatory or teacher answer is longer
 const RECENT_MS = 12 * 3600_000;
-// Who you ask about the project, whatever they are doing: the analyst (the business), the tech lead
-// (the technical side) and the manager (the team and the plan). The others are asked about what they
-// are doing, so only while they are doing something.
-export const ADVISORS = new Set(['analyst', 'tl', 'manager']);
+// Who you ask about the project, whatever they are doing: the manager, the orchestrator (the business,
+// the technical side, the team and the plan). The others are asked about what they are doing, so only
+// while they are doing something.
+export const ADVISORS = new Set(['manager']);
 let seq = 0;
 
 export class AskDesk extends EventEmitter {
@@ -118,8 +118,8 @@ export class AskDesk extends EventEmitter {
     // what the archive knows about the question (with its ids, to cite them)
     const archive = this.store?.listKnowledge ? contextBlock(this.store, this.#question || '', { office: officeId, project: duty.cwd || null }) : '';
     if (archive) lines.push(archive);
-    // the tech lead: the repositories the question names, each one with what it is, uses and is used by
-    if (role === 'tl') { const named = techLeadContext(this.store, this.#question || ''); if (named) lines.push(named); }
+    // the manager: the repositories the question names, each one with what it is, uses and is used by
+    if (role === 'manager') { const named = techLeadContext(this.store, this.#question || ''); if (named) lines.push(named); }
     if (forked) return lines.join('\n');
     if (duty.title) lines.push(t('btw.ctxTask', { task: clip(duty.title, 200) }));
     if (duty.turn) lines.push(t('btw.ctxTurn', { role: t(`team.titles.${duty.turn}`) }));
@@ -147,8 +147,8 @@ export class AskDesk extends EventEmitter {
     return [
       t('btw.promptHead'),
       this.#context(officeId, duty, role, forked),
-      // how the one asked answers: the tech lead from the repositories, the PM about the product…
-      ['tl', 'manager', 'analyst'].includes(role) ? t(`people.persona.${role}`) : '',
+      // how the one asked answers: the manager, from the repositories, the plan and the team
+      role === 'manager' ? t('people.persona.manager') : '',
       t('btw.promptQuestion', { question }),
       t(`btw.${this.#style(officeId, role)}`, { lang: LANGUAGES[getLanguage()] || 'English' }),
     ].filter(Boolean).join('\n\n');
@@ -169,10 +169,11 @@ export class AskDesk extends EventEmitter {
     if (!question) return { ok: false, error: t('btw.empty') };
     const officeId = this.company.has(office) ? office : MAIN_OFFICE;
     if (this.running.has(officeId)) return { ok: false, error: t('btw.busy') };
-    const asked = defaultLook(role) && role !== 'po' ? role : null; // you are the PO: you do not ask yourself
+    // the tech lead, the analyst or the PO are gone: what was asked of them goes to the manager
+    const asked = defaultLook(role) ? role : RETIRED[role] ? 'manager' : null;
     // someone who is not working on anything has nothing to tell: who to go to instead (no agent runs)
     if (asked && !ADVISORS.has(asked) && !session && !subId && !this.company.get(officeId)?.working?.(asked)) {
-      return { ok: false, code: 'idle', role: asked, error: t('btw.idle', { name: this.#name(officeId, asked), analyst: this.#name(officeId, 'analyst'), tl: this.#name(officeId, 'tl'), manager: this.#name(officeId, 'manager') }) };
+      return { ok: false, code: 'idle', role: asked, error: t('btw.idle', { name: this.#name(officeId, asked), manager: this.#name(officeId, 'manager') }) };
     }
     const duty = this.onDuty(officeId, { session: typeof session === 'string' ? session : undefined, role: asked });
     if (!duty) return { ok: false, error: t('btw.noAgent') };
@@ -181,7 +182,7 @@ export class AskDesk extends EventEmitter {
     if (!cmd.error && !cmd.forked) cmd = askCommand(duty.harness, { question: prompt(false), session: duty.session, bin: duty.bin });
     if (cmd.error) return { ok: false, error: cmd.code === 'missing' ? t('err.notInstalled', { bin: cmd.bin }) : cmd.error };
 
-    role = asked || duty.turn || 'tl'; // who answers you (you, the PO, are the one asking)
+    role = asked || duty.turn || 'manager'; // who answers you (you are the one asking)
     const ask = {
       id: `btw-${Date.now().toString(36)}-${++seq}`, office: officeId, agent: duty.harness, agentId: duty.agentId, session: duty.session, cwd: duty.cwd,
       question: clip(question, 600), answer: null, status: 'asking', error: null, from: clip(from || t('events.you'), 30), forked: !!cmd.forked, role, createdAt: Date.now(),

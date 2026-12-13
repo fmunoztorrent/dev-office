@@ -3,17 +3,18 @@
 import './es.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createSim, assignees, PRODUCT, TECH, TEAM, UNICORN, SKULL, PIZZA, rainbowPixels, DINING, DINING_SEATS, RACK, SOFA, TV, HOT_DESKS, BATHROOM, ELEVATOR, OFFICE_DOOR, TAG_MS, SAY, readMs } from '../public/sim.js';
+import { createSim, assignees, TECH, WORKERS, LINGER_MS, SPOT, TEAM, UNICORN, SKULL, PIZZA, rainbowPixels, DINING, DINING_SEATS, RACK, SOFA, TV, HOT_DESKS, BATHROOM, ELEVATOR, OFFICE_DOOR, TAG_MS, SAY, readMs } from '../public/sim.js';
 import { Screen } from '../tui/screen.js';
 import { computeLayout, drawFrame } from '../tui/view.js';
 
 /** An office with its own clock and randomness: runs minutes in milliseconds, always the same. */
 const CLEAR = { kind: 'clear', clouds: 0.05, precip: 0, wind: 5, temp: 20, lat: -33.45, lon: -70.65, sunrise: 7, sunset: 20, source: 'test' };
-function office(seed = 7, { hour = 10, weather = CLEAR } = {}) {
+// present: the workers start in the office and stay (office life); { present: false } to see them come and go
+function office(seed = 7, { hour = 10, weather = CLEAR, present = true, linger = present ? Infinity : LINGER_MS } = {}) {
   let t = 0;
   const random = () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
   const morning = new Date(2026, 9, 16, Math.floor(hour), Math.round((hour % 1) * 60)).getTime(); // fixed time: lunch does not depend on when the tests run
-  const sim = createSim({ clock: () => t, random, wall: () => morning + t });
+  const sim = createSim({ clock: () => t, random, wall: () => morning + t, present, linger });
   sim.setWeather(weather); // the weather, fixed: so it does not depend on the machine's time zone
   const said = [];
   for (const a of Object.values(sim.agents)) {
@@ -30,97 +31,98 @@ function office(seed = 7, { hour = 10, weather = CLEAR } = {}) {
   return { sim, said, run, now: () => t };
 }
 
-test('las NPC de producto se sientan juntas y cotorrean entre ellas', () => {
-  const seats = PRODUCT.map((id) => TEAM[id].seat);
-  assert.ok(seats.every((s) => s.y === seats[0].y) && Math.max(...seats.map((s) => s.x)) - Math.min(...seats.map((s) => s.x)) <= 240, 'escritorios contiguos');
+test('el manager es el único fijo: los trabajadores llegan por el ascensor cuando hay trabajo y se van tras un rato sin trabajo', () => {
+  const { sim, run } = office(3, { present: false });
+  const m = sim.agents.manager, be = sim.agents.backend;
+  assert.deepEqual(Object.keys(TEAM).sort(), ['backend', 'frontend', 'manager', 'qa']);
+  assert.deepEqual(WORKERS, ['backend', 'frontend', 'qa']);
+  run(5);
+  assert.ok(m.seated && !m.hidden, 'el manager está desde el principio');
+  for (const id of WORKERS) assert.ok(sim.agents[id].offsite && sim.agents[id].hidden && !sim.agents[id].seated, `${id} todavía no llega`);
+  // work for the backend: he comes up by the elevator and sits at his desk
+  sim.handle({ kind: 'tool_start', role: 'backend', tool: 'Edit', text: 'Editando api.js', ok: true });
+  assert.ok(!be.offsite && !be.hidden, 'llega');
+  assert.ok(Math.hypot(be.x - ELEVATOR.spot.x, be.y - ELEVATOR.spot.y) < 1, 'por el ascensor');
+  assert.equal(sim.elevator.doorAt, 5000, 'se abren las puertas');
+  run(40);
+  assert.ok(be.seated && be.x === TEAM.backend.seat.x, 'y se sienta en su escritorio');
+  assert.ok(sim.agents.frontend.offsite && sim.agents.qa.offsite, 'los que no tienen trabajo no vienen');
+  assert.ok(sim.journal.some((j) => j.kind === 'arrive' && j.who === 'backend'));
+  sim.handle({ kind: 'turn_end', role: 'backend', text: 'Listo' });
+  // a while without work: he says goodbye and goes home by the elevator
+  run(LINGER_MS / 1000 + 60);
+  assert.ok(sim.journal.some((j) => j.kind === 'leave' && j.who === 'backend'), 'se va');
+  assert.ok(be.offsite && be.hidden, 'ya no está');
+  assert.ok(!m.offsite && !m.hidden, 'el manager se queda');
+  // more work: back again
+  sim.handle({ kind: 'thinking', role: 'backend', text: 'Pensando' });
+  run(40);
+  assert.ok(be.seated && !be.offsite, 'vuelve con trabajo');
+  assert.equal(sim.journal.filter((j) => j.kind === 'arrive' && j.who === 'backend').length, 2);
+});
+
+test('trabajando no se va: mientras su turno sigue abierto, se queda aunque pase el rato', () => {
+  const { sim, run } = office(3, { present: false });
+  sim.handle({ kind: 'tool_start', role: 'qa', tool: 'Bash', text: 'Ejecutando npm test', ok: true, session: 's1' });
+  run(LINGER_MS / 1000 + 60, (i) => { if (i % 600 === 0) sim.handle({ kind: 'tool_start', role: 'qa', tool: 'Bash', text: 'Ejecutando npm test', ok: true, session: 's1' }); });
+  assert.ok(!sim.agents.qa.offsite, 'sigue en la oficina');
+  assert.ok(!sim.journal.some((j) => j.kind === 'leave'));
+});
+
+test('los que están en la oficina cotorrean entre ellos y con el manager', () => {
   const { sim, said, run } = office();
   run(10 * 60);
   const chats = sim.journal.filter((j) => j.kind === 'deskchat' || j.kind === 'gossip');
-  assert.ok(chats.length >= 4, `conversaron ${chats.length} veces`);
-  for (const c of chats) assert.ok([c.who, ...c.with].every((id) => PRODUCT.includes(id)), 'el cotorreo es entre ellas');
-  assert.ok(chats.some((c) => c.kind === 'deskchat') && chats.some((c) => c.kind === 'gossip'), 'desde el escritorio y juntándose');
-  // and they really do say things
-  assert.ok(said.filter((s) => PRODUCT.includes(s.who)).length >= 8);
+  assert.ok(chats.length >= 2, `conversaron ${chats.length} veces`);
+  for (const c of chats) assert.ok([c.who, ...c.with].every((id) => [...TECH, 'manager'].includes(id)), 'el cotorreo es del equipo');
+  assert.ok(said.length >= 8);
 });
 
-test('la diseñadora salta e imagina unicornios y arcoíris', () => {
-  const { sim, said, run } = office(11);
-  let jumps = 0;
-  let lastJump = 0;
-  run(12 * 60, () => {
-    const d = sim.agents.designer;
-    if (d.jumpUntil !== lastJump) { lastJump = d.jumpUntil; jumps++; }
-  });
-  const dreams = sim.journal.filter((j) => j.kind === 'dream' && j.who === 'designer');
-  assert.ok(dreams.some((d) => d.dream === 'unicorn'), 'unicornio');
-  assert.ok(dreams.some((d) => d.dream === 'rainbow'), 'arcoíris');
-  assert.ok(dreams.length <= 14, `no vive soñando: ${dreams.length} en 12 minutos`);
-  assert.ok(jumps >= dreams.length, 'salta cuando se le ocurre algo');
-  assert.ok(said.some((s) => s.who === 'designer' && /🦄|🌈/.test(s.text)));
-  assert.ok(dreams.every((d) => d.dream === 'unicorn' || d.dream === 'rainbow'));
-});
-
-test('un requerimiento: la PO se lo lleva al manager y él lo reparte según la tarea', () => {
-  const { sim, said, run } = office(3);
+test('un requerimiento: el manager lo lee en la pizarra, llama a quien le toca y se lo reparte', () => {
+  const { sim, said, run } = office(3, { present: false });
   run(5);
   sim.handle({ kind: 'dispatch', text: 'Para Claude Code: Nueva pantalla de pagos con su endpoint' });
   sim.handle({ kind: 'task', text: 'Nueva pantalla de pagos con su endpoint' }); // the same request, reported by the agent
-  let poAtManager = false;
-  let managerAtDevs = new Set();
-  run(70, () => {
-    const po = sim.agents.po, m = sim.agents.manager;
-    if (!po.seated && Math.hypot(po.x - (TEAM.manager.seat.x - 70), po.y - (TEAM.manager.seat.y - 6)) < 4) poAtManager = true;
+  let atBoard = false;
+  const managerAtDevs = new Set();
+  run(90, () => {
+    const m = sim.agents.manager;
+    if (!m.seated && Math.hypot(m.x - (SPOT.board.x - 70), m.y - SPOT.board.y) < 4) atBoard = true;
     for (const r of ['frontend', 'backend']) if (!m.seated && Math.hypot(m.x - (TEAM[r].seat.x + 62), m.y - (TEAM[r].seat.y - 6)) < 4) managerAtDevs.add(r);
   });
   const reqs = sim.journal.filter((j) => j.kind === 'requirement');
   assert.equal(reqs.length, 1, 'el encargo y el prompt del agente son un solo requerimiento');
   assert.deepEqual(reqs[0].to, ['frontend', 'backend']);
-  assert.ok(poAtManager, 'la PO fue al escritorio del manager');
+  assert.ok(atBoard, 'el manager lo lee en la pizarra');
+  assert.deepEqual(sim.journal.filter((j) => j.kind === 'arrive').map((j) => j.who).sort(), ['backend', 'frontend'], 'los llamó y llegaron');
+  assert.ok(sim.agents.qa.offsite, 'a QA no le toca');
   assert.deepEqual([...managerAtDevs].sort(), ['backend', 'frontend'], 'el manager fue a cada uno');
   assert.deepEqual(sim.journal.filter((j) => j.kind === 'assign').map((j) => j.with[0]), ['frontend', 'backend']);
-  assert.ok(said.some((s) => s.who === 'po' && /Marco, nuevo requerimiento/.test(s.text)));
   assert.ok(said.some((s) => s.who === 'manager' && /Lucía, esto es para ti/.test(s.text)));
-  assert.ok(sim.agents.po.seated && sim.agents.manager.seated, 'y vuelven a sus puestos');
+  assert.ok(sim.agents.manager.seated && sim.agents.frontend.seated && sim.agents.backend.seated, 'y quedan en sus puestos');
 });
 
-test('la PO eres tú: el agente va a tu escritorio a pedirte el OK y a hacerte sus preguntas', () => {
+test('lo que el agente te pide lo trae el manager a la pizarra, con la mano arriba', () => {
   const { sim, said, run } = office(5);
-  const m = sim.agents.manager, po = sim.agents.po;
-  const atYourDesk = () => !m.seated && Math.hypot(m.x - (TEAM.po.seat.x + 62), m.y - (TEAM.po.seat.y - 6)) < 4;
-  // even if you were away from your desk for a while: you go back to it
-  po.goTo(SOFA.side).wait(120_000).goHome();
-  run(6);
-  assert.ok(!po.seated, 'te habías ido al sofá');
+  const m = sim.agents.manager;
+  const atBoard = () => !m.seated && Math.hypot(m.x - (SPOT.board.x - 70), m.y - SPOT.board.y) < 4;
   sim.handle({ kind: 'waiting', role: 'manager', text: 'Claude necesita permiso para usar Bash' });
   sim.handle({ kind: 'waiting', role: 'manager', text: 'Claude necesita permiso para usar Bash' }); // a repeated notice
   let went = false;
-  run(20, () => { if (atYourDesk()) went = true; });
-  assert.ok(went, 'Marco fue a tu escritorio');
-  assert.ok(po.seated, 'y tú volviste a él');
-  assert.equal(said.filter((s) => s.who === 'manager' && /¿me das el OK/.test(s.text)).length, 1, 'una sola vez');
-  assert.ok(said.some((s) => s.who === 'manager' && /Sofía, ¿me das el OK\?/.test(s.text)));
+  run(20, () => { if (atBoard()) went = true; });
+  assert.ok(went, 'Marco fue a la pizarra');
+  assert.equal(said.filter((s) => s.who === 'manager' && /Necesitamos tu OK/.test(s.text)).length, 1, 'una sola vez');
   assert.ok(m.handUp && sim.banner?.tone === 'warn', 'y espera tu OK con la mano arriba');
   run(10);
-  sim.handle({ kind: 'tool_start', role: 'manager', tool: 'AskUserQuestion', text: 'Te pregunta: ¿Postgres o SQLite?' });
-  assert.ok(!m.handUp, 'tu respuesta lo destrabó');
+  sim.handle({ kind: 'tool_start', role: 'backend', tool: 'AskUserQuestion', text: 'Te pregunta: ¿Postgres o SQLite?' });
   went = false;
-  run(15, () => { if (atYourDesk()) went = true; });
+  run(15, () => { if (atBoard()) went = true; });
   assert.ok(went, 'y vuelve con la pregunta');
-  assert.ok(said.some((s) => s.who === 'manager' && /Sofía, te tengo una pregunta/.test(s.text)));
-  assert.equal(sim.agents.po.state === 'working', false, 'tú no te pones a trabajar');
+  assert.ok(said.some((s) => s.who === 'backend' && /Te tengo una pregunta/.test(s.text)), 'quien pregunta lo dice');
+  assert.ok(said.some((s) => s.who === 'manager' && /El agente te pregunta algo/.test(s.text)));
 });
 
-test('la PO eres tú: cotorrea, pero no lleva ideas al backlog ni contesta alcances por su cuenta', () => {
-  const { sim, run } = office(11);
-  for (let i = 0; i < 8; i++) { sim.handle({ kind: 'phase', role: 'tl', phase: 'arquitectura', text: 'módulo de pagos' }); run(90); }
-  const j = sim.journal;
-  assert.ok(j.some((x) => ['gossip', 'deskchat'].includes(x.kind) && [x.who, ...(x.with || [])].includes('po')), 'cotorrea con el resto');
-  assert.ok(j.some((x) => x.kind === 'archchat'), 'el TL sí va donde producto');
-  assert.ok(!j.some((x) => x.kind === 'archchat' && x.with.includes('po')), 'pero no a preguntarte el alcance');
-  assert.ok(!j.some((x) => x.kind === 'idea' && x.who === 'po'), 'ni llevas ideas que no diste');
-});
-
-test('trabajando, los técnicos a veces van a consultar al TL (no siempre)', () => {
+test('trabajando, los técnicos a veces van a consultar al manager (no siempre)', () => {
   const { sim, said, run } = office(5);
   // Diego and Andrés work all the time; Lucía does nothing
   run(10 * 60, (i) => {
@@ -131,13 +133,13 @@ test('trabajando, los técnicos a veces van a consultar al TL (no siempre)', () 
   });
   const consults = sim.journal.filter((j) => j.kind === 'consult');
   const by = (id) => consults.filter((c) => c.who === id).length;
-  assert.ok(by('backend') >= 2 && by('qa') >= 2, `Diego ${by('backend')}, Andrés ${by('qa')}`);
+  assert.ok(by('backend') >= 1 && by('qa') >= 1, `Diego ${by('backend')}, Andrés ${by('qa')}`);
   assert.ok(by('backend') <= 10 && by('qa') <= 10, 'a veces, no a cada rato');
   assert.equal(by('frontend'), 0, 'quien no trabaja no tiene dudas');
   assert.ok(consults.every((c) => TECH.includes(c.who)));
-  // the TL answers
-  assert.ok(said.filter((s) => s.who === 'tl').length >= consults.length);
-  assert.ok(said.some((s) => s.who === 'backend' && /^Tomás, /.test(s.text)));
+  // the manager answers
+  assert.ok(said.filter((s) => s.who === 'manager').length >= consults.length);
+  assert.ok(said.some((s) => s.who === 'backend' && /^Marco, /.test(s.text)));
 });
 
 test('QA a veces sueña con calaveras y los devs con pizza (con su factor de azar)', () => {
@@ -148,7 +150,7 @@ test('QA a veces sueña con calaveras y los devs con pizza (con su factor de aza
   for (const dev of ['backend', 'frontend']) assert.ok(dreams(dev).length >= 1 && dreams(dev).every((d) => d.dream === 'pizza'), `${dev}: ${dreams(dev).length}`);
   // sometimes: not all the time, and not everyone at the same pace
   for (const who of ['qa', 'backend', 'frontend']) assert.ok(dreams(who).length <= 14, `${who} soñó ${dreams(who).length} veces en 30 minutos`);
-  assert.ok(dreams('analyst').length === 0 && dreams('po').length === 0);
+  assert.equal(dreams('manager').length, 0);
   assert.ok(said.some((s) => s.who === 'qa' && /💀/.test(s.text)) && said.some((s) => s.who === 'backend' && /🍕/.test(s.text)));
   for (const sprite of [SKULL, PIZZA]) assert.ok(sprite.every((row) => row.length === sprite[0].length));
 });
@@ -170,13 +172,13 @@ test('a las 13:00 el equipo se va a almorzar al comedor (salvo quien está traba
   });
   assert.ok(sim.journal.some((j) => j.kind === 'lunch'), 'a las 13:00 salen a almorzar');
   assert.ok(sim.lunch, 'siguen almorzando');
-  assert.equal(maxAtTables, 7, 'todos sentados a la mesa del comedor…');
+  assert.equal(maxAtTables, 3, 'todos sentados a la mesa del comedor…');
   assert.deepEqual(crossed, [], 'nadie camina por encima de la mesa');
-  // product and the manager, behind the table (facing us); the technical team, in front (from behind)
-  for (const id of ['po', 'analyst', 'designer', 'manager']) assert.ok(sim.agents[id].diningSeat?.row === 'back' && !sim.agents[id].back, id);
-  for (const id of ['frontend', 'qa', 'tl']) assert.ok(sim.agents[id].diningSeat?.row === 'front' && sim.agents[id].back, id);
+  // the manager, behind the table (facing us); the workers, in front (from behind)
+  assert.ok(sim.agents.manager.diningSeat?.row === 'back' && !sim.agents.manager.back);
+  for (const id of ['frontend', 'qa']) assert.ok(sim.agents[id].diningSeat?.row === 'front' && sim.agents[id].back, id);
   assert.ok(!sim.agents.backend.perch && sim.agents.backend.food === '🥪', '…menos Diego, que el agente lo tiene trabajando');
-  assert.ok(foods.has('🍕') && foods.has('🥗'));
+  assert.ok(foods.has('🍕') && foods.has('🍝'));
   assert.ok(said.some((s) => s.who === 'manager' && /almorzar|comer|almuerzo/i.test(s.text)));
   // if the agent needs her, Lucía leaves lunch and goes back to her spot
   sim.handle({ kind: 'tool_start', role: 'frontend', tool: 'Edit', text: 'Editando App.vue', ok: true });
@@ -191,7 +193,7 @@ test('a las 13:00 el equipo se va a almorzar al comedor (salvo quien está traba
 
 test('el baño es una sala: entran caminando, dos cubículos, fila en el pasillo, se lavan las manos y todos vuelven', () => {
   const { sim, said, run } = office(8);
-  for (const id of ['po', 'qa', 'manager']) sim.agents[id].mind.bladder = 1.7; // all three need it at the same time
+  for (const id of ['frontend', 'qa', 'manager']) sim.agents[id].mind.bladder = 1.7; // all three need it at the same time
   let maxInside = 0, maxLine = 0, walkedIn = false, atSink = false;
   run(90, () => {
     maxInside = Math.max(maxInside, Object.values(sim.agents).filter((a) => a.hidden).length);
@@ -216,15 +218,6 @@ test('el baño es una sala: entran caminando, dos cubículos, fila en el pasillo
   assert.ok(s2.journal.filter((j) => j.kind === 'bathroom').length >= 4);
 });
 
-test('el arquitecto a veces va a conversar con producto', () => {
-  const { sim, said, run } = office(13);
-  run(15 * 60);
-  const chats = sim.journal.filter((j) => j.kind === 'archchat');
-  assert.ok(chats.length >= 2 && chats.length <= 12, `${chats.length} conversaciones`);
-  assert.ok(chats.every((c) => c.who === 'tl' && PRODUCT.includes(c.with[0])));
-  assert.ok(said.some((s) => s.who === 'tl' && /^(Sofía|Valentina|Camila), |¿De dónde|¿Qué reglas|spike|Esa animación|design system/.test(s.text)));
-});
-
 test('a veces el servidor se incendia y el equipo técnico lo apaga y lo repara', () => {
   const { sim, said, run } = office(21);
   run(5);
@@ -241,8 +234,8 @@ test('a veces el servidor se incendia y el equipo técnico lo apaga y lo repara'
   assert.equal(sim.fire, null);
   assert.equal(sim.extinguisher, 'floor', 'y lo devolvió');
   const repaired = sim.journal.find((j) => j.kind === 'repaired');
-  assert.ok(repaired && repaired.who === 'backend' && repaired.with.includes('tl'));
-  assert.ok(said.some((s) => s.who === 'po' && /Fuego/.test(s.text)) && said.some((s) => s.who === 'backend' && /arriba/.test(s.text)));
+  assert.ok(repaired && repaired.who === 'backend' && repaired.with.includes('frontend') && !repaired.with.includes('manager'));
+  assert.ok(said.some((s) => s.who === 'manager' && /al rack/.test(s.text)) && said.some((s) => s.who === 'backend' && /arriba/.test(s.text)));
   assert.ok(sim.particles.length >= 0 && Object.values(sim.agents).every((a) => a.seated), 'todos de vuelta');
   assert.ok(sim.particles.every((p) => p.y < 600));
   // and on its own, by chance: in an hour it happens at some point, but not all the time
@@ -305,19 +298,7 @@ test('lo que hace el harness se ve en la oficina: el subagente de backend teclea
   assert.ok(sim.journal.some((j) => j.kind === 'consult' && j.who === 'backend') || diego.mind.doubt >= 0.9 || sim.journal.some((j) => j.kind === 'fire'), 'quedó con dudas');
 });
 
-test('lo que hace el harness se ve en la oficina: arquitectura → el TL va donde producto; diseño → la diseñadora sueña', () => {
-  const { sim, said, run } = office(23);
-  run(3);
-  sim.handle({ kind: 'phase', role: 'tl', phase: 'arquitectura', text: 'diseño del módulo de pagos' });
-  run(40);
-  const chat = sim.journal.find((j) => j.kind === 'archchat');
-  assert.ok(chat && ['analyst', 'designer'].includes(chat.with[0]), JSON.stringify(chat)); // not you, the PO
-  assert.ok(said.some((s) => s.who === 'tl' && /volumen|reglas de negocio|mockups/.test(s.text)));
-  sim.agents.designer.mind.dream = 0;
-  sim.handle({ kind: 'phase', role: 'designer', phase: 'ux', text: 'flujo de pago' });
-  run(25);
-  assert.ok(sim.journal.some((j) => j.kind === 'dream' && j.who === 'designer' && j.t > 43_000));
-  // finishing the task: celebration and, sometimes, pizza
+test('lo que hace el harness se ve en la oficina: al terminar la tarea, festejo y a veces pizza', () => {
   const { sim: s2, run: run2 } = office(3);
   run2(3);
   s2.handle({ kind: 'done', text: 'Pagos listos' });
@@ -341,13 +322,13 @@ test('el fin de turno se dibuja tranquilo: sin festejo, sin confetti, el persona
 test('el fin de un subagente no festeja: nota chica de subtarea, sin confetti y sin saltos', () => {
   const { sim, said, run } = office(17);
   run(3);
-  const analyst = sim.agents.analyst;
+  const analyst = sim.agents.qa;
   const jumpBefore = analyst.jumpUntil;
-  sim.handle({ kind: 'subagent_end', role: 'analyst', subId: 's', text: 'x' });
+  sim.handle({ kind: 'subagent_end', role: 'qa', subId: 's', text: 'x' });
   assert.ok(!sim.particles.some((p) => p.kind === 'confetti'), 'sin confetti: el festejo grande es del merge');
   assert.ok(sim.particles.some((p) => p.kind === 'check'), 'una notita chica con ✔ (check)');
   assert.equal(analyst.jumpUntil, jumpBefore, 'no salta: terminó una subtarea, no el cierre');
-  assert.ok(said.some((s) => s.who === 'analyst' && /✔/.test(s.text)), 'el diálogo conserva el ✔ de subtarea');
+  assert.ok(said.some((s) => s.who === 'qa' && /✔/.test(s.text)), 'el diálogo conserva el ✔ de subtarea');
 });
 
 test('release y done festejan distinto: 🚀 el deploy real, 🎉 el merge', () => {
@@ -364,9 +345,9 @@ test('release y done festejan distinto: 🚀 el deploy real, 🎉 el merge', () 
 
 test('a quién le toca cada requerimiento', () => {
   assert.deepEqual(assignees('Arreglar el bug del login'), ['backend', 'qa']);
-  assert.deepEqual(assignees('Cambiar la paleta y el logo'), ['designer']);
+  assert.deepEqual(assignees('Cambiar la paleta y el logo'), ['frontend']);
   assert.deepEqual(assignees('Nueva página de perfil'), ['frontend']);
-  assert.deepEqual(assignees('Investigar opciones de arquitectura'), ['tl']);
+  assert.deepEqual(assignees('Investigar opciones de arquitectura'), ['backend']);
 });
 
 test('reset deja a todos en su puesto, sin conversaciones ni sueños', () => {
@@ -389,7 +370,7 @@ test('la terminal dibuja el unicornio y el arcoíris', () => {
   const L = computeLayout(280, 70); // large: the dream in pixel art (when small it goes as an emoji)
   const model = { selected: null, log: [], sessions: new Map(), connection: { ok: true, label: '' }, endpoints: [], tasks: { tasks: [], agents: [] }, pipelines: [], targets: [] };
   const render = (kind) => {
-    sim.agents.designer.dream = { kind, start: now() - 1000, until: now() + 10_000 };
+    sim.agents.frontend.dream = { kind, start: now() - 1000, until: now() + 10_000 };
     const scr = new Screen({ colorMode: 'truecolor' });
     scr.resize(280, 70);
     drawFrame(scr, L, sim, model, now());
@@ -402,7 +383,7 @@ test('la terminal dibuja el unicornio y el arcoíris', () => {
   // in a small terminal, as an emoji
   const small = new Screen({ colorMode: 'truecolor' });
   small.resize(100, 30);
-  sim.agents.designer.dream = { kind: 'unicorn', start: now() - 1000, until: now() + 10_000 };
+  sim.agents.frontend.dream = { kind: 'unicorn', start: now() - 1000, until: now() + 10_000 };
   drawFrame(small, computeLayout(100, 30), sim, model, now());
   assert.match(small.flush(), /🦄/);
   assert.ok(rainbowPixels(6).length > 20);
@@ -464,7 +445,7 @@ test('la tele: se sientan en el sofá de espaldas, sin atravesar la tele, y vuel
 test('mientras el agente espera tu OK, uno se toma un café y otro se pone a ver tele', () => {
   const { sim, run } = office(9);
   run(2);
-  sim.handle({ kind: 'waiting', role: 'tl', text: '¿Apruebas el plan?' });
+  sim.handle({ kind: 'waiting', role: 'manager', text: '¿Apruebas el plan?' });
   run(10);
   const tv = sim.journal.find((j) => j.kind === 'tv');
   assert.ok(tv && /esperan tu OK/.test(tv.text));
@@ -487,10 +468,10 @@ test('las charlas hablan de lo que pasa: quién hace qué, cómo va el tablero y
   for (let i = 0; i < 12; i++) {
     sim.handle({ kind: 'tool_start', role: 'backend', tool: 'Bash', text: 'Corriendo los tests' });
     if (i === 6) sim.handle({ kind: 'tool_end', role: 'frontend', tool: 'Edit', ok: false, text: 'Falló' });
-    for (const id of ['analyst', 'designer', 'po']) sim.agents[id].mind.social = 2;
+    for (const id of ['manager', 'qa']) sim.agents[id].mind.social = 2;
     run(20);
   }
-  const chat = said.filter((s) => ['analyst', 'designer', 'po'].includes(s.who)).map((s) => s.text);
+  const chat = said.filter((s) => ['manager', 'qa'].includes(s.who)).map((s) => s.text);
   assert.ok(chat.some((x) => /Diego anda corriendo los tests|Vamos 1 de 2 en el tablero/.test(x)), chat.join(' | '));
   assert.ok(!chat.some((x) => /\$ /.test(x)), 'nunca un comando');
 });
@@ -559,7 +540,7 @@ test('al terminar el turno del agente se van sus nuevos, aunque el fin de un sub
 
 test('nadie atraviesa paredes: al pasillo y al baño se entra sólo por sus puertas, y cada uno vuelve a su puesto', () => {
   const { sim, run } = office(21);
-  for (const id of ['po', 'qa', 'manager', 'designer']) sim.agents[id].mind.bladder = 1.7;
+  for (const id of ['frontend', 'qa', 'manager']) sim.agents[id].mind.bladder = 1.7;
   for (const [subId, role] of [['n1', 'backend'], ['n2', 'qa']]) sim.handle({ kind: 'subagent_start', role, subId, text: subId });
   const last = new Map();
   const bad = [];
@@ -573,17 +554,17 @@ test('nadie atraviesa paredes: al pasillo y al baño se entra sólo por sus puer
     }
   });
   assert.deepEqual(bad, []);
-  assert.ok(sim.journal.filter((j) => j.kind === 'bathroom').length >= 4);
+  assert.ok(sim.journal.filter((j) => j.kind === 'bathroom').length >= 3);
   run(60);
   for (const a of Object.values(sim.agents)) assert.ok(a.seated || a.queue.length, `${a.id} volvió`);
 });
 
-test('las de producto a veces van juntas al baño a cuchichear frente al espejo', () => {
+test('a veces van de a dos al baño a cuchichear frente al espejo', () => {
   const { sim, said, run } = office(5);
   run(40 * 60);
   const whispers = sim.journal.filter((j) => j.kind === 'bathgossip');
   assert.ok(whispers.length >= 1, 'cuchichean en el baño');
-  assert.ok(said.some((s) => PRODUCT.includes(s.who) && s.text.startsWith('🤫')), 'en voz baja');
+  assert.ok(said.some((s) => s.text.startsWith('🤫')), 'en voz baja');
 });
 
 test('el ánimo sale de señales reales: errores seguidos estresan a quien los cometió; un acierto se lo pasa', () => {
@@ -616,7 +597,7 @@ test('el ánimo sale de señales reales: con poco contexto el manager y quien tr
   run(1);
   assert.equal(sim.agents.manager.tired, true);
   assert.equal(sim.agents.frontend.tired, true, 'quien trabaja también');
-  assert.equal(sim.agents.analyst.tired, false, 'quien no, no');
+  assert.equal(sim.agents.qa.tired, false, 'quien no, no');
   sim.setContext(0.1);
   assert.equal(said.filter((s) => s.who === 'manager' && /contexto/.test(s.text)).length, 1, 'lo dice una vez');
   sim.setContext(0.9); // compacted
@@ -668,7 +649,7 @@ test('una herramienta que falla no deja al personaje "bloqueado"', () => {
 
 test('una burbuja dura lo que se tarda en leerla, y una línea nueva no borra la anterior sin dejarla leer', () => {
   const { sim, run } = office();
-  const tl = sim.agents.tl;
+  const tl = sim.agents.backend;
   run(1);
   // the time to read: a long line stays longer, never less than what it asks for, and not forever
   assert.ok(readMs('Listo') < readMs('Revisé el flujo de pago completo y encontré dos casos sin test'));

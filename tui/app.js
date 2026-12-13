@@ -217,7 +217,7 @@ export function runTui({ feed, endpoints = [], colorMode = detectColorMode(), no
             const q = text.replace(/^\/?btw\b[:,]?\s*/i, '').trim();
             if (q) send({ type: 'ask', text: q, role: model.selected || undefined, from: 'Terminal' }, t('tui.flash.asked'));
             else flash(t('ui.btwUsage'));
-          } else if (text && model.selected && model.selected !== 'po' && (/\?\s*$/.test(text) || /^\s*¿/.test(text))) {
+          } else if (text && model.selected && (/\?\s*$/.test(text) || /^\s*¿/.test(text))) {
             // a question to a character: the agent answers about that character's project and task
             send({ type: 'ask', text, role: model.selected, from: 'Terminal' }, t('tui.flash.asked'));
           } else if (text) send({ type: 'chat', text, role: model.selected || undefined, from: 'Terminal' }, t('tui.flash.sent'));

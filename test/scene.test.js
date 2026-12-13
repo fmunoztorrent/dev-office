@@ -60,7 +60,7 @@ test('la escena de un cuadro: datos planos con todo lo que se dibuja (la gente, 
   assert.deepEqual(scene.services, [{ id: 'web', status: 'running', name: 'vite' }]);
   assert.ok(scene.light && typeof scene.light.night === 'number', 'la luz del momento');
   assert.equal(personIn(scene, 'backend'), scene.team.backend);
-  assert.equal(peopleOf(scene).length, 8 + 3);
+  assert.equal(peopleOf(scene).length, 4 + 3);
   // a copy: changing the scene does not touch the simulation
   scene.team.backend.x = -999;
   assert.notEqual(sim.agents.backend.x, -999);

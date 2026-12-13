@@ -8,7 +8,7 @@ For the representation to be right —for the backend subagent to sit at the bac
 
 ## The decoupling, in one sentence
 
-**The office knows only its 10 roles; the harness declares which role each of its agents maps to.** The harness's name never enters the office's code: there is no table on the server saying "such-agent is backend". Each harness sets that mapping, in the frontmatter of its own agent files, and it travels to the office as data.
+**The office knows only its 6 roles; the harness declares which role each of its agents maps to.** The harness's name never enters the office's code: there is no table on the server saying "such-agent is backend". Each harness sets that mapping, in the frontmatter of its own agent files, and it travels to the office as data.
 
 This has a practical consequence: adding a harness is not done by editing the office. It is done by declaring the mapping on the harness's side.
 
@@ -28,27 +28,23 @@ You are the agent that... (system prompt)
 ```
 
 - Exact field: `role:`
-- Accepted values (the game's 10 roles): `po`, `analyst`, `manager`, `tl`, `qa`, `backend`, `frontend`, `designer`, `devops`, `security`. The last two are the visiting specialists: they have no desk and come up to the office while their work lasts.
-- **The PO is the user** (they give the orders), so a subagent never plays it: `role: po` is drawn as `analyst`.
+- Accepted values (the game's 6 roles): `manager`, `backend`, `frontend`, `qa`, `devops`, `security`. The last two are the visiting specialists: they have no desk and come up to the office while their work lasts.
+- **The retired roles still work:** `po` and `analyst` are drawn as `manager`, `tl` as `backend` and `designer` as `frontend`. The user gives the orders; the manager orchestrates.
 - If the field is missing or has an unknown value, nothing breaks: the office falls back to its heuristic (below).
 - Codex agents are TOML: `role = "backend"`, or a `# role: backend` comment if your Codex version rejects unknown keys.
 
-This document is the **canonical source** of the contract: the list of the 10 roles, the aliases each one accepts, the precedence rule and what happens with an empty or broken declaration. The **Dev Team Office: connect a harness** skill (`dev-team-office-config`, installed by `setup`) runs the procedure step by step and points here for the full contract.
+This document is the **canonical source** of the contract: the list of the 6 roles, the aliases each one accepts, the precedence rule and what happens with an empty or broken declaration. The **Dev Team Office: connect a harness** skill (`dev-team-office-config`, installed by `setup`) runs the procedure step by step and points here for the full contract.
 
 ### Aliases `normRole` accepts
 
-Besides the 10 values, English and Spanish aliases are accepted. The harness can write any of these and the value is normalized to the role:
+Besides the 6 values, English and Spanish aliases are accepted. The harness can write any of these and the value is normalized to the role:
 
 | Role | Accepted aliases |
 |---|---|
-| `tl` | `arquitecto`, `arquitecta`, `architect`, `tech-lead`, `techlead`, `lead`, `reviewer` |
 | `qa` | `tester`, `test`, `testing`, `calidad` |
-| `analyst` | `analista`, `ba`, `business` |
-| `manager` | `pm`, `project-manager`, `scrum` |
-| `po` (drawn as `analyst`: the PO is the user) | `product-owner`, `producto`, `product` |
-| `backend` | `be`, `back` |
-| `frontend` | `fe`, `front` |
-| `designer` | `diseñador`, `diseñadora`, `disenador`, `disenadora`, `design`, `ux` |
+| `manager` | `pm`, `project-manager`, `scrum`; the retired `po` (`product-owner`, `producto`, `product`) and `analyst` (`analista`, `ba`, `business`) |
+| `backend` | `be`, `back`; the retired `tl` (`arquitecto`, `arquitecta`, `architect`, `tech-lead`, `techlead`, `lead`, `reviewer`) |
+| `frontend` | `fe`, `front`; the retired `designer` (`diseñador`, `diseñadora`, `disenador`, `disenadora`, `design`, `ux`) |
 | `devops` | `sre`, `ops`, `infra`, `infrastructure`, `infraestructura`, `platform`, `plataforma`, `site-reliability`, `cicd`, `ci-cd` |
 | `security` | `seguridad`, `sec`, `secops`, `appsec`, `infosec`, `ciberseguridad`, `cybersecurity`, `security-engineer` |
 
@@ -58,9 +54,9 @@ A subagent's resolution order is fixed:
 
 1. **The harness's learned/declared map**: what came out of the frontmatter's `role:` fields and, for subagents that declare no role, what their name says (`qa`, `architect`, `sdd-apply`…) or their description ("Runs the e2e tests" → `qa`). The project detection builds it (project agents win over global ones) and each session learns it from its folder, even if its agent does not report it. It wins.
 2. The text and name **heuristic**: the office tries the agent's name and the task's text against its rules.
-3. A **default** (`tl`) when nothing above resolves it.
+3. A **default** (`backend`) when nothing above resolves it.
 
-In other words: if a harness declares `role: designer`, that subagent lands in design **even if the task's text mentions an endpoint** (which the heuristic would read as `backend`). The declaration is authoritative.
+In other words: if a harness declares `role: frontend`, that subagent lands in frontend **even if the task's text mentions an endpoint** (which the heuristic would read as `backend`). The declaration is authoritative.
 
 If the harness has no subagent for a role at all, `join` fills it with the office team (see [installation.md](installation.md#if-your-agent-brings-no-team)).
 
@@ -205,7 +201,7 @@ Success: `PASS: N declared agents, ingested by the office` with exit code 0. It 
 
 ### Precedence, with a neutral name
 
-`power-sync` describes no role: without a declaration, the heuristic has nothing to hold on to. Declared `designer`, it wins even against a task text the heuristic would read as `backend`:
+`power-sync` describes no role: without a declaration, the heuristic has nothing to hold on to. Declared `frontend`, it wins even against a task text the heuristic would read as `backend`:
 
 ```bash
 cd "$(git rev-parse --show-toplevel)" && node --input-type=module -e '
@@ -219,13 +215,13 @@ const roleOf = (map, task) => {
   o.ingest("pi", { session: "s", cwd: "/x", kind: "tool_start", tool: "subagent_run", input: { agent: "power-sync", task } });
   return o.sessionSummary("s").subagents[0].role;
 };
-assert.equal(roleOf({ "power-sync": "designer" }, "crear endpoint de pagos"), "designer");
-assert.equal(roleOf({}, ""), "tl");
+assert.equal(roleOf({ "power-sync": "frontend" }, "crear endpoint de pagos"), "frontend");
+assert.equal(roleOf({}, ""), "backend");
 console.log("PASS: the declared role wins over the text heuristic");
 '
 ```
 
-Success: `PASS: the declared role wins over the text heuristic`. The first assertion proves `designer` beats a text asking for an endpoint; the second, that without a declaration and without a guiding text, `power-sync` falls to the default `tl`.
+Success: `PASS: the declared role wins over the text heuristic`. The first assertion proves `frontend` beats a text asking for an endpoint; the second, that without a declaration and without a guiding text, `power-sync` falls to the default `backend`.
 
 ## What declaring `role:` really gives you
 
@@ -235,9 +231,9 @@ It is worth saying plainly, because it is the most useful part of this guide:
 
 | Agent | Declaration | Task text | Role it resolves to |
 |---|---|---|---|
-| `power-sync` | — | — | `tl` (the default) |
-| `power-sync` | `role: backend` | — | `backend` |
-| `power-sync` | `designer` map | `"crear endpoint de pagos"` (the heuristic would say `backend`) | `designer` |
+| `power-sync` | — | — | `backend` (the default) |
+| `power-sync` | `role: qa` | — | `qa` |
+| `power-sync` | `frontend` map | `"crear endpoint de pagos"` (the heuristic would say `backend`) | `frontend` |
 
 The consequence is clear: if your harness names its agents with words that do not say the role (or is going to rename them), declaring `role:` is what makes the mapping stable. It is cheap (one line per agent) and it is the difference between "it works by luck today" and "it works because you said so".
 

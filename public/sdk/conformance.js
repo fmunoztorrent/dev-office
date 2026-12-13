@@ -55,7 +55,7 @@ export function sampleScenes() {
     t = 0;
     const sim = createSim({ clock: () => t, random, wall: () => new Date(2026, 9, 16, hour).getTime() + t });
     const run = (s) => { for (let i = 0; i < s * 20; i++) { t += 50; sim.step(0.05, t); } };
-    sim.handle({ kind: 'task', role: 'po', session: 's1', text: 'Pay by card' });
+    sim.handle({ kind: 'task', role: 'manager', session: 's1', text: 'Pay by card' });
     sim.handle({ kind: 'tool_start', role: 'sme', expert: { id: 'x1', name: 'Ana', skill: 'pci-dss' }, session: 's1', tool: 'Skill', badge: '🎓 pci-dss' });
     sim.handle({ kind: 'tool_start', role: 'devops', session: 's1', tool: 'Bash', text: 'Building the image' });
     sim.handle({ kind: 'tool_start', role: 'qa', session: 'main', tool: 'Edit', text: 'On their own' });

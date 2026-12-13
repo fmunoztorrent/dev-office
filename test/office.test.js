@@ -12,40 +12,41 @@ test('asigna roles según archivo, comando y descripción', () => {
   assert.equal(roleForTool('Edit', { file_path: 'src/components/Button.test.tsx' }), 'qa');
   assert.equal(roleForTool('Write', { file_path: 'tests/e2e/login.spec.ts' }), 'qa');
   assert.equal(roleForTool('Write', { file_path: 'src/server/db.ts' }), 'backend');
-  assert.equal(roleForTool('Write', { file_path: 'design/logo.svg' }), 'designer');
-  assert.equal(roleForTool('Read', { file_path: 'docs/requirements.md' }), 'analyst');
+  assert.equal(roleForTool('Write', { file_path: 'design/logo.svg' }), 'frontend'); // design is the frontend's
+  assert.equal(roleForTool('Read', { file_path: 'docs/requirements.md' }), 'manager'); // the analyst's, now the manager's
   assert.equal(roleForTool('Bash', { command: 'npm test' }), 'qa');
   assert.equal(roleForTool('Bash', { command: 'npx playwright test' }), 'qa');
-  assert.equal(roleForTool('Bash', { command: 'npx tsc --noEmit' }), 'tl');
-  assert.equal(roleForTool('Bash', { command: 'git commit -m "add tests"' }), 'tl');
-  assert.equal(roleForTool('WebSearch', { query: 'x' }), 'analyst');
+  assert.equal(roleForTool('Bash', { command: 'npx tsc --noEmit' }), 'backend'); // the TL's, now the backend's
+  assert.equal(roleForTool('Bash', { command: 'git commit -m "add tests"' }), 'backend');
+  assert.equal(roleForTool('WebSearch', { query: 'x' }), 'manager');
   assert.equal(roleForTool('edit', { filePath: 'app/page.vue' }), 'frontend'); // OpenCode usa filePath
-  assert.equal(roleForText('Escribir historias de usuario'), 'analyst'); // la PO eres tú
-  assert.equal(roleForText('', 'Explore'), 'analyst');
-  assert.equal(roleForText('Diseñar la paleta de colores'), 'designer');
+  assert.equal(roleForText('Escribir historias de usuario'), 'manager');
+  assert.equal(roleForText('', 'Explore'), 'manager');
+  assert.equal(roleForText('Diseñar la paleta de colores'), 'frontend');
   assert.equal(roleForText('Crear endpoint de pagos'), 'backend');
   assert.equal(roleForText('Escribir tests e2e del checkout'), 'qa');
-  assert.equal(roleForText('Revisar la arquitectura'), 'tl');
+  assert.equal(roleForText('Revisar la arquitectura'), 'backend');
   assert.equal(roleForText('', 'tester'), 'qa');
 });
 
-test('la PO eres tú: el agente nunca la juega, y lo que te pide llega a tu escritorio', () => {
+test('los roles que ya no están son del manager (o del backend, o del frontend), y lo que el agente te pide te lo trae el manager', () => {
   const o = new Office();
   const pi = (e) => o.ingest('pi', { session: 'po-1', cwd: '/p', ...e });
-  // what an agent would do as PO (criteria, acceptance) is the analyst's
-  assert.equal(pi({ kind: 'phase', role: 'po', phase: 'criteria', text: 'criterios del login' })[0].role, 'analyst');
-  assert.equal(pi({ kind: 'phase', role: 'product-owner', phase: 'accept' })[0].role, 'analyst');
-  assert.equal(roleForText('', 'sdd-proposal'), 'analyst');
+  // what an agent would do as PO or analyst (criteria, acceptance) is the manager's
+  assert.equal(pi({ kind: 'phase', role: 'po', phase: 'criteria', text: 'criterios del login' })[0].role, 'manager');
+  assert.equal(pi({ kind: 'phase', role: 'product-owner', phase: 'accept' })[0].role, 'manager');
+  assert.equal(pi({ kind: 'phase', role: 'tl', phase: 'review' })[0].role, 'backend');
+  assert.equal(roleForText('', 'sdd-proposal'), 'manager');
   pi({ kind: 'agent_roles', roles: { writer: 'po' } });
   const sub = pi({ kind: 'tool_start', tool: 'subagent_run', toolUseId: 'w1', input: { agent: 'writer', task: 'Historias del checkout', mode: 'task' } }).find((e) => e.kind === 'subagent_start');
-  assert.equal(sub.role, 'analyst', 'un subagente con role: po');
-  assert.equal(o.roles.po.status, 'idle', 'tú no estabas trabajando');
+  assert.equal(sub.role, 'manager', 'un subagente con role: po');
+  assert.deepEqual(Object.keys(o.roles).sort(), ['backend', 'devops', 'frontend', 'manager', 'qa', 'security']);
   // the agent asks you something: Marco brings you the question
   const [ask] = o.ingest('claude-code', cc({ hook_event_name: 'PreToolUse', tool_name: 'AskUserQuestion', tool_use_id: 'q1', tool_input: { questions: [{ question: '¿Postgres o SQLite?', header: 'DB', options: [] }] } }));
   assert.deepEqual([ask.role, ask.text], ['manager', 'Te pregunta: ¿Postgres o SQLite?']);
-  // what you do is the PO's, and the team answers you
-  assert.equal(pi({ kind: 'dispatch', agent: 'pi', text: 'Para Pi: login' })[0].role, 'po');
-  assert.equal(pi({ kind: 'btw', phase: 'ask', text: '¿qué falta?' })[0].role, 'tl');
+  // what you order goes through the manager, and he answers you
+  assert.equal(pi({ kind: 'dispatch', agent: 'pi', text: 'Para Pi: login' })[0].role, 'manager');
+  assert.equal(pi({ kind: 'btw', phase: 'ask', text: '¿qué falta?' })[0].role, 'manager');
 });
 
 test('Task + SubagentStart + SubagentStop + PostToolUse producen un solo inicio y un solo fin', () => {
@@ -57,7 +58,7 @@ test('Task + SubagentStart + SubagentStop + PostToolUse producen un solo inicio 
     cc({ hook_event_name: 'SubagentStop', agent_type: 'Explore', agent_id: 'a1' }),
     { ...pre, hook_event_name: 'PostToolUse', tool_response: {} },
   ].flatMap((p) => o.ingest('claude-code', p)).map((e) => `${e.kind}:${e.role}`);
-  assert.deepEqual(kinds, ['subagent_start:analyst', 'subagent_end:analyst']);
+  assert.deepEqual(kinds, ['subagent_start:manager', 'subagent_end:manager']);
 });
 
 test('subagentes en paralelo se cierran por tool_use_id', () => {
@@ -103,10 +104,10 @@ test('flujo por roles: el rol de turno se queda con las herramientas y RED no cu
   const o = new Office();
   const pi = (e) => o.ingest('pi', { session: 'p', ...e });
   const [arch] = pi({ kind: 'phase', role: 'arquitecto', phase: 'Architecture', text: 'API' });
-  assert.equal(arch.role, 'tl');
+  assert.equal(arch.role, 'backend'); // the architect (the TL) is the backend now
   assert.equal(arch.phase, 'arquitectura');
   const [red] = pi({ kind: 'phase', role: 'qa', phase: 'red' });
-  assert.equal(red.from, 'tl'); // implicit handover from whoever held the turn
+  assert.equal(red.from, 'backend'); // implicit handover from whoever held the turn
   const [fail] = pi({ kind: 'tool_end', tool: 'bash', input: { command: 'npm test' }, ok: false });
   assert.equal(fail.role, 'qa');
   assert.equal(fail.phase, 'red');
@@ -117,7 +118,7 @@ test('flujo por roles: el rol de turno se queda con las herramientas y RED no cu
   pi({ kind: 'phase', role: 'qa', phase: 'green' });
   const s = o.sessionSummary('p');
   assert.equal(s.errors, 0);
-  assert.deepEqual(s.flow.map((f) => `${f.role}:${f.phase}`), ['tl:arquitectura', 'qa:red', 'backend:implementa', 'qa:green']);
+  assert.deepEqual(s.flow.map((f) => `${f.role}:${f.phase}`), ['backend:arquitectura', 'qa:red', 'backend:implementa', 'qa:green']);
   assert.equal(s.turn, 'qa');
 });
 
@@ -186,14 +187,16 @@ test('el rol declarado por el agente manda sobre la heurística del nombre y del
     return o.sessionSummary('p').subagents[0].role;
   };
 
-  // 1) without a learned map, neither the name nor the text identify a role: it falls back to `tl`.
-  //    This case is what makes the test non-vacuous: it fails if someone infers `backend` from the name.
-  assert.equal(rolDe(null, 'hacer una tarea'), 'tl');
-  // 2) the map learned from the frontmatter resolves the role even if the text says nothing.
-  assert.equal(rolDe({ 'power-sync': 'backend' }, 'hacer una tarea'), 'backend');
+  // 1) without a learned map, neither the name nor the text identify a role: it falls back to `backend`.
+  assert.equal(rolDe(null, 'hacer una tarea'), 'backend');
+  // 2) the map learned from the frontmatter resolves the role even if the text says nothing
+  //    (qa: neither the fallback nor anything the name or the text suggest).
+  assert.equal(rolDe({ 'power-sync': 'qa' }, 'hacer una tarea'), 'qa');
   // 3) the declaration WINS over the text heuristic: `crear endpoint de pagos` classifies
-  //    as `backend`, but the agent declared itself `designer` and that is the character that shows up.
-  assert.equal(rolDe({ 'power-sync': 'designer' }, 'crear endpoint de pagos'), 'designer');
+  //    as `backend`, but the agent declared itself `frontend` and that is the character that shows up.
+  assert.equal(rolDe({ 'power-sync': 'frontend' }, 'crear endpoint de pagos'), 'frontend');
+  // 4) a retired role declared (designer) is the one that does its work now
+  assert.equal(rolDe({ 'power-sync': 'designer' }, 'crear endpoint de pagos'), 'frontend');
 });
 
 // What was seen with real Pi (gentle-pi): each subagent is another `pi` that loads the same extension and
@@ -258,7 +261,7 @@ test('la fase TDD de un subagente de QA sale de su etiqueta', () => {
 test('subagentes en paralelo: cada proceso se reconoce por la tarea que recibió', () => {
   const o = new Office();
   const pi = (e) => o.ingest('pi', { session: 'p', cwd: '/p', ...e });
-  pi({ kind: 'agent_roles', roles: { ux: 'designer', api: 'backend' } });
+  pi({ kind: 'agent_roles', roles: { ux: 'frontend', api: 'backend' } });
   pi({ kind: 'tool_start', tool: 'subagent_run', toolUseId: 'a', input: { agent: 'ux', task: 'Diseña la pantalla de pago', mode: 'background' } });
   pi({ kind: 'tool_start', tool: 'subagent_run', toolUseId: 'b', input: { agent: 'api', task: 'Crea POST /payments', mode: 'background' } });
   // in the background the tool returns right away: the subagent keeps working
@@ -267,7 +270,7 @@ test('subagentes en paralelo: cada proceso se reconoce por la tarea que recibió
   pi({ child: '9', kind: 'task', text: 'Crea POST /payments' });
   pi({ child: '8', kind: 'task', text: 'Diseña la pantalla de pago' });
   assert.equal(pi({ child: '9', kind: 'tool_start', tool: 'read', input: { path: 'public/pay.css' } })[0].role, 'backend');
-  assert.equal(pi({ child: '8', kind: 'tool_start', tool: 'bash', input: { command: 'npm test' } })[0].role, 'designer');
+  assert.equal(pi({ child: '8', kind: 'tool_start', tool: 'bash', input: { command: 'npm test' } })[0].role, 'frontend');
 });
 
 test('la lista de todo de gentle-pi va al tablero', () => {
@@ -333,7 +336,7 @@ test('los anuncios (dispatch y panes) no cambian el estado de ningún rol', () =
   assert.equal(o.roles.backend.status, 'working');
 
   pi({ kind: 'dispatch', agent: 'pi', text: 'Para Pi: nueva tarea' });
-  assert.equal(o.roles.po.status, 'idle', 'dispatch no pone a la PO a trabajar');
+  assert.equal(o.roles.manager.status, 'idle', 'dispatch no pone al manager a trabajar');
   assert.equal(o.roles.backend.status, 'working', 'y no toca lo que otro rol ya hace');
 
   pi({ kind: 'pane_open', role: 'qa', pane: 'w1:p7', text: 'tests en watch' });

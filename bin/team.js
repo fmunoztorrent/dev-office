@@ -17,7 +17,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { HARNESSES, harnessId, parseAgentFile, detectHarness, VISITOR_ROLES } from '../integrations/common/devteam.mjs';
+import { HARNESSES, harnessId, parseAgentFile, detectHarness, VISITOR_ROLES, normRole } from '../integrations/common/devteam.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TEAMS = path.join(ROOT, 'teams');
@@ -183,7 +183,8 @@ export function provisionTeam({ dir, harness, team = DEFAULT_PACK, from } = {}) 
   const covered = new Set(have.map((x) => x.role));
   const ours = new Set(Object.values(pack.roles || {}).map((r) => r.agent));
   const own = have.some((x) => !ours.has(x.name)); // it brings a team of its own
-  const missing = Object.keys(pack.roles || {}).filter((r) => !covered.has(r) && !(own && VISITOR_ROLES.includes(r)));
+  // a pack's role key may be a retired one (tl, analyst…): it counts as the role that does that now
+  const missing = Object.keys(pack.roles || {}).filter((r) => !covered.has(normRole(r) || r) && !(own && VISITOR_ROLES.includes(r)));
   if (!missing.length) return { installed: false, reason: 'has-team', have: have.length };
   const [agentsDir] = HARNESSES[id].dirs(dir).find(([, scope]) => scope === 'project');
   const fresh = !fs.existsSync(agentsDir);

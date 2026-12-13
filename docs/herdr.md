@@ -21,7 +21,7 @@ If you launch the office **inside herdr** (`HERDR_ENV=1`), the agent does not ru
 
 ```bash
 dev-team-office pane --role qa --title "tests in watch" -- npm test -- --watch
-dev-team-office pane --agent claude --role tl --title review -- "Review the diff and report only what is actionable"
+dev-team-office pane --agent claude --role backend --title review -- "Review the diff and report only what is actionable"
 ```
 
 Outside herdr everything works as before (new agents run in the background). The office talks to herdr only through its CLI (`herdr pane split|run|list|rename|read|send-keys`, `herdr agent start|prompt`).

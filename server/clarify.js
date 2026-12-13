@@ -1,7 +1,7 @@
-// Before a brief goes to work: the analyst checks it has everything needed to be done end to end on
+// Before a brief goes to work: the manager checks it has everything needed to be done end to end on
 // its own. The project's agent reads it (read-only, like a btw: it changes nothing and does not start)
 // together with the project's and department's instructions, and answers READY or up to 3 questions
-// that only you (the PO) can answer. With questions, the analyst brings them to you; your answers go
+// that only you can answer. With questions, the manager brings them to you; your answers go
 // with the brief. Without them (or if the review fails or takes too long), it goes straight to work:
 // the point is autonomy, and asking is only for what would change the result.
 //
@@ -44,7 +44,7 @@ export class ClarifyDesk extends EventEmitter {
   /**
    * @param registry  the agents (server/registry.js): who serves the brief, and run() to send it
    * @param store     instructions and settings
-   * @param company   the offices (the analyst's events)
+   * @param company   the offices (the manager's events)
    * @param spawn     for the tests
    */
   constructor({ registry, store, company, spawn = spawnChild, timeoutMs = 120_000 } = {}) {
@@ -110,7 +110,7 @@ export class ClarifyDesk extends EventEmitter {
     return { ok: true, clarify: this.#public(c) };
   }
 
-  /** Your answers to the analyst's questions (or skip: let the team decide). The brief goes to work. */
+  /** Your answers to the manager's questions (or skip: let the team decide). The brief goes to work. */
   answer(id, { answers = [], skip = false } = {}) {
     const c = this.items.get(String(id));
     if (!c) return { ok: false, status: 404, error: t('clarify.unknown') };
@@ -139,7 +139,7 @@ export class ClarifyDesk extends EventEmitter {
     return { ...out, clarify: this.#public(c) };
   }
 
-  /** The analyst in the game: she reviews the brief, brings you its questions, and hands it over. */
+  /** The manager in the game: he reviews the brief, brings you its questions, and hands it over. */
   #event(c, phase) {
     const text = phase === 'ask' ? c.questions.join(' · ') : phase === 'failed' ? c.error || '' : c.text;
     this.company?.ingest('generic', { kind: 'clarify', session: 'office', office: c.office, phase, clarifyId: c.id, text: clip(text, 600), n: c.questions.length, project: c.name });

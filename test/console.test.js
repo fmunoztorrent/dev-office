@@ -27,11 +27,11 @@ test('la bitácora: la actividad de los agentes, con la oficina si hay varias, y
   let out = '';
   const log = createLog({ server, write: (s) => { out += s; }, color: false });
   try {
-    server.company.ingest('generic', { session: 's1', kind: 'phase', role: 'tl', phase: 'arquitectura', text: 'Estado CANCELLED' });
+    server.company.ingest('generic', { session: 's1', kind: 'phase', role: 'manager', phase: 'arquitectura', text: 'Estado CANCELLED' });
     server.company.ingest('generic', { session: 's1', kind: 'tool_start', role: 'backend', tool: 'Edit', input: { file_path: 'src/api.js' } });
     server.company.ingest('generic', { session: 's1', kind: 'tool_end', role: 'backend', tool: 'Edit', input: { file_path: 'src/api.js' }, ok: true });
     server.company.ingest('generic', { session: 's1', kind: 'tool_end', role: 'qa', tool: 'Bash', input: { command: 'npm test' }, ok: false });
-    assert.match(out, /Tomás {2}🏛\uFE0F? Arquitectura: Estado CANCELLED/u);
+    assert.match(out, /Marco {2}🏛\uFE0F? Arquitectura: Estado CANCELLED/u);
     assert.match(out, /Diego {2}Editando api\.js/);
     assert.match(out, /Andrés {2}✖ Falló: Corriendo los tests/); // in words, never the command
     assert.ok(!/\x1b\[/.test(out), 'sin colores');
@@ -40,7 +40,7 @@ test('la bitácora: la actividad de los agentes, con la oficina si hay varias, y
     await fetch(`${server.url}/v1/offices`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Pagos' }) });
     out = '';
     server.company.ingest('generic', { session: 'p1', office: 'pagos', kind: 'task', text: 'Cobros con QR' });
-    assert.match(out, /🏢 Pagos {2}Sofía {2}📝 Cobros con QR/);
+    assert.match(out, /🏢 Pagos {2}Marco {2}📝 Cobros con QR/);
     // the tasks: when their state changes
     out = '';
     server.hub.submit({ text: 'algo', agent: 'claude-code', session: 'c1', office: 'pagos' });

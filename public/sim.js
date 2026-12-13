@@ -4,12 +4,11 @@
 //
 // Besides reacting to what the agent does, each character has its own "brain": needs that grow
 // over time (talking, coffee, bathroom, consulting, dreaming) and a personality that decides what
-// it does when nobody asks it for anything. The product NPCs (PO, analyst, designer) sit together
-// and chit-chat; the designer dreams of unicorns and rainbows, QA of skulls and the devs of pizza;
-// the technical people sometimes go consult the TL and the TL sometimes goes to talk with product;
-// the manager hands out the requirements and makes rounds. The PO is the user: the PO brings your
-// requests, the agent's questions and permissions go to the PO's desk, and the PO never decides
-// anything alone (chit-chat yes; pitching ideas or answering scope questions, no). The office
+// it does when nobody asks it for anything. The manager is the orchestrator and the only one always in
+// the office: he takes your requests, hands them out, brings you the agents' questions and permissions
+// (hand up, at the whiteboard) and makes rounds. The workers (backend, frontend, QA) come in by the
+// elevator when their agent has work and go home after a while without any (WORKERS, LINGER_MS);
+// QA dreams of skulls and the devs of pizza. You are not in the office: you give the orders. The office
 // also has its own life: at 13:00 the team goes to lunch in the dining room, there is a bathroom
 // (a room off the hallway, with two stalls, a queue and gossip at the mirror) and sometimes the
 // server catches fire and the technical team puts it out and repairs it. The office takes the
@@ -30,18 +29,14 @@ export { daylight } from './sky.js';
 export const LEFT = -256, W = 960, H = 760;
 export const WORLD_W = W - LEFT;
 
-// Top row: the product corner (designer, PO and analyst, together) and the manager.
-// Bottom row: the technical team, with the TL a bit apart (people go consult them).
+// The manager (top row) is always there: the orchestrator. The workers (bottom row) come when there
+// is work of theirs and leave after a while without any: their desks wait for them.
 // The job title comes from the game's language, unless customized in ⚙ › Characters.
 export const TEAM = {
-  designer: { name: 'Camila', title: 'Diseñadora', sex: 'f', personality: 'dreamer', style: 'normal', shirt: '#c86bfa', pants: '#3a2f45', hair: '#f2d16b', skin: '#f0c8a8', long: true, seat: { x: 100, y: 228 }, prop: 'tablet' },
-  po: { name: 'Sofía', title: 'Product Owner', sex: 'f', personality: 'chatty', style: 'normal', shirt: '#e0607e', pants: '#3b3355', hair: '#5a3214', skin: '#f2c9a0', long: true, seat: { x: 210, y: 228 }, prop: 'notes' },
-  analyst: { name: 'Valentina', title: 'Analista de negocio', sex: 'f', personality: 'chatty', style: 'normal', shirt: '#f0a73a', pants: '#2f3b52', hair: '#21160f', skin: '#c98e62', long: true, seat: { x: 320, y: 228 }, prop: 'chart' },
   manager: { name: 'Marco', title: 'Manager', sex: 'm', personality: 'chatty', style: 'normal', shirt: '#3f73f0', pants: '#2a2d3a', hair: '#8d8d8d', skin: '#e8b98f', seat: { x: 710, y: 228 }, prop: 'phone' },
   frontend: { name: 'Lucía', title: 'Frontend', sex: 'f', personality: 'focused', style: 'normal', shirt: '#ff7a45', pants: '#2d3a4f', hair: '#b8322a', skin: '#f5d0b0', long: true, seat: { x: 110, y: 418 }, prop: 'dual' },
   backend: { name: 'Diego', title: 'Backend', sex: 'm', personality: 'focused', style: 'normal', shirt: '#6b5bd6', pants: '#22222e', hair: '#151515', skin: '#b07a52', seat: { x: 220, y: 418 }, prop: 'terminal' },
   qa: { name: 'Andrés', title: 'QA', sex: 'm', personality: 'anxious', style: 'normal', shirt: '#8ac926', pants: '#2b3a2e', hair: '#3d2817', skin: '#e0ac7e', glasses: true, seat: { x: 330, y: 418 }, prop: 'qa' },
-  tl: { name: 'Tomás', title: 'Tech Lead', sex: 'm', personality: 'calm', style: 'normal', shirt: '#22a68e', pants: '#26313a', hair: '#2b1b12', skin: '#d9a273', beard: true, seat: { x: 560, y: 418 }, prop: 'big' },
 };
 // The visiting specialists (DevOps/SRE and security) have no desk of their own: when the agent's work
 // is theirs (a deploy, a container, a CI pipeline; an audit, a scanner, a key) one of them comes up by
@@ -75,8 +70,10 @@ export function expertPerson(ref) {
 export const personOf = (role) => TEAM[role] || VISITORS[role] || null;
 /** A role's default look (before ⚙ › Characters): the team's, or the visiting specialist's. */
 export const defaultLook = (role) => (theme === 'anime' ? ANIME_DEFAULTS[role] : null) || DEFAULT_TEAM[role] || DEFAULT_VISITORS[role];
-export const PRODUCT = ['po', 'analyst', 'designer']; // business NPCs: they talk among themselves and bring the requirements
-export const TECH = ['backend', 'frontend', 'qa'];      // they work and sometimes consult the TL
+export const TECH = ['backend', 'frontend', 'qa'];      // the workers: they come when their agent has work
+export const WORKERS = TECH;
+// how long a worker stays in the office after their last work (a coffee, a chat) before going home
+export const LINGER_MS = 8 * 60_000;
 
 // The whiteboard, on an easel in front of the glass wall (with the digital clock on top): clicking
 // it opens the dialog to brief a task.
@@ -168,7 +165,7 @@ export function applyAppearance(overrides = {}) {
 }
 applyAppearance();
 onLanguage(() => applyAppearance(appearance)); // titles that were not customized change language
-/** The team's current names, for the dialogs ({tl}, {po}, {manager}…). */
+/** The team's current names, for the dialogs ({manager}, {backend}…). */
 export const teamNames = () => Object.fromEntries(Object.entries(TEAM).map(([id, c]) => [id, c.name]));
 
 // ------------------------------------------------------------------------------------ the map
@@ -216,8 +213,8 @@ const inBath = (p) => p.x < BATHROOM.x1 + 4 && p.y < BATHROOM.front;
 export const RACK = { x: 572, y: 150, w: 42, h: 92 };
 export const EXTINGUISHER = { x: 561, y: 242 };
 const EXT_PICK = { x: 561, y: 272 };
-const FIRE_SPOT = { backend: { x: 594, y: 276 }, tl: { x: 640, y: 286 }, frontend: { x: 546, y: 288 }, qa: { x: 684, y: 292 } };
-const FIRE_ORDER = ['backend', 'tl', 'frontend', 'qa']; // who grabs the extinguisher if they can
+const FIRE_SPOT = { backend: { x: 594, y: 276 }, frontend: { x: 546, y: 288 }, qa: { x: 684, y: 292 } };
+const FIRE_ORDER = ['backend', 'frontend', 'qa']; // who grabs the extinguisher if they can (the manager calls them)
 // The living room: a TV on a tripod and, in front, a sofa (seen from behind: those watching TV
 // have their backs to us). It is reached from the side so as not to cross the TV.
 export const TV = { x: 360, feet: 522, w: 96, h: 58 };
@@ -229,6 +226,8 @@ export const SPOT = {
   table: { x: 600, y: 515 },
   sofa: { x: 236, y: 520 }, // next to the sofa, to chat standing up
 };
+// Where the manager brings you what the agents ask (and reads your orders): next to the whiteboard.
+const YOU_SPOT = { x: SPOT.board.x - 70, y: SPOT.board.y };
 export const PLANTS = [[700, 400], [944, 590], [16, 744], [748, 744], [944, 744], [-236, 744], [-142, 470]];
 const TABLE_SEATS = [[-75, -40], [-25, -42], [25, -42], [75, -40], [-108, 0], [108, 0], [-100, 42], [100, 42]];
 const CORRIDOR_TOP = 148, CORRIDOR_MID = 318, CORRIDOR_LOW = 462, CORRIDOR_FRONT = 624;
@@ -238,7 +237,8 @@ const FRONT_LANES = [240, 748]; // from the lower aisle to the front one: around
 // when it is done (a translucent extra of its role's character). Its desk appears with it, in the
 // row in front of the living room, and goes with it; more newcomers than places sit at the
 // meeting table.
-export const HOT_DESKS = [70, 170, 270, 370, 470, 570, 670].map((x) => ({ x, y: 704 }));
+// The first three are where the product corner was (top left); the rest, in front of the living room.
+export const HOT_DESKS = [...[100, 210, 320].map((x) => ({ x, y: 228 })), ...[70, 170, 270, 370, 470, 570, 670].map((x) => ({ x, y: 704 }))];
 // The hallway: from the office's door (in its left wall, at the lower aisle) to the elevator, at
 // its end on the back wall. The newcomers arrive and leave by the elevator.
 export const HALL = { x0: -120, x1: -8, spine: -64 };
@@ -260,7 +260,7 @@ export const SAY = Object.freeze({ base: 1300, perChar: 48, max: 12_000, min: 14
 /** How long `text` takes to read, at least `ms`. */
 export const readMs = (text, ms = 0) => Math.max(ms, Math.min(SAY.max, SAY.base + String(text ?? '').length * SAY.perChar));
 const TURN_KINDS = new Set(['tool_start', 'tool_end', 'thinking', 'phase']);
-const DEVS = ['backend', 'frontend', 'designer'];
+const DEVS = ['backend', 'frontend'];
 const SPEED = 120; // world px per second when walking
 export const LUNCH = { start: 13 * 60, end: 14 * 60 }; // minutes of the day
 /** What is on TV: breaking news if the server catches fire; if someone is watching, football too. (`s`: a scene, or the simulation) */
@@ -328,7 +328,7 @@ export const DREAMS = {
 };
 for (const [kind, d] of Object.entries(DREAMS)) Object.defineProperty(d, 'label', { get: () => t(`dream.${kind}`), enumerable: true });
 // Who dreams of what.
-export const DREAMERS = { designer: ['unicorn', 'rainbow'], qa: ['skull'], backend: ['pizza'], frontend: ['pizza'] };
+export const DREAMERS = { qa: ['skull'], backend: ['pizza'], frontend: ['pizza'] };
 
 /** Pixels of a rainbow of radius r (RAINBOW_COLORS bands going inward): [[dx, dy, color]]. */
 export function rainbowPixels(r = 9) {
@@ -394,11 +394,7 @@ export const pick = (arr) => arr[(Math.random() * arr.length) | 0];
 
 // Seconds each need takes to fill up (and for the character to want to do something about it).
 const PERSONALITY = {
-  po: { social: 55, coffee: 420, bladder: 1900 },
-  analyst: { social: 65, coffee: 460, bladder: 2100 },
-  designer: { social: 60, coffee: 480, bladder: 2000, dream: 70 },
   manager: { social: 110, coffee: 360, bladder: 1800, rounds: 90 },
-  tl: { social: 400, coffee: 400, bladder: 2200, product: 230 },
   backend: { social: 400, coffee: 440, bladder: 2100, doubt: 95, dream: 480 },
   frontend: { social: 400, coffee: 460, bladder: 2000, doubt: 85, dream: 450 },
   qa: { social: 400, coffee: 460, bladder: 2300, doubt: 110, dream: 420 },
@@ -406,7 +402,7 @@ const PERSONALITY = {
 /** Needs from 0 to 1 (on reaching 1, they want to act). They start uneven so not everyone acts at once. */
 function freshMind(random) {
   const r = () => random() * 0.6;
-  return { social: r(), coffee: r(), doubt: r(), dream: r() + 0.2, rounds: r(), bladder: r(), product: r(), brk: 0, nextThink: 0 };
+  return { social: r(), coffee: r(), doubt: r(), dream: r() + 0.2, rounds: r(), bladder: r(), brk: 0, nextThink: 0 };
 }
 /** The needs shown in the character's sheet (0 = satisfied, 1 = urgent). */
 export const NEEDS = ['social', 'coffee', 'bladder', 'dream', 'doubt'];
@@ -435,8 +431,8 @@ export function traitsOf(id) {
     doubt: base.doubt ? base.doubt * f('doubt') : 0,
     dream: base.dream ? base.dream * f('dream') : now.dreams ? 90 : 0,
     breaks: 150 * f('breaks'),
-    chats: PRODUCT.includes(id) ? !own || now.chats || now.social <= 1 : own && now.chats,
-    tv: TECH.includes(id) || id === 'tl' ? !own || now.tv : own && now.tv,
+    chats: id === 'manager' ? !own || now.chats : own && now.chats, // the manager chats with the team
+    tv: TECH.includes(id) ? !own || now.tv : own && now.tv,
     dreams: dreams || [],
   };
 }
@@ -444,21 +440,20 @@ export function traitsOf(id) {
 const short = (t, n = 28) => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
 
 // The dialogs are in the game's languages (locales/: sim.*); the names go as {variables}.
-const LUNCH_FOOD = { designer: '🥗', po: '🥗', analyst: '🍣', manager: '🍝', frontend: '🍕', backend: '🍕', qa: '🍔', tl: '🍜' };
+const LUNCH_FOOD = { manager: '🍝', frontend: '🍕', backend: '🍕', qa: '🍔' };
 // Who gets a requirement, depending on what it is about (the manager hands them out).
 const ASSIGN_RULES = [
-  ['designer', /dise[ñn]|design|logo|colou?r|paleta|palette|\bux\b|figma|[ií]cono|\bicons?\b|mockup|estilo|style/i],
-  ['frontend', /front|\bui\b|pantalla|screen|vista|\bview|bot[oó]n|button|p[aá]gina|\bpage|css|react|vue|formulario|\bform|componente|component|\bweb\b|tema|theme|oscuro|dark/i],
+  ['frontend', /dise[ñn]|design|logo|colou?r|paleta|palette|\bux\b|figma|[ií]cono|\bicons?\b|mockup|estilo|style|front|\bui\b|pantalla|screen|vista|\bview|bot[oó]n|button|p[aá]gina|\bpage|css|react|vue|formulario|\bform|componente|component|\bweb\b|tema|theme|oscuro|dark/i],
   ['backend', /back(?!log)|\bapi\b|endpoint|servidor|server|base de datos|database|\bdb\b|sql|migraci|migration|auth|login|pago|payment|webhook|cola|queue|export/i],
   ['qa', /\btests?\b|prueba|\bbug|error|falla|failure|regresi|\bqa\b|e2e|cobertura|coverage/i],
 ];
 export function assignees(text) {
   const roles = ASSIGN_RULES.filter(([, rx]) => rx.test(String(text || ''))).map(([r]) => r).slice(0, 2);
-  return roles.length ? roles : ['tl']; // no clues: the Tech Lead looks at it
+  return roles.length ? [...new Set(roles)] : ['backend']; // no clues: the backend looks at it
 }
 
-// Conversations that are cut short if real work reaches the character (consulting the TL is not).
-const LEISURE = new Set(['standup', 'gossip', 'deskchat', 'bathgossip', 'coffee', 'workcoffee', 'lunchtalk', 'archchat', 'idea', 'rounds', 'tv']);
+// Conversations that are cut short if real work reaches the character (consulting the manager is not).
+const LEISURE = new Set(['standup', 'gossip', 'deskchat', 'bathgossip', 'coffee', 'workcoffee', 'lunchtalk', 'idea', 'rounds', 'tv']);
 
 // When the weather outside changes (the real one, or the simulated one when offline)
 const SKY_GROUP = { clear: 'fair', partly: 'fair', cloudy: 'cloudy', fog: 'fog', drizzle: 'wet', rain: 'wet', storm: 'storm', snow: 'snow' };
@@ -471,11 +466,12 @@ function describe(kind, who, extra) {
     cause: extra.cause ? ` (${extra.cause})` : '', pane: extra.pane || '', title: extra.title || '',
   };
   switch (kind) {
-    case 'archchat': case 'assign': return t(`sim.journal.${kind}`, { ...vars, names: listOf((extra.with || []).map(name)) });
+    case 'assign': return t(`sim.journal.${kind}`, { ...vars, names: listOf((extra.with || []).map(name)) });
     case 'dream': return t(extra.dream === 'skull' ? 'sim.journal.nightmare' : 'sim.journal.dream', { ...vars, dream: DREAMS[extra.dream]?.label || extra.dream, emoji: DREAMS[extra.dream]?.emoji || '' });
     case 'weather': return extra.text;
     case 'workcoffee': return extra.with?.length ? t('sim.journal.workcoffee', { ...vars, names: listOf(extra.with.map(name)) }) : t('sim.journal.workcoffeeAlone', vars);
-    case 'standup': case 'deskchat': case 'gossip': case 'bathgossip': case 'idea': case 'feasibility': case 'consult': case 'rounds': case 'coffee': case 'requirement':
+    case 'standup': case 'deskchat': case 'gossip': case 'bathgossip': case 'idea': case 'consult': case 'rounds': case 'coffee': case 'requirement':
+    case 'arrive': case 'leave':
     case 'bathroom': case 'lunch': case 'lunchend': case 'fire': case 'repaired': case 'tv': case 'pane': case 'paneDone':
       return t(`sim.journal.${kind}`, vars);
     case 'newcomer': case 'farewell': case 'visitor': return t(`sim.journal.${kind}`, { ...vars, name: extra.name || '', role: extra.role || personOf(who)?.title || who });
@@ -736,8 +732,10 @@ const pathLength = (pts, from) => pts.reduce((acc, p) => { const d = Math.hypot(
  * @param wall   () => epoch ms: the real time (for lunch); the tests fix it
  * @param zone   the office's time zone (null: the system's): it gives the time, the
  *               daylight and the simulated weather
+ * @param present true: the workers start in the office (the tests of office life); otherwise they come with work
+ * @param linger how long a worker stays without work before going home (ms)
  */
-export function createSim({ clock = () => performance.now(), random = Math.random, wall = () => Date.now(), zone = null } = {}) {
+export function createSim({ clock = () => performance.now(), random = Math.random, wall = () => Date.now(), zone = null, present = false, linger = LINGER_MS } = {}) {
   let simNow = clock();
   const now_ = () => simNow;
   const R = (a, b) => a + random() * (b - a);
@@ -747,6 +745,8 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
   const L = (key) => ta(key, teamNames());
   const chance = (p) => random() < p;
   const agents = Object.fromEntries(Object.entries(TEAM).map(([id, cfg]) => [id, new Agent(id, cfg, now_, random)]));
+  // the workers start out of the office: they come when their agent has work (arrive)
+  if (!present) for (const id of WORKERS) Object.assign(agents[id], { offsite: true, hidden: true, seated: false, x: ELEVATOR.spot.x, y: ELEVATOR.spot.y });
   const ghosts = new Map(); // subId → the newcomer doing that subagent's work (a translucent extra employee)
   // subId → the role's own character doing that subagent's work: they were free, so no newcomer was needed
   const lent = new Map();
@@ -861,6 +861,8 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     const a = ghost || (ev.role === EXPERT_ROLE ? expert(ev) : agents[ev.role] || specialist(ev));
     // a subagent that uses a skill with its expert: the subagent works, and the expert comes to help
     if (ghost && ev.expert && !ghost.specialist) expert({ ...ev, subId: null });
+    // work for a worker who is not in the office: they come up by the elevator
+    if (a && !a.ghost && WORKERS.includes(a.id) && ARRIVE_KINDS.has(ev.kind)) arrive(a);
     const now = simNow;
     if (a) log(a, ev.text);
     if (a && TURN_KINDS.has(ev.kind)) a.openTurn = { session: ev.session || null, at: now };
@@ -894,14 +896,13 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
       case 'tool_start':
         if (!a) break;
         if (ev.text) memory.doing[a.id] = { text: ev.text, at: now };
-        if (/^(askuserquestion|question|ask_user_choice|ask_user_question|ask_user)$/i.test(ev.tool || '') && a.id !== 'po') {
-          // the agent asks you something: you both leave what you were doing and whoever asks goes to
-          // your desk (the PO's) with the question
-          const po = agents.po;
+        if (/^(askuserquestion|question|ask_user_choice|ask_user_question|ask_user)$/i.test(ev.tool || '')) {
+          // the agent asks you something: whoever asks says it, and the manager (the orchestrator) takes
+          // the question to the whiteboard, where your orders come from, hand up
           banner = { text: `❓ ${ev.text}`, tone: 'chat', until: now + 12_000 };
-          interrupt(a); summon(po);
-          if (!po.hidden && !a.hidden) visit(a, 'po', T('sim.askYou', { name: po.cfg.name }), { stay: 3000 });
-          else a.say(T('sim.askYou', { name: po.cfg.name }), 4000);
+          interrupt(a);
+          a.say(T('sim.askYou'), 4000);
+          toYou(T('sim.askOk'));
           break;
         }
         work(a, ev.text, ev.phase === 'red' ? 'red' : 'working', ev.phase === 'red' ? 10_000 : 6000);
@@ -923,7 +924,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
           emit(a.x, a.y - 40, 6, 'spark', '#ef476f');
         } else if (ev.role === 'qa') {
           // QA found a bug: they go tell whoever touched the code last.
-          const dev = agents[lastDev] || agents.tl;
+          const dev = agents[lastDev] && !agents[lastDev].offsite ? agents[lastDev] : agents.manager;
           a.setState('talking', 6000);
           a.say(T('sim.foundBug'), 2500, 'error');
           emit(a.x, a.y - 50, 6, 'bug');
@@ -936,8 +937,6 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
           a.shakeUntil = now + 700;
           a.say(ev.text, 5000, 'error');
           emit(a.x, a.y - 40, 14, 'spark', '#ff4d4d');
-          if (ev.role !== 'tl' || a.ghost) visit(agents.tl, a.ghost ? a.cfg.seat : ev.role, T('sim.helpError'), { stay: 2200 });
-          else agents.tl.say(T('sim.reviewThis'), 4000);
         }
         break;
       case 'subagent_start': {
@@ -977,14 +976,10 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
         emit(a.x, a.y - 60, 1, 'check');
         break;
       case 'waiting': {
-        // the agent needs your OK: you both leave what you were doing and Marco goes to your desk
-        // (the PO's) to ask for it, hand up. Another wait while this one is open does not send him again.
-        const m = agents.manager, po = agents.po;
-        if (!m.handUp) {
-          interrupt(m); summon(po);
-          if (!po.hidden && !m.hidden) visit(m, 'po', T('sim.askOk', { name: po.cfg.name }), { stay: 3000 });
-          else m.say(T('sim.needOk'), 8000, 'warn');
-        }
+        // the agent needs your OK: the manager leaves what he was doing and goes to the whiteboard to ask
+        // for it, hand up. Another wait while this one is open does not send him again.
+        const m = agents.manager;
+        if (!m.handUp) toYou(T('sim.needOk'));
         m.handUp = true;
         m.setState('waiting', 60_000);
         banner = { text: `⚠  ${ev.text}`, tone: 'warn', until: now + 60_000 };
@@ -1015,17 +1010,16 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
         break;
       case 'chat': {
         banner = { text: `💬 ${ev.from}: ${ev.text}`, tone: 'chat', until: now + 7000 };
-        const who = a && a.id !== 'po' ? a : agents.manager; // you are the PO: the team answers you
+        const who = a || agents.manager; // you give the orders: the team answers you
         who.say(P(L('sim.chatReplies')), 3500);
         break;
       }
-      // btw: a side question to the agent on duty. You (the PO) ask it out loud; whoever holds the
-      // turn (or the TL) stays thinking and then answers; the full answer stays in the log.
+      // btw: a side question to the agent on duty. Whoever holds the turn (or the manager) stays
+      // thinking and then answers; the full answer stays in the log.
       case 'btw': {
-        const who = a && a.id !== 'po' ? a : agents.tl;
+        const who = a && !a.offsite ? a : agents.manager;
         if (ev.phase === 'ask') {
           banner = { text: `❓ btw · ${ev.from}: ${short(ev.text, 90)}`, tone: 'chat', until: now + 8000 };
-          if (!agents.po.hidden) agents.po.say(`❓ ${short(ev.text, 60)}`, 4500);
           who.setState('thinking', 120_000);
           who.say(P(L('sim.btwThinking')), 5000);
         } else if (ev.phase === 'answer') {
@@ -1043,11 +1037,13 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
       // it, each one tells what their agent did (the real log), and the manager closes with what is
       // waiting for you and what is still open.
       case 'standup': {
-        const lines = (ev.lines || []).filter((l) => (agents[l.role] && !agents[l.role].hidden && !agents[l.role].lunch) || VISITORS[l.role]);
-        const members = ['manager', ...new Set(lines.map((l) => l.role).filter((r) => r !== 'manager' && agents[r]))];
+        const here = (r) => agents[r] && !agents[r].hidden && !agents[r].lunch;
+        const lines = (ev.lines || []).filter((l) => agents[l.role] || VISITORS[l.role]);
+        const members = ['manager', ...new Set(lines.map((l) => l.role).filter((r) => r !== 'manager' && here(r)))];
         for (const id of members) interrupt(agents[id]);
-        // the visiting specialists are not at the table: the manager tells what they did
-        const say = [['manager', T(wallDate().getHours() >= 5 && wallDate().getHours() < 12 ? 'sim.standup.open' : 'sim.standup.openLater')], ...lines.map((l) => (agents[l.role] ? [l.role, l.text] : ['manager', T('sim.standup.visitor', { name: VISITORS[l.role].name, role: VISITORS[l.role].title, text: l.text })]))];
+        // whoever is not at the table (a visiting specialist, a worker who went home): the manager tells what they did
+        const absent = (r) => { const p = VISITORS[r] || personOf(r) || {}; return { name: p.name || r, role: p.title || r }; };
+        const say = [['manager', T(wallDate().getHours() >= 5 && wallDate().getHours() < 12 ? 'sim.standup.open' : 'sim.standup.openLater')], ...lines.map((l) => (here(l.role) ? [l.role, l.text] : ['manager', T('sim.standup.visitor', { ...absent(l.role), text: l.text })]))];
         say.push(['manager', ev.waiting?.length ? T('sim.standup.waiting', { n: ev.waiting.length, what: short(ev.waiting[0], 50) }) : ev.open?.length ? T('sim.standup.open2', { n: ev.open.length }) : T('sim.standup.close')]);
         banner = { text: `🗣 ${ev.text}`, tone: 'chat', until: now + 8000 };
         scene('standup', members, say, { spot: SPOT.table, gap: 3600 });
@@ -1059,7 +1055,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
         break;
       // The retro (server/retro.js): the team gathers at the table and the manager reads what was learned
       case 'retro': {
-        const members = ['manager', 'tl', 'backend', 'frontend', 'qa'].filter((r) => agents[r] && !agents[r].hidden && !agents[r].lunch);
+        const members = ['manager', ...TECH].filter((r) => agents[r] && !agents[r].hidden && !agents[r].lunch);
         for (const id of members) interrupt(agents[id]);
         const others = members.filter((r) => r !== 'manager');
         const say = [['manager', T('sim.retro.open')], ...(ev.lines || []).map((l, i) => [others[i % Math.max(1, others.length)] || 'manager', l])];
@@ -1068,11 +1064,11 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
         scene('standup', members, say, { spot: SPOT.table, gap: 3600 });
         break;
       }
-      // The analyst reviews your brief before it goes to work (server/clarify.js): she thinks it over
-      // and, if something only you know is missing, she brings you her questions and waits at your
-      // desk, hand up, until you answer.
+      // The manager reviews your brief before it goes to work (server/clarify.js): he thinks it over
+      // and, if something only you know is missing, he brings you his questions and waits at the
+      // whiteboard, hand up, until you answer.
       case 'clarify': {
-        const an = agents.analyst, po = agents.po;
+        const an = agents.manager;
         if (ev.phase === 'review') {
           an.setState('thinking', 180_000);
           an.say(P(L('sim.clarify.review')), 3500);
@@ -1081,9 +1077,9 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
           banner = { text: `❓ ${an.cfg.name}: ${line}`, tone: 'chat', until: now + 12_000 };
           an.setState('waiting', 3_600_000);
           an.handUp = true;
-          if (!an.hidden && !po.hidden && an.queue.length < 3) {
+          if (!an.hidden && an.queue.length < 3) {
             an.carry = true;
-            an.goTo({ x: po.cfg.seat.x + 62, y: po.cfg.seat.y - 6 }).then((x) => { x.carry = false; x.say(line, 6000); }).waitFor(() => !an.handUp).goHome();
+            an.goTo(YOU_SPOT).then((x) => { x.carry = false; x.say(line, 6000); }).waitFor(() => !an.handUp).goHome();
           } else an.say(line, 6000);
         } else {
           an.handUp = false;
@@ -1287,13 +1283,51 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     if (busy && !a.seated) { clearQueue(a); a.goHome(); }
   }
 
-  /** The agent needs you (the PO): you leave what you were doing, unless you are in the bathroom,
-   *  and go back to your desk. */
-  function summon(po) {
-    interrupt(po);
-    if (po.hidden || bath.stalls.includes(po.id)) return;
-    clearQueue(po);
-    if (!po.seated) po.goHome();
+  /** The agent needs you: the manager (the orchestrator) leaves what he was doing and goes to the
+   *  whiteboard, where your orders come from, to say it hand up (from his desk if he cannot go). */
+  function toYou(line) {
+    const m = agents.manager;
+    interrupt(m);
+    if (m.hidden || bath.stalls.includes(m.id) || m.queue.length > 4) { m.say(line, 8000, 'warn'); return; }
+    clearQueue(m);
+    m.goTo(YOU_SPOT).then((x) => x.say(line, 4200)).wait(3000).goHome();
+  }
+
+  // ---------------------------------------------------------------- the workers come and go
+
+  /** Out of the office: not drawn, not doing anything, waiting by the elevator. */
+  function offsite(a) {
+    clearQueue(a);
+    Object.assign(a, { offsite: true, going: false, hidden: true, seated: false, queue: [], x: ELEVATOR.spot.x, y: ELEVATOR.spot.y, bubble: null, nextLine: null, tag: null, dream: null, scene: null, state: 'idle', handUp: false, carry: false });
+  }
+
+  /** Work for a worker who is not here (or on their way out): they come up by the elevator to their desk. */
+  function arrive(a) {
+    if (!a.offsite && !a.going) return;
+    if (a.going) { clearQueue(a); a.going = false; a.queue = []; a.goHome(); return; }
+    Object.assign(a, { offsite: false, hidden: false, seated: false, queue: [], x: ELEVATOR.spot.x, y: ELEVATOR.spot.y });
+    a.taskAt = a.arrivedAt = simNow;
+    elevator.doorAt = simNow;
+    a.goHome();
+    note('arrive', a.id);
+  }
+
+  /** A while without work: they say goodbye and go home by the elevator (their desk waits for them). */
+  function leave(a) {
+    a.going = true;
+    clearQueue(a);
+    a.say(T('sim.worker.bye'), 2600);
+    note('leave', a.id);
+    a.wait(1200).goTo(ELEVATOR.spot).then((x) => { elevator.doorAt = simNow; offsite(x); });
+  }
+
+  /** The workers who have been without work for LINGER_MS go home. */
+  function comeAndGo() {
+    for (const id of WORKERS) {
+      const a = agents[id];
+      if (a.offsite || a.going || !a.free || a.handUp || occupied(a) || a.dream) continue;
+      if (simNow - Math.max(a.taskAt, a.arrivedAt ?? -Infinity) > linger) leave(a);
+    }
   }
 
   /**
@@ -1363,7 +1397,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     const live = liveTopics(id);
     if (memory.task) live.push(T('sim.gossipTask', { task: short(memory.task, 22) }));
     if (lively() && live.length && chance(0.85)) return { text: P(live), live: true };
-    const topics = [...(PRODUCT.includes(id) ? L(`sim.gossip.${id}`) : L('sim.replies')), ...live];
+    const topics = [...L('sim.replies'), ...live];
     if (memory.lastError && simNow - memory.lastError.at < 120_000 && nameOf(memory.lastError.role)) topics.push(T('sim.gossipError', { name: nameOf(memory.lastError.role) }));
     if (journal.some((j) => j.kind === 'repaired' && simNow - j.t < 10 * 60_000)) topics.push(T('sim.gossipFire'));
     const text = P(topics);
@@ -1412,6 +1446,8 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     return g;
   }
 
+  // What brings a worker who is not in the office (the rest of their events wait for them)
+  const ARRIVE_KINDS = new Set(['tool_start', 'tool_end', 'thinking', 'phase', 'pane_open', 'pane_state', 'subagent_start', 'error', 'stage_start']);
   // What brings a visiting specialist up (the rest of their events find them already here, or not).
   const CALLS = new Set(['tool_start', 'thinking', 'phase', 'pane_open', 'pane_state']);
   /**
@@ -1484,8 +1520,8 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
   const replyTo = (line) => P(L(line.live ? 'sim.live.replies' : 'sim.replies'));
 
   function gossip(a) {
-    // product chit-chats among themselves; a chatty technical person, with whoever is free
-    const pool = PRODUCT.includes(a.id) ? PRODUCT : [...TECH, 'tl', 'manager', 'analyst', 'designer'];
+    // with whoever is free: the manager and the workers in the office
+    const pool = [...TECH, 'manager'];
     const others = pool.filter((id) => id !== a.id && agents[id].free && agents[id].state !== 'working');
     if (!others.length) return false;
     // sometimes the two of them go to whisper at the bathroom's mirror
@@ -1497,9 +1533,9 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     if (chance(0.5)) { const more = gossipLine(a.id); lines.push([a.id, more.live || chance(0.5) ? more.text : replyTo(first)]); }
     // sitting together they chit-chat from the desk; sometimes they meet at the café or the sofa
     const spot = chance(0.55) ? null : P([{ x: COUNTER_SPOTS[0].x, y: COUNTER_SPOTS[0].y + 4 }, SPOT.sofa, { x: 210, y: CORRIDOR_TOP + 4 }]);
-    // and sometimes an idea comes out of the chat and they take it to the manager (not you, the PO:
-    // what goes to the backlog is your call)
-    const pitcher = chance(0.2) && agents.manager.free ? members.map((id) => agents[id]).find((x) => x.id !== 'po') : null;
+    // and sometimes an idea comes out of the chat and they take it to the manager (not to you: what
+    // goes to the backlog is your call)
+    const pitcher = chance(0.2) && agents.manager.free ? members.map((id) => agents[id]).find((x) => x.id !== 'manager') : null;
     scene(spot ? 'gossip' : 'deskchat', members, lines, {
       spot,
       after: () => { if (pitcher) pitchIdea(pitcher); emit(agents[members[0]].x, agents[members[0]].y - 70, 3, 'emote', null, P(['😂', '💬', '✨', '💜'])); },
@@ -1508,7 +1544,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     return true;
   }
 
-  /** Two of product go to the bathroom together and whisper at the mirror. */
+  /** Two of them go to the bathroom together and whisper at the mirror. */
   function bathGossip(a, other) {
     const first = bathLine();
     const lines = [[a.id, first.text], [other, replyTo(first)], [a.id, bathLine().text]];
@@ -1554,46 +1590,18 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     return true;
   }
 
-  function consultTL(a) {
-    const tl = agents.tl;
-    if (tl.scene || tl.away || tl.lunch) return false;
+  /** A worker with doubts goes to consult the manager (the orchestrator). */
+  function consult(a) {
+    const m = agents.manager;
+    if (m.scene || m.away || m.lunch || m.handUp) return false;
     // if they are doing something concrete ("Editing api.js") they say it: "I'm editing api.js: …"
     const now = memory.doing[a.id];
     const doing = now && simNow - now.at < 120_000 ? t('sim.doing', { text: short(now.text, 34) }) : chance(0.5) ? t('sim.doing', { text: short(a.text, 26) }) : '';
-    const sc = scene('consult', [a.id], [[a.id, T('sim.consultAsk', { doing, ask: P(L(`sim.ask.${a.id}`)) })]], { spot: { x: tl.cfg.seat.x + 62, y: tl.cfg.seat.y - 6 } });
+    const sc = scene('consult', [a.id], [[a.id, T('sim.consultAsk', { doing, ask: P(L(`sim.ask.${a.id}`)) })]], { spot: { x: m.cfg.seat.x - 70, y: m.cfg.seat.y - 6 } });
     const at = sc.lines[0].at;
-    join(sc, 'tl', [[P(L('sim.answers')), at + 2300]], at + 5300);
+    join(sc, 'manager', [[P(L('sim.answers')), at + 2300]], at + 5300);
     sc.lines.push({ who: a.id, text: P(L('sim.thanks')), at: at + 4600 });
     a.mind.doubt = -R(0, 0.5);
-    return true;
-  }
-
-  /** The architect goes to talk with someone from product (data, designs). Not with you, the PO:
-   *  the agent asks you for real (AskUserQuestion), it is not made up. */
-  function archChat(tl, { target: want, asks = 'sim.tlAsks' } = {}) {
-    if (!tl.free) return false;
-    const who = PRODUCT.filter((id) => id !== 'po' && agents[id].free);
-    if (!who.length) return false;
-    const target = agents[who.includes(want) ? want : P(who)];
-    const s = target.cfg.seat;
-    // the TL goes to her desk; she answers without getting up
-    const sc = scene('archchat', ['tl'], [['tl', P(L(`${asks}.${target.id}`))]], { spot: { x: s.x + 54, y: s.y - 6 }, quiet: true });
-    note('archchat', 'tl', { with: [target.id] });
-    const at = sc.lines[0].at + 2300;
-    join(sc, target.id, [[P(L(`sim.tlReplies.${target.id}`)), at]], at + 2600);
-    sc.lines.push({ who: 'tl', text: P(L('sim.tlThanks')), at: at + 2200 });
-    tl.mind.product = -R(0, 0.5);
-    return true;
-  }
-
-  /** Product goes to the TL to ask whether what is coming is feasible. */
-  function feasibility(a) {
-    const tl = agents.tl;
-    if (!a.free || tl.scene || tl.away || tl.lunch) return false;
-    const sc = scene('feasibility', [a.id], [[a.id, P(L('sim.feasibleAsk'))]], { spot: { x: tl.cfg.seat.x + 62, y: tl.cfg.seat.y - 6 } });
-    const at = sc.lines[0].at;
-    join(sc, 'tl', [[P(L('sim.feasibleAnswer')), at + 2300]], at + 4800);
-    sc.lines.push({ who: a.id, text: P(L('sim.thanks')), at: at + 4400 });
     return true;
   }
 
@@ -1674,7 +1682,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     const counter = COUNTER_SPOTS[1];
     const spot = { x: counter.x + (mate ? 0 : R(-16, 16)), y: counter.y + 6 };
     const lines = mate
-      ? [[a.id, line('sim.workCoffee.open')], [mate.id, line(mate.id === 'tl' ? 'sim.workCoffee.tlReply' : 'sim.workCoffee.reply', mate)], [a.id, line('sim.workCoffee.more')], [mate.id, line('sim.workCoffee.advice', mate)]]
+      ? [[a.id, line('sim.workCoffee.open')], [mate.id, line('sim.workCoffee.reply', mate)], [a.id, line('sim.workCoffee.more')], [mate.id, line('sim.workCoffee.advice', mate)]]
       : [[a.id, line('sim.workCoffee.alone')], [a.id, line('sim.workCoffee.aloneMore')]];
     scene('workcoffee', mate ? [a.id, mate.id] : [a.id], lines, {
       spot, gap: 2600, quiet: true,
@@ -1753,8 +1761,8 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
   }
 
   /**
-   * A new requirement: the product people discuss it, the PO takes it to the manager and he hands
-   * it to whoever fits depending on what it is about.
+   * A new requirement (yours: you give the orders): the manager reads it at the whiteboard and hands
+   * it to whoever fits depending on what it is about; whoever is not in the office is called in.
    */
   function requirement(text) {
     text = String(text || '').trim();
@@ -1762,35 +1770,25 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     if (!text || simNow - lastRequirement.at < 20_000) { if (text) memory.task = text; return; }
     lastRequirement = { text, at: simNow };
     memory.task = text;
-    const po = agents.po, m = agents.manager;
-    for (const id of ['po', 'manager', ...PRODUCT]) interrupt(agents[id]);
+    const m = agents.manager;
+    interrupt(m);
     const targets = assignees(text);
-    // in the product corner: they discuss it from their desks
-    const pod = PRODUCT.filter((id) => id !== 'po' && agents[id].seated && !agents[id].queue.length);
-    po.say(T('sim.reqArrived', { text: short(text, 40) }), 3600);
-    po.setState('talking', 9000);
-    if (pod[0]) agents[pod[0]].wait(900).then((x) => x.say(T(x.id === 'designer' && targets.includes('designer') ? 'sim.reqMockups' : x.id === 'analyst' ? 'sim.reqAnalyze' : 'sim.reqGo'), 2800));
-    note('requirement', 'po', { with: ['manager'], text, to: targets });
-    // the PO brings the card to Marco
-    clearQueue(po);
-    po.carry = true;
-    po.wait(1400).goTo({ x: m.cfg.seat.x - 70, y: m.cfg.seat.y - 6 })
-      .then((p) => {
-        p.carry = false;
-        p.say(T('sim.reqToManager', { text: short(text, 60) }), 3800);
-        // Marco hands it out to his team depending on the task
-        clearQueue(m);
-        m.wait(1800).then((x) => { x.say(T('sim.reqSplit', { names: listOf(targets.map((r) => TEAM[r].name)) }), 3000); x.setState('working', 6000); });
-        for (const r of targets) {
-          const t = agents[r];
-          m.then((x) => { x.carry = true; }).goTo({ x: t.cfg.seat.x + 62, y: t.cfg.seat.y - 6 })
-            .then((x) => { x.carry = false; x.say(T('sim.reqForYou', { name: t.cfg.name, text: short(text, 50) }), 3600); note('assign', 'manager', { with: [r], text }); })
-            .wait(2000)
-            .then(() => { t.say(P(L('sim.reqTake')), 2600); t.lastActive = simNow; });
-        }
-        m.goHome();
-      })
-      .wait(2200).goHome();
+    for (const r of targets) arrive(agents[r]);
+    note('requirement', 'manager', { with: targets, text, to: targets });
+    clearQueue(m);
+    m.setState('talking', 9000);
+    m.goTo(YOU_SPOT)
+      .then((x) => { x.carry = true; x.say(T('sim.reqArrived', { text: short(text, 40) }), 3600); })
+      .wait(1800)
+      .then((x) => { x.say(T('sim.reqSplit', { names: listOf(targets.map((r) => TEAM[r].name)) }), 3000); x.setState('working', 6000); });
+    for (const r of targets) {
+      const t = agents[r];
+      m.then((x) => { x.carry = true; }).goTo({ x: t.cfg.seat.x + 62, y: t.cfg.seat.y - 6 })
+        .then((x) => { x.carry = false; x.say(T('sim.reqForYou', { name: t.cfg.name, text: short(text, 50) }), 3600); note('assign', 'manager', { with: [r], text }); })
+        .wait(2000)
+        .then(() => { if (!t.offsite) { t.say(P(L('sim.reqTake')), 2600); t.lastActive = simNow; t.taskAt = simNow; } });
+    }
+    m.then((x) => { x.carry = false; }).goHome();
   }
 
   // ---------------------------------------------------------------- almuerzo
@@ -1820,12 +1818,13 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     lunch = { endMin: Math.min(LUNCH.end, Math.max(m + 3, R(LUNCH.start + 35, LUNCH.end - 5))), nextTalk: simNow + R(6000, 9000) };
     banner = { text: T('sim.lunchBanner'), tone: 'chat', until: simNow + 7000 };
     note('lunch', 'manager');
-    (agents.manager.hidden ? agents.po : agents.manager).say(P(L('sim.lunchCall')), 3200);
-    // product and the manager, behind the table (facing us); the technical team, in front (from behind)
-    const rows = { back: ['po', 'analyst', 'designer', 'manager'], front: ['backend', 'frontend', 'qa', 'tl'] };
+    agents.manager.say(P(L('sim.lunchCall')), 3200);
+    // the manager, behind the table (facing us); the workers in the office, in front (from behind)
+    const rows = { back: ['manager'], front: TECH };
     let i = 0;
     for (const [row, ids] of Object.entries(rows)) ids.forEach((id, k) => {
       const a = agents[id];
+      if (a.offsite || a.going) return;
       if (onDuty(a)) { a.food = '🥪'; a.say(T('sim.lunchDesk'), 2600); return; }
       if (a.scene) interrupt(a);
       clearQueue(a);
@@ -1853,7 +1852,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
       const row = P(rows.filter((r) => r.length >= 2));
       if (row) {
         const [a, b] = [...row].sort(() => random() - 0.5);
-        const pool = PRODUCT.includes(a.id) || a.id === 'manager' ? L('sim.lunchTalk.product') : L('sim.lunchTalk.tech');
+        const pool = a.id === 'manager' ? L('sim.lunchTalk.product') : L('sim.lunchTalk.tech');
         const live = lively() && chance(0.6) ? gossipLine(a.id) : { text: P(pool), live: false };
         scene('lunchtalk', [a.id, b.id], [[a.id, live.text], [b.id, replyTo(live)]], { quiet: true });
         if (chance(0.5)) emit(a.x, a.y - 60, 1, 'emote', null, a.food || '🍽️');
@@ -1888,7 +1887,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     banner = { text: T(cause ? 'sim.fireBannerCause' : 'sim.fireBanner'), tone: 'fire', until: simNow + 9000 };
     note('fire', fighter, { with: crew.slice(1), cause });
     // the office reacts
-    ['manager', 'po', 'designer', 'analyst'].forEach((id, i) => later(300 + i * 500, () => { const a = agents[id]; if (!a.hidden) { a.say(T(`sim.fireYell.${id}`), 2600, 'error'); a.shakeUntil = simNow + 500; } }));
+    later(300, () => { const a = agents.manager; if (!a.hidden) { a.say(T('sim.fireYell.manager'), 2600, 'error'); a.shakeUntil = simNow + 500; } });
     for (const id of crew) {
       const a = agents[id];
       if (a.scene) interrupt(a);
@@ -1904,7 +1903,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
           .goTo(EXT_PICK)
           .then((x) => { x.carry = false; extinguisher = 'floor'; });
       } else {
-        a.wait(R(300, 1000)).goTo(FIRE_SPOT[id]).then((x) => x.say(P(L(['tl', 'frontend', 'qa'].includes(id) ? `sim.fireCrew.${id}` : 'sim.fireCrew.other')), 2400))
+        a.wait(R(300, 1000)).goTo(FIRE_SPOT[id]).then((x) => x.say(P(L(['frontend', 'qa'].includes(id) ? `sim.fireCrew.${id}` : 'sim.fireCrew.other')), 2400))
           .waitFor(() => !fire || fire.phase === 'done');
       }
       a.then((x) => { if (x.state === 'alarm') x.state = 'idle'; }).goHome();
@@ -1929,7 +1928,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
       }
       if (f.level <= 0) {
         f.phase = 'repair'; f.at = simNow;
-        const lines = [['tl', 600, T('sim.fireRepair.tl')], [f.fighter === 'backend' ? 'backend' : f.fighter, 1500, T('sim.fireRepair.backend')], ['qa', 2600, T('sim.fireRepair.qa')], ['frontend', 3800, T('sim.fireRepair.frontend')]];
+        const lines = [[f.fighter === 'backend' ? 'backend' : f.fighter, 1500, T('sim.fireRepair.backend')], ['qa', 2600, T('sim.fireRepair.qa')], ['frontend', 3800, T('sim.fireRepair.frontend')]];
         for (const [id, ms, text] of lines) if (f.crew.includes(id)) later(ms, () => agents[id].say(text, 2600));
       }
     } else if (f.phase === 'repair') {
@@ -1937,7 +1936,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
         f.phase = 'done'; f.at = simNow;
         agents[f.fighter].say(T('sim.serverUp'), 2800);
         agents[f.fighter].jumpUntil = simNow + 900;
-        if (f.crew.includes('tl') && f.fighter !== 'tl') later(900, () => agents.tl.say(T('sim.postmortem'), 2600));
+        if (!agents.manager.hidden) later(900, () => agents.manager.say(T('sim.postmortem'), 2600));
         emit(cx, RACK.y - 10, 24, 'confetti');
         note('repaired', f.fighter, { with: f.crew.filter((id) => id !== f.fighter) });
         heat = 0;
@@ -1956,12 +1955,9 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
   //
   // Each signal from the agent and its subagents pushes a need or triggers a reaction of the
   // matching character; chance only decides the exact moment (and sometimes that it does not happen):
-  //   failing tests or gates   → QA has nightmares; whoever failed is left with doubts (consults the TL)
+  //   failing tests or gates   → QA has nightmares; whoever failed is left with doubts (consults the manager)
   //   repeated errors          → the rack overheats and may catch fire
   //   subagent or tool         → that character types; lots of typing makes them hungry (dreams of pizza) and tired (coffee)
-  //   design phases (ux/ui)    → the designer gets inspired (unicorns and rainbows)
-  //   architecture / ADR       → the TL goes to ask product about the scope
-  //   story / requirements     → product goes to ask the TL whether it is feasible
   //   the agent awaits your OK → those not working take the chance for coffee or a chat
   //   task finished            → celebration, and the devs dream of the party pizza
   const STRESS_MS = 5 * 60_000;
@@ -1978,7 +1974,6 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
         if (!a) break;
         memory.work[a.id] = [...within(memory.work[a.id], 5 * 60_000), simNow];
         if (a.id === 'backend' && /bash|shell|exec/i.test(ev.tool || '')) heat = Math.min(1.2, heat + 0.04); // builds and scripts heat up the rack
-        if (a.id === 'designer') a.mind.dream += ev.kind === 'subagent_start' ? 0.4 : 0.12; // designing inspires her
         break;
       case 'subagent_end':
         if (!a) break;
@@ -1986,25 +1981,14 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
         if (DREAMERS[a.id]?.includes('pizza') && chance(0.35)) later(R(1500, 3000), () => imagine(a, { kind: 'pizza', line: T('sim.pizzaReward'), cause: t('sim.cause.subtask') }));
         else a.mind.coffee = Math.max(a.mind.coffee, 0.95);
         break;
-      case 'thinking':
-        if (a?.id === 'designer') a.mind.dream += 0.25;
-        break;
       case 'phase': {
         if (!a) break;
-        if (['ux', 'ui', 'revision-visual'].includes(ev.phase) && a.id === 'designer') a.mind.dream = Math.max(a.mind.dream, 0.85);
-        if (['arquitectura', 'adr', 'planifica'].includes(ev.phase) && a.id === 'tl') {
-          later(R(9000, 14_000), () => { if (chance(0.7)) archChat(agents.tl, { target: 'analyst', asks: 'sim.tlScope' }); });
-        }
-        if (['historia', 'criterios', 'requisitos', 'analiza'].includes(ev.phase) && PRODUCT.includes(a.id)) {
-          later(R(7000, 11_000), () => { if (chance(0.5)) feasibility(a); });
-        }
         if (ev.phase === 'green') calm();
         break;
       }
       case 'waiting': {
         // while they wait for your OK, those not working take advantage of the pause: coffee or TV
-        for (const id of PRODUCT) agents[id].mind.social = Math.max(agents[id].mind.social, 1);
-        const idle = [...TECH, 'tl'].filter((x) => !['working', 'thinking'].includes(agents[x].state));
+        const idle = TECH.filter((x) => !agents[x].offsite && !['working', 'thinking'].includes(agents[x].state));
         if (idle[0]) agents[idle[0]].mind.coffee = Math.max(agents[idle[0]].mind.coffee, 1);
         if (idle[1]) later(R(1500, 4000), () => watchTV(agents[idle[1]], { cause: t('sim.cause.waitingOk') }));
         break;
@@ -2012,10 +1996,6 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
       case 'done':
         calm();
         for (const id of ['backend', 'frontend']) if (chance(0.5)) later(R(9500, 13_000), () => imagine(agents[id], { kind: 'pizza', line: P(L('sim.pizzaParty')), cause: t('sim.cause.taskDone') }));
-        break;
-      case 'task':
-      case 'dispatch':
-        if (assignees(ev.text).includes('designer')) agents.designer.mind.dream += 0.4;
         break;
     }
     // Failures and successes: tools, stage gates and agent errors.
@@ -2078,6 +2058,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     if (lunch) lunchTick();
     else if (lunchTime && lunchDay !== dayKey() && !fire) startLunch();
     weatherTick();
+    comeAndGo();
     bath.stalls.forEach((id, i) => { if (id && random() < dt * 0.2) emit(BATHROOM.stalls[i].x + R(-6, 6), 84, 1, 'emote', null, P(['🎵', '🎶', '🧻'])); });
     // the rack heats up with the backend's load; when hot, it smokes and may catch fire
     if (!fire && heat > 0.75 && random() < dt * 0.6) emit(R(RACK.x + 6, RACK.x + RACK.w - 6), RACK.y - 4, 1, 'smoke', '#9095b0');
@@ -2120,7 +2101,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     const news = t(`sim.weatherNews.${group === 'fair' && night ? 'stars' : group}`);
     note('weather', null, { text: T('sim.weatherNote', { news, label: t(`weather.${w.kind}`), temp: Number.isFinite(w.temp) ? `, ${Math.round(w.temp)}°` : '' }), sky: w.kind });
     // rain makes people want more coffee and TV
-    if (group === 'wet' || group === 'storm') for (const id of [...TECH, 'tl']) agents[id].mind.social += 0.3;
+    if (group === 'wet' || group === 'storm') for (const id of TECH) agents[id].mind.social += 0.3;
     if (simNow - lastWeatherTalk < 5 * 60_000 || !chance(0.75)) return;
     const who = Object.values(agents).filter((a) => !a.hidden && !a.walking && a.state !== 'alarm');
     if (!who.length) return;
@@ -2132,6 +2113,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
 
   /** Every so often, each character decides what to do based on their needs and personality. */
   function brain(a, dt) {
+    if (a.offsite) return; // not in the office
     const mind = a.mind, pers = traitsOf(a.id);
     // needs grow over time
     if (a.free && a.state !== 'working') mind.social += dt / pers.social;
@@ -2140,7 +2122,6 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     if (pers.doubt && a.seated && ['working', 'thinking'].includes(a.state)) mind.doubt += dt / pers.doubt;
     if (pers.dream) mind.dream += (dt / pers.dream) * dreamBoost(a);
     if (pers.rounds && a.free) mind.rounds += dt / pers.rounds;
-    if (pers.product && a.free) mind.product += dt / pers.product;
     // with a task going on, they want a break: to the café to talk about it (and back thinking)
     if (onTask(a) && a.seated && a.state !== 'working') mind.brk += dt / pers.breaks;
 
@@ -2152,14 +2133,13 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     // they daydream (sometimes): the designer even while working; QA of skulls; the devs of pizza
     if (pers.dream && mind.dream >= 1 && !a.walking && !a.dream && (a.seated || a.perch) && chance(0.35)) return imagine(a);
     // the technical people, while working, sometimes get up to consult the Tech Lead
-    if (pers.doubt && mind.doubt >= 1 && a.seated && !a.queue.length && !a.scene && chance(0.6)) { if (consultTL(a)) return; }
+    if (pers.doubt && mind.doubt >= 1 && a.seated && !a.queue.length && !a.scene && chance(0.6)) { if (consult(a)) return; }
     // to the bathroom: if they cannot hold it any longer, they leave whatever they are doing at their desk
     if (mind.bladder >= 1.6 && a.seated && !a.queue.length && !a.scene && !a.lunch) { bathroom(a, true); return; }
     if (!a.free) return;
     if (mind.bladder >= 1 && chance(0.4)) { bathroom(a); return; }
     if (mind.brk >= 1 && onTask(a) && !lunch && chance(0.6)) { if (workCoffee(a)) return; mind.brk = 0.7; }
     if (pers.chats && mind.social >= 1) { if (gossip(a)) return; mind.social = 0.6; }
-    if (pers.product && mind.product >= 1 && !['working', 'thinking', 'red'].includes(a.state) && chance(0.5)) { if (archChat(a)) return; mind.product = 0.7; }
     if (pers.rounds && mind.rounds >= 1 && a.state === 'idle') { if (rounds(a)) return; mind.rounds = 0.5; }
     // the technical people, with nothing to do, sometimes sit down to watch TV (more with rain)
     if (pers.tv && mind.social >= 1 && a.state === 'idle' && !lunch) {
@@ -2289,8 +2269,9 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     },
     reset() {
       for (const a of Object.values(agents)) {
-        Object.assign(a, { stress: null, tired: false, taskAt: -Infinity, queue: [], seated: true, x: a.cfg.seat.x, y: a.cfg.seat.y, state: 'idle', bubble: null, nextLine: null, handUp: false, history: [], dream: null, scene: null, carry: false, perch: false, hidden: false, dance: false, food: null, lunch: null, back: false, tvSeat: null, diningSeat: null, tag: null, openTurn: null });
+        Object.assign(a, { stress: null, tired: false, taskAt: -Infinity, queue: [], seated: true, x: a.cfg.seat.x, y: a.cfg.seat.y, state: 'idle', bubble: null, nextLine: null, handUp: false, history: [], dream: null, scene: null, carry: false, perch: false, hidden: false, dance: false, food: null, lunch: null, back: false, tvSeat: null, diningSeat: null, tag: null, openTurn: null, offsite: false, going: false });
         a.badges.clear();
+        if (WORKERS.includes(a.id) && !present) offsite(a);
       }
       ghosts.clear();
       banner = null; particles = []; board = { title: '', todos: [] }; turn = turnPhase = lastDev = lastBlocked = null;

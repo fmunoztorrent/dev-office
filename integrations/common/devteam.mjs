@@ -22,12 +22,17 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 export const CONFIG_DIR = '.devteam';
-export const ROLE_IDS = ['po', 'analyst', 'manager', 'tl', 'qa', 'backend', 'frontend', 'designer'];
+// The team: the manager (the orchestrator, always in the office) and whoever does the work, who comes
+// in when there is some. There is no PO (that is you), analyst, designer or tech lead any more: what an
+// agent reports with those roles is drawn as the role that does it now (RETIRED).
+export const ROLE_IDS = ['manager', 'qa', 'backend', 'frontend'];
+export const RETIRED = { po: 'manager', analyst: 'manager', tl: 'backend', designer: 'frontend' };
+const canon = (r) => RETIRED[r] || r;
 // The visiting specialists: no desk of their own in the office; they come by the elevator when the work is theirs.
 export const VISITOR_ROLES = ['devops', 'security'];
 const ALL_ROLES = [...ROLE_IDS, ...VISITOR_ROLES];
-export const ROLE_NAME = { po: 'Product Owner', analyst: 'Analista de negocio', manager: 'Manager', tl: 'Tech Lead', qa: 'QA', backend: 'Backend', frontend: 'Frontend', designer: 'Diseñadora', devops: 'DevOps/SRE', security: 'Seguridad' };
-const DEFAULT_PHASE = { po: 'criterios', analyst: 'analiza', manager: 'planifica', tl: 'arquitectura', qa: 'verifica', backend: 'implementa', frontend: 'implementa', designer: 'ui', devops: 'infra', security: 'audita' };
+export const ROLE_NAME = { manager: 'Manager', qa: 'QA', backend: 'Backend', frontend: 'Frontend', devops: 'DevOps/SRE', security: 'Seguridad' };
+const DEFAULT_PHASE = { manager: 'planifica', qa: 'verifica', backend: 'implementa', frontend: 'implementa', devops: 'infra', security: 'audita' };
 const ROLE_ALIASES = {
   sre: 'devops', ops: 'devops', infra: 'devops', infrastructure: 'devops', infraestructura: 'devops', platform: 'devops', plataforma: 'devops', 'site-reliability': 'devops', cicd: 'devops', 'ci-cd': 'devops',
   seguridad: 'security', sec: 'security', secops: 'security', appsec: 'security', infosec: 'security', ciberseguridad: 'security', cybersecurity: 'security', 'security-engineer': 'security',
@@ -59,11 +64,11 @@ export const HARNESS_IDS = Object.keys(HARNESSES);
 export const harnessId = (h) => ({ claude: 'claude-code', 'claude-code': 'claude-code', pi: 'pi', opencode: 'opencode', codex: 'codex' }[String(h || '').toLowerCase()] || null);
 
 const clip = (s, n) => { s = String(s ?? '').trim(); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
-export const normRole = (r) => { const k = String(r ?? '').toLowerCase().trim(); return ALL_ROLES.includes(k) ? k : ROLE_ALIASES[k] || null; };
+export const normRole = (r) => { const k = String(r ?? '').toLowerCase().trim(); return ALL_ROLES.includes(k) ? k : canon(RETIRED[k] ? k : ROLE_ALIASES[k]) || null; };
 // The PO is the user (they give the orders and decide what gets done): an agent never plays it.
-// What an agent would do as PO (stories, criteria, priorities, acceptance) is the analyst's.
-export const AGENT_ROLE_IDS = ALL_ROLES.filter((r) => r !== 'po');
-export const agentRole = (r) => { const k = normRole(r); return k === 'po' ? 'analyst' : k; };
+// What an agent would do as PO, analyst or tech lead is the orchestrator's or the worker's (RETIRED).
+export const AGENT_ROLE_IDS = ALL_ROLES;
+export const agentRole = (r) => normRole(r);
 export const normPhase = (p) => {
   const k = String(p ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim().replace(/\s+/g, '-').slice(0, 30);
   return PHASE_ALIASES[k] || k;
@@ -213,9 +218,10 @@ export function resolvePipeline(id, raw, team = {}, agents = {}) {
   if (!list.length) issues.push('el pipeline no tiene etapas');
   const stages = list.map((s, i) => {
     const sid = String(s.id || `etapa-${i + 1}`).replace(/[^\w-]/g, '-').slice(0, 40);
-    const role = agentRole(s.role) || 'tl';
+    const role = agentRole(s.role) || 'backend';
     if (s.role && !agentRole(s.role)) issues.push(`${sid}: rol desconocido "${s.role}" (usa ${AGENT_ROLE_IDS.join(', ')})`);
-    const roleCfg = team.roles?.[role] || {};
+    // a team.json written for the old roles (tl, analyst…) still works: its key counts as the current role
+    const roleCfg = team.roles?.[role] || Object.entries(team.roles || {}).find(([k]) => RETIRED[k] === role)?.[1] || {};
     const harness = harnessId(s.harness || roleCfg.harness) || defaultHarness;
     const agent = s.agent ?? roleCfg.agent ?? null;
     const def = findAgent(agent, harness, agents);
@@ -307,7 +313,7 @@ export const TEXT_RULES = [
   ['manager', /coordin|status|report|estado|release|schedule|agenda/i],
 ];
 export function roleFromText(text = '') {
-  for (const [role, rx] of TEXT_RULES) if (rx.test(String(text))) return role;
+  for (const [role, rx] of TEXT_RULES) if (rx.test(String(text))) return canon(role);
   return null;
 }
 
@@ -328,7 +334,7 @@ export function projectRoot(dir) {
 export const roleOfAgent = (name, declared) => {
   if (hasDeclaredRole(declared)) return agentRole(declared);
   const k = String(name || '').toLowerCase();
-  return SUBAGENT_ROLES[k] || agentRole(k) || null;
+  return canon(SUBAGENT_ROLES[k]) || agentRole(k) || null;
 };
 
 // Errementari (https://github.com/fmunoztorrent/errementari): the `pipeline` agent classifies the
@@ -396,7 +402,7 @@ export function detectHarness(dir) {
       entries.push({
         id: `errementari:${id}`, label: id === 'auto' ? 'Errementari · /task (clasifica solo)' : `Errementari · ${id}`, description,
         harnesses: ['claude-code', 'opencode'], command: 'task', prefix, source,
-        stages: stages ? stages.map(([role, phase, name, agent]) => ({ role, phase, name, agent })) : null,
+        stages: stages ? stages.map(([role, phase, name, agent]) => ({ role: canon(role), phase, name, agent })) : null,
       });
     }
     covered.add('claude-code:/task').add('opencode:/task');

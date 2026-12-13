@@ -2,41 +2,25 @@
 
 import { t } from '../public/i18n.js';
 import { humanizeCommand, humanizeTool, myToolOf } from './humanize.js';
-import { TEXT_RULES, VISITOR_ROLES } from '../integrations/common/devteam.mjs';
+import { TEXT_RULES, VISITOR_ROLES, ROLE_IDS, RETIRED, normRole as libNormRole } from '../integrations/common/devteam.mjs';
 import { KIND_ROLE } from './systems.js';
 
-export const ROLE_IDS = ['po', 'analyst', 'manager', 'tl', 'qa', 'backend', 'frontend', 'designer'];
+// The team (the manager, always there, and whoever does the work) and what the retired roles (the PO,
+// the analyst, the tech lead, the designer) are drawn as now: integrations/common/devteam.mjs.
+export { ROLE_IDS, RETIRED };
+const canon = (r) => RETIRED[r] || r;
 // The visiting specialists (DevOps/SRE and security): they have no desk of their own. When the work
 // is theirs, they come up by the elevator, sit at a hot desk while it lasts and leave.
 export { VISITOR_ROLES };
 export const ALL_ROLE_IDS = [...ROLE_IDS, ...VISITOR_ROLES];
 
-// Alternative names an agent may use when declaring a role.
-const ROLE_ALIASES = {
-  sre: 'devops', ops: 'devops', infra: 'devops', infrastructure: 'devops', infraestructura: 'devops', platform: 'devops', plataforma: 'devops', 'site-reliability': 'devops', cicd: 'devops', 'ci-cd': 'devops',
-  seguridad: 'security', sec: 'security', secops: 'security', appsec: 'security', infosec: 'security', ciberseguridad: 'security', cybersecurity: 'security', 'security-engineer': 'security',
-  arquitecto: 'tl', arquitecta: 'tl', architect: 'tl', 'tech-lead': 'tl', techlead: 'tl', lead: 'tl', reviewer: 'tl',
-  tester: 'qa', test: 'qa', testing: 'qa', calidad: 'qa',
-  analista: 'analyst', ba: 'analyst', business: 'analyst', negocio: 'analyst',
-  pm: 'manager', 'project-manager': 'manager', scrum: 'manager', 'scrum-master': 'manager',
-  'product-owner': 'po', producto: 'po', product: 'po',
-  be: 'backend', fe: 'frontend', front: 'frontend', back: 'backend',
-  'diseñador': 'designer', 'diseñadora': 'designer', disenador: 'designer', disenadora: 'designer', design: 'designer', ux: 'designer',
-};
 
-export function normRole(r) {
-  const k = String(r ?? '').toLowerCase().trim();
-  return ALL_ROLE_IDS.includes(k) ? k : ROLE_ALIASES[k] || null;
-}
+export const normRole = (r) => libNormRole(r);
 
-// The PO is the user: they give the orders and decide what gets done. An agent never plays it:
-// what it would report as PO (stories, criteria, priorities, acceptance) is drawn as the analyst.
-export const AGENT_ROLE_IDS = ALL_ROLE_IDS.filter((r) => r !== 'po');
+// The PO is the user: they give the orders and decide what gets done. An agent never plays it.
+export const AGENT_ROLE_IDS = ALL_ROLE_IDS;
 export const isVisitor = (r) => VISITOR_ROLES.includes(r);
-export function agentRole(r) {
-  const k = normRole(r);
-  return k === 'po' ? 'analyst' : k;
-}
+export const agentRole = (r) => normRole(r);
 
 // Phases of the development flow (see docs/events-by-role.md). English aliases are accepted.
 const PHASE_ALIASES = {
@@ -68,7 +52,7 @@ const PATH_RULES = [
 ];
 
 /** A file's character: by its rules; otherwise, by the kind of artifact it is in (server/systems.js), or the backend. */
-export function roleForPath(p = '', kind = null) {
+function roleForPathOf(p = '', kind = null) {
   for (const [role, rx] of PATH_RULES) if (rx.test(p)) return role;
   return KIND_ROLE[kind] || 'backend';
 }
@@ -77,7 +61,7 @@ export function roleForPath(p = '', kind = null) {
 const SECURITY_CMD = /\b(npm|pnpm|yarn|bun) audit\b|\b(snyk|trivy|grype|semgrep|gitleaks|trufflehog|bandit|pip-audit|cargo[ -]audit|osv-scanner|govulncheck|brakeman|nuclei|nmap|checkov|tfsec|kube-bench|dependency-check)\b/i;
 const DEVOPS_CMD = /\b(docker|docker-compose|podman|kubectl|helm|minikube|terraform|tofu|terragrunt|pulumi|ansible|ansible-playbook|vagrant|packer|gcloud|doctl|flyctl|vercel|netlify|heroku|railway|wrangler|systemctl|journalctl|nginx|caddy|certbot|eksctl|skaffold|argocd)\b|\baws [a-z]|\baz (login|group|vm|aks|webapp|account|storage)\b|\bfly (deploy|launch|ssh|logs|status)\b|\b(npm|pnpm|yarn) publish\b|\bdeploy\b/i;
 
-export function roleForCommand(c = '', kind = null) {
+function roleForCommandOf(c = '', kind = null) {
   if (/^\s*gh (workflow|run)\b/.test(c)) return 'devops';
   if (/^\s*(git|gh)\b/.test(c)) return 'tl';
   if (SECURITY_CMD.test(c)) return 'security';
@@ -108,7 +92,7 @@ const AGENT_TYPES = {
 
 // the text → role rules are the shared library's (subagent detection uses them too)
 
-export function roleForText(text = '', agentType = '') {
+function roleForTextOf(text = '', agentType = '') {
   const t = String(agentType || '').toLowerCase();
   if (AGENT_TYPES[t]) return AGENT_TYPES[t];
   for (const [role, rx] of TEXT_RULES) if (rx.test(text)) return role;
@@ -121,7 +105,7 @@ export function filePathOf(input = {}) {
 }
 
 /** `kind`: the kind of artifact it works in (a frontend repo's code is the frontend's). */
-export function roleForTool(tool = '', input = {}, kind = null) {
+function roleForToolOf(tool = '', input = {}, kind = null) {
   const t = tool.toLowerCase();
   if (t.startsWith('mcp__') || t.includes('_mcp_')) {
     if (/snyk|semgrep|security|vuln|secret/.test(t)) return 'security';
@@ -139,17 +123,17 @@ export function roleForTool(tool = '', input = {}, kind = null) {
     case 'websearch': case 'webfetch': return 'analyst';
     case 'askuserquestion': case 'question': case 'ask_user_choice': case 'ask_user_question': case 'ask_user': return 'manager'; // the agent brings the question to you (the PO)
     case 'enterplanmode': case 'exitplanmode': case 'lsp': return 'tl';
-    case 'bash': case 'shell': case 'exec': return roleForCommand(input.command || input.cmd || '', kind);
-    case 'skill': return roleForText(`${input.skill || ''} ${input.args || ''}`);
+    case 'bash': case 'shell': case 'exec': return roleForCommandOf(input.command || input.cmd || '', kind);
+    case 'skill': return roleForTextOf(`${input.skill || ''} ${input.args || ''}`);
     case 'grep': case 'glob': case 'list': case 'ls': case 'find': {
       // Searching the code is the TL's exploration, unless it clearly points at an area.
       const hint = String(input.glob || input.path || (t === 'glob' ? input.pattern : '') || '');
-      const r = hint ? roleForPath(hint) : 'tl';
+      const r = hint ? roleForPathOf(hint) : 'tl';
       return r === 'backend' && !/server|api|db|backend|services?/i.test(hint) ? 'tl' : r;
     }
     default: {
       const p = filePathOf(input);
-      return p ? roleForPath(p, kind) : 'tl';
+      return p ? roleForPathOf(p, kind) : 'tl';
     }
   }
 }
@@ -192,3 +176,9 @@ export function describe(tool = '', input = {}) {
 }
 
 export { clip };
+
+// what each rule says, as the roles there are now (a rule for the tech lead is the backend's work…)
+export const roleForPath = (...a) => canon(roleForPathOf(...a));
+export const roleForCommand = (...a) => canon(roleForCommandOf(...a));
+export const roleForText = (...a) => canon(roleForTextOf(...a));
+export const roleForTool = (...a) => canon(roleForToolOf(...a));

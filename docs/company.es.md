@@ -40,7 +40,7 @@ Cada proyecto tiene:
 - **sus repositorios** (cada uno con su agente) y, por ellos, su infraestructura;
 - **su personal**: sus personajes (sus propios nombres, cargos, personalidades, estilos y colores): el equipo del proyecto;
 - **sus indicaciones**: cómo se trabaja ahí (convenciones, lo que nunca se hace, a quién preguntar). Van arriba de cada encargo, pipeline, directiva y pregunta a sus repositorios, como las de un proyecto de ChatGPT o de Claude;
-- **su autonomía**: guiada (la analista revisa cada encargo y el agente te pregunta cuando duda), equilibrada (revisa, y después el agente trabaja hasta el final) o autónoma (sin revisión); si no, la de la empresa (⚙ › Autonomía);
+- **su autonomía**: guiada (el manager revisa cada encargo y el agente te pregunta cuando duda), equilibrada (revisa, y después el agente trabaja hasta el final) o autónoma (sin revisión); si no, la de la empresa (⚙ › Autonomía);
 - **su zona horaria** (opcional: si no, la de la empresa), y con ella su hora, su almuerzo, su día y su noche, su estación y **su clima**;
 - **su actividad**: cada evento de un agente va a su proyecto: el que dice el propio agente, el de su sesión, el de su pane de herdr o el del repositorio registrado cuya ruta contiene su carpeta; si no, al principal.
 
@@ -89,7 +89,7 @@ Un **repositorio** es una ruta completa más el agente (CLI) que la atiende (Cla
 
 Cuando el orquestador delega, el personaje que se mueve es el de ese subagente:
 
-- **Errementari:** spec → analista, architect → Tech Lead, qa → QA, backend → backend, pipeline → manager.
+- **Errementari:** spec → manager, architect → backend, qa → QA, backend → backend, pipeline → manager.
 - **gentle-pi:** `subagent_run`, con sdd-* y review-*.
 
 ## Relaciones entre repositorios

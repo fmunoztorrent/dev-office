@@ -116,7 +116,7 @@ test('herdr: los panes que se cierran, los cambios de estado y los panes que abr
   assert.deepEqual(seen, [['open', 'w1:p2', null], ['state', 'w1:p2', 'working'], ['state', 'w1:p2', 'idle'], ['discover', 'w1:p9', null], ['close', 'w1:p2', null]]);
   assert.equal(paneRole({ command: 'npm run dev' }), 'frontend');
   assert.equal(paneRole({ command: 'pytest -k pagos' }), 'qa');
-  assert.equal(paneRole({ role: 'arquitecto' }), 'tl');
+  assert.equal(paneRole({ role: 'arquitecto' }), 'backend'); // the architect (the TL) is the backend now
 });
 
 test('herdr: el pane de un comando se cierra solo cuando su proceso terminó', async () => {

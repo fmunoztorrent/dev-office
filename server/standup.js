@@ -30,7 +30,7 @@ const hhmm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinu
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const AT = 9 * 60 + 30; // 9:30, the office's time
 const WORK = new Set(['tool_start', 'phase', 'subagent_start', 'done', 'turn_end']);
-const ORDER = ['analyst', 'designer', 'tl', 'backend', 'frontend', 'qa', 'devops', 'security', 'manager']; // the visiting specialists tell theirs too
+const ORDER = ['backend', 'frontend', 'qa', 'devops', 'security', 'manager']; // the visiting specialists tell theirs too
 
 export class Standup extends EventEmitter {
   /**
@@ -57,7 +57,7 @@ export class Standup extends EventEmitter {
     const now = this.now();
     const last = from ?? this.store?.getStandupAt?.(officeId) ?? null;
     const since = Math.max(last ?? now - DAY, now - WEEK);
-    const log = (office?.log || []).filter((e) => e.ts >= since && e.role && e.role !== 'po' && e.session !== 'office');
+    const log = (office?.log || []).filter((e) => e.ts >= since && e.role && !['task', 'dispatch', 'btw', 'clarify'].includes(e.kind) && e.session !== 'office');
     const lines = [];
     for (const role of ORDER) {
       const mine = log.filter((e) => e.role === role);

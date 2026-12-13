@@ -45,9 +45,9 @@ test('apariencia e historial de prompts', () => {
   const store = openStore(':memory:');
   assert.deepEqual(store.getAppearance(), {});
   assert.equal(store.setAppearance({ arquitecto: { name: 'Tito', shirt: '#AA0000' } }).ok, true);
-  assert.deepEqual(store.getAppearance(), { tl: { name: 'Tito', shirt: '#aa0000' } });
+  assert.deepEqual(store.getAppearance(), { backend: { name: 'Tito', shirt: '#aa0000' } }); // the architect (the TL) is the backend now
   assert.match(store.setAppearance({ qa: { shirt: 'rojo' } }).error, /color/);
-  assert.equal(store.setAppearance({ tl: null }).ok, true);
+  assert.equal(store.setAppearance({ backend: null }).ok, true);
   assert.deepEqual(store.getAppearance(), {});
 
   store.savePrompt({ id: 'b-t1', agentId: 'erre', agent: 'claude-code', entry: 'errementari:feature', text: 'Login', mode: 'launch', status: 'running' });

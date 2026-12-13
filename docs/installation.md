@@ -182,19 +182,18 @@ The ones that match nothing are listed so you can add a `role:`. From then on, e
 
 ### If your agent brings no team
 
-`join` looks at which roles your agent's subagents cover, in the project and in your user folder (`~/.claude/agents`, `~/.pi/agent/agents`…). The missing ones are filled by the office team, in the project. If it brings none, it gets all seven:
+`join` looks at which roles your agent's subagents cover, in the project and in your user folder (`~/.claude/agents`, `~/.pi/agent/agents`…). The missing ones are filled by the office team, in the project. If it brings none, it gets all six:
 
 | Subagent | Character | What it does |
 |---|---|---|
-| `ex-architect` | Tomás (Tech Lead) | Plans before implementing; read-only |
-| `ex-explorer` | Valentina (Analyst) | Explores and maps the code; read-only |
+| `ex-architect` | Marco (Manager) | Plans before implementing; read-only |
 | `ex-backend` | Diego (Backend) | Implements with TDD |
 | `ex-frontend` | Lucía (Frontend) | Implements the UI with TDD |
 | `ex-qa` | Andrés (QA) | Tests and scenarios, without touching the code |
 | `ex-devops` | Rafa (DevOps/SRE, visiting) | CI/CD, containers, infrastructure and deploys; never applies to shared environments without your OK |
 | `ex-security` | Inés (Security, visiting) | Security review with severity and evidence; read-only |
 
-The two visiting specialists only go to a project whose team is the office's (a project that already had the five gets them on its next `join`). A project that brings a team of its own is completed without them; Rafa and Inés still come to the office when the agent's work is theirs.
+The two visiting specialists only go to a project whose team is the office's (a project that already had the four gets them on its next `join`). A project that brings a team of its own is completed without them; Rafa and Inés still come to the office when the agent's work is theirs.
 
 Each one is written in your agent's format:
 
@@ -205,7 +204,7 @@ Each one is written in your agent's format:
 | Pi (gentle-pi) | `.pi/agents/*.md` | As is | No: it uses them from the next subagent call |
 | Codex | `.codex/agents/*.toml` | `developer_instructions`; the role, in a comment | Open a new session |
 
-For example, gentle-pi brings exploration, implementation, verification and reviewers (analyst, backend, QA and tech lead): `/office` adds only `ex-frontend`.
+For example, gentle-pi brings exploration, implementation, verification and reviewers (the manager, backend and QA): `/office` adds only `ex-frontend`.
 
 They are your files: change them, commit them or delete them. `join` never overwrites an existing file and, with every role covered, installs nothing. For another pack: `dev-team-office join --team <pack>`; for none: `--no-team`. By hand, for any agent:
 
@@ -270,5 +269,5 @@ Either way `update` ends with `setup`, so the office's skills are this version's
 | Pi shows nothing | `dev-team-office doctor`; check that the extension is in `~/.pi/agent/extensions/` and that Pi is ≥ 1.2 if you use gentle-pi |
 | Codex does not report | Trust the new hooks with `/hooks` |
 | Claude Code (in the terminal, or in the Claude desktop app's Code tab) does not show up | `dev-team-office doctor`; if it says Claude Code is missing, `dev-team-office setup --only claude-code`. The desktop app reads the same `~/.claude/settings.json`: once connected, its sessions show up too |
-| Subagents show up as the wrong character | Add `role: <role>` to their file (`analyst`, `manager`, `tl`, `qa`, `backend`, `frontend`, `designer`) and run `join` again |
+| Subagents show up as the wrong character | Add `role: <role>` to their file (`manager`, `backend`, `frontend`, `qa`, `devops`, `security`) and run `join` again |
 | Inside herdr no pane opens per subagent | ⚙ › Terminal › "Each subagent in its pane", or `dev-team-office config herdr.subagents on` |

@@ -2,7 +2,7 @@
 
 **English** · [Español](events-by-role.es.md)
 
-An agent like Pi works alone, but it follows a team flow: it thinks as an architect, writes a failing test as QA, implements as backend, goes back to QA to see it green, reviews as tech lead… This gives that flow **explicit events**, so the office shows who holds the turn and which phase they are in.
+An agent like Pi works alone, but it follows a team flow: it thinks as an architect, writes a failing test as QA, implements as backend, goes back to QA to see it green, reviews the code… This gives that flow **explicit events**, so the office shows who holds the turn and which phase they are in.
 
 ## Two event sources
 
@@ -20,10 +20,10 @@ Both share the session through `DEV_TEAM_OFFICE_SESSION`: the extension sets it 
 {
   "session": "pi-1234",
   "kind": "phase",
-  "role": "qa",            // analyst | manager | tl | qa | backend | frontend | designer | devops | security (+ aliases: architect, tester, ux, sre, appsec…)
+  "role": "qa",            // manager | backend | frontend | qa | devops | security (+ aliases: tester, sre, appsec…; retired: po/analyst → manager, tl → backend, designer → frontend)
   "phase": "red",          // see the catalog; English aliases are accepted (implement, approve, architecture…)
   "text": "2 tests fail: orders.cancel.test.ts",
-  "from": "tl"             // optional; by default, the role that held the turn
+  "from": "backend"        // optional; by default, the role that held the turn
 }
 ```
 
@@ -47,30 +47,30 @@ What the server does with a phase:
 
 ## Phase catalog
 
-**The PO is the user:** they give the orders and decide what gets done, so an agent never plays the PO. What an agent reports as `po` (stories, criteria, priorities, acceptance) is drawn as the analyst.
+**The user gives the orders** and decides what gets done; the manager orchestrates. Stories, criteria, priorities and acceptance are the manager's; design is frontend's; reviews are backend's. A `po`, `analyst`, `tl` or `designer` an agent still sends is drawn as the manager, the manager, backend and frontend.
 
 The phase is sent with its English alias or its canonical id (the office stores the canonical one).
 
 | Role | Phase (alias · id) | Meaning | In the office |
 |---|---|---|---|
-| `analyst` | `story` · `historia` | Writes the user story | Goes to the whiteboard and presents it |
-| `analyst` | `criteria` · `criterios` | Defines the acceptance criteria | Whiteboard |
-| `analyst` | `prioritize` · `prioriza` | Proposes the backlog's order | Whiteboard |
-| `analyst` | `accept` · `acepta` | The increment meets the criteria | Jumps ✅ with confetti |
-| `analyst` | `reject` · `rechaza` | It does not meet the criteria | Shakes, orange bubble ❌ |
-| `analyst` | `analysis` · `analiza` | Understands the domain and the existing code | Thinks 🧐 |
-| `analyst` | `research` · `investiga` | Searches docs or the web | Works 🔎 |
-| `analyst` | `requirements` · `requisitos` | Documents the requirements | Whiteboard |
+| `manager` | `story` · `historia` | Writes the user story | Goes to the whiteboard and presents it |
+| `manager` | `criteria` · `criterios` | Defines the acceptance criteria | Whiteboard |
+| `manager` | `prioritize` · `prioriza` | Proposes the backlog's order | Whiteboard |
+| `manager` | `accept` · `acepta` | The increment meets the criteria | Jumps ✅ with confetti |
+| `manager` | `reject` · `rechaza` | It does not meet the criteria | Shakes, orange bubble ❌ |
+| `manager` | `analysis` · `analiza` | Understands the domain and the existing code | Thinks 🧐 |
+| `manager` | `research` · `investiga` | Searches docs or the web | Works 🔎 |
+| `manager` | `requirements` · `requisitos` | Documents the requirements | Whiteboard |
 | `manager` | `plan` · `planifica` | Splits the work | Whiteboard |
 | `manager` | `assign` · `asigna` | Hands out the work | Works 📨 |
 | `manager` | `unblock` · `desbloquea` | Solves an impediment | Goes to the blocked one's desk and frees them |
 | `manager` | `release` (`deploy`) | Ships | 🚀 the whole team celebrates at the table |
-| `tl` | `architecture` · `arquitectura` | Technical design | Whiteboard 🏛️ |
-| `tl` | `adr` | Records a decision | Whiteboard |
-| `tl` | `review` | Reviews code | Goes to the last dev's desk 🔍 |
-| `tl` | `approve` · `aprueba` | Approves the review | Jumps 👍 |
-| `tl` | `changes` · `cambios` | Asks for changes | Orange bubble ✋ |
-| `tl` | `refactor` | Cross-cutting refactor | Works ♻️ |
+| `manager` | `architecture` · `arquitectura` | Technical design | Whiteboard 🏛️ |
+| `manager` | `adr` | Records a decision | Whiteboard |
+| `backend` | `review` | Reviews code | Goes to the last dev's desk 🔍 |
+| `backend` | `approve` · `aprueba` | Approves the review | Jumps 👍 |
+| `backend` | `changes` · `cambios` | Asks for changes | Orange bubble ✋ |
+| `backend` | `refactor` | Cross-cutting refactor | Works ♻️ |
 | `qa` | `test-plan` · `plan-pruebas` | Defines the test cases | Thinks 🧪 |
 | `qa` | `red` | Writes a failing test (TDD) | Red label and monitor 🔴; the expected failure is not a bug |
 | `qa` | `green` | The suite passes | Green checks and confetti 🟢 |
@@ -81,9 +81,9 @@ The phase is sent with its English alias or its canonical id (the office stores 
 | `backend` / `frontend` | `fix` | Fixes | Works 🔧 |
 | `backend` / `frontend` | `refactor` | Refactors while green | Works ♻️ |
 | `backend` | `migration` · `migracion` | Migrates data | Works; the server rack blinks |
-| `designer` | `ux` | Flows and wireframes | Works ✏️ |
-| `designer` | `ui` | Visual UI and tokens | Works 🎨 |
-| `designer` | `visual-review` · `revision-visual` | Reviews what was implemented | Goes to frontend's desk 👀 |
+| `frontend` | `ux` | Flows and wireframes | Works ✏️ |
+| `frontend` | `ui` | Visual UI and tokens | Works 🎨 |
+| `frontend` | `visual-review` · `revision-visual` | Reviews what was implemented | Goes to frontend's desk 👀 |
 | `devops` | `infra` (`infrastructure`, `ci`) | CI/CD, containers, infrastructure | Rafa comes up by the elevator and works 🏗️ at a hot desk |
 | `security` | `audit` · `audita` (`security-review`, `threat-model`, `hardening`) | Reviews the security | Inés comes up by the elevator and works 🛡️ at a hot desk |
 | any | `blocked` · `bloqueado` | Cannot move forward | ⛔ and the manager comes over |
@@ -95,22 +95,22 @@ An unknown phase is not dropped: it shows as generic work with its name in capit
 ## Reference flows
 
 ```
-Backend TDD feature   analyst criteria → analyst analysis → tl architecture → qa red → backend implement
-                      → qa green → backend refactor → qa green → tl review → tl approve → analyst accept
+Backend TDD feature   manager criteria → manager analysis → manager architecture → qa red → backend implement
+                      → qa green → backend refactor → qa green → backend review → backend approve → manager accept
 
-Feature with UI       analyst story → designer ux → designer ui → qa red → frontend implement → qa green
-                      → designer visual-review → tl review → analyst accept
+Feature with UI       manager story → frontend ux → frontend ui → qa red → frontend implement → qa green
+                      → frontend visual-review → backend review → manager accept
 
-Full-stack            tl architecture → manager plan → qa red → backend implement → qa green
-                      → qa red → frontend implement → qa green → qa regression → tl review → analyst accept
+Full-stack            manager architecture → manager plan → qa red → backend implement → qa green
+                      → qa red → frontend implement → qa green → qa regression → backend review → manager accept
 
-Bug                   qa bug → qa red → backend fix → qa green → qa regression → tl review
+Bug                   qa bug → qa red → backend fix → qa green → qa regression → backend review
 
-Refactor              tl architecture → qa green (baseline) → backend refactor → qa green → tl review
+Refactor              manager architecture → qa green (baseline) → backend refactor → qa green → backend review
 
-Spike                 analyst research → tl adr → analyst prioritize
+Spike                 manager research → manager adr → manager prioritize
 
-Review with changes   tl review → tl changes → backend fix → qa green → tl review → tl approve
+Review with changes   backend review → backend changes → backend fix → qa green → backend review → backend approve
 ```
 
 To see it without Pi: `dev-team-office demo --pi`, the `p` key in the office or the **▶ TDD demo (Pi)** button in the web view.

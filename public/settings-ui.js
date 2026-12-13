@@ -28,7 +28,7 @@ import { createArchitecture } from './architecture-ui.js';
 import { SETTINGS_GROUPS, SETTINGS_SECTIONS } from './settings-sections.js';
 import { RESOURCE_ICON as RICON, RESOURCE_KINDS as RKINDS, RESOURCE_LINKS as RHOWS, KIND_ICON } from './impact.js';
 
-const ROLE_ORDER = ['po', 'analyst', 'manager', 'tl', 'qa', 'backend', 'frontend', 'designer', 'devops', 'security']; // the last two: the visiting specialists
+const ROLE_ORDER = ['manager', 'backend', 'frontend', 'qa', 'devops', 'security']; // the last two: the visiting specialists
 const HARNESS_NAME = { pi: 'Pi', 'claude-code': 'Claude Code', opencode: 'OpenCode', codex: 'Codex' };
 
 const $ = (id) => document.getElementById(id);
@@ -666,7 +666,7 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
         field(M('script'), el('textarea', { rows: 8, class: 's-code', spellcheck: 'false', value: f.body, placeholder: f.run === 'python3' ? 'import sys\nprint(sys.argv[1:])' : f.run === 'node' ? 'console.log(process.argv.slice(1))' : 'echo "$1"', oninput: bind('body') })),
         field(M('params'), el('textarea', { rows: 3, value: f.params, placeholder: M('paramsPh'), oninput: bind('params') })),
         field(M('timeout'), el('input', { type: 'number', class: 's-num', min: 1, max: 600, value: f.timeout, oninput: bind('timeout') })),
-        field(M('role'), el('select', { onchange: bind('role') }, option('', M('roleAuto'), !f.role), ROLE_ORDER.filter((x) => x !== 'po').map((x) => option(x, `${personOf(x)?.name || x} · ${t(`team.titles.${x}`)}`, x === f.role)))),
+        field(M('role'), el('select', { onchange: bind('role') }, option('', M('roleAuto'), !f.role), ROLE_ORDER.map((x) => option(x, `${personOf(x)?.name || x} · ${t(`team.titles.${x}`)}`, x === f.role)))),
       ] : field(M('body'), el('textarea', { rows: 10, value: f.body, oninput: bind('body') })),
       el('label', { class: 'b-check' }, el('input', { type: 'checkbox', checked: f.enabled ? true : undefined, onchange: bind('enabled') }), M('enabled')),
       el('div', { class: 's-row' },
@@ -1240,11 +1240,11 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
    */
   function renderLook() {
     st.looks ||= Object.fromEntries(ROLE_ORDER.map((r) => [r, Object.fromEntries(APPEARANCE_KEYS.map((k) => [k, personOf(r)[k]]))]));
-    if (!ROLE_ORDER.includes(st.lookRole)) st.lookRole = ROLE_ORDER.find((r) => r === 'tl') || ROLE_ORDER[0];
+    if (!ROLE_ORDER.includes(st.lookRole)) st.lookRole = ROLE_ORDER[0];
     const panel = panelOf('look');
     const role = st.lookRole;
     const look = st.looks[role];
-    const roleText = (r) => (r === 'po' ? `${LK('role', { role: r })} · ${LK('you')}` : VISITORS[r] ? `${LK('role', { role: r })} · ${LK('visitor')}` : LK('role', { role: r }));
+    const roleText = (r) => (VISITORS[r] ? `${LK('role', { role: r })} · ${LK('visitor')}` : LK('role', { role: r }));
     // the roster: everyone, their portrait, name and title; a click edits them
     const portraits = [];
     const roster = el('div', { class: 's-roster', role: 'tablist', 'aria-label': LK('roster') }, ROLE_ORDER.map((r) => {

@@ -172,9 +172,9 @@ test('la CLI: departamentos y proyectos con indicaciones, y personajes que se ex
   const json = JSON.parse(fs.readFileSync(file, 'utf8'));
   assert.deepEqual([json.kind, json.role, json.name, json.personality, json.style], [CHARACTER_KIND, 'qa', 'Andrés', 'anxious', 'normal']);
   fs.writeFileSync(file, JSON.stringify({ ...json, name: 'Pilar', style: 'explanatory' }));
-  r = cli('character', 'import', file, '--role', 'tl', '--office', 'pagos');
+  r = cli('character', 'import', file, '--role', 'backend', '--office', 'pagos');
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /Pilar es ahora el tl de pagos/);
+  assert.match(r.stdout, /Pilar es ahora el backend de pagos/);
   r = cli('character', 'import', path.join(home, 'office.db'));
   assert.notEqual(r.status, 0, 'un archivo que no es un personaje');
 
@@ -182,7 +182,7 @@ test('la CLI: departamentos y proyectos con indicaciones, y personajes que se ex
   try {
     assert.equal(store.findOffice('pagos').instructions, 'Montos en centavos.');
     assert.equal(store.getProjectInstructions(dir), 'pnpm test antes de cerrar.');
-    assert.deepEqual([store.getAppearance('pagos').tl.name, store.getAppearance('pagos').tl.style], ['Pilar', 'explanatory']);
+    assert.deepEqual([store.getAppearance('pagos').backend.name, store.getAppearance('pagos').backend.style], ['Pilar', 'explanatory']);
   } finally { store.close(); }
 });
 

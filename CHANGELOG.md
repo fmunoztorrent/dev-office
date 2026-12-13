@@ -4,6 +4,11 @@ All notable changes to Dev Team Office. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Changed
+
+- **The team is dynamic, and the manager is the orchestrator.** Marco, the manager, is the only one always in the office: he reads your requests at the whiteboard, hands them out, brings you the agent's questions and asks for your OK. Backend, frontend and QA come up by the elevator when there is work of theirs and leave a few minutes after it ends, so an empty office means nobody is working.
+- **No more product owner, analyst, designer or tech lead.** You give the orders. Their work goes to whoever does it: design to frontend; reviews, git and code searches to backend; the brief's review, exploration and acceptance to the manager. An agent, team file or pipeline that still says `po`, `analyst`, `tl` or `designer` keeps working: `po` and `analyst` are the manager, `tl` is backend, `designer` is frontend. The office team (`join`) no longer brings `ex-explorer`, and `ex-architect` is the manager's.
+
 ### Fixed
 
 - **What an agent waits for in its terminal is what you see when you go to answer it.** A login the agent asked for (or any wait the office cannot answer for you) took you, with "answer in its terminal", to the manager's sheet with his usual suggestions (how the team is doing, is anything blocked, a daily), which had nothing to do with it. The button now reads **See what it needs**, and the sheet of whoever brings it shows what the agent waits for, in which project, and that you answer it in its terminal, instead of those suggestions, until it is answered.

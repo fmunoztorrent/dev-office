@@ -5,7 +5,7 @@
     {
       "id": "diseno",
       "name": "Diseño técnico",
-      "role": "tl",
+      "role": "manager",
       "phase": "arquitectura",
       "prompt": "Diseña cómo resolver: {{task}}\nEscribe el plan en docs/plan.md: archivos, endpoints y casos de prueba."
     },
@@ -51,7 +51,7 @@
     {
       "id": "review",
       "name": "Code review",
-      "role": "tl",
+      "role": "backend",
       "phase": "review",
       "needs": [
         "green"

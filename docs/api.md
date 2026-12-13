@@ -50,7 +50,7 @@ An event can say which **office** it goes to (`office`, or `devteam_office` in a
 
 The question is answered by the office's agent on duty (the most recent session, forked and read-only; or the office's registered agent). `status`: `asking` → `answered` | `failed`. In the office they arrive as `btw` events with `phase` `ask`, `answer` or `failed`, and to that office's viewers as `{ type: "ask", ask }`.
 
-A `role` that is asked about what it is doing (anyone but `analyst`, `tl` and `manager`) and is not working on anything right now, without a `session`: `400 { ok: false, code: "idle", error }`, where `error` says who to go to instead. No agent runs and nothing is logged.
+A `role` that is asked about what it is doing (anyone but the `manager`) and is not working on anything right now, without a `session`: `400 { ok: false, code: "idle", error }`, where `error` says who to go to instead. No agent runs and nothing is logged.
 
 ## Projects and areas (the company)
 
@@ -182,11 +182,11 @@ Each agent in `/v1/agents` carries:
   "entries": [                                                     // where its pipeline starts
     { "id": "prompt", "label": "Prompt directo" },
     { "id": "errementari:bugfix", "label": "Errementari · bugfix", "command": "task", "prefix": "bug: ",
-      "stages": [{ "role": "analyst", "phase": "analiza", "name": "Triage + SPDD Analysis + Canvas", "agent": "spec" }, …] },
+      "stages": [{ "role": "manager", "phase": "analiza", "name": "Triage + SPDD Analysis + Canvas", "agent": "spec" }, …] },
     { "id": "devteam:feature-tdd", "label": "Pipeline · Feature with TDD", "needsSession": true, "stages": [...] }
   ],
   "sessions": [{ "session": "pi-1234", "agent": "pi", "live": true, "label": "Pi · open session" }],
-  "roles": { "spec": "analyst", "architect": "tl", "qa": "qa", "pipeline": "manager" }
+  "roles": { "spec": "manager", "architect": "backend", "qa": "qa", "pipeline": "manager" }
 }
 ```
 
@@ -227,14 +227,14 @@ Format and protocol with the agents: [pipelines.md](pipelines.md).
 | `lang` | `en` (default) or `es` |
 | `timezone` | the company's IANA zone, or `null` (the system's) |
 | `city` | the company's city (as `location` above), or `null` (the time zone's). Changing `timezone` without `city` clears it |
-| `models` | the model profiles: `{ active, profiles: { <id>: { label, harnesses, roles: { default, tl, qa… } } } }`. `active` is the one a brief uses (`null`: each agent's own model). `{ models: { active } }` only picks one. A new session starts with the profile's `default`; a pipeline's stages without a model take their role's |
+| `models` | the model profiles: `{ active, profiles: { <id>: { label, harnesses, roles: { default, manager, qa… } } } }`. `active` is the one a brief uses (`null`: each agent's own model). `{ models: { active } }` only picks one. A new session starts with the profile's `default`; a pipeline's stages without a model take their role's |
 | `weather` | `true` / `false` (real or simulated weather) |
 | `view` | `{ office: <id>, mode: "flat" \| "iso" }`: the office being watched and how it looks in the browser (front, the default, or isometric top-down) |
 | `theme` | `"pixel"` (the default) or `"anime"`: how the people look and who they are (public/themes.js). The anime one is its own cast, all women. Each theme keeps its own characters: `appearance` (in `GET\|PUT /v1/settings`, `/v1/characters/<role>`, the settings file) is always the theme in use's; changing the theme sends every office's `{ type: "appearance" }` |
 | `herdr` | `{ launch: bool, subagents: bool, direction: "right" \| "down", startAgent: "auto" \| "none" \| <agent id> }` (`subagents`: one pane per subagent) |
 | `log` | `{ life: bool }` (the office's life in the log) |
 | `archive` | `{ push: bool, embeddings: "off" \| "ollama" \| "openai", model, url }`: what the archive knows goes on top of every brief and question; the embedding provider for the semantic search (its key in `$DEV_TEAM_OFFICE_EMBED_KEY`) |
-| `autonomy` | `{ clarify: bool, autonomous: bool }`: the analyst reviews each brief first; every brief asks the agent to work on its own to the end (both on by default). A department with its own `autonomy` (`guided` \| `balanced` \| `autonomous`) overrides it |
+| `autonomy` | `{ clarify: bool, autonomous: bool }`: the manager reviews each brief first; every brief asks the agent to work on its own to the end (both on by default). A department with its own `autonomy` (`guided` \| `balanced` \| `autonomous`) overrides it |
 | `standards` | The company's standards (the CTO's), up to 4000 characters: on top of every brief, before the department's and the project's instructions |
 | `capacity` | How many open briefs a department takes at once from a directive (1–20, 3 by default); the rest of its parts wait their turn (`status: "waiting"`) |
 | `compact` | `{ auto: bool, at: number, unit: "tokens" \| "pct" }`: past this much an agent's context is compacted on its own (on, 400 000 tokens by default; `pct`: a share of the model's window, 10–99; tokens: 10k–10M). Changing `unit` without `at` takes that unit's default (80 % or 400k). See [Auto-compaction](#auto-compaction) |
@@ -324,7 +324,7 @@ The subject matter experts (server/experts.js): a character associated by hand w
 | `POST` | `/v1/experts` | `{ skill, topic?, look: { name, title?, sex?, personality?, style?, shirt?, pants?, hair?, skin?, long?, beard?, glasses? }, actions?: [{ label, prompt }] }`: creates it (or updates the expert of that skill). A skill has one expert |
 | `PUT` · `DELETE` | `/v1/experts/<id>` | Changes it (its `look` is replaced whole) · deletes it (also by its skill) |
 | `GET` | `/v1/experts/suggest?skill=<name>` | `{ actions: [{ label, prompt }] }`: the quick actions a skill offers, read from its `SKILL.md` action table (or its `##` recipes) |
-| `POST` | `/v1/experts/<id>/run` | `{ prompt }`: sends it as a task to the project agent that knows the expert's skill (through the analyst's review, like the whiteboard) |
+| `POST` | `/v1/experts/<id>/run` | `{ prompt }`: sends it as a task to the project agent that knows the expert's skill (through the manager's review, like the whiteboard) |
 
 Each expert keeps a list of quick actions (`actions`: `[{ label, prompt }]`, at most 12): buttons of immediate action, one per recipe the skill offers. In ⚙ › Experts each action has a ▶ that dispatches its prompt to the agent of the project that knows the skill; the ones the skill itself declares can be suggested from its `SKILL.md` (⤳ Suggest). The actions are part of the expert and travel in the settings file.
 
@@ -389,9 +389,9 @@ What is yours, not the company's (⚙ › Mine). It does not go to the archive, 
 
 `GET /v1/weather?office=<id>` gives that office's. It also arrives in the snapshot (`state.weather`) and, when it changes, in `{ type: "weather", weather, office }`. The place is the office's `place`: its `location`, the company's `prefs.city` or, without either, `DEV_TEAM_OFFICE_LOCATION` or the time zone's city.
 
-## The analyst's review of a brief (autonomy)
+## The manager's review of a brief (autonomy)
 
-A brief from you (`run` over WebSocket, `POST /v1/run`, `POST /v1/agents/<id>/prompt`) is reviewed first when `prefs.autonomy.clarify` is on (the default): the answer is `{ ok, clarify: { id, status: "reviewing", … } }` and the brief goes to work when the project's agent says it is ready, or after you answer the analyst's questions.
+A brief from you (`run` over WebSocket, `POST /v1/run`, `POST /v1/agents/<id>/prompt`) is reviewed first when `prefs.autonomy.clarify` is on (the default): the answer is `{ ok, clarify: { id, status: "reviewing", … } }` and the brief goes to work when the project's agent says it is ready, or after you answer the manager's questions.
 
 | Method | Path | Body | Response |
 |---|---|---|---|
@@ -399,7 +399,7 @@ A brief from you (`run` over WebSocket, `POST /v1/run`, `POST /v1/agents/<id>/pr
 | `POST` | `/v1/clarifications/<id>/answer` | `{ answers: [..] }` or `{ skip: true }` (the team decides) | what sending the brief returns, with `clarify` |
 | `POST` | `/v1/clarifications/<id>/cancel` | | `{ ok }` |
 
-Over WebSocket: `{ type: "clarify_answer", id, answers?, skip? }` and `{ type: "clarify_cancel", id }`; changes arrive as `{ type: "clarify", clarify }` (and `clarifications` in the snapshot). The office's log gets `clarify` events (`phase`: review, ask, sent, failed, cancelled; the analyst's role). `prefs.autonomy.autonomous` (default on) adds the autonomous-mode line to every brief.
+Over WebSocket: `{ type: "clarify_answer", id, answers?, skip? }` and `{ type: "clarify_cancel", id }`; changes arrive as `{ type: "clarify", clarify }` (and `clarifications` in the snapshot). The office's log gets `clarify` events (`phase`: review, ask, sent, failed, cancelled; the manager's role). `prefs.autonomy.autonomous` (default on) adds the autonomous-mode line to every brief.
 
 **Waiting for you:** a session that waits for your input (a `waiting` event, or a `tool_start` of the agent's question tool) has `status: "waiting"` and `waiting: { text, since, question, role }` until its next event.
 
@@ -458,7 +458,7 @@ A registered connection does not receive the office's event broadcast, only its 
   "error": "402 Insufficient balance",  // turn_end: the turn ended in an error, and why (the task it was doing fails)
   "role": "frontend",                 // optional: forces the character
   "phase": "red",                     // kind: phase
-  "from": "tl",                       // kind: phase, optional
+  "from": "manager",                     // kind: phase, optional
   "todos": [{ "content": "…", "status": "pending|in_progress|completed" }],
   "toolUseId": "…", "agentId": "…", "agentType": "Explore",
   "child": "4321",                    // optional: reported by a subagent with its own process (see below)
@@ -483,14 +483,14 @@ it received, or the oldest open one) and its work is done by that subagent's cha
 | `kind` | What it represents | In the office |
 |---|---|---|
 | `session_start` / `session_end` | Opens or closes an agent session | The manager says hello or goodbye |
-| `task` | The user's request | You (the PO) announce it and take it to the manager |
+| `task` | The user's request | The manager reads it at the whiteboard and hands it out |
 | `thinking` | The model is thinking | The role on duty thinks 💭 |
-| `tool_start` / `tool_end` | A tool starts or ends | The matching role works; if it fails, the bug or the TL's help shows up |
+| `tool_start` / `tool_end` | A tool starts or ends | The matching role works; if it fails, the bug shows up |
 | `subagent_start` / `subagent_end` | A delegated subtask | The manager brings the card; then "✔ Done" |
 | `todos` | The agent's task list | The whiteboard's kanban |
 | `phase` / `phase_end` | A role takes or releases the turn (see [events-by-role.md](events-by-role.md)) | ▶PHASE label and card handover |
-| `dispatch` | A task sent from the office (emitted by the server) | You (the PO) take the card to the manager |
-| `waiting` | The agent waits for the user | Orange banner; the manager goes to your desk (the PO's) and raises his hand |
+| `dispatch` | A task sent from the office (emitted by the server) | The manager reads it at the whiteboard and hands it out |
+| `waiting` | The agent waits for the user | Orange banner; the manager goes to the whiteboard and raises his hand |
 | `error` | A general error | The character gets stuck |
 | `turn_end` | The agent ends its turn; with `error`, its turn ended in an error (the provider refused the model's answer) | The role on duty says so and goes back to rest. The task sent to that session is `done`, or `failed` with that `error` |
 | `compact` | Context compaction | The manager tidies up notes; the context bar shows it as just compacted until the next answer |
@@ -501,7 +501,7 @@ it received, or the oldest open one) and its work is done by that subagent's cha
 
 The office adds a `badge` to each `tool_start`, `thinking` and `subagent_start`: what is being done, as small as it gets (`✏️ cart.js`, `🧪 tests`, `💾 commit`, `🔍 total`, `👥 ex-qa`, `🧰 deploy`). The game draws it over the character until that session's turn ends.
 
-Roles: `po`, `analyst`, `manager`, `tl`, `qa`, `backend`, `frontend`, `designer`, and the visiting specialists `devops` and `security` (no desk: they come up by the elevator while their work lasts). Aliases like `architect`, `arquitecto`, `tester`, `ux`, `sre` or `appsec` are accepted too. The PO is the user: a `role` of `po` sent by an agent is drawn as the analyst.
+Roles: `manager`, `backend`, `frontend`, `qa`, and the visiting specialists `devops` and `security` (no desk: they come up by the elevator while their work lasts). Backend, frontend and QA come up by the elevator too when there is work of theirs, and leave a while after it ends; the manager is always there. Aliases like `architect`, `arquitecto`, `tester`, `ux`, `sre` or `appsec` are accepted too, and so are the retired roles: `po` and `analyst` are the manager, `tl` is backend, `designer` is frontend.
 
 ## WebSocket protocol
 
@@ -530,7 +530,7 @@ The client can send:
 { "type": "view", "office": "payments" }           // watch another office: its snapshot arrives (and it is saved)
 { "type": "prefs", "prefs": { "lang": "es" } }     // change general settings
 { "type": "ask", "text": "who is on the tests?", "role": "qa", "id": 2 }  // btw (role, session: optional, as in POST /v1/ask): the ack carries { ask } and the answer arrives as { type: "ask", ask }
-{ "type": "order", "text": "add an expiry endpoint to loyalty-core", "id": 3 }  // an order to the manager: right away, to the repository it names (or the project's only one), without the analyst's review; the ack carries { target, said } (also POST /v1/messages)
+{ "type": "order", "text": "add an expiry endpoint to loyalty-core", "id": 3 }  // an order to the manager: right away, to the repository it names (or the project's only one), without the manager's review; the ack carries { target, said } (also POST /v1/messages)
 { "type": "client", "app": "web" }                  // the web page says it reloads itself when `hello` brings another version
 ```
 

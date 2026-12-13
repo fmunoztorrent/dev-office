@@ -15,7 +15,7 @@ const until = async (fn, ms = 6000) => {
   throw new Error('timeout');
 };
 
-test('desde la terminal: ⚙ → Personajes → renombrar a Tomás → ctrl+s guarda y se aplica', async () => {
+test('desde la terminal: ⚙ → Personajes → renombrar a Marco → ctrl+s guarda y se aplica', async () => {
   const server = await startServer({ port: 0, socket: null, db: ':memory:', weather: false });
   const cols = 160, rows = 46;
   const stdin = Object.assign(new EventEmitter(), { isTTY: true, setRawMode() {}, setEncoding() {}, resume() {}, pause() {} });
@@ -33,13 +33,13 @@ test('desde la terminal: ⚙ → Personajes → renombrar a Tomás → ctrl+s gu
     await until(() => stdout.out.includes('Repositorios registrados'));
     type('\x1b[C'); // → Personajes
     await until(() => stdout.out.includes('Pelo largo'));
-    type('\x1b[B'); // Character (Tomás by default)
+    type('\x1b[B'); // Character (Marco by default)
     type('\x1b[B'); // Nombre
-    for (let i = 0; i < 6; i++) type('\x7f');
+    for (let i = 0; i < 5; i++) type('\x7f');
     type('Tito');
     type('\x13'); // ctrl+s
-    await until(() => server.store.getAppearance().tl?.name === 'Tito');
-    await until(() => TEAM.tl.name === 'Tito'); // applied live to the office
+    await until(() => server.store.getAppearance().manager?.name === 'Tito');
+    await until(() => TEAM.manager.name === 'Tito'); // applied live to the office
   } finally {
     type('\x1b'); // closes settings if it was left open
     type('q');

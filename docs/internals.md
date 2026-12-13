@@ -58,7 +58,7 @@ The office decides with code whatever code can decide, and leaves a model only t
 | The retro's learnings | `server/retro.js` picks them from what the task said |
 | The daily | `server/standup.js`, from the real log |
 
-A model is asked only where judgment helps (an order's impact in `server/intelligence.js`, the analyst's review, a side question, the narrator's sentence), it is always optional, and what it says is checked against the same facts.
+A model is asked only where judgment helps (an order's impact in `server/intelligence.js`, the manager's review, a side question, the narrator's sentence), it is always optional, and what it says is checked against the same facts.
 
 ## Code map
 
@@ -103,7 +103,7 @@ Work out: from you to an agent
   server/tasks.js          the briefs: queue, delivery to an open session, or a new one (herdr pane, or the CLI)
   server/registry.js       the agents (registered + open sessions), what their harness brings, where a prompt goes
   server/pipeline.js       pipelines: the relay between the whiteboard and the session that runs them
-  server/clarify.js        the analyst's review of a brief before it becomes work, and your answers
+  server/clarify.js        the manager's review of a brief before it becomes work, and your answers
   server/guides.js         the company's standards and each department's and repository's instructions, over every brief
   server/asks.js           btw: side questions to the agent on duty
   server/directives.js     the executive floor: one order for several departments, its impact first, its parts in order

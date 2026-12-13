@@ -30,7 +30,7 @@ export const quote = (s) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${String(s).repl
 export function paneRole({ role, agent, title = '', command = '' } = {}) {
   const r = agentRole(role);
   if (r) return r;
-  if (agent) return roleForText(title, agent) || 'tl';
+  if (agent) return roleForText(title, agent) || 'backend';
   return roleForCommand(command || title);
 }
 
@@ -197,7 +197,7 @@ export class Herdr extends EventEmitter {
   /** Follows a pane (the office opened it, or the agent announced it): notifies when it opens and when it closes. */
   track(id, info = {}) {
     const prev = this.tracked.get(id);
-    const p = { pane: id, office: info.office || prev?.office || null, role: info.role || prev?.role || 'tl', title: clip(info.title || prev?.title || id, 120), agent: info.agent || prev?.agent || null, kind: info.kind || prev?.kind || 'command', taskId: info.taskId ?? prev?.taskId ?? null, name: info.name || prev?.name || null, cwd: info.cwd || prev?.cwd || null, status: prev?.status || null, openedAt: prev?.openedAt || Date.now() };
+    const p = { pane: id, office: info.office || prev?.office || null, role: info.role || prev?.role || 'backend', title: clip(info.title || prev?.title || id, 120), agent: info.agent || prev?.agent || null, kind: info.kind || prev?.kind || 'command', taskId: info.taskId ?? prev?.taskId ?? null, name: info.name || prev?.name || null, cwd: info.cwd || prev?.cwd || null, status: prev?.status || null, openedAt: prev?.openedAt || Date.now() };
     if (info.session || prev?.session) p.session = info.session || prev.session;
     if (info.subId || prev?.subId) p.subId = info.subId || prev.subId;
     this.tracked.set(id, p);

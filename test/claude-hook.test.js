@@ -92,7 +92,7 @@ test('Claude Code ejecuta el pipeline en su sesión: Stop → siguiente etapa; o
     assert.equal(fs.existsSync(path.join(ctx.home, '.dev-team-office', 'claude-runs', 'c1.json')), false);
     // the office drew each phase and the gate (a Bash by the backend)
     const s = server.office.sessionSummary('c1');
-    assert.deepEqual(s.flow.map((f) => `${f.role}:${f.phase}`), ['tl:arquitectura', 'backend:implementa', 'tl:review']);
+    assert.deepEqual(s.flow.map((f) => `${f.role}:${f.phase}`), ['backend:arquitectura', 'backend:implementa', 'backend:review']);
     assert.equal(s.status, 'done');
   } finally {
     await server.close();

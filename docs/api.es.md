@@ -50,7 +50,7 @@ Un evento puede decir a qué **oficina** va (`office`, o `devteam_office` en el 
 
 La pregunta la contesta el agente de turno de la oficina (la sesión más reciente, bifurcada y en sólo lectura; o el agente registrado de la oficina). `status`: `asking` → `answered` | `failed`. En la oficina llegan como eventos `btw` con `phase` `ask`, `answer` o `failed`, y a los visores de esa oficina como `{ type: "ask", ask }`.
 
-Un `role` al que se le pregunta por lo que hace (cualquiera salvo `analyst`, `tl` y `manager`) y que ahora no trabaja en nada, sin `session`: `400 { ok: false, code: "idle", error }`, donde `error` dice con quién ir. No corre ningún agente y no queda en la bitácora.
+Un `role` al que se le pregunta por lo que hace (cualquiera salvo el `manager`) y que ahora no trabaja en nada, sin `session`: `400 { ok: false, code: "idle", error }`, donde `error` dice con quién ir. No corre ningún agente y no queda en la bitácora.
 
 ## Proyectos y áreas (la empresa)
 
@@ -182,11 +182,11 @@ Cada agente de `/v1/agents` trae:
   "entries": [                                                     // por dónde se arranca su pipeline
     { "id": "prompt", "label": "Prompt directo" },
     { "id": "errementari:bugfix", "label": "Errementari · bugfix", "command": "task", "prefix": "bug: ",
-      "stages": [{ "role": "analyst", "phase": "analiza", "name": "Triage + SPDD Analysis + Canvas", "agent": "spec" }, …] },
+      "stages": [{ "role": "manager", "phase": "analiza", "name": "Triage + SPDD Analysis + Canvas", "agent": "spec" }, …] },
     { "id": "devteam:feature-tdd", "label": "Pipeline · Feature con TDD", "needsSession": true, "stages": [...] }
   ],
   "sessions": [{ "session": "pi-1234", "agent": "pi", "live": true, "label": "Pi · sesión abierta" }],
-  "roles": { "spec": "analyst", "architect": "tl", "qa": "qa", "pipeline": "manager" }
+  "roles": { "spec": "manager", "architect": "backend", "qa": "qa", "pipeline": "manager" }
 }
 ```
 
@@ -228,14 +228,14 @@ Formato y protocolo con los agentes: [pipelines.es.md](pipelines.es.md).
 | `lang` | `en` (por defecto) o `es` |
 | `timezone` | zona IANA de la empresa, o `null` (la del sistema) |
 | `city` | la ciudad de la empresa (como la `location` de arriba), o `null` (la de la zona horaria). Cambiar `timezone` sin `city` la borra |
-| `models` | los perfiles de modelos: `{ active, profiles: { <id>: { label, harnesses, roles: { default, tl, qa… } } } }`. `active` es el que usa un encargo (`null`: el modelo de cada agente). `{ models: { active } }` sólo elige uno. Una sesión nueva arranca con el `default` del perfil; las etapas de un pipeline sin modelo toman el de su rol |
+| `models` | los perfiles de modelos: `{ active, profiles: { <id>: { label, harnesses, roles: { default, manager, qa… } } } }`. `active` es el que usa un encargo (`null`: el modelo de cada agente). `{ models: { active } }` sólo elige uno. Una sesión nueva arranca con el `default` del perfil; las etapas de un pipeline sin modelo toman el de su rol |
 | `weather` | `true` / `false` (clima real o simulado) |
 | `view` | `{ office: <id>, mode: "flat" \| "iso" }`: la oficina que se mira y cómo se ve en el navegador (frontal, por defecto, o cenital isométrica) |
 | `theme` | `"pixel"` (por defecto) o `"anime"`: cómo se ve la gente y quiénes son (public/themes.js). El anime es su propio elenco, todas mujeres. Cada tema guarda sus propios personajes: `appearance` (en `GET\|PUT /v1/settings`, `/v1/characters/<rol>`, el archivo de ajustes) es siempre la del tema en uso; cambiar de tema manda el `{ type: "appearance" }` de cada oficina |
 | `herdr` | `{ launch: bool, subagents: bool, direction: "right" \| "down", startAgent: "auto" \| "none" \| <id de agente> }` (`subagents`: un pane por subagente) |
 | `log` | `{ life: bool }` (la vida de la oficina en la bitácora) |
 | `archive` | `{ push: bool, embeddings: "off" \| "ollama" \| "openai", model, url }`: lo que sabe el archivo va arriba de cada encargo y pregunta; el proveedor de embeddings para la búsqueda por significado (su clave en `$DEV_TEAM_OFFICE_EMBED_KEY`) |
-| `autonomy` | `{ clarify: bool, autonomous: bool }`: la analista revisa cada encargo primero; cada encargo le pide al agente trabajar solo hasta terminar (los dos encendidos por defecto). Un departamento con su propia `autonomy` (`guided` \| `balanced` \| `autonomous`) la reemplaza |
+| `autonomy` | `{ clarify: bool, autonomous: bool }`: el manager revisa cada encargo primero; cada encargo le pide al agente trabajar solo hasta terminar (los dos encendidos por defecto). Un departamento con su propia `autonomy` (`guided` \| `balanced` \| `autonomous`) la reemplaza |
 | `standards` | Los estándares de la empresa (los del CTO), hasta 4000 caracteres: arriba de cada encargo, antes de las indicaciones del departamento y del proyecto |
 | `capacity` | Cuántos encargos abiertos toma un departamento a la vez de una directiva (1–20, 3 por defecto); el resto de sus partes espera turno (`status: "waiting"`) |
 | `compact` | `{ auto: bool, at: number, unit: "tokens" \| "pct" }`: pasado esto, el contexto de un agente se compacta solo (encendido, 400 000 tokens por defecto; `pct`: una parte de la ventana del modelo, 10–99; tokens: 10k–10M). Cambiar `unit` sin `at` toma el valor por defecto de esa unidad (80 % o 400k). Ver [Autocompactación](#autocompactación) |
@@ -325,7 +325,7 @@ Los expertos (SME, server/experts.js): un personaje asociado a mano a una skill.
 | `POST` | `/v1/experts` | `{ skill, topic?, look: { name, title?, sex?, personality?, style?, shirt?, pants?, hair?, skin?, long?, beard?, glasses? }, actions?: [{ label, prompt }] }`: lo crea (o actualiza al experto de esa skill). Una skill tiene un experto |
 | `PUT` · `DELETE` | `/v1/experts/<id>` | Cambiarlo (su `look` se reemplaza entero) · borrarlo (también por su skill) |
 | `GET` | `/v1/experts/suggest?skill=<nombre>` | `{ actions: [{ label, prompt }] }`: las acciones rápidas que ofrece una skill, leídas de su tabla de acciones en el `SKILL.md` (o de sus recetas `##`) |
-| `POST` | `/v1/experts/<id>/run` | `{ prompt }`: lo manda como tarea al agente del proyecto que conoce la skill del experto (por la revisión de la analista, como la pizarra) |
+| `POST` | `/v1/experts/<id>/run` | `{ prompt }`: lo manda como tarea al agente del proyecto que conoce la skill del experto (por la revisión del manager, como la pizarra) |
 
 Cada experto guarda una lista de acciones rápidas (`actions`: `[{ label, prompt }]`, como máximo 12): botones de acción inmediata, uno por receta que ofrece la skill. En ⚙ › Expertos cada acción tiene un ▶ que despacha su texto al agente del proyecto que conoce la skill; las que la skill misma declara se pueden sugerir desde su `SKILL.md` (⤳ Sugerir). Las acciones son parte del experto y viajan en el archivo de ajustes.
 
@@ -390,9 +390,9 @@ Lo que es tuyo, no de la empresa (⚙ › Mío). No va al archivo, a los encargo
 
 `GET /v1/weather?office=<id>` da el de esa oficina. También llega en el snapshot (`state.weather`) y, cuando cambia, en `{ type: "weather", weather, office }`. El lugar es el `place` de la oficina: su `location`, la `prefs.city` de la empresa o, sin ninguna, `DEV_TEAM_OFFICE_LOCATION` o la ciudad de la zona horaria.
 
-## La revisión de la analista (autonomía)
+## La revisión del manager (autonomía)
 
-Un encargo tuyo (`run` por WebSocket, `POST /v1/run`, `POST /v1/agents/<id>/prompt`) se revisa primero cuando `prefs.autonomy.clarify` está encendido (por defecto): la respuesta es `{ ok, clarify: { id, status: "reviewing", … } }` y el encargo pasa a trabajo cuando el agente del proyecto dice que está listo, o después de que contestas las preguntas de la analista.
+Un encargo tuyo (`run` por WebSocket, `POST /v1/run`, `POST /v1/agents/<id>/prompt`) se revisa primero cuando `prefs.autonomy.clarify` está encendido (por defecto): la respuesta es `{ ok, clarify: { id, status: "reviewing", … } }` y el encargo pasa a trabajo cuando el agente del proyecto dice que está listo, o después de que contestas las preguntas del manager.
 
 | Método | Ruta | Cuerpo | Respuesta |
 |---|---|---|---|
@@ -400,7 +400,7 @@ Un encargo tuyo (`run` por WebSocket, `POST /v1/run`, `POST /v1/agents/<id>/prom
 | `POST` | `/v1/clarifications/<id>/answer` | `{ answers: [..] }` o `{ skip: true }` (decide el equipo) | lo que devuelve mandar el encargo, con `clarify` |
 | `POST` | `/v1/clarifications/<id>/cancel` | | `{ ok }` |
 
-Por WebSocket: `{ type: "clarify_answer", id, answers?, skip? }` y `{ type: "clarify_cancel", id }`; los cambios llegan como `{ type: "clarify", clarify }` (y `clarifications` en el snapshot). La bitácora de la oficina recibe eventos `clarify` (`phase`: review, ask, sent, failed, cancelled; con el rol de la analista). `prefs.autonomy.autonomous` (encendido por defecto) agrega la línea del modo autónomo a cada encargo.
+Por WebSocket: `{ type: "clarify_answer", id, answers?, skip? }` y `{ type: "clarify_cancel", id }`; los cambios llegan como `{ type: "clarify", clarify }` (y `clarifications` en el snapshot). La bitácora de la oficina recibe eventos `clarify` (`phase`: review, ask, sent, failed, cancelled; con el rol del manager). `prefs.autonomy.autonomous` (encendido por defecto) agrega la línea del modo autónomo a cada encargo.
 
 **Te esperan:** una sesión que espera algo tuyo (un evento `waiting`, o un `tool_start` de la herramienta de preguntas del agente) tiene `status: "waiting"` y `waiting: { text, since, question, role }` hasta su próximo evento.
 
@@ -459,7 +459,7 @@ Una conexión registrada no recibe la difusión de eventos de la oficina, sólo 
   "error": "402 Insufficient balance",  // turn_end: el turno terminó en un error, y por qué (la tarea que hacía falla)
   "role": "frontend",                 // opcional: fuerza el personaje
   "phase": "red",                     // kind: phase
-  "from": "tl",                       // kind: phase, opcional
+  "from": "manager",                     // kind: phase, opcional
   "todos": [{ "content": "…", "status": "pending|in_progress|completed" }],
   "toolUseId": "…", "agentId": "…", "agentType": "Explore",
   "child": "4321",                    // opcional: lo cuenta un subagente con proceso propio (ver abajo)
@@ -483,14 +483,14 @@ suyos: no cambian la sesión del padre. Una `phase` suya cambia la fase del suba
 | `kind` | Qué representa | En la oficina |
 |---|---|---|
 | `session_start` / `session_end` | Abre o cierra una sesión del agente | El manager saluda o se despide |
-| `task` | El pedido del usuario | Tú (la PO) lo anuncias y se lo llevas al manager |
+| `task` | El pedido del usuario | El manager lo lee en la pizarra y lo reparte |
 | `thinking` | El modelo está pensando | El rol de turno piensa 💭 |
-| `tool_start` / `tool_end` | Una herramienta empieza o termina | El rol que corresponde trabaja; si falla, aparece el bug o la ayuda del TL |
+| `tool_start` / `tool_end` | Una herramienta empieza o termina | El rol que corresponde trabaja; si falla, aparece el bug |
 | `subagent_start` / `subagent_end` | Una subtarea delegada | El manager lleva la tarjeta; luego "✔ Listo" |
 | `todos` | La lista de tareas del agente | El kanban de la pizarra |
 | `phase` / `phase_end` | Un rol toma o suelta el turno (ver [events-by-role.es.md](events-by-role.es.md)) | Etiqueta ▶FASE y traspaso de tarjeta |
-| `dispatch` | Tarea enviada desde la oficina (la emite el servidor) | Tú (la PO) le llevas la tarjeta al manager |
-| `waiting` | El agente espera al usuario | Banner naranja; el manager va a tu escritorio (el de la PO) y levanta la mano |
+| `dispatch` | Tarea enviada desde la oficina (la emite el servidor) | El manager lo lee en la pizarra y lo reparte |
+| `waiting` | El agente espera al usuario | Banner naranja; el manager va a la pizarra y levanta la mano |
 | `error` | Error general | El personaje se bloquea |
 | `turn_end` | El agente termina su turno; con `error`, su turno terminó en un error (el proveedor rechazó la respuesta del modelo) | El rol de turno lo dice y vuelve a descansar. La tarea enviada a esa sesión queda `done`, o `failed` con ese `error` |
 | `compact` | Compactación de contexto | El manager ordena notas; la barra de contexto la muestra recién compactada hasta la próxima respuesta |
@@ -501,7 +501,7 @@ suyos: no cambian la sesión del padre. Una `phase` suya cambia la fase del suba
 
 La oficina le agrega un `badge` a cada `tool_start`, `thinking` y `subagent_start`: lo que se está haciendo, lo más chico posible (`✏️ cart.js`, `🧪 tests`, `💾 commit`, `🔍 total`, `👥 ex-qa`, `🧰 deploy`). El juego lo dibuja sobre el personaje hasta que termina el turno de esa sesión.
 
-Roles: `po`, `analyst`, `manager`, `tl`, `qa`, `backend`, `frontend`, `designer`, y los especialistas de visita `devops` y `security` (sin escritorio: suben por el ascensor mientras dura su trabajo). También se aceptan alias como `arquitecto`, `tester`, `ux`, `sre` o `appsec`. La PO es el usuario: un `role` `po` que mande un agente se dibuja como la analista.
+Roles: `manager`, `backend`, `frontend`, `qa`, y los especialistas de visita `devops` y `security` (sin escritorio: suben por el ascensor mientras dura su trabajo). Backend, frontend y QA también suben por el ascensor cuando hay trabajo suyo, y se van un rato después de que termina; el manager está siempre. También se aceptan alias como `arquitecto`, `tester`, `ux`, `sre` o `appsec`, y los roles retirados: `po` y `analyst` son el manager, `tl` es backend, `designer` es frontend.
 
 ## Protocolo WebSocket
 
@@ -530,7 +530,7 @@ El cliente puede enviar:
 { "type": "view", "office": "pagos" }              // mirar otra oficina: llega su snapshot (y queda guardada)
 { "type": "prefs", "prefs": { "lang": "es" } }     // cambiar ajustes generales
 { "type": "ask", "text": "¿quién está con los tests?", "role": "qa", "id": 2 }  // btw (role, session: opcionales, como en POST /v1/ask): el ack trae { ask } y la respuesta llega como { type: "ask", ask }
-{ "type": "order", "text": "agrega a loyalty-core un endpoint de vencimiento", "id": 3 }  // una orden al manager: de inmediato, al repositorio que nombra (o al único del proyecto), sin la revisión de la analista; el ack trae { target, said } (también POST /v1/messages)
+{ "type": "order", "text": "agrega a loyalty-core un endpoint de vencimiento", "id": 3 }  // una orden al manager: de inmediato, al repositorio que nombra (o al único del proyecto), sin la revisión del manager; el ack trae { target, said } (también POST /v1/messages)
 { "type": "client", "app": "web" }                  // la página web dice que se recarga sola cuando `hello` trae otra versión
 ```
 

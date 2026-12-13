@@ -21,10 +21,10 @@ test('⚙ Personajes: se validan, se guardan y se aplican en caliente', async ()
 
     r = await call(server.url, 'PUT', '/v1/settings', { appearance: { qa: { name: 'Andrea', shirt: '#AA3344', glasses: true }, arquitecto: { title: 'Arquitecto' } } });
     assert.equal(r.status, 200, r.body.error);
-    assert.deepEqual(server.store.getAppearance(), { qa: { name: 'Andrea', shirt: '#aa3344', glasses: true }, tl: { title: 'Arquitecto' } });
+    assert.deepEqual(server.store.getAppearance(), { qa: { name: 'Andrea', shirt: '#aa3344', glasses: true }, backend: { title: 'Arquitecto' } }); // the architect (the TL) is the backend now
     await new Promise((res) => setTimeout(res, 50));
     assert.equal(live.at(-1).qa.name, 'Andrea'); // open interfaces see it instantly
-    assert.equal((await call(server.url, 'GET', '/v1/state')).body.appearance.tl.title, 'Arquitecto');
+    assert.equal((await call(server.url, 'GET', '/v1/state')).body.appearance.backend.title, 'Arquitecto');
 
     // invalid input touches nothing
     for (const bad of [{ qa: { shirt: 'rojo' } }, { mago: { name: 'x' } }, { qa: { hat: true } }, { qa: { name: '  ' } }]) {

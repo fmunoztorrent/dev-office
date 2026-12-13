@@ -1,6 +1,6 @@
 ---
 name: dev-team-office
-description: Report to Dev Team Office (a live pixel-art office where each character is a role of a dev team) which role has the turn and which phase you are in — analyst, manager, tech lead/architect, QA (RED/GREEN), backend, frontend, designer, and the visiting DevOps/SRE and security specialists. Use it in any development task with stages (feature, bug, refactor, TDD, spike), to register the current project with the office, to send work to another registered agent, or to open herdr panes for side activities.
+description: Report to Dev Team Office (a live pixel-art office where each character is a role of a dev team) which role has the turn and which phase you are in — the manager (orchestrator), QA (RED/GREEN), backend, frontend, and the visiting DevOps/SRE and security specialists. Use it in any development task with stages (feature, bug, refactor, TDD, spike), to register the current project with the office, to send work to another registered agent, or to open herdr panes for side activities.
 ---
 
 # Dev Team Office: work as a team, and let the office show it
@@ -48,36 +48,35 @@ node <skill-folder>/office-event.mjs done "summary"
 
 | Role | Character | Use it when you… | Phases |
 |---|---|---|---|
-| `analyst` | Business analyst | understand the domain, read docs and existing code, research; write stories and acceptance criteria, check the result against them | `analysis`, `research`, `requirements`, `story`, `criteria`, `prioritize`, `accept`, `reject` |
-| `manager` | Manager | split the work, coordinate, release | `plan`, `assign`, `unblock`, `release` |
-| `tl` | Architect / Tech Lead | decide the technical design, review code | `architecture`, `adr`, `review`, `approve`, `changes`, `refactor` |
+| `manager` | Manager (the orchestrator, always in the office) | understand the request, research, split and plan the work, coordinate, check the result, release | `analysis`, `research`, `plan`, `assign`, `architecture`, `adr`, `unblock`, `accept`, `reject`, `release` |
 | `qa` | QA | define cases, write and run tests | `test-plan`, `red`, `green`, `regression`, `bug`, `verify` |
-| `backend` | Backend | server, API, data, migrations | `implement`, `fix`, `refactor`, `migration` |
-| `frontend` | Frontend | components, pages, styles | `implement`, `fix`, `refactor` |
-| `designer` | Designer | UX flows, UI, tokens, visual review | `ux`, `ui`, `visual-review` |
+| `backend` | Backend | server, API, data, migrations; code review | `implement`, `fix`, `refactor`, `migration`, `review`, `approve`, `changes` |
+| `frontend` | Frontend | components, pages, styles, UX and UI | `implement`, `fix`, `refactor`, `ux`, `ui`, `visual-review` |
 | `devops` | DevOps/SRE (visiting) | CI/CD, containers, infrastructure, deploys, observability | `infra`, `release` |
 | `security` | Security (visiting) | security review, vulnerabilities, secrets, dependency audits | `audit` |
 
-The product owner is the user: they give the orders and decide what gets done. Never report as `po`; when you need their decision, send `wait "question"` and ask them.
+The user gives the orders and decides what gets done: when you need their decision, send `wait "question"` and ask them.
+Backend, frontend and QA come up to the office by the elevator when there is work of theirs and leave a while after it.
+The retired roles are still understood: `po` and `analyst` are the manager, `tl` is backend, `designer` is frontend.
 
-Any role can use `blocked`. Spanish phase names also work (`implementa`, `aprueba`, `arquitectura`…),
-and `architect` is an alias of `tl` (`sre` and `infra` of `devops`; `appsec` and `seguridad` of `security`).
+Any role can use `blocked`. Spanish phase names also work (`implementa`, `aprueba`, `arquitectura`…)
+(`sre` and `infra` are aliases of `devops`; `appsec` and `seguridad` of `security`).
 DevOps and security have no desk: they come up to the office while their work lasts and leave after it.
 
 ## Reference flows
 
 Pick the one that fits and skip what does not apply. Each arrow is a `phase`.
 
-- **Backend feature with TDD**: `analyst criteria` → `analyst analysis` → `tl architecture` → `qa red` →
-  `backend implement` → `qa green` → `backend refactor` → `qa green` → `tl review` → `tl approve` → `analyst accept`
-- **Feature with UI**: `analyst story` → `designer ux` → `designer ui` → `qa red` → `frontend implement` →
-  `qa green` → `designer visual-review` → `tl review` → `analyst accept`
+- **Backend feature with TDD**: `manager analysis` → `manager architecture` → `qa red` →
+  `backend implement` → `qa green` → `backend refactor` → `qa green` → `backend review` → `manager accept`
+- **Feature with UI**: `manager analysis` → `frontend ux` → `qa red` → `frontend implement` →
+  `qa green` → `frontend visual-review` → `manager accept`
 - **Bug**: `qa bug` (reproduce) → `qa red` (a test that catches it) → `backend fix` → `qa green` →
-  `qa regression` → `tl review`
-- **Refactor**: `tl architecture` → `qa green` (baseline) → `backend refactor` → `qa green` → `tl review`
-- **Spike**: `analyst research` → `tl adr` → `analyst prioritize`
+  `qa regression` → `backend review`
+- **Refactor**: `manager architecture` → `qa green` (baseline) → `backend refactor` → `qa green` → `backend review`
+- **Spike**: `manager research` → `manager adr`
 
-If the review asks for changes: `tl changes "…"` → `backend fix` → `qa green` → `tl review` → `tl approve`.
+If the review asks for changes: `backend changes "…"` → `backend fix` → `qa green` → `backend review` → `backend approve`.
 
 ## The office and your projects (MCP)
 
@@ -136,7 +135,7 @@ agent with its own prompt. Use the MCP tool `open_pane`, or:
 ```bash
 dev-team-office pane --role qa --title "tests in watch" -- npm test -- --watch
 dev-team-office pane --role frontend -- npm run dev
-dev-team-office pane --agent claude --role tl --title "review" -- "Review the current diff and report only what is actionable"
+dev-team-office pane --agent claude --role backend --title "review" -- "Review the current diff and report only what is actionable"
 ```
 
 It prints the pane (`{"pane":"w1:p4",…}`); read it with `herdr pane read <pane> --source recent-unwrapped`

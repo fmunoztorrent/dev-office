@@ -17,15 +17,15 @@ referencia rutas del repo, sólo el contrato y la librería instalada.
 - Quiere que los **personajes reflejen los subagentes** del harness.
 - Los subagentes de un harness caen siempre en el **mismo personaje** (síntoma de un mapa de roles vacío).
 
-## El contrato: 10 roles y un `role:` opcional
+## El contrato: 6 roles y un `role:` opcional
 
-La oficina conoce **exactamente 10 roles**:
+La oficina conoce **exactamente 6 roles**:
 
-`po`, `analyst`, `manager`, `tl`, `qa`, `backend`, `frontend`, `designer`, `devops`, `security`
+`manager`, `backend`, `frontend`, `qa`, `devops`, `security`
 
 `devops` y `security` son los especialistas de visita: no tienen escritorio, suben a la oficina mientras dura su trabajo.
 
-La PO es el usuario (da las órdenes): un subagente con `role: po` se dibuja como `analyst`.
+Los roles retirados se siguen entendiendo: `po` y `analyst` → `manager`, `tl` → `backend`, `designer` → `frontend`.
 
 Un harness declara su propio mapeo con un campo **opcional `role:`** en el frontmatter YAML de cada
 archivo de agente. Ese campo es la única superficie de integración: la oficina nunca ve los nombres
@@ -114,7 +114,7 @@ Corre el chequeo determinista de la sección **Verificación**.
 ## La regla de precedencia
 
 **Un `role:` declarado GANA sobre cualquier heurística.** Sin declaración, la oficina adivina por el
-texto de la tarea y por el **nombre** del agente, y si no acierta cae al default **`tl`**. La guía
+texto de la tarea y por el **nombre** del agente, y si no acierta cae al default **`backend`**. La guía
 canónica *Conectar cualquier harness a la oficina* explica por qué declarar es lo que vuelve el mapeo
 explícito, autoritativo e inmune a renombres.
 
@@ -149,14 +149,14 @@ autoritativa del mapeo:
 node --input-type=module -e '
 import { pathToFileURL } from "node:url";
 const { roleOfAgent } = await import(pathToFileURL(process.env.HOME + "/.dev-team-office/lib/devteam.mjs"));
-const resolve = (name, declared) => roleOfAgent(name, declared) || "tl"; // "tl" es el default de la oficina
-console.log("power-sync sin declarar  :", resolve("power-sync"));            // -> tl
-console.log("power-sync role backend :", resolve("power-sync", "backend"));  // -> backend
+const resolve = (name, declared) => roleOfAgent(name, declared) || "backend"; // "backend" es el default de la oficina
+console.log("power-sync sin declarar  :", resolve("power-sync"));            // -> backend
+console.log("power-sync role qa      :", resolve("power-sync", "qa"));       // -> qa
 '
 ```
 
-Con el mapa vacío el nombre no descriptivo resuelve a **`tl`**; con `role: backend` resuelve a
-**`backend`**. Ésa es la diferencia que produce declarar el rol.
+Con el mapa vacío el nombre no descriptivo resuelve a **`backend`**; con `role: qa` resuelve a
+**`qa`**. Ésa es la diferencia que produce declarar el rol.
 
 ## Gotchas
 

@@ -16,7 +16,7 @@
 import { clip } from './roles.js';
 import { quote } from './herdr.js';
 
-export const ROLE_ICON = { designer: '🎨', po: '📝', analyst: '📊', manager: '📋', frontend: '🖥️', backend: '⚙️', qa: '🧪', tl: '🧭', devops: '🛠️', security: '🛡️' };
+export const ROLE_ICON = { manager: '📋', frontend: '🖥️', backend: '⚙️', qa: '🧪', devops: '🛠️', security: '🛡️' };
 
 export class SubPanes {
   /**

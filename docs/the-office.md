@@ -8,16 +8,14 @@ Who is who in the office, what each character stands for in your agent's work, a
 
 ## The team
 
+**The team is not fixed.** Marco, the manager, is the only one always there: he orchestrates. Diego, Lucía and Andrés come up by the elevator when there is work of theirs, sit at their desk while it lasts and leave a few minutes after it ends (an empty office means nobody is working). There is no product owner, analyst, designer or tech lead: **you** give the orders, the manager hands them out, and their work goes to whoever does it (design to frontend; reviews, git and searches to backend). An agent or a team file that still says `po`, `analyst`, `tl` or `designer` is understood: `po` and `analyst` → manager, `tl` → backend, `designer` → frontend.
+
 | Character | Role | What of the agent they stand for |
 |---|---|---|
-| Sofía | Product Owner | **You.** Your requests (the prompt, a brief from the office) and your side questions; the agent comes to your desk with its questions and to ask for your OK. Give the character your name and look in ⚙ › Characters |
-| Valentina | Business Analyst | Exploration, `WebSearch`/`WebFetch`, reading `.md` docs, `Explore` subagents; user stories, acceptance criteria and priorities (what an agent would report as PO) |
-| Marco | Manager | The todo board (`TodoWrite`/`TaskCreate`), hands out subtasks, brings you the agent's questions and asks for your OK, compaction |
-| Tomás | Tech Lead / architect | Lint, git, code searches, plans (`Plan`), reviews, help when something fails |
+| Marco | Manager (the orchestrator) | **The only one always in the office.** Your requests and side questions, the todo board (`TodoWrite`/`TaskCreate`), exploration and docs (`WebSearch`/`WebFetch`, `Explore`), hands out the work, brings you the agent's questions and asks for your OK, compaction |
 | Andrés | QA | Test files, `npm test`/`jest`/`pytest`/`playwright`…; if a test fails, he takes the bug 🐞 to the last dev who touched code |
-| Diego | Backend | Editing server code, migrations, shell commands |
-| Lucía | Frontend | `.tsx/.vue/.css/...`, `components/`, `pages/`, dev servers |
-| Camila | Designer | `.svg/.png`, `design/`, tokens, the Figma MCP |
+| Diego | Backend | Editing server code, migrations, shell commands, git, lint, code searches, plans (`Plan`) and reviews |
+| Lucía | Frontend | `.tsx/.vue/.css/...`, `components/`, `pages/`, dev servers, design (`.svg/.png`, `design/`, tokens, the Figma MCP) |
 
 And two **visiting specialists**, without a desk of their own: when the work is theirs they come up by the elevator, sit at a hot desk while it lasts and leave when the agent's turn ends (a subagent of their role is them too; a second one at the same time is a newcomer of that role). They are people, not extras: always the same one, drawn solid, and customizable in ⚙ › Characters like the rest.
 
@@ -31,7 +29,7 @@ And **subject matter experts** (SME), the ones you make: in ⚙ › Experts, eac
 ## What you see
 
 - A **kanban whiteboard** on an easel, with the agent's todos (to do / in progress / done) and a progress bar. On top there is a **red-dot digital clock** with the office's time (its time zone).
-- **A new requirement:** you (the PO) announce it in the product corner and take it to the manager, and he hands it to whoever fits depending on what it is about (screens → frontend, endpoints → backend, bugs → QA, colors and logos → design; if unclear, the Tech Lead).
+- **A new requirement:** the manager reads it at the whiteboard, calls in whoever fits depending on what it is about (screens, colors and logos → frontend; endpoints → backend; bugs → QA; if unclear, backend) and hands it to them.
 - **A subagent (`Task`/`Agent`):** if that role's own character is **free**, they take it: Marco brings them the card and they do the subagent's work. Only when they are **already busy** (with another subagent, or their session's turn) does a **newcomer** of that role come in — the extras come up when the work needs them, not just because — translucent like a ghost, with a name of their own and their role's shirt, by the **elevator** at the end of the hallway: they walk in through the office's door and a **desk of their own** appears for them in the front row, with their name and project (there are seven; more newcomers than that sit at the meeting table). When the subagent ends they say goodbye, walk back to the elevator and their desk goes with them.
 - **Tool use:** the character types, their **screen lights up with code being written line by line** (it stays on, still, while they think or step away with a task going on; the newcomers' laptops too), glyphs pop out, and their bubble says **what they are doing in words** ("Running the tests", "Committing: “…”"), never the command line. The server rack blinks when backend is working.
 - **Coffee breaks about the work:** in the middle of a task they often go to the café and tell someone what they are stuck on ("I'm editing api.js and I can't see how to handle the errors"), or think out loud if nobody comes, and walk back **thinking** how to solve it, until it clicks at the desk. Real work calls them back at any moment.
@@ -45,12 +43,11 @@ And **subject matter experts** (SME), the ones you make: in ⚙ › Experts, eac
 - **How they talk:** a line stays over someone's head for as long as it takes to read it (a short one briefly, a long one longer). A new line never covers one that has not been read yet: it waits a moment, and only the latest one waiting is said; an error or a warning does not wait. In a conversation they speak one at a time: the next one answers when the previous line has been read, and the one who spoke lets their bubble go. The bubbles and the badges over people's heads never cover each other: when the place right over a head is taken, a bubble moves up or to the side, glides there, and a dotted pixel leader points at who is speaking.
 - **Their card** says, under their state, **what they did lately in one sentence** (📝): concrete, from the real log ("Fixed the rounding in pagos.js; a test still fails"). With a narrator model in ⚙ › Intelligence (a fast one: Claude Haiku, a DeepSeek flash…) the model writes it, and when a turn ends whoever worked in it says it in their bubble; without one, the office says it by rules.
 - **Talking to them:** with `?` it is a question and their agent answers it, as that person:
-  - **the tech lead** finds which repositories you are talking about (by their name, or their project's) and answers about them: what each one is, what it uses, who uses it, and in which one each thing is;
-  - **the manager** takes **orders**: what you tell him without `?` goes to work right away, to the repository you name (or the project's only one), without the analyst's review; with `?`, he answers about the team, the plan and what is blocked;
-  - **the PM** (Valentina, the analyst) answers about the product — who uses it, what each feature is for, scope and priorities — never about the code.
+  - **the manager** takes **orders**: what you tell him without `?` goes to work right away, to the repository you name (or the project's only one), without the brief's review; with `?`, he answers about the team, the plan, what is blocked, and the repositories you name (what each one is, what it uses, who uses it, and in which one each thing is);
+  - **whoever is working** answers about what they are doing.
 - **The meeting table's rug:** click it to call a **🗣 daily** or a **🔁 retro**. The retro shows the project's last task with the learnings the office suggests from what it said; the ones you keep go to the archive (so the next briefs bring them) and the team gathers at the table to tell them.
-- **An error:** the character shakes with red sparks and the Tech Lead comes over to help.
-- **A pending permission:** the manager goes to your desk (the PO's) to ask for your OK, raises his hand and an orange banner shows up. If the agent asks you something (`AskUserQuestion`), he brings you the question.
+- **An error:** the character shakes with red sparks; with doubts, they soon go to consult the manager.
+- **A pending permission:** the manager goes to the whiteboard to ask for your OK, raises his hand and an orange banner shows up. If the agent asks you something (`AskUserQuestion`), he brings you the question.
 - **`Stop`:** confetti, and the whole team celebrates at the meeting table.
 - **No activity:** every now and then someone goes for coffee or sits down to watch TV.
 
@@ -58,13 +55,14 @@ And **subject matter experts** (SME), the ones you make: in ⚙ › Experts, eac
 
 On top of that, each character has **a life of their own**: needs that grow over time (talking, coffee, bathroom, consulting, imagining) and a personality that decides what they do when nobody asks them for anything:
 
-- **Sofía, Valentina and Camila** (PO, analyst and designer) are the business NPCs: they sit together and chit-chat, from their desks or meeting at the café or by the sofa. They talk about what is going on in the office (the current task, who fought with an error, who saw everything green, the last fire) and sometimes an idea comes out of the chat that Valentina or Camila take to Marco, who sends it to the backlog. Sofía is you: the character chats, but never decides anything on its own.
-- **Dreams:** Camila jumps and imagines **unicorns 🦄 or rainbows 🌈**; Andrés (QA) has **nightmares about skulls 💀**; Diego and Lucía dream of **pizza 🍕**. They show up in a glowing pixel-art thought cloud.
-- **Diego, Lucía and Andrés**, while working, sometimes get up to **consult Tomás** (the TL). And **Tomás, the architect**, sometimes goes to talk with product: data with Valentina, mockups with Camila. He does not ask you, the PO: when the agent has a question for you, it really asks.
+- **Marco chats** with whoever is around about what is going on in the office (the current task, who fought with an error, who saw everything green, the last fire).
+- **Dreams:** Andrés (QA) has **nightmares about skulls 💀**; Diego and Lucía dream of **pizza 🍕**. They show up in a glowing pixel-art thought cloud.
+- **Diego, Lucía and Andrés**, while working, sometimes get up to **consult Marco**. Nobody asks you in the game: when the agent has a question for you, it really asks.
 - **Marco** makes rounds to ask how things are going.
-- **At 13:00 the team goes to lunch** in the **dining room**, below the café, by the office's time: they stop at the counter, go into the dining room and sit at the long table (product and the manager at the back, facing us; the technical team in front, from behind), without crossing the table, and chat until they go back, by 14:00 at the latest. Whoever has a subagent working has lunch at their desk 🥪, and if the agent needs someone who is having lunch, they leave the plate and go back to their spot.
-- **The office takes the whole floor:** its door (with its EXIT sign) opens to a **hallway** with the **elevator** at its end, and next to it is the **bathroom 🚻**, a room with two stalls and a sink with its mirror. Whoever goes walks in, takes a free stall (its light turns red), then washes their hands; with both taken, the next one waits in the hallway, restless. At the mirror there is **whispering 🤫**: whoever meets there gossips, and the product team sometimes goes together just for that.
-- **Sometimes the server catches fire 🔥:** the alarm goes off, product screams, Diego (or whoever is around) grabs the extinguisher, the technical team puts it out, restarts the servers and Tomás schedules the postmortem.
+- **Come and go:** with no work of theirs for a while (8 minutes), Diego, Lucía and Andrés say goodbye and leave by the elevator; the next work brings them back.
+- **At 13:00 the team goes to lunch** in the **dining room**, below the café, by the office's time: they stop at the counter, go into the dining room and sit at the long table (the manager at the back, facing us; the technical team in front, from behind), without crossing the table, and chat until they go back, by 14:00 at the latest. Whoever has a subagent working has lunch at their desk 🥪, and if the agent needs someone who is having lunch, they leave the plate and go back to their spot.
+- **The office takes the whole floor:** its door (with its EXIT sign) opens to a **hallway** with the **elevator** at its end, and next to it is the **bathroom 🚻**, a room with two stalls and a sink with its mirror. Whoever goes walks in, takes a free stall (its light turns red), then washes their hands; with both taken, the next one waits in the hallway, restless. At the mirror there is **whispering 🤫**: whoever meets there gossips.
+- **Sometimes the server catches fire 🔥:** the alarm goes off, Marco screams, Diego (or whoever is around) grabs the extinguisher, the technical team puts it out, restarts the servers and Marco schedules the postmortem.
 - **The café** is a modern office's: neon, tiles, an espresso machine with steam, a display case with cakes, a drinks fridge, a high table and an oak floor. **Below it, the dining room:** a low wall with glass and its sign separates it (you enter through the door or from the lower aisle), a ceramic floor, a rug, the long table with its tablecloth and two pendant lamps that light the table at night.
 - **The back wall is glass.** Behind it you see the city at the real time: the sun crosses the sky and sets behind the hills, the sky turns reddish at sunset, at night the buildings' windows, the street lamps and the car lights come on, and the moon rises with the day's phase. **The sky has life:** birds in a V, a plane now and then (its contrail by day, its lights at night), a hot-air balloon on calm days, bats at dusk, shooting stars and a satellite on clear nights; nothing flies in the rain.
 - **The date matters:** the season (by hemisphere) changes the park, with flowers in spring, deep green in summer, red leaves falling in autumn and bare trees in winter. The snow on the hills and the times of sunrise and sunset change too.
@@ -82,15 +80,12 @@ Office life is not only chance: each signal from the agent and its harness's sub
 |---|---|
 | The backend, frontend, QA… subagent is invoked (`Task`/`Agent`, a pipeline stage) | Marco brings them the folder and that character sits down to type for as long as it lasts |
 | The role's tools (`Edit`, `Bash`…) | They type, their monitor shows code; backend builds and scripts heat up the rack |
-| Failing tests or gates (outside RED) | Andrés has **nightmares 💀**; whoever failed is left with doubts and soon goes to consult Tomás |
+| Failing tests or gates (outside RED) | Andrés has **nightmares 💀**; whoever failed is left with doubts and soon goes to consult Marco |
 | TDD RED | Failing is expected: no nightmare |
 | Green tests, GREEN phase | Andrés breathes easy (the nightmare goes away) and the rack cools down |
 | Repeated errors (especially backend's) | The rack overheats, smokes and **catches fire** ("so many errors overheated the server") |
 | Lots of typing in a row | They get hungry: they dream of **pizza 🍕**; and tired: they go for coffee |
 | A subagent finishes | They reward themselves: with a dreamed pizza or a coffee |
-| `ux`/`ui` phases or a design subagent | Camila gets inspired: unicorns and rainbows |
-| `architecture`/`adr` phase | Tomás goes to ask Valentina about the scope and the data |
-| `story`/`criteria`/`requirements` phases | Product goes to ask Tomás whether it is feasible |
 | The agent awaits your OK | Those not working take the chance: coffee, a chat and TV |
 | Task finished (`Stop`) | A celebration at the meeting table, and the devs dream of the party pizza |
 | Three errors in a row from the same role | That character gets **stressed 😰** (it says so, sweats, and their card says "stressed (3 errors in a row)"); the next success calms them down |

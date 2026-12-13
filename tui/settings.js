@@ -16,7 +16,7 @@ import { allZones, zoneInfo, countryName } from '../public/clock.js';
 import { parsePlace } from '../public/sky.js';
 import { hex, fit, strWidth } from './screen.js';
 
-const ROLES = ['po', 'analyst', 'manager', 'tl', 'qa', 'backend', 'frontend', 'designer', 'devops', 'security']; // the last two: the visiting specialists
+const ROLES = ['manager', 'backend', 'frontend', 'qa', 'devops', 'security']; // the last two: the visiting specialists
 const HARNESS_NAME = { pi: 'Pi', 'claude-code': 'Claude Code', opencode: 'OpenCode', codex: 'Codex' };
 const TABS = ['general', 'offices', 'repos', 'look'];
 const C = Object.fromEntries(Object.entries({
@@ -49,7 +49,7 @@ const placeName = (location) => parsePlace(location)?.name || String(location ||
 export function createSettings({ http, onSaved, onPrompt, office = () => 'main', onView }) {
   const s = {
     tab: 'general', focus: 0, msg: '', msgOk: false, loading: true, data: null, targets: [], offices: [], prefs: null, herdr: null,
-    form: { path: '', harness: 'claude-code', name: '', office: '' }, looks: null, role: 'tl',
+    form: { path: '', harness: 'claude-code', name: '', office: '' }, looks: null, role: 'manager',
     tzQuery: '', city: emptyCity(), officeForm: emptyOffice(),
   };
 
@@ -259,7 +259,7 @@ export function createSettings({ http, onSaved, onPrompt, office = () => 'main',
     } else if (s.tab === 'look') {
       const look = s.looks[s.role];
       const L = (k) => t(`settings.look.${k}`);
-      f.push({ type: 'select', label: L('character'), value: () => `${look.name} (${s.role}${s.role === 'po' ? ` · ${t('team.you')}` : ''})`, cycle: (d) => { s.role = cycle(ROLES, s.role, d); } });
+      f.push({ type: 'select', label: L('character'), value: () => `${look.name} (${s.role})`, cycle: (d) => { s.role = cycle(ROLES, s.role, d); } });
       f.push({ type: 'text', label: L('name'), value: () => look.name, edit: (v) => { look.name = v.slice(0, 20); } });
       f.push({ type: 'text', label: L('title'), value: () => look.title, edit: (v) => { look.title = v.slice(0, 30); } });
       f.push({ type: 'select', label: L('sex'), value: () => t(`settings.look.sexes.${look.sex}`), cycle: (d) => { Object.assign(look, lookForSex(cycle(SEXES, look.sex, d))); } });

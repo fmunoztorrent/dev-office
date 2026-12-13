@@ -17,16 +17,12 @@ export const OUTFITS = ['blazer', 'blouse', 'suit', 'offshoulder', 'crop', 'turt
 
 const f = (name, look) => ({ name, sex: 'f', beard: false, ...look });
 
-/** The anime team: one per role (the PO is you). */
+/** The anime team: one per role. */
 export const ANIME_TEAM = {
-  designer: f('Hana', { personality: 'dreamer', style: 'normal', shirt: '#c9a3f5', pants: '#3a2f45', hair: '#b39ddb', skin: '#fbe3d4', long: true, glasses: false, hairstyle: 'twintails', outfit: 'offshoulder', eyes: '#8e5bd6' }),
-  po: f('Sakura', { personality: 'chatty', style: 'normal', shirt: '#f2f2f7', pants: '#2b2d42', hair: '#f4a7c0', skin: '#fde5d8', long: true, glasses: false, hairstyle: 'long', outfit: 'blazer', eyes: '#d6537e' }),
-  analyst: f('Mei', { personality: 'chatty', style: 'normal', shirt: '#f6c453', pants: '#2f3b52', hair: '#2d2147', skin: '#f5d6c0', long: true, glasses: true, hairstyle: 'ponytail', outfit: 'blouse', eyes: '#5b4fbf' }),
   manager: f('Kaori', { personality: 'chatty', style: 'normal', shirt: '#2d3a5c', pants: '#1f2333', hair: '#8c1c2c', skin: '#f2cdb4', long: true, glasses: false, hairstyle: 'bun', outfit: 'suit', eyes: '#b3263b' }),
   frontend: f('Akane', { personality: 'focused', style: 'normal', shirt: '#ff7a45', pants: '#2d3a4f', hair: '#ff8a3d', skin: '#fce0cc', long: false, glasses: false, hairstyle: 'bob', outfit: 'crop', eyes: '#e0602a' }),
   backend: f('Yuki', { personality: 'focused', style: 'normal', shirt: '#3b3f63', pants: '#1c1c28', hair: '#e8e8f2', skin: '#f7e4da', long: true, glasses: false, hairstyle: 'hime', outfit: 'turtleneck', eyes: '#5ab4e8' }),
   qa: f('Nanami', { personality: 'anxious', style: 'normal', shirt: '#8ac926', pants: '#2b3a2e', hair: '#2ec4b6', skin: '#f3d2bc', long: true, glasses: true, hairstyle: 'side', outfit: 'crop', eyes: '#1a8f84' }),
-  tl: f('Rin', { personality: 'calm', style: 'normal', shirt: '#22a68e', pants: '#1d2330', hair: '#1d3557', skin: '#e8b994', long: false, glasses: false, hairstyle: 'short', outfit: 'jacket', eyes: '#3a6ea5' }),
 };
 /** The visiting specialists and the default expert, in the anime cast. */
 export const ANIME_VISITORS = {

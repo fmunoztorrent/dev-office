@@ -362,8 +362,8 @@ test('extensión de Pi: Pi lanza la oficina, registra su proyecto y se conecta',
       await p.commands.office.handler('', p.ctx);
       // /office also says which character plays each of the project's subagents and, since the team only
       // has a backend, the office adds the missing roles in .pi/agents (and the session learns it)
-      assert.equal(p.notes.at(-1).m, `Dev Team Office: ${base} · ${agent.name} (office main)\nyour team had no tl, analyst, frontend, qa, so the office added ex-architect (tl), ex-explorer (analyst), ex-frontend (frontend), ex-qa (qa) to .pi/agents, ready for the next subagent call\nteam: custom-agent → backend · ex-architect → tl · ex-explorer → analyst · ex-frontend → frontend · ex-qa → qa`);
-      assert.deepEqual(fs.readdirSync(path.join(project, '.pi', 'agents')).sort(), ['custom-agent.md', 'ex-architect.md', 'ex-explorer.md', 'ex-frontend.md', 'ex-qa.md']);
+      assert.equal(p.notes.at(-1).m, `Dev Team Office: ${base} · ${agent.name} (office main)\nyour team had no manager, frontend, qa, so the office added ex-architect (manager), ex-frontend (frontend), ex-qa (qa) to .pi/agents, ready for the next subagent call\nteam: custom-agent → backend · ex-architect → manager · ex-frontend → frontend · ex-qa → qa`);
+      assert.deepEqual(fs.readdirSync(path.join(project, '.pi', 'agents')).sort(), ['custom-agent.md', 'ex-architect.md', 'ex-frontend.md', 'ex-qa.md']);
       await until(async () => (await (await fetch(`${base}/v1/state`)).json()).sessions.find((s) => s.id === 'pi-lanza')?.agentRoles?.['ex-qa'] === 'qa', 8000);
       assert.equal((await (await fetch(`${base}/v1/agents`)).json()).agents.filter((a) => a.registered).length, 1, 'no se registra dos veces');
       // again: with every role covered, it adds nothing

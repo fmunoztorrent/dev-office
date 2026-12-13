@@ -1,4 +1,4 @@
-// Autonomy: before a brief goes to work the analyst checks it has everything (the project's agent
+// Autonomy: before a brief goes to work the manager checks it has everything (the project's agent
 // reads it, read-only) and brings you only the questions that would change the result; with your
 // answers (or none) it goes to work. And when an agent stops to wait for you, the office knows it.
 import './es.js';
@@ -36,8 +36,8 @@ test('lo que contesta la revisión: LISTO, o hasta 3 preguntas con «P:» o «Q:
   assert.deepEqual(parseReview('P: ¿Para web o también móvil?\n1. P: ¿Qué pasa con los cupones vencidos?\n- Q: Which currency?\nP: una\nP: de más'), ['¿Para web o también móvil?', '¿Qué pasa con los cupones vencidos?', 'Which currency?']);
   assert.deepEqual(parseReview('\x1b[1mP:\x1b[0m ¿Cuál es el límite?'), ['¿Cuál es el límite?'], 'sin colores de terminal');
   const text = clarified('Cupones de descuento', { questions: ['¿Acumulables?', '¿Vencen?'], answers: ['No', ''] });
-  assert.equal(text, 'Cupones de descuento\n\nLo que aclaró la PO:\n- P: ¿Acumulables?\n  R: No\n- P: ¿Vencen?\n  R: (sin respuesta: decide de forma razonable y anótalo)');
-  assert.match(clarified('X', { skip: true }), /^X\n\nLa PO le deja los puntos abiertos al equipo/);
+  assert.equal(text, 'Cupones de descuento\n\nLo que aclaró el usuario:\n- P: ¿Acumulables?\n  R: No\n- P: ¿Vencen?\n  R: (sin respuesta: decide de forma razonable y anótalo)');
+  assert.match(clarified('X', { skip: true }), /^X\n\nEl usuario le deja los puntos abiertos al equipo/);
 });
 
 function desk({ output, prefs = { clarify: true } } = {}) {
@@ -54,7 +54,7 @@ function desk({ output, prefs = { clarify: true } } = {}) {
   return { d, sent, events, calls, store, dir };
 }
 
-test('con todo lo necesario el encargo va directo a trabajo; con preguntas, la analista te las trae y tus respuestas van con él', async () => {
+test('con todo lo necesario el encargo va directo a trabajo; con preguntas, el manager te las trae y tus respuestas van con él', async () => {
   // ready: it goes as it is
   let k = desk({ output: 'LISTO\n' });
   let out = k.d.review({ type: 'run', target: 'tienda-pi', entry: 'prompt', text: 'Agrega paginación' });
@@ -79,7 +79,7 @@ test('con todo lo necesario el encargo va directo a trabajo; con preguntas, la a
   assert.equal(k.sent.length, 0, 'todavía no se manda');
   const r = k.d.answer(c.id, { answers: ['No', 'Sí, 30 días'] });
   assert.equal(r.ok, true);
-  assert.match(k.sent[0].text, /^Cupones de descuento\n\nLo que aclaró la PO:\n- P: ¿Los cupones se acumulan\?\n  R: No\n- P: ¿Tienen vencimiento\?\n  R: Sí, 30 días$/);
+  assert.match(k.sent[0].text, /^Cupones de descuento\n\nLo que aclaró el usuario:\n- P: ¿Los cupones se acumulan\?\n  R: No\n- P: ¿Tienen vencimiento\?\n  R: Sí, 30 días$/);
   assert.equal(k.sent[0].clarified, true);
   assert.equal(k.d.list()[0].status, 'sent');
   assert.equal(k.d.answer(c.id, { answers: [] }).ok, false, 'ya no espera respuestas');
@@ -90,7 +90,7 @@ test('con todo lo necesario el encargo va directo a trabajo; con preguntas, la a
   k.d.review({ target: 'tienda-pi', text: 'Precios' });
   await until(() => k.d.list()[0]?.status === 'asking');
   k.d.answer(k.d.list()[0].id, { skip: true });
-  assert.match(k.sent[0].text, /La PO le deja los puntos abiertos al equipo/);
+  assert.match(k.sent[0].text, /El usuario le deja los puntos abiertos al equipo/);
   k.d.review({ target: 'tienda-pi', text: 'Otra cosa' });
   await until(() => k.d.list().at(-1)?.status === 'asking');
   assert.equal(k.d.cancel(k.d.list().at(-1).id).ok, true);
@@ -107,7 +107,7 @@ test('sin revisión (apagada en ⚙ › General) el encargo va directo', () => {
   k.store.close();
 });
 
-test('en el servidor: la pregunta de la analista llega a la oficina, se contesta por HTTP y el encargo sale', async () => {
+test('en el servidor: la pregunta del manager llega a la oficina, se contesta por HTTP y el encargo sale', async () => {
   const dir = tmp();
   const server = await startServer({ port: 0, socket: null, db: ':memory:', weather: false, places: false, clarify: { spawn: fakeSpawn('P: ¿Para qué países?\n') } });
   try {
@@ -117,7 +117,7 @@ test('en el servidor: la pregunta de la analista llega a la oficina, se contesta
     assert.equal(out.clarify.status, 'reviewing');
     const c = await until(async () => (await call('GET', '/v1/clarifications')).clarifications.find((x) => x.status === 'asking'));
     assert.deepEqual(c.questions, ['¿Para qué países?']);
-    assert.ok(server.office.log.some((e) => e.kind === 'clarify' && e.phase === 'ask' && e.role === 'analyst'), 'la analista la trae a la oficina');
+    assert.ok(server.office.log.some((e) => e.kind === 'clarify' && e.phase === 'ask' && e.role === 'manager'), 'el manager la trae a la oficina');
     out = await call('POST', `/v1/clarifications/${c.id}/answer`, { answers: ['Chile'] });
     assert.equal(out.clarify.status, out.ok ? 'sent' : 'failed');
     assert.match(out.clarify.text, /Envío gratis/);
@@ -161,7 +161,7 @@ test('el juego de la terminal también muestra que te esperan, hasta que contest
   }
 });
 
-test('cada departamento con su autonomía: el autónomo no pasa por la analista; el guiado sí, aunque la empresa no, y sin la línea del modo autónomo', async () => {
+test('cada departamento con su autonomía: el autónomo no pasa por el manager; el guiado sí, aunque la empresa no, y sin la línea del modo autónomo', async () => {
   // the company does not review, but this department is guided
   let k = desk({ output: 'P: ¿Pesos o dólares?\n', prefs: { clarify: false } });
   k.store.updateOffice('main', { autonomy: 'guided' });
