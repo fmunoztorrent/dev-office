@@ -3,7 +3,8 @@
 // together with the project's and department's instructions, and answers READY or up to 3 questions
 // that only you can answer. With questions, the manager brings them to you; your answers go
 // with the brief. Without them (or if the review fails or takes too long), it goes straight to work:
-// the point is autonomy, and asking is only for what would change the result.
+// the point is autonomy, and asking is only for what would change the result. A brief you marked as
+// simple (the whiteboard's level) is not reviewed: a bounded change has nothing to ask.
 //
 //   review(msg)  → { ok, clarify }   (a 'run' message from the whiteboard, the terminal or the CLI)
 //   answer(id, { answers } | { skip: true })
@@ -70,6 +71,9 @@ export class ClarifyDesk extends EventEmitter {
     const target = this.registry.targets().find((x) => x.id === msg.target);
     // without text, or for something the registry does not know, it goes as it is (the registry says why)
     if (msg.clarified || !text || !target || !this.enabledFor(target.office)) return this.registry.run(msg);
+    // you said it is simple (the whiteboard's level): a bounded change has nothing to ask, and the review
+    // would cost a whole agent run
+    if (msg.level === 'simple') return this.registry.run(msg);
     const harness = (msg.session && target.sessions?.find((s) => s.session === msg.session)?.agent) || target.harness;
     const guide = [guideText(guideFor(this.store, target.path, target.office)), this.store?.listKnowledge ? contextBlock(this.store, text, { office: target.office, project: target.path }) : ''].filter(Boolean).join('\n');
     const question = [

@@ -81,6 +81,22 @@ test('TodoWrite actualiza el tablero y los errores cuentan', () => {
   assert.equal(o.roles.qa.status, 'working', 'a failed command is not a blocked agent: it keeps working');
 });
 
+test('la lista de tareas de la app de escritorio de Claude va a la pizarra: entera o paso a paso', () => {
+  const o = new Office();
+  const plan = (input) => o.ingest('claude-code', cc({ hook_event_name: 'PreToolUse', tool_name: 'mcp__ccd_turn__update_plan', tool_input: input }));
+  const [ev] = plan({ items: [{ content: 'Leer el carrito', status: 'in_progress' }, { content: 'Test del descuento', status: 'pending' }, { content: 'Arreglar el total', status: 'pending' }], scope: 'first_task' });
+  assert.equal(ev.kind, 'todos');
+  const statuses = () => o.sessionSummary('s1').todos.map((t) => t.status);
+  assert.deepEqual(o.sessionSummary('s1').todos.map((t) => t.content), ['Leer el carrito', 'Test del descuento', 'Arreglar el total']);
+  plan({ advance: true });
+  assert.deepEqual(statuses(), ['completed', 'in_progress', 'pending']);
+  plan({ done: [2], start: 3 });
+  assert.deepEqual(statuses(), ['completed', 'completed', 'in_progress']);
+  assert.deepEqual(plan({ done: [2] }), [], 'sin cambios, nada que contar');
+  o.ingest('claude-code', cc({ hook_event_name: 'PostToolUse', tool_name: 'mcp__ccd_turn__update_plan', tool_input: { advance: true } }));
+  assert.deepEqual(statuses(), ['completed', 'completed', 'in_progress'], 'el fin de la herramienta no avanza de nuevo');
+});
+
 test('formato genérico (OpenCode / Pi) y la demo completa', () => {
   const o = new Office();
   const [ev] = o.ingest('opencode', { session: 'oc', kind: 'tool_start', tool: 'edit', input: { filePath: 'src/ui/Nav.svelte' } });

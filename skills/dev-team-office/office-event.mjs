@@ -4,7 +4,7 @@
 
 const USAGE = `Usage:
   node office-event.mjs phase <role> <phase> [detail…] [--from <role>]
-  node office-event.mjs task "<the user's request>"
+  node office-event.mjs task "<the user's request>" [--level simple|substantial|critical]
   node office-event.mjs todos '<json: [{"content":"…","status":"pending|in_progress|completed"}]>'
   node office-event.mjs wait "<what you need from the user>"
   node office-event.mjs end ["turn summary"]
@@ -29,6 +29,7 @@ const flag = (name) => {
   return value;
 };
 const from = flag('from');
+const level = flag('level'); // the development flow's level (SKILL.md, «Pick the level»)
 const [cmd, ...rest] = argv;
 
 function build() {
@@ -38,7 +39,7 @@ function build() {
       if (!role || !phase) return null;
       return { kind: 'phase', role, phase, from, text: text.join(' ') };
     }
-    case 'task': return rest.length ? { kind: 'task', text: rest.join(' ') } : null;
+    case 'task': return rest.length ? { kind: 'task', text: rest.join(' '), ...(['simple', 'substantial', 'critical'].includes(level) ? { level } : {}) } : null;
     case 'todos': {
       try { return { kind: 'todos', todos: JSON.parse(rest.join(' ')) }; } catch { return null; }
     }

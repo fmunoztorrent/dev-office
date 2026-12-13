@@ -10,6 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { filePathOf } from './roles.js';
+import { SKILL_NAME } from './store.js';
 
 // the tools that load a skill by its name
 const SKILL_TOOLS = new Set(['skill', 'skills', 'use_skill', 'load_skill', 'read_skill']);
@@ -106,6 +107,42 @@ export function skillAgent(store, skill) {
     }
   }
   return null;
+}
+
+const SKILL_TEXT_MAX = 64 * 1024;
+
+/**
+ * A skill's instructions (its SKILL.md), to read them on its expert's card: { name, where, file, body, truncated }
+ * (`file` is null for what only lives in the office: an archive skill, or one of yours that is off), or null.
+ * Looks where agents read it: your personal folders, your Claude Code plugins, the registered projects, the archive.
+ * @param dirs  your personal skill folders (server/mine.js, personalSkillDirs)
+ */
+export function readSkill(store, skill, { dirs = [], home = null } = {}) {
+  const name = skillName(skill);
+  if (!SKILL_NAME.test(name)) return null; // no path from a name: only a plain skill name gets joined below
+  const spots = dirs.map((d) => ({ dir: d.dir || d, where: 'mine' }));
+  if (home) {
+    for (const d of OTHER_PERSONAL_DIRS) spots.push({ dir: path.join(home, ...d), where: 'mine' });
+    for (const { dir, plugin } of pluginSkillDirs(home)) spots.push({ dir, where: `plugin:${plugin}` });
+  }
+  for (const a of store.listAgents?.() || []) for (const sub of PROJECT_SKILL_DIRS) spots.push({ dir: path.join(a.path, sub), where: a.name });
+  const out = (where, file, text) => ({ name, where, file, body: text.slice(0, SKILL_TEXT_MAX), truncated: text.length > SKILL_TEXT_MAX });
+  for (const { dir, where } of spots) {
+    const file = path.join(dir, name, 'SKILL.md');
+    try { return out(where, file, fs.readFileSync(file, 'utf8')); } catch { /* not in this folder */ }
+  }
+  const mine = store.findMine?.('skill', name);
+  if (mine) return out('mine', null, String(mine.body ?? ''));
+  try {
+    const k = store.listKnowledge({ kind: 'skill', limit: 500 }).find((x) => skillName(x.name || x.title) === name);
+    if (k) return out('archive', null, String(k.body ?? ''));
+  } catch { /* an archive that cannot be read */ }
+  return null;
+}
+
+/** Where a personal skill's task goes when no project has it: the main office's first project, or the first one. */
+export function personalSkillAgent(agents = []) {
+  return agents.find((a) => a.office === 'main') || agents[0] || null;
 }
 
 // a markdown table's action column, named in the header (any language the skill is written in)

@@ -21,6 +21,7 @@ import { clip } from './roles.js';
 import { sanitizeProject } from './pipeline.js';
 import { agentCommand, officeSettings, modelArgs, HARNESSES, which, e2eEnv } from '../integrations/common/devteam.mjs';
 import { guideFor, guideText, autonomyOf, GUIDE_MARK } from './guides.js';
+import { flowLines, levelOf, isLevel } from '../public/flow.js';
 import { contextBlock } from './rag.js';
 import { t as tr } from '../public/i18n.js';
 import { MAIN_OFFICE } from './store.js';
@@ -154,14 +155,16 @@ export class TaskHub extends EventEmitter {
    * A brief as its agent gets it: the 📁 scope (scope: false, without it) and the instructions of
    * the project in `dir` and of its department, on top of the text.
    */
-  brief(text, dir, { office = null, scope = true, autonomous = true, reads = [] } = {}) {
+  brief(text, dir, { office = null, scope = true, autonomous = true, reads = [], level = null, flow = true } = {}) {
     // autonomous: it works to the end on its own, and asks only what only you can answer (a pipeline
     // already is: its stages and gates say how far it goes)
     const g = guideFor(this.store, dir, office);
     const auto = autonomous && autonomyOf(this.store, g.office).autonomous ? `${GUIDE_MARK}${tr('guide.autonomous')}` : '';
     // and what the archive knows about it (the glossary terms it mentions, the most relevant chunks)
     const archive = this.store?.listKnowledge ? contextBlock(this.store, text, { office: g.department?.id || office, project: g.project?.path || dir || null }) : '';
-    return scoped(text, scope ? dir : null, [auto, guideText(g), archive].filter(Boolean).join('\n'), reads);
+    // the development flow of its level (flow.js): the one you chose, or the one its words suggest
+    const steps = flow ? flowLines(isLevel(level) ? level : levelOf(text).level).join('\n') : '';
+    return scoped(text, scope ? dir : null, [auto, steps, guideText(g), archive].filter(Boolean).join('\n'), reads);
   }
 
   // ---------------------------------------------------------------- tareas
@@ -174,7 +177,7 @@ export class TaskHub extends EventEmitter {
    * @param meta    { agentId, entry } for the history: which registered agent and through which entry
    * @param reads   folders it may read without changing them (the artifacts its artifact uses)
    */
-  submit({ text, title, agent, session, mode, cwd, from, command, args, launch, meta, office, model, reads } = {}) {
+  submit({ text, title, agent, session, mode, cwd, from, command, args, launch, meta, office, model, reads, level } = {}) {
     text = String(text ?? '').trim();
     if (!text) return { ok: false, error: tr('err.taskEmpty') };
     if (text.length > TEXT_MAX) return { ok: false, error: tr('err.taskTooLong', { n: TEXT_MAX }) };
@@ -190,6 +193,7 @@ export class TaskHub extends EventEmitter {
       agentId: meta?.agentId || null, entry: meta?.entry || null,
       office: office || (session && this.office.officeOfSession?.(session)) || MAIN_OFFICE, pane: null,
       reads: (Array.isArray(reads) ? reads : []).map((x) => clip(String(x), 300)).slice(0, 10),
+      level: isLevel(level) ? level : null, // the flow's level you chose (null: the one its words suggest)
     };
 
     if (task.mode === 'launch') {
@@ -197,7 +201,7 @@ export class TaskHub extends EventEmitter {
       task.cwd = path.resolve(String(cwd || this.defaultCwd).replace(/^~(?=$|\/)/, os.homedir()));
       if (!fs.statSync(task.cwd, { throwIfNoEntry: false })?.isDirectory()) return { ok: false, error: tr('err.noDir', { dir: task.cwd }) };
       // the agent works in its project's folder, and only on what is asked (a harness command goes as is)
-      task.prompt = task.command ? text : this.brief(text, task.cwd, { office: task.office, reads: task.reads });
+      task.prompt = task.command ? text : this.brief(text, task.cwd, { office: task.office, reads: task.reads, level: task.level });
       task.model = model ? clip(model, 80) : null; // the model profile's (null: the agent's own)
       const cmd = agentCommand(agent, { text: task.prompt, command: task.command, args: task.args, model: task.model, reads: task.reads }, launch || {});
       if (cmd.error) return { ok: false, error: cmd.code === 'missing' ? tr('err.notInstalled', { bin: cmd.bin }) : tr('err.cantLaunch', { agent }) };
@@ -354,7 +358,7 @@ export class TaskHub extends EventEmitter {
     task.connId = conn.id;
     task.session ||= conn.session;
     this.#set(task, 'sent', tr('task.sentTo', { agent: AGENT_LABEL[conn.agent] || conn.agent }));
-    conn.send({ type: 'task', id: task.id, text: task.command ? task.text : this.brief(task.text, conn.cwd, { office: task.office, reads: task.reads }), session: task.session, ...(task.command ? { command: task.command, args: task.args } : {}) });
+    conn.send({ type: 'task', id: task.id, text: task.command ? task.text : this.brief(task.text, conn.cwd, { office: task.office, reads: task.reads, level: task.level }), session: task.session, ...(task.command ? { command: task.command, args: task.args } : {}) });
   }
 
   /** The agent's answer: accepted | done | failed | rejected. */

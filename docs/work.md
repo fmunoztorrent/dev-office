@@ -13,6 +13,7 @@ Clicking the office's whiteboard, in the terminal or on the web (in the terminal
 - **Session:** one open in that path, or a new one.
 - **Models:** the agent's own model, or a **model profile** (⚙ › Models: Anthropic's and OpenCode's come ready, and you can add yours). A new session starts with the profile's model; a pipeline's stages that set none take their role's.
 - **The prompt**, on a sticky note.
+- **Flow:** how much process it gets (see [the development flow](#the-development-flow-by-level)): *Auto* shows the level its words suggest and why; you can pick another.
 
 The brief goes with its scope in front: the agent works **only inside its repository's folder**, and only on what was asked (OpenCode also gets it as a rule: reading or changing files outside the folder is denied). The **stay-focused** skill, which `setup` installs, says the same to any agent.
 
@@ -25,7 +26,9 @@ Everything else is as its permission mode says (`acceptEdits` by default: it edi
 
 Before sending, the dialog shows the pipeline's stages and which character does each one. **✉ Send prompt** in ⚙ › Repositories opens it with that agent already chosen.
 
-**🗺 Impact** sizes the brief before it goes, like a directive: the tree of the repos it touches (⤢ the graph), the model's analysis if there is one, and the questions about what is not on the map. Your answers go on the map when you send it, and what they say goes on top of the brief. If it touches other repos too, **🏛 Make it a directive** takes it to the executive floor with the text already written.
+**🗺 Impact** sizes the brief before it goes, like a directive: the tree of the repos it touches (⤢ the graph), the model's analysis if there is one, and the questions about what is not on the map. Besides the words, it reads **the code** of every registered repository, without a model: the files whose names, folders and identifiers carry the order's words (Spanish words by the names code gives them: «cupón» is `coupon`, «carrito» is `cart`), the components that hold them and the infrastructure those files use (a file that imports `ioredis` brings Redis in). Another repository is in when a file of its own carries the order (why: *its code has it*). Your answers go on the map when you send it, and what the impact says goes on top of the brief: the components it touches, the infrastructure, and **🔎 where to start** (the files where the code already has what it asks for, so the agent does not have to search for them). If it touches other repos too, **🏛 Make it a directive** takes it to the executive floor with the text already written.
+
+**▶ Get to work! measures the impact first** (by words and code, no model): if the brief also touches other repositories or names something that is not on the map, it stops and shows the impact for you to look at; press it again to send it as it is.
 
 The pipelines in `.devteam/pipelines/*.json` are run by the agent's session, stage by stage:
 
@@ -50,11 +53,27 @@ A `claude -p` launched this way uses `--permission-mode acceptEdits` (it edits f
 
 From the CLI: `dev-team-office task "Add pagination" --agent pi` for a direct task. Without arguments it shows who can receive one.
 
+## The development flow by level
+
+Every brief carries the professional development flow its risk deserves, in a `🧭` line before the request (a pipeline does not: its stages are its flow). There are three levels:
+
+| Level | When | The flow |
+|---|---|---|
+| **Simple** | A bounded change: a typo, a style, a rename, a small fix in one place | a short plan (1 to 3 tasks) → the failing test (`qa red`) → the code → the suite green (`qa green`) → the tech lead's review |
+| **Substantial** | A feature, an endpoint, a refactor, several files or repositories: high cognitive load | acceptance criteria → the design, with the work split into tasks → for each task: red → the code → green → refactor → review → the whole suite → acceptance |
+| **Critical** | Payments, auth and permissions, personal data, data migrations, production, security | the substantial flow plus a decision record (ADR), a security review before and after, how it is deployed and rolled back, and the e2e tests. **Before writing any code the agent shows you the design, the risks and the tasks and waits for your OK** (a ✋ in the office); a session nobody can answer ends its turn with that plan and changes nothing |
+
+In every level the agent **splits the work into tasks** and keeps them as its task list: **each task is a post-it on the whiteboard** (to do, doing, done), and it works with **TDD** (the test first, failing for the right reason; then the code; then refactor with the suite green).
+
+**Who picks the level:** the office suggests it from the request's words and how many repositories it touches, with no model (`public/flow.js`): «login», «payments», «data migration», «production» or «security» make it critical; «feature», «endpoint», «refactor», «module», a list of several things or several repositories, substantial; the rest, simple. The brief dialog shows it as *Auto: substantial (because of «endpoint»)*, and you can pick another. The whiteboard and 📋 Work show the level it was sent with (`🧭 substantial`).
+
+**Work you start in the agent itself** (not from the whiteboard) follows the same flow: the `dev-team-office` skill tells the agent to pick the level, report it (`report_activity` with `level`, or `office-event.mjs task "…" --level substantial`), split the work into tasks and work with TDD. The office shows the task list of every agent as post-its: Claude Code's `TodoWrite` and `TaskCreate`/`TaskUpdate`, the Claude desktop app's task list, Codex's `update_plan`, Pi's `todo` and OpenCode's `todowrite`.
+
 ## Autonomy: you brief, the team does the rest
 
 The office aims for you to brief and the team to get there on its own:
 
-- **First, the manager checks the brief.** Before it goes to work, Marco has the repository's own agent read it (read-only: it changes nothing and does not start) with the repository's and department's instructions. If it can be done well with what there is, it goes straight to work. If something only you know is missing and it would change the result (the scope, the acceptance criteria, a business decision), he brings you **up to 3 questions**: he walks to the whiteboard with his hand up. You answer what you can (an empty answer is left to the team), or **Let the team decide**; your answers go with the brief. If the review fails or takes too long, the brief goes as it is.
+- **First, the manager checks the brief.** Before it goes to work, Marco has the repository's own agent read it (read-only: it changes nothing and does not start) with the repository's and department's instructions. If it can be done well with what there is, it goes straight to work. If something only you know is missing and it would change the result (the scope, the acceptance criteria, a business decision), he brings you **up to 3 questions**: he walks to the whiteboard with his hand up. You answer what you can (an empty answer is left to the team), or **Let the team decide**; your answers go with the brief. If the review fails or takes too long, the brief goes as it is. A brief you marked as **simple** (its level) is not reviewed: a bounded change has nothing to ask, and the review would cost a whole agent run.
 - **Then, autonomous mode.** Every brief carries a line asking the agent to work on it to the end on its own (plan, implement, test and check, with subagents if it helps) and to ask only what only you can answer, with its question tool; otherwise to make reasonable assumptions and note them. Pipelines already work that way.
 - Both are switched in **⚙ › Autonomy**, and each department can have its own level (⚙ › Departments).
 

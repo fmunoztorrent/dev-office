@@ -4,6 +4,7 @@
 // the agent's herdr pane (server/prompts.js). Outside herdr the office cannot see those screens.
 
 import { t } from './i18n.js';
+import { netError } from './net.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -80,7 +81,7 @@ export function createPrompts({ getPrompts = () => [], answer, agentName = (a) =
     st.busy = true;
     render();
     $('pr-msg').textContent = P('sending');
-    const r = await answer(p.id, { rev: p.rev, ...choice }).catch((err) => ({ ok: false, error: err.message }));
+    const r = await answer(p.id, { rev: p.rev, ...choice }).catch((err) => ({ ok: false, error: netError(err) }));
     st.busy = false;
     $('pr-msg').textContent = r.ok ? (r.answer ? P('sent', { answer: r.answer }) : P('cancelledMsg')) : r.error || P('failed');
     render();

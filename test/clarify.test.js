@@ -107,6 +107,17 @@ test('sin revisión (apagada en ⚙ › General) el encargo va directo', () => {
   k.store.close();
 });
 
+test('un encargo que marcaste como simple va directo: el manager no gasta una corrida del agente en revisarlo', () => {
+  const k = desk({ output: 'P: ¿algo?' });
+  const out = k.d.review({ target: 'tienda-pi', text: 'Corrige el typo del título', level: 'simple' });
+  assert.equal(out.ok, true);
+  assert.equal(k.sent.length, 1);
+  assert.equal(k.calls.length, 0, 'nadie lo revisó');
+  k.d.review({ target: 'tienda-pi', text: 'Agrega paginación', level: 'substantial' });
+  assert.equal(k.calls.length, 1, 'uno sustancial sí');
+  k.store.close();
+});
+
 test('en el servidor: la pregunta del manager llega a la oficina, se contesta por HTTP y el encargo sale', async () => {
   const dir = tmp();
   const server = await startServer({ port: 0, socket: null, db: ':memory:', weather: false, places: false, clarify: { spawn: fakeSpawn('P: ¿Para qué países?\n') } });

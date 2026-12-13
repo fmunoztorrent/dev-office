@@ -3,7 +3,9 @@
 // dispatches its task to the project agent that knows their skill (POST /v1/experts/:id/run).
 
 import { t } from './i18n.js';
+import { netError } from './net.js';
 import { drawSprite } from './sprite.js';
+import { skillButton } from './skill-ui.js';
 
 const $ = (id) => document.getElementById(id);
 const P = (k, v) => t(`ui.phone.${k}`, v);
@@ -31,9 +33,9 @@ export function createPhone({ getExperts, personOf }) {
     button.disabled = true;
     note.textContent = P('calling', { name: x.look?.name || x.skill });
     let out;
-    try { out = await (await fetch(`/v1/experts/${encodeURIComponent(x.id)}/run`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt: text }) })).json(); } catch (err) { out = { ok: false, error: err.message }; }
+    try { out = await (await fetch(`/v1/experts/${encodeURIComponent(x.id)}/run`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt: text }) })).json(); } catch (err) { out = { ok: false, error: netError(err) }; }
     button.disabled = false;
-    note.textContent = out?.ok ? P('sent', { name: x.look?.name || x.skill }) : out?.error || '✖';
+    note.textContent = out?.ok ? P('sent', { name: x.look?.name || x.skill, agent: out.agent || '' }) : out?.error || '✖';
     note.classList.toggle('bad', !out?.ok);
   }
 
@@ -64,7 +66,7 @@ export function createPhone({ getExperts, personOf }) {
     ask.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); go.click(); } };
     const row = el('div', 'phone-row');
     row.append(ask, go);
-    box.append(actions, row);
+    box.append(actions, row, skillButton(x.skill, 'btn ghost phone-skill'));
     return box;
   }
 

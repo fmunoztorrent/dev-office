@@ -266,13 +266,14 @@ export default {
   // el mapa de impacto de una directiva (server/components.js)
   impact: {
     ask: '¿Existe «{what}»? ¿En qué repositorio y carpeta está, o hay que crearlo?', none: 'No identifiqué qué proyectos ni repositorios toca: elígelos o nómbralos.', unknownHead: 'Nombra cosas que no están en el mapa:',
-    why: { named: 'lo nombra', chosen: 'lo elegiste', part: 'nombra un componente suyo', department: 'nombra su proyecto', system: 'es parte del proyecto {via}', uses: 'usa {via}, que cambia', resource: 'usa {via}, que nombra', model: 'lo dice el análisis' },
+    why: { named: 'lo nombra', chosen: 'lo elegiste', part: 'nombra un componente suyo', department: 'nombra su proyecto', system: 'es parte del proyecto {via}', uses: 'usa {via}, que cambia', resource: 'usa {via}, que nombra', model: 'lo dice el análisis', code: 'su código lo tiene ({via})' },
     newDesc: 'nuevo (lo pidió una directiva)', needAnswers: 'Antes de enviarla, dime qué es {what}: si existe y dónde, si hay que crearlo o si es un proyecto nuevo.', badAnswer: '¿Qué es «{what}»? Contesta: existe, crearlo, un repo aparte, un repo nuevo, infraestructura, proyecto nuevo o no es parte del proyecto.', deptEmpty: 'Se creó {names}, pero todavía no tiene repositorios: súmale uno (⚙ › Empresa) y vuelve a enviar la directiva.',
     askInfra: '«{what}» ({kind}): ¿ya existe, y dónde? ¿O hay que crearla, y quién?', whoCreates: '¿Qué repositorio crea «{what}»? Elige uno.', needWhere: '¿Dónde está «{what}»? Escribe su carpeta o la URL de su repositorio.', noFolder: 'No existe la carpeta {path}', repoExists: 'La carpeta {path} ya existe y no está vacía: si ya es un repo, contesta «Es un repo aparte».',
     ui: {
       tree: 'Los repos que toca', component: 'componente', expand: '⤢ Ver el detalle', graphTitle: '🗺 El impacto en detalle', task: 'El pedido', unknown: '❓ Sin mapear', dept: '{n} repo(s)',
       thinking: '🧠 {model} analiza el pedido…', thought: '🧠 Analizado con {model} ({s} s)', thinkFailed: '🧠 El análisis de {model} no llegó ({error}): queda el mapa por palabras.', thinkOff: 'Para un análisis más fino (cómo toca cada repo y qué falta), elige un modelo en ⚙ › Inteligencia.', rethink: '🧠 Analizar de nuevo',
-      why: 'Por qué', how: 'Cómo lo toca', components: 'Componentes', infra: 'Infraestructura', stack: 'Usa', system: 'Proyecto', path: 'Carpeta', answerBelow: 'Sin mapear: contéstalo abajo.', summary: 'El análisis', usedBy: 'La usan', where: 'Dónde',
+      why: 'Por qué', how: 'Cómo lo toca', components: 'Componentes', infra: 'Infraestructura', stack: 'Usa', system: 'Proyecto', path: 'Carpeta', answerBelow: 'Sin mapear: contéstalo abajo.', summary: 'El análisis', usedBy: 'La usan', where: 'Dónde', files: 'En el código',
+      checking: '🗺 Midiendo el impacto antes de enviarlo…', review: 'Antes de enviarlo, mira su impacto: {what}. Revísalo y aprieta otra vez «¡A trabajar!».', reviewWhat: { others: 'también toca {list}', unknown: '{n} cosa(s) sin mapear' },
       level: { high: 'impacto alto', medium: 'impacto medio', low: 'impacto bajo' },
       legend: { impacted: 'lo toca', reached: 'usa algo que cambia', dependency: 'dependencia', new: 'por crear', unknown: 'sin mapear' },
       zoomIn: 'Acercar', zoomOut: 'Alejar', fit: 'Ajustar', count: '{n} nodo(s) · {e} relación(es)', empty: 'Todavía no hay nada que dibujar: escribe el pedido y mira su impacto.',
@@ -303,6 +304,7 @@ export default {
   intel: { off: 'No hay un modelo elegido (⚙ › Inteligencia).', problem: { key: 'falta la clave: ponla en ANTHROPIC_API_KEY o DEV_TEAM_OFFICE_MODEL_KEY y reinicia la oficina', model: 'falta el modelo' } },
   // la daily (server/standup.js)
   standup: { title: 'Daily · {office} · {date}', did: 'Ayer: {did} ({steps}).', didSince: '{from}: {did} ({steps}).', since: { today: 'desde las {at}', yesterday: 'desde ayer a las {at}', day: 'desde el {date}' }, doing: 'Ahora: {what}.', doingOnly: 'Ahora: {what} ({steps}).', quiet: 'Nada nuevo desde la última daily.', steps: { one: '1 paso', other: '{n} pasos' }, errors: { one: 'Se trabó una vez.', other: 'Se trabó {n} veces.' }, nothing: 'revisar y planificar', waitingHead: 'Te esperan:', openHead: 'Quedan abiertos:', source: 'La daily', now: '🗣 Daily ahora' },
+  expert: { useSkill: 'Usa la skill «{skill}» para esto.' },
   rag: { block: 'Del archivo (cita su [id]; busca más con search_knowledge):' },
   clarify: {
     promptHead: '[revisión] Antes de que un encargo pase a trabajo, revisa si tiene todo lo necesario para hacerlo de punta a punta sin preguntarle a nadie. No cambies ningún archivo ni empieces el trabajo: sólo revísalo.',
@@ -343,6 +345,34 @@ export default {
     team: 'le pide ayuda a un compañero', teamN: 'le pide ayuda a {n} compañeros', tool: 'usa una herramienta', toolN: 'usa {n} herramientas',
     mine: 'usa una de tus herramientas', mineName: 'usa tu herramienta {name}', ask: 'tiene una pregunta para ti',
     trip: 'se topa con un problema', tripN: 'se topa con {n} problemas', more: '{n} cosas más',
+  },
+  // el flujo de desarrollo por nivel (public/flow.js): las líneas 🧭 del encargo y el selector de la pizarra
+  answers: {
+    doing: 'Ahora estoy {what}.', before: 'Antes: {what}.', lately: 'Ahora no estoy haciendo nada; lo último: {what}.',
+    left: 'Vamos {done} de {total}.', leftNow: 'Ahora: {what}.', leftNext: 'Después: {list}.', more: 'Y {n} más.', leftNone: 'Nada: los {total} pasos del plan están hechos.',
+    team: '{n} trabajando: {list}.', teamIdle: 'Nadie está trabajando ahora.', board: 'El plan va {done} de {total}.',
+    stuck: 'Sí: {list}.', prompts: '{n} pregunta(s) de los agentes te esperan (✋).', nothingBlocked: 'Nada bloqueado: nadie te espera.',
+    why: { blocked: 'trabado', waiting: 'te espera', red: 'tests en rojo' },
+  },
+  flow: {
+    pick: 'Flujo', auto: 'Automático: {level}', chip: '🧭 {level}',
+    short: {
+      simple: 'Simple: un plan corto, TDD y una revisión.',
+      substantial: 'Sustancial: criterios, un diseño dividido en post-its, TDD por tarea, revisión, la suite completa y la aceptación.',
+      critical: 'Crítico: todo el flujo sustancial más un registro de la decisión, una revisión de seguridad, un plan de vuelta atrás y pruebas e2e, y el agente espera tu visto bueno antes de programar.',
+    },
+    why: '(por «{word}»)', whyRepos: '(toca varios repositorios)', whySize: '(es un pedido grande)',
+    level: { simple: 'simple', substantial: 'sustancial', critical: 'crítico' },
+    head: 'Flujo de desarrollo — nivel: {level}',
+    steps: {
+      simple: 'Un cambio acotado: un plan corto (1 a 3 tareas) → qa red → implement → qa green → tl review. Sin documento de diseño.',
+      substantial: 'analyst criteria (criterios de aceptación) → tl architecture (el diseño, y el trabajo dividido en tareas) → por cada tarea: qa red → implement → qa green → refactor (suite en verde) → tl review → qa regression (la suite completa) → analyst accept.',
+      critical: 'analyst criteria → tl architecture + tl adr (la decisión y sus alternativas) → security audit (accesos, datos, secretos) → devops: cómo se despliega y cómo se vuelve atrás → por cada tarea: qa red → implement → qa green → refactor → tl review → qa regression (la suite completa y las pruebas e2e) → security audit del resultado → tl approve → analyst accept. Nada se publica sin la aprobación del usuario.',
+    },
+    tasks: 'Divide el trabajo en tareas y llévalas como tu lista de tareas (TodoWrite, update_plan, todo o los `todos` de la oficina): cada una es un post-it en la pizarra de la oficina. Marca cada una en curso y terminada a medida que avanzas.',
+    tdd: 'TDD: primero el test que falla por la razón correcta (qa red), después el mínimo código que lo hace pasar (implement), la suite en verde (qa green, con la cuenta) y recién entonces refactoriza, con la suite todavía en verde. Un test que pasa en rojo no prueba nada: arréglalo primero.',
+    approve: '✋ Crítico: antes de escribir código, muéstrale al usuario el diseño, los riesgos y las tareas, y espera su visto bueno (envía `wait`). Si nadie puede contestar en esta sesión, termina tu turno con ese plan como respuesta y no cambies código.',
+    report: 'Cuéntale a la oficina cada cambio de rol y de fase (la skill dev-team-office, o report_activity).',
   },
   narrate: { list: '{first} y {last}', withFails: '{what} (fallas: {n})', system: 'Le cuentas al manager de un equipo de software, en UNA frase corta y concreta (máximo 18 palabras, en pasado, en español), qué hizo un miembro del equipo: nombra los archivos, funcionalidades o tests; sin relleno y sin inventar nada que no esté en los hechos. Responde sólo con el objeto JSON {"text": "…"}.', user: 'Quién: {who}\nLo que hizo (de lo más antiguo a lo más nuevo):\n{facts}\nFallas: {fails}' },
   retro: { title: 'Retro: {task} ({office})', about: 'Lo que aprendimos de: {task}', noTask: 'la última tarea', tag: 'aprendizaje', source: 'la retro', failed: 'Falló: {detail}', event: 'Retro: {n} aprendizaje(s) al archivo' },
@@ -450,7 +480,7 @@ export default {
     waitFor: 'espera a {names} (lo usa)', depFailed: 'no partió: {name} no terminó', handoffFrom: 'Lo que dejó {name} (lo usas):', noHandoff: 'no dejó traspaso: revisa sus cambios recientes en {path} (puedes leerlo).',
     leaveHandoff: 'Lo usan {list}, que trabajan después de ti: al terminar, deja el traspaso con la herramienta MCP handoff (qué cambió en lo que exponen: endpoints, tipos, eventos, y cómo probarlo).',
     brief: '🏛 Directiva de la dirección: «{title}». También la trabajan: {others}. Haz la parte de este repositorio.',
-    components: 'Componentes de este repositorio que toca: {list}.', newComponent: 'Componente nuevo «{name}»{path}: hay que crearlo como parte de esta directiva.',
+    components: 'Componentes de este repositorio que toca: {list}.', newComponent: 'Componente nuevo «{name}»{path}: hay que crearlo como parte de esta directiva.', codeFiles: 'Por dónde empezar (donde el código ya tiene lo que pide): {list}.',
     newRepo: 'Este repositorio es nuevo (una carpeta vacía): ármalo desde cero para lo que sigue (git init, su estructura, su README).', createResource: 'Hay que crear {what}: créala como parte de este trabajo (y, ya creada, declárala con la herramienta MCP declare_resource).', touchesResource: 'Toca {what} ({how}).', externalRepo: '«{name}» vive en un repositorio que la oficina no tiene: {where}. No lo cambies desde aquí: si hace falta, dilo en tu resumen.', analysis: 'Según el análisis: {how}',
     interrupted: 'la oficina se reinició antes de que terminara',
     minuteTitle: 'Acta: {title}', minuteAsked: 'Pedido por: {who}', minuteParts: 'Cómo terminó en cada repositorio:',
@@ -532,6 +562,7 @@ export default {
     officesMax: 'como máximo {n} proyectos', mainOffice: 'el proyecto principal no se puede eliminar', timezone: 'zona horaria desconocida: {tz}',
     language: 'idioma desconocido: {lang}', pref: 'ajuste desconocido: {key}', prefValue: '{key}: valor no válido',
     taskEmpty: 'la tarea está vacía', taskTooLong: 'la tarea supera {n} caracteres', taskNoAgent: 'falta el agente destino', cantLaunch: 'no sé lanzar "{agent}"',
+    agentPick: 'elige un agente: {agents}', agentMissing: '{agent} no está instalado aquí (no encuentro "{bin}"); disponibles: {available}', modelBad: 'modelo inválido: {model}', modelUnknown: '{agent} no tiene el modelo "{model}"',
     noDir: 'no existe el directorio {dir}', noSession: 'no hay ninguna sesión de {agent} conectada; pide una nueva', pickClaude: 'elige una sesión de Claude Code',
     unknownTask: 'tarea desconocida', cantCancel: 'no se puede cancelar una tarea {status}: ya la tiene el agente',
     noSessionField: 'falta session', pipelineSession: 'esa sesión no está conectada o no tiene ese pipeline', pipelineNone: 'ningún agente conectado tiene el pipeline "{pipeline}"',
@@ -548,7 +579,7 @@ export default {
     unknownKnowledge: 'no existe esa entrada del archivo', notInstallable: 'sólo las skills y los conectores se instalan en un repositorio', installFailed: 'no se instaló en ningún repositorio',
     pickProjects: 'elige al menos un proyecto o un repositorio registrado', unknownProject: 'repositorio desconocido: {project}', tooManyProjects: 'como máximo {n} repositorios por directiva', unknownDirective: 'no existe esa directiva',
     loopName: 'ponle un nombre al loop', loopExists: 'ya hay un loop que se llama «{name}»', loopsMax: 'como máximo {n} loops', unknownLoop: 'no existe ese loop: {loop}', loopInterval: 'el intervalo va en minutos, de 1 a 1440', loopTries: 'los intentos por paso van de 1 a 50', loopSteps: 'los pasos son una lista', loopStepsMax: 'como máximo {n} pasos', loopStepEmpty: 'cada paso necesita qué hacer', loopCriteria: 'los criterios son una lista', loopCriteriaMax: 'como máximo {n} criterios', loopCriterionEmpty: 'el criterio está vacío', unknownStep: 'no existe ese paso: {step}', unknownCriterion: 'no existe ese criterio: {criterion}', loopDone: 'el loop ya terminó', loopNotRunning: 'el loop está {status}', noLoopHere: 'no hay un loop en curso en esta carpeta', loopNoResults: 'falta cómo va cada criterio',
-    expertSkill: 'la skill del experto: su nombre, en minúsculas (letras, números, puntos y guiones)', unknownExpert: 'no existe ese experto: {expert}', expertExists: 'la skill «{skill}» ya tiene su experto', expertName: 'el experto necesita un nombre', expertsMax: 'como máximo {n} expertos', expertAction: 'cada acción necesita una etiqueta y un texto', expertActionsMax: 'como máximo {n} acciones por experto', expertNoAgent: 'no hay un repositorio registrado con la skill «{skill}» para mandarle la tarea',
+    expertSkill: 'la skill del experto: su nombre, en minúsculas (letras, números, puntos y guiones)', unknownExpert: 'no existe ese experto: {expert}', expertExists: 'la skill «{skill}» ya tiene su experto', expertName: 'el experto necesita un nombre', expertsMax: 'como máximo {n} expertos', expertAction: 'cada acción necesita una etiqueta y un texto', expertActionsMax: 'como máximo {n} acciones por experto', expertNoSkillFile: 'la skill «{skill}» no tiene instrucciones que la oficina pueda leer', expertNoAgent: 'no hay un repositorio registrado con la skill «{skill}» para mandarle la tarea',
     resourceKind: 'el tipo es uno de: {kinds}', resourceName: 'falta su nombre', unknownResource: 'no existe esa infraestructura: {resource}', resourceExists: 'ya hay una «{name}» de ese tipo', resourceHow: 'cómo la usa es uno de: {hows}', resourcesMax: 'como máximo {n}',
   },
   server: {
@@ -587,7 +618,7 @@ export default {
     usage: 'Uso: dev-team-office follow --session <sesión> --sub <id del subagente> [--office <id>]',
   },
   // ---------------------------------------------------------------- terminal and web
-  conn: { live: 'en vivo', offline: 'desconectado', connecting: 'conectando…', connectingTo: 'conectando a {host}…', connectedTo: 'conectado a {host}', retrying: 'sin conexión con {host}, reintentando…' },
+  conn: { unreachable: 'La oficina no responde (se detuvo o se está reiniciando). Prueba de nuevo en un momento.', badAnswer: 'La oficina contestó algo inesperado: puede ser una versión anterior (reiníciala).', live: 'en vivo', offline: 'desconectado', connecting: 'conectando…', connectingTo: 'conectando a {host}…', connectedTo: 'conectado a {host}', retrying: 'sin conexión con {host}, reintentando…' },
   tui: {
     msgTo: ' Mensaje para {name}: ', msgTeam: ' Mensaje al equipo: ', msgHint: '  Enter enviar · Esc cancelar ',
     keys: { t: 'encargo (o clic en la pizarra)', c: 'ajustes ⚙', a: 'actividad >_', q: 'bitácora', tab: 'elegir', m: 'mensaje', b: 'btw (preguntar)', s: 'saludar', x: 'cancelar', d: 'demo', p: 'demo TDD', r: 'reiniciar', esc: 'soltar', o: 'oficina', quit: 'salir', l: 'servicios (o clic en el rack)' },
@@ -802,6 +833,7 @@ export default {
     repos: {
       addOne: 'Repositorio', project: 'Proyecto', pickProject: '— qué proyecto —', kind: 'Tipo', kindDetected: 'Detectado: {kind}', kindAuto: 'Detectarlo de su carpeta', basics: 'El repositorio',
       usesTitle: 'Qué usa de otros repositorios', usesNone: 'Nada todavía: dilo aquí o en el mapa (⚙ › Mapa), o explora ahí las carpetas.', relTo: '— qué repositorio —', relHow: 'Cómo',
+      agentsTitle: 'Agentes en esta máquina', agentsHint: 'Los CLI de agentes que encontré instalados. Mándale una instrucción al que elijas, con el modelo que elijas: la ejecuta en una sesión nueva (la carpeta es la de la oficina; con la API o el MCP eliges otra).', modelsN: '{n} modelos', noAgents: 'No hay ningún CLI de agente instalado (Claude Code, OpenCode, Pi, Codex).', relayAgent: 'Agente', relayModel: 'Modelo', relayModelOwn: 'Modelo (vacío: el del agente)', relayText: 'La instrucción para el agente', relayEmpty: 'Escribe primero la instrucción', relaySend: 'Enviar al agente', relaySent: 'Enviado a {agent}: aparece en la pizarra',
       pathMissingShort: 'sin carpeta', cliMissingShort: 'falta el agente', sessionOpenShort: 'sesión abierta',
       instructions: 'Indicaciones del repositorio', instructionsPh: 'Cómo trabajar con este repositorio (para todos los agentes de su carpeta): comandos, convenciones, qué no tocar… Van con cada encargo, pipeline y pregunta.', 
       hint: 'Cada repositorio es una ruta completa, el agente (CLI) que la atiende y el proyecto al que pertenece. La oficina detecta el pipeline de ese harness (Errementari, comandos, prompts, .devteam/). Un prompt desde la pizarra lo arranca: en la sesión abierta en esa ruta, o en una sesión nueva (dentro de herdr, en un pane).',
@@ -825,7 +857,7 @@ export default {
       namePh: 'Nombre', skill: 'Skill', skillPh: 'su nombre, p. ej. pci-dss', topic: 'Sabe de', topicPh: 'p. ej. pagos y PCI',
       role: 'experto en la skill «{skill}»', new: 'nuevo: guárdalo para que llegue', remove: 'Borrar el experto', removeConfirm: '¿Borrar a {name}, experto en «{skill}»?',
       save: '💾 Guardar', saved: '{name} queda como experto en «{skill}».', add: '＋ Nuevo experto',
-      actionsHint: 'Botones de acción inmediata: cada uno manda su tarea al agente del repositorio que conoce la skill.', actionLabel: 'Etiqueta', actionPrompt: 'Qué tarea despachar', actionAdd: '＋ Acción', actionRemove: 'Quitar la acción', actionRun: 'Ejecutar', actionSuggest: 'Sugerir del skill', actionSuggested: '{n} acción(es) sugerida(s) del skill.', actionNoSuggest: 'No encontré acciones en el SKILL.md del skill.', actionSaveFirst: 'Guardá el experto antes de ejecutar.', actionPromptEmpty: 'La acción no tiene texto para despachar.', actionSent: 'Tarea enviada al agente.', skillFirst: 'Elegí una skill para sugerir sus acciones.',
+      skillView: 'Ver instrucciones', actionsHint: 'Botones de acción inmediata: cada uno manda su tarea al agente del repositorio que conoce la skill.', actionLabel: 'Etiqueta', actionPrompt: 'Qué tarea despachar', actionAdd: '＋ Acción', actionRemove: 'Quitar la acción', actionRun: 'Ejecutar', actionSuggest: 'Sugerir del skill', actionSuggested: '{n} acción(es) sugerida(s) del skill.', actionNoSuggest: 'No encontré acciones en el SKILL.md del skill.', actionSaveFirst: 'Guardá el experto antes de ejecutar.', actionPromptEmpty: 'La acción no tiene texto para despachar.', actionSent: 'Tarea enviada al agente.', skillFirst: 'Elegí una skill para sugerir sus acciones.',
     },
     look: {
       roster: 'El equipo', who: 'Quién es', looks: 'Cómo se ve',
@@ -842,7 +874,8 @@ export default {
     tip: { card: 'Clic: su ficha (qué hizo, en qué está)', talk: 'Hablarle a {name} o pedirle algo (desde su ficha)', poke: '👉 Llamarle la atención', answer: '✋ Clic: responder lo que te preguntan' },
     dock: 'Botones', 
     pulse: { title: '⏱ En qué está cada uno', closes: 'se cierra en {t}', ago: 'hace {t}', waiting: 'te espera: {text}', thinking: 'pensando…' },
-    phone: { title: 'Llamar a un experto', key: 'Llamar a un experto (p)', none: 'Todavía no hay expertos: agrégalos en ⚙ › Personajes › Expertos.', placeholder: '¿Qué necesitas?', call: '📞 Llamar', empty: 'Escribe lo que necesitas, o elige una acción.', calling: 'Llamando a {name}…', sent: '{name} se pone en ello: la tarea fue al agente del proyecto que conoce la skill.' },
+    skill: { open: 'Instrucciones', title: '{skill}: instrucciones (SKILL.md)', loading: 'Cargando…', none: 'No hay instrucciones que mostrar.', noFile: 'Guardada en la oficina ({where}), no como archivo', truncated: 'Sólo se muestra el comienzo.' },
+    phone: { title: 'Llamar a un experto', key: 'Llamar a un experto (p)', none: 'Todavía no hay expertos: agrégalos en ⚙ › Personajes › Expertos.', placeholder: '¿Qué necesitas?', call: '📞 Llamar', empty: 'Escribe lo que necesitas, o elige una acción.', calling: 'Llamando a {name}…', sent: '{name} se pone en ello: la tarea fue a {agent}.' },
     lately: 'Lo último que hizo', newcomerOf: 'Recién llegado · {role} · {project}', visitorOf: 'De visita · {role} · {project}',
     talkIdle: '{name} está libre ahora: no tiene nada que contarte.',
     // what an agent waits for, on the sheet of whoever brings it (the manager, hand up)

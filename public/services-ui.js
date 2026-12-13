@@ -4,6 +4,7 @@
 // its own (`tail -F`). The office never starts or stops them: the agent does.
 
 import { t } from './i18n.js';
+import { netError } from './net.js';
 
 const $ = (id) => document.getElementById(id);
 const LINES_MAX = 4000; // what the terminal keeps (the rest is in the log)
@@ -124,7 +125,7 @@ export function createServices({ getServices = () => [], getHerdr = () => ({}), 
 
   async function openPane() {
     if (!st.id) return;
-    const r = await fetch(`/v1/services/${encodeURIComponent(st.id)}/terminal`, { method: 'POST' }).then((x) => x.json()).catch((err) => ({ ok: false, error: err.message }));
+    const r = await fetch(`/v1/services/${encodeURIComponent(st.id)}/terminal`, { method: 'POST' }).then((x) => x.json()).catch((err) => ({ ok: false, error: netError(err) }));
     $('svc-msg').textContent = r.ok ? S('paneOpened', { pane: r.pane }) : r.error || '';
   }
 

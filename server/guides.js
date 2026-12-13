@@ -86,5 +86,9 @@ export function autonomyOf(store, officeId) {
   return { clarify: a.clarify !== false, autonomous: a.autonomous !== false, level: null };
 }
 
-/** Takes the office's header (the 📁 scope, the 📋 instructions, the 📚 archive) out of a brief: what is left is the task. */
-export const unguided = (text) => (/^(📁 |📋 |📚 |🧩 )/.test(text) ? text.replace(/^(?:(?:📁 |📋 |📚 |🧩 |│)[^\n]*\n)+\n*/, '') : text);
+/** Takes the office's header (the 📁 scope, the 🧭 flow, the 📋 instructions, the 📚 archive) out of a brief: what is left is the task. */
+// the office's lines on top of a brief: scope, guides, archive, flow and what its impact says (components,
+// files where it lands, what is new, infrastructure, other repos, the model's analysis)
+const HEAD = '(?:📁 |📋 |📚 |🧩 |🧭 |🔎 |🆕 |🗄 |🔗 |🧠 )';
+const HEAD_RE = new RegExp(`^(?:(?:${HEAD}|│)[^\\n]*\\n\\n*)+`, 'u');
+export const unguided = (text) => (new RegExp(`^${HEAD}`, 'u').test(text) ? text.replace(HEAD_RE, '') : text);

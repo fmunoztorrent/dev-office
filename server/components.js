@@ -172,7 +172,7 @@ export function namedParts(text) {
  * components: [{ name, path, declared, impacted }] }] }], unknown: [{ phrase, key, question }], targets, matched }.
  * `why`: 'named' (the order names it), 'chosen' (you picked it), 'part' (it names one of its components).
  */
-export function mapImpact(map, text, { targets = [], resources = [] } = {}) {
+export function mapImpact(map, text, { targets = [], resources = [], footprint = [] } = {}) {
   const flat = words(text);
   const chosen = new Set(targets);
   // the infrastructure it names; a part it names is not said twice ("la API de Stripe" is Stripe's API)
@@ -200,6 +200,20 @@ export function mapImpact(map, text, { targets = [], resources = [] } = {}) {
     return { id: o.id, name: o.name, impacted, why: deptNamed ? 'named' : impacted ? 'part' : null, projects };
   });
   const all = departments.flatMap((o) => o.projects);
+  // the code (server/explore.js, codeFootprint): in a repo already in, the components whose files carry
+  // the order's words; another repo only when a file of its own carries it (in its name or folder)
+  const code = new Map();
+  for (const fp of footprint) {
+    const p = all.find((y) => y.id === fp.id);
+    if (!p) continue;
+    code.set(p.id, fp);
+    p.code = { files: fp.files, terms: fp.terms, techs: fp.techs };
+    if (!p.impacted && fp.strong) Object.assign(p, { impacted: true, why: 'code', via: fp.files[0]?.rel || '' });
+    if (p.impacted) for (const c of p.components) if (fp.components.includes(c.name) && !c.impacted) Object.assign(c, { impacted: true, code: true });
+  }
+  // a part it names that the code has (the folder or the file of «el módulo de cupones») is not unknown
+  const inCode = (key) => { const ws = key.split(' ').filter((w) => w.length > 3); return ws.length > 0 && [...code.values()].some((fp) => ws.every((w) => fp.terms.some((x) => x === w || x === w.replace(/(es|s)$/, '')))); };
+  for (const p of parts) if (!known.has(p.key) && inCode(p.key)) known.add(p.key);
   // the infrastructure: what it names reaches the projects that use it (a technology alone, like
   // "Redis", does not: too many use it); a part it names may be a resource on the map (an external repo)
   const res = knownResources({ declared: resources, projects: all });
@@ -259,6 +273,16 @@ export function mapImpact(map, text, { targets = [], resources = [] } = {}) {
   // the resources that matter here: the ones it names, the planned ones, and what the projects it touches use
   const touched = new Set(ids);
   const out = res.filter((r) => r.impacted || r.projects.some((x) => touched.has(x.id))).map((r) => ({ ...r, impacted: r.impacted || null }));
+  // what the touched code uses: a resource on the technology its files import
+  const techOf = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '').replace(/^postgres$/, 'postgresql');
+  for (const r of out) {
+    if (r.impacted) continue;
+    for (const x of r.projects) {
+      const fp = touched.has(x.id) && code.get(x.id);
+      const file = fp && fp.files.find((f) => f.techs.some((tech) => techOf(tech) === techOf(r.tech) || techOf(tech) === techOf(r.name)));
+      if (file) { Object.assign(r, { impacted: 'code', via: file.rel }); break; }
+    }
+  }
   return { departments, systems, resources: out, unknown, targets: ids, matched: ids.length > 0 };
 }
 
@@ -343,6 +367,8 @@ export function briefLines(m, id, { fresh = [], newRepo = false } = {}) {
     else touches.push(`🗄 ${t('exec.touchesResource', { what: resourceLabel(r), how: t(`infra.how.${link?.how || 'uses'}`) })}`);
   }
   lines.push(...creates, ...touches);
+  // where the code has it: the files to start from (it saves the agent the search)
+  if (p?.code?.files?.length) lines.push(`🔎 ${t('exec.codeFiles', { list: p.code.files.slice(0, 5).map((f) => f.rel).join(', ') })}`);
   if (p?.how) lines.push(`🧠 ${t('exec.analysis', { how: p.how })}`);
   return lines;
 }
@@ -355,6 +381,7 @@ export function impactText(m) {
     for (const p of o.projects.filter((x) => x.impacted)) {
       const comps = p.components.filter((c) => c.impacted).map((c) => `${c.name}${c.path ? ` (${c.path})` : ''}`);
       out.push(`  📁 ${p.name} — ${t(`impact.why.${p.why}`, { via: p.via || '' })}${comps.length ? `: ${comps.join(', ')}` : ''}`);
+      if (p.code?.files?.length) out.push(`     🔎 ${p.code.files.slice(0, 5).map((f) => f.rel).join(', ')}`);
       if (p.how) out.push(`     🧠 ${p.how}`);
     }
   }

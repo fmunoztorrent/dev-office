@@ -9,6 +9,7 @@ import { createPrompts } from './prompts-ui.js';
 import { createDirectivesUi, createArchiveUi } from './floors-ui.js';
 import { createLoops } from './loops-ui.js';
 import { createPhone } from './phone-ui.js';
+import { skillButton } from './skill-ui.js';
 import { createPulse } from './pulse-ui.js';
 import { renderImpact, impactQuestions } from './impact-ui.js';
 import { createE2E } from './e2e-ui.js';
@@ -17,9 +18,12 @@ import './renderers/blocks.js'; // a 3D one, in WebGL: ?renderer=blocks
 import { drawSprite } from './sprite.js';
 import { watchPixelIcons, selectIcons } from './pixel-icons.js';
 import { t, ta, setLanguage, onLanguage, getLanguage, timeOf } from './i18n.js';
+import { netError } from './net.js';
 import { thresholdOf, kTokens } from './compact.js';
 import { createStory } from './story.js';
 import { sheetActions, waitHolder, ADVISORS } from './sheet.js';
+import { localAnswer, LOCAL_ASKS } from './answers.js';
+import { LEVELS, levelOf } from './flow.js';
 
 const $ = (id) => document.getElementById(id);
 const OFFICE_SESSION = 'office'; // chat, greetings and panes: not an agent session
@@ -436,7 +440,7 @@ async function openRetro() {
   const id = office?.id || 'main';
   let dlg = $('retro');
   if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'retro'; dlg.className = 'brief retro'; document.body.append(dlg); }
-  const r = await fetch(`/v1/offices/${encodeURIComponent(id)}/retro`).then((x) => x.json()).catch((err) => ({ ok: false, error: err.message }));
+  const r = await fetch(`/v1/offices/${encodeURIComponent(id)}/retro`).then((x) => x.json()).catch((err) => ({ ok: false, error: netError(err) }));
   const text = document.createElement('textarea');
   text.rows = 7; text.maxLength = 4000; text.placeholder = t('ui.retro.ph');
   text.value = (r.suggestions || []).map((x) => `- ${x}`).join('\n');
@@ -450,7 +454,7 @@ async function openRetro() {
   form.onsubmit = async (e) => {
     e.preventDefault();
     save.disabled = true;
-    const out = await fetch(`/v1/offices/${encodeURIComponent(id)}/retro`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ learnings: text.value }) }).then((x) => x.json()).catch((err) => ({ ok: false, error: err.message }));
+    const out = await fetch(`/v1/offices/${encodeURIComponent(id)}/retro`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ learnings: text.value }) }).then((x) => x.json()).catch((err) => ({ ok: false, error: netError(err) }));
     save.disabled = false;
     if (!out.ok) { note.textContent = out.error || '✖'; return; }
     dlg.close();
@@ -479,7 +483,7 @@ async function openDaily() {
   $('daily-note').textContent = '';
   if (!dlg.open) dlg.showModal();
   let out;
-  try { out = await (await fetch(company ? '/v1/standup' : `/v1/offices/${encodeURIComponent(id)}/standup`, { method: 'POST' })).json(); } catch (err) { out = { ok: false, error: err.message }; }
+  try { out = await (await fetch(company ? '/v1/standup' : `/v1/offices/${encodeURIComponent(id)}/standup`, { method: 'POST' })).json(); } catch (err) { out = { ok: false, error: netError(err) }; }
   if (!out?.ok) { $('daily-body').replaceChildren(el('p', 'quiet', out?.error || '✖')); return; }
   const reports = out.reports || [out];
   $('daily-body').replaceChildren(...reports.map((r) => dailyBlock(r, company)));
@@ -1028,7 +1032,7 @@ function say(text) {
   // the manager: what is not a question is an order, and it goes to work right away
   if (selected === 'manager') {
     fetch('/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'order', text: q, office: office?.id || 'main' }) })
-      .then((r) => r.json()).catch((err) => ({ ok: false, error: err.message }))
+      .then((r) => r.json()).catch((err) => ({ ok: false, error: netError(err) }))
       .then((r) => { const line = r?.ok ? r.said : r?.error || '✖'; talk('manager', { who: 'them', text: line, by: 'manager', status: r?.ok ? undefined : 'failed' }); game.agents.manager?.say(line, 4000); });
     return;
   }
@@ -1090,11 +1094,24 @@ const GO = {
 };
 function actionsFor(id = selected) {
   const waiting = !isNewcomer(id) && sessionWaits().some((w) => w.holder === id);
-  return sheetActions(id, { idle: idleWorker(id), waiting }).map((a) => {
-    if (a.ask) return { ask: true, label: `💬 ${t(`ui.act.${a.ask}`)}`, run: () => say(t(`ui.act.${a.ask}`)) };
+  return sheetActions(id, { idle: idleWorker(id), waiting, present: (r) => !!who(r) }).map((a) => {
+    if (a.ask) return { ask: true, label: `💬 ${t(`ui.act.${a.ask}`)}`, run: () => (LOCAL_ASKS.has(a.ask) && answerHere(a.ask)) || say(t(`ui.act.${a.ask}`)) };
     if (a.go === 'route') return { label: t(`ui.route.${a.key}`, { name: who(a.to).cfg.name }), color: who(a.to).cfg.shirt, run: () => select(a.to) };
     return { label: t(`ui.act.${a.go}`), run: GO[a.go] };
   });
+}
+
+/** A sheet question the office knows the answer to (answers.js): answered here, without an agent's tokens. */
+function answerHere(key) {
+  const p = who();
+  if (!p || !selected) return false;
+  const people = [...Object.values(game.agents), ...game.sim.ghosts.filter((g) => !g.gone)].map((x) => ({ name: x.cfg?.name || x.role, state: x.state, text: x.text, busy: busyNow(x) }));
+  const session = (p.session && sessions.get(p.session)) || currentSession();
+  const text = localAnswer(key, { person: { name: p.cfg.name, state: p.state, text: p.text }, lines: story.recent(p.ghost ? { subId: p.subId } : { role: selected }, 2), session, people, prompts: asking.length });
+  if (!text) return false;
+  talk(selected, { who: 'you', text: t(`ui.act.${key}`) });
+  talk(selected, { who: 'them', text, by: selected });
+  return true;
 }
 
 let talkIdle = false; // they are not working: no actions and nothing to write (it changes when they start)
@@ -1163,7 +1180,7 @@ function renderSessions() {
   const s = currentSession();
   game.setBoard(s);
   boardView.refresh();
-  $('task-title').textContent = s?.title || (s ? t('ui.noTaskYet') : t('ui.waitingAgent'));
+  $('task-title').textContent = s?.title ? `${s.title}${s.level ? `  · ${t('flow.chip', { level: t(`flow.level.${s.level}`) })}` : ''}` : (s ? t('ui.noTaskYet') : t('ui.waitingAgent'));
   const todos = s?.todos || [];
   const done = todos.filter((x) => x.status === 'completed').length;
   $('progress-bar').style.width = todos.length ? `${(100 * done) / todos.length}%` : s?.status === 'done' ? '100%' : '0';
@@ -1261,9 +1278,20 @@ function renderSheet(full) {
     const role = a.ghost ? t(a.specialist ? 'ui.visitorOf' : 'ui.newcomerOf', { role: (a.expert && cfg.title) || personOf(a.role)?.title || a.role, project: a.project || '' }).replace(/ · $/, '') : cfg.title;
     $('sheet-role').textContent = `${role}${a.badges.size ? ` · ${t('ui.subagents', { n: a.badges.size })}` : ''}`;
   }
+  renderSheetSkill(a);
   $('sheet-mood').textContent = `${moodOf(a)}${a.text && ['working', 'thinking', 'red'].includes(a.state) ? `: ${a.text}` : ''}`;
   narrateSheet(a);
   renderLately(a, full);
+}
+/** An expert who is visiting: the instructions of their skill, on their card (the block is rebuilt only for another expert). */
+let sheetSkillId = '';
+function renderSheetSkill(a) {
+  const box = $('sheet-skill');
+  const skill = (a.expert && a.cfg.skill) || '';
+  box.hidden = !skill;
+  if (skill === sheetSkillId) return;
+  sheetSkillId = skill;
+  box.replaceChildren(...(skill ? [skillButton(skill, 'act')] : []));
 }
 /** What they did lately, newest first: the log's story lines of them (or, before any, what the game saw). */
 let latelyKey = '';
@@ -1451,6 +1479,7 @@ function openBrief(agentId) {
   const all = briefTargets();
   const i = agentId ? all.findIndex((x) => x.id === agentId) : -1;
   brief.sel = { target: i >= 0 ? i : defaultTarget(targets, sessions.values()), entry: 0, session: -1 };
+  brief.level = ''; // auto: the one its words suggest
   renderBrief();
   $('b-text').focus();
 }
@@ -1508,11 +1537,26 @@ function renderBrief() {
     });
     if (o.entry.issues?.length) box.append(el('p', 'b-problem', o.entry.issues.join(' · ')));
   }
+  renderLevel(o);
   const problem = briefProblem(o, $('b-text').value);
   $('b-problem').textContent = problem && ($('b-text').value.trim() || !o.target) ? problem : '';
   $('brief-go').disabled = !!problem;
 }
 
+/** 🧭 The flow's level (flow.js): the one its words suggest (and why), or the one you pick. A pipeline has its own stages. */
+function renderLevel(o) {
+  const guess = levelOf($('b-text').value);
+  const sel = $('b-level');
+  const name = (l) => t(`flow.level.${l}`);
+  sel.replaceChildren(new Option(t('flow.auto', { level: name(guess.level) }), ''), ...LEVELS.map((l) => new Option(name(l).replace(/^./, (c) => c.toUpperCase()), l)));
+  sel.value = brief.level || '';
+  const level = brief.level || guess.level;
+  const why = brief.level || !guess.why ? '' : guess.why === 'repos' ? t('flow.whyRepos') : guess.why === 'size' ? t('flow.whySize') : t('flow.why', { word: guess.why });
+  $('b-level-note').textContent = [t(`flow.short.${level}`), why].filter(Boolean).join(' ');
+  $('b-level-note').className = `b-desc flow-note ${level}`;
+  $('b-level-field').hidden = $('b-level-note').hidden = !!o.stages.length || !!o.target?.system;
+}
+$('b-level').onchange = (e) => { brief.level = e.target.value; renderBrief(); };
 $('b-agent').onchange = (e) => { brief.sel = { target: Number(e.target.value), entry: 0, session: -1 }; renderBrief(); };
 $('b-pipeline').onchange = (e) => { brief.sel = { ...brief.sel, entry: Number(e.target.value) }; renderBrief(); };
 $('b-session').onchange = (e) => { brief.sel = { ...brief.sel, session: Number(e.target.value) }; renderBrief(); };
@@ -1525,7 +1569,7 @@ $('new-brief').onclick = () => openBrief();
 // 🗺 a brief's impact (impact-ui.js): the repos it touches, ⤢ the whole graph, and what it needs that is
 // not on the map. The answers go on the map when it is sent, and what they say goes on top of the brief.
 const briefImpact = { text: '', target: null, ask: null, gen: 0 };
-const postJson = (path, body) => fetch(path, { method: body === undefined ? 'GET' : 'POST', headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }).then((r) => r.json()).catch((err) => ({ ok: false, error: err.message }));
+const postJson = (path, body) => fetch(path, { method: body === undefined ? 'GET' : 'POST', headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }).then((r) => r.json()).catch((err) => ({ ok: false, error: netError(err) }));
 /** What the brief's target is on the map: a registered project, a system, or nothing (an open session only). */
 const briefScope = (tg) => (tg?.system ? { systems: [tg.id.slice('system:'.length)] } : tg?.registered ? { targets: [tg.id] } : {});
 function forgetBriefImpact() {
@@ -1584,15 +1628,34 @@ $('brief-form').onsubmit = async (e) => {
   let text = $('b-text').value;
   const problem = briefProblem(brief.opts, text);
   if (problem) { $('b-problem').textContent = problem; return; }
-  // what you answered on its impact map: on the map now, and on top of the brief
-  const answers = briefImpact.ask && briefImpact.text === text.trim() ? briefImpact.ask.answers() : [];
-  if (answers.length) {
-    const tg = brief.opts.target;
-    const out = await postJson('/v1/impact/answers', { text: text.trim(), ...briefScope(tg), answers, target: tg.id });
-    if (!out.ok) { $('b-problem').textContent = out.error || '?'; return; }
-    if (out.lines?.length) text = `${out.lines.join('\n')}\n\n${text.trim()}`;
+  const tg = brief.opts.target;
+  const scope = briefScope(tg);
+  const onMap = !!(scope.targets || scope.systems);
+  // ¡A trabajar! measures its impact first (by words and code, no model): if it touches other repos or
+  // names something the map does not have, it stops here for you to look; a second press sends it
+  if (onMap && briefImpact.text !== text.trim()) {
+    const gen = ++briefImpact.gen;
+    Object.assign(briefImpact, { text: text.trim(), target: tg });
+    $('b-problem').textContent = t('impact.ui.checking');
+    const out = await postJson('/v1/directives/plan', { text: text.trim(), ...scope });
+    if (gen !== briefImpact.gen) return;
+    $('b-problem').textContent = '';
+    if (out.ok) {
+      const others = out.map.departments.flatMap((o) => o.projects).filter((p) => p.impacted && p.id !== tg?.id && p.why !== 'chosen');
+      const what = [others.length && !tg?.system ? t('impact.ui.reviewWhat.others', { list: others.map((p) => p.name).join(', ') }) : '', out.map.unknown.length ? t('impact.ui.reviewWhat.unknown', { n: out.map.unknown.length }) : ''].filter(Boolean);
+      showBriefImpact(text.trim(), tg, out.map, what.length ? t('impact.ui.review', { what: what.join('; ') }) : '');
+      if (what.length) return;
+    }
   }
-  send({ ...briefMessage(brief.opts, text, 'Web'), ref: Date.now() });
+  // what you answered on its impact map goes on the map now, and what the impact says (its components,
+  // the files where it lands, its infrastructure) on top of the brief
+  if (onMap && !brief.opts.stages?.length) {
+    const answers = briefImpact.ask && briefImpact.text === text.trim() ? briefImpact.ask.answers() : [];
+    const out = await postJson('/v1/impact/answers', { text: text.trim(), ...scope, answers, target: tg.id });
+    if (!out.ok && answers.length) { $('b-problem').textContent = out.error || '?'; return; }
+    if (out.ok && out.lines?.length) text = `${out.lines.join('\n')}\n\n${text.trim()}`;
+  }
+  send({ ...briefMessage(brief.opts, text, 'Web', brief.opts.stages?.length ? null : brief.level || null), ref: Date.now() });
   $('b-text').value = '';
   $('brief').close();
 };

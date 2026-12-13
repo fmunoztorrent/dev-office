@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { openStore } from '../server/store.js';
-import { skillOf, expertOfTool, knownSkills, skillName, skillAgent, suggestExpertActions, parseSkillActions } from '../server/experts.js';
+import { skillOf, expertOfTool, knownSkills, skillName, skillAgent, suggestExpertActions, parseSkillActions, readSkill } from '../server/experts.js';
 import { Office } from '../server/office.js';
 import { createSim, setExperts, expertPerson, ELEVATOR, HOT_DESKS } from '../public/sim.js';
 import { exportSettings, importSettings } from '../server/settings-io.js';
@@ -219,4 +219,73 @@ test('API: ejecutar una acción sin proyecto que conozca la skill se lo dice', a
     assert.equal(out.status, 400);
     assert.match(out.error, /repositorio registrado/);
   } finally { await server.close(); }
+});
+
+test('las instrucciones de la skill de un experto: la carpeta personal, lo que sólo vive en la oficina, y nada fuera de una skill', async () => {
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dto-sme-skill-')));
+  fs.mkdirSync(path.join(home, '.agents', 'skills', 'revision'), { recursive: true });
+  fs.writeFileSync(path.join(home, '.agents', 'skills', 'revision', 'SKILL.md'), '---\nname: revision\n---\n# Revisión\nMira el diseño.\n');
+  const store = openStore(':memory:');
+  const dirs = [{ dir: path.join(home, '.agents', 'skills'), agents: ['pi'] }];
+  const found = readSkill(store, 'Revision', { dirs, home });
+  assert.equal(found.where, 'mine');
+  assert.equal(found.file, path.join(home, '.agents', 'skills', 'revision', 'SKILL.md'));
+  assert.match(found.body, /Mira el diseño/);
+  assert.equal(found.truncated, false);
+  // a skill of yours that is off has no file, but its text is in the office
+  store.saveMine({ kind: 'skill', name: 'apagada', title: 'x', body: '# Apagada', enabled: false });
+  assert.deepEqual([readSkill(store, 'apagada', { dirs, home }).file, readSkill(store, 'apagada', { dirs, home }).body], [null, '# Apagada']);
+  // a name is never a path
+  assert.equal(readSkill(store, '../../etc/passwd', { dirs, home }), null);
+  assert.equal(readSkill(store, 'no-existe', { dirs, home }), null);
+  // a long one is cut
+  fs.mkdirSync(path.join(home, '.agents', 'skills', 'larga'));
+  fs.writeFileSync(path.join(home, '.agents', 'skills', 'larga', 'SKILL.md'), 'x'.repeat(70 * 1024));
+  const long = readSkill(store, 'larga', { dirs, home });
+  assert.equal(long.body.length, 64 * 1024);
+  assert.equal(long.truncated, true);
+
+  const server = await startServer({ port: 0, socket: null, db: ':memory:', weather: false, places: false, mine: { home }, loops: { autostart: false } });
+  const call = (method, p, body) => fetch(server.url + p, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) }).then(async (r) => ({ status: r.status, ...(await r.json()) }));
+  try {
+    const out = await call('GET', '/v1/skills/revision');
+    assert.equal(out.status, 200, out.error);
+    assert.match(out.skill.body, /Mira el diseño/);
+    const none = await call('GET', '/v1/skills/sin-archivo');
+    assert.equal(none.status, 404);
+    assert.match(none.error, /no tiene instrucciones/);
+    assert.equal((await call('GET', '/v1/skills/..%2F..%2Fetc%2Fpasswd')).status, 404);
+  } finally { await server.close(); fs.rmSync(home, { recursive: true, force: true }); }
+});
+
+test('API: llamar a un experto con una skill personal manda la tarea a un proyecto, con «usa la skill»', async () => {
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dto-actions-personal-')));
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dto-actions-proj-')));
+  fs.mkdirSync(path.join(home, '.agents', 'skills', 'revision'), { recursive: true });
+  fs.writeFileSync(path.join(home, '.agents', 'skills', 'revision', 'SKILL.md'), '# Revisión\n');
+  const sent = [];
+  const spawn = (cmd, args) => {
+    sent.push(args.join(' '));
+    const child = new EventEmitter();
+    child.stdout = new EventEmitter(); child.stderr = new EventEmitter(); child.stdin = { write() {}, end() {} };
+    child.kill = () => {};
+    setImmediate(() => { child.stdout.emit('data', Buffer.from('{"questions":[]}')); child.emit('close', 0); });
+    return child;
+  };
+  const server = await startServer({ port: 0, socket: null, db: ':memory:', weather: false, places: false, mine: { home }, loops: { autostart: false }, clarify: { spawn, timeoutMs: 1000 } });
+  const call = (method, p, body) => fetch(server.url + p, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) }).then(async (r) => ({ status: r.status, ...(await r.json()) }));
+  try {
+    const made = await call('POST', '/v1/experts', { skill: 'revision', look: { name: 'Arturo' } });
+    const none = await call('POST', `/v1/experts/${made.expert.id}/run`, { prompt: 'Revisá esto' });
+    assert.equal(none.status, 400, 'sin proyectos registrados no hay a quién mandarla');
+    const reg = await call('POST', '/v1/agents', { path: dir, harness: 'pi', name: 'core', bin: process.execPath });
+    const out = await call('POST', `/v1/experts/${made.expert.id}/run`, { prompt: 'Revisá esto' });
+    assert.equal(out.status, 200, out.error);
+    assert.equal(out.agent, 'core');
+    assert.ok(sent.some((a) => a.includes('Usa la skill «revision»') && a.includes('Revisá esto')), 'el agente recibe el encargo con la skill por delante');
+    // a skill nobody can read still has nowhere to go
+    const ghost = await call('POST', '/v1/experts', { skill: 'inexistente', look: { name: 'Zoe' } });
+    assert.equal((await call('POST', `/v1/experts/${ghost.expert.id}/run`, { prompt: 'x' })).status, 400);
+    assert.ok(reg.ok);
+  } finally { await server.close(); fs.rmSync(home, { recursive: true, force: true }); fs.rmSync(dir, { recursive: true, force: true }); }
 });

@@ -88,6 +88,7 @@
           <ul id="sheet-history" class="sheet-history"></ul>
         </section>
         <!-- what you can do with them, by who they are (main.js, actionsFor); someone with nothing to tell has none -->
+        <div id="sheet-skill" class="sheet-skill" hidden></div>
         <div id="sheet-actions" class="sheet-actions"></div>
         <ol id="sheet-talk" class="talk" aria-live="polite" hidden></ol>
         <form id="sheet-say" class="say">
@@ -199,6 +200,8 @@
     <div class="bv-board">
       <header class="bv-head">
         <h2 id="bv-title"></h2>
+        <!-- 🧭 the flow's level it was sent with (flow.js) -->
+        <span id="bv-level" class="flow-chip" hidden></span>
         <span id="bv-progress" class="bv-progress"></span>
         <button type="button" class="bv-x" id="bv-close" data-i18n-aria="settings.close">✕</button>
       </header>
@@ -460,6 +463,9 @@
         <label class="b-field"><span data-i18n="brief.models">Models</span><select id="b-profile"></select></label>
         <p id="b-profile-note" class="b-desc"></p>
         <label class="note"><span data-i18n="brief.prompt">Prompt</span><textarea id="b-text" rows="3" maxlength="4000" data-i18n-ph="brief.placeholder"></textarea></label>
+        <!-- 🧭 how much process it gets (flow.js): the level its words suggest, or the one you pick -->
+        <label class="b-field" id="b-level-field"><span data-i18n="flow.pick">Flow</span><select id="b-level"></select></label>
+        <p id="b-level-note" class="b-desc"></p>
         <div id="b-stages" class="b-stages"></div>
         <!-- 🗺 its impact: the repos it touches, and what it needs that is not on the map (impact-ui.js) -->
         <div id="b-impact" class="imp" hidden></div>

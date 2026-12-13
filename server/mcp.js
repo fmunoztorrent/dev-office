@@ -30,7 +30,7 @@ const KINDS = ['task', 'phase', 'phase_end', 'todos', 'waiting', 'error', 'turn_
 
 const INSTRUCTIONS = `Dev Team Office is a live pixel-art office that shows what coding agents do: each character is someone of a dev team. The user gives the orders; the manager is the orchestrator, always in the office, and you and your subagents are the workers, who come in when there is work: backend, frontend, qa, devops and security.
 To add yourself and this project to the office in one step, call join_office (or the user runs the \`join\` prompt): it starts the office if needed, registers the project and returns which character plays each subagent.
-Use these tools to: register the current project (register_project) so the office can send it work; see what a project's harness brings (detect_project); tell the office which role and phase you are in while you work (report_activity: task → phase … → done); send a prompt to another registered agent (send_task); and open herdr panes for side activities (open_pane).
+Use these tools to: register the current project (register_project) so the office can send it work; see what a project's harness brings (detect_project); tell the office which role and phase you are in while you work (report_activity: task → phase … → done); send a prompt to another registered agent (send_task); see which agent CLIs are installed (list_agents) and relay an instruction to the one and the model you pick (relay_instruction); and open herdr panes for side activities (open_pane).
 The company has two shared floors. The archive keeps what the company knows: before starting a task, search it (search_knowledge, then get_knowledge for the whole entry) for decisions, docs, skills and connectors that apply; when you settle something worth keeping (a decision, a convention, how something works), save it (save_knowledge). The executive floor gives orders that cover several offices or projects at once (send_directive, list_directives); when a brief starts with 🏛 it is your part of one: do only this project's part.
 Before a change that crosses repositories or touches shared infrastructure, read the company's architecture (get_architecture): which repositories each department has, which project uses what, who publishes to or consumes each queue and topic, and what a change of yours reaches.
 A company groups its repos in systems (a product: "Payments" = its core, its bff and its web; list_systems; the office's settings call them projects): a brief whose header says other artifacts use yours goes before theirs, so when you finish, call handoff with what they need to know (what changed in what you expose). A brief that carries "What X left" is the handoff of an artifact you use: build on it.
@@ -216,7 +216,7 @@ const TOOLS = [
   {
     name: 'report_activity',
     title: 'Report activity',
-    description: `Tells the office what you are doing so the right character animates it. Send kind "task" when you start (text = the request in one line), "phase" each time the role or phase changes (role + phase + short text, e.g. qa/red "2 tests fail: cart.test.ts", backend/implement, qa/green "14/14", backend/review), "todos" with the plan, "waiting" when you need the user, "error" when blocked, and "done" with a summary at the end. "agent_roles" teaches the office which of your subagents plays which role ({ name: role }). Roles: ${AGENT_ROLE_IDS.join(', ')} (planning, stories, criteria and acceptance go as manager; review and architecture as backend; design as frontend). Best effort: if the office is offline, keep working.`,
+    description: `Tells the office what you are doing so the right character animates it. Send kind "task" when you start (text = the request in one line, level = simple | substantial | critical), "phase" each time the role or phase changes (role + phase + short text, e.g. qa/red "2 tests fail: cart.test.ts", backend/implement, qa/green "14/14", backend/review), "todos" with the plan, "waiting" when you need the user, "error" when blocked, and "done" with a summary at the end. "agent_roles" teaches the office which of your subagents plays which role ({ name: role }). Roles: ${AGENT_ROLE_IDS.join(', ')} (planning, stories, criteria and acceptance go as manager; review and architecture as backend; design as frontend). Best effort: if the office is offline, keep working.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -226,6 +226,7 @@ const TOOLS = [
         phase: { type: 'string', description: 'e.g. story, analysis, architecture, red, implement, green, refactor, review, approve, accept, blocked' },
         from: { type: 'string', enum: REPORT_ROLES, description: 'Role handing over the turn (defaults to the previous one)' },
         todos: { type: 'array', items: { type: 'object', properties: { content: { type: 'string' }, status: { type: 'string', enum: ['pending', 'in_progress', 'completed'] } }, required: ['content'] } },
+        level: { type: 'string', enum: ['simple', 'substantial', 'critical'], description: 'With kind "task": the development flow level you chose (simple: a bounded change; substantial: a feature or refactor; critical: payments, auth, data, production or security)' },
         roles: { type: 'object', additionalProperties: { type: 'string' }, description: 'For agent_roles: subagent name → role' },
         cwd: { type: 'string', description: 'Project folder (defaults to the current one)' },
       },
@@ -242,6 +243,32 @@ const TOOLS = [
       type: 'object',
       properties: { project: { type: 'string', description: 'Registered project id or its full path' }, text: { type: 'string' }, entry: { type: 'string', description: 'Entry point id (default "prompt")' }, newSession: { type: 'boolean', description: 'Always start a new session' } },
       required: ['project', 'text'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, openWorldHint: true },
+  },
+  {
+    name: 'list_agents',
+    title: 'List the agents installed here',
+    description: 'The agent CLIs this machine can run (Claude Code, OpenCode, Pi, Codex): whether each is installed and the models it offers. Use it to pick the agent and model for relay_instruction.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: 'relay_instruction',
+    title: 'Relay an instruction to an agent',
+    description: 'Hands an instruction to the agent you pick (see list_agents), with the model you pick, in a new session: that agent runs the prompt. The agent must be installed here. Unlike send_task, it does not need a registered project: pass a project (id or path) or a folder.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        text: { type: 'string', description: 'The instruction (the prompt the agent will run)' },
+        agent: { type: 'string', enum: HARNESS_IDS, description: 'Which agent runs it' },
+        model: { type: 'string', description: 'Model for that agent, as its CLI takes it (e.g. "anthropic/claude-sonnet-5-5", "sonnet"); omit for the agent\'s own' },
+        project: { type: 'string', description: 'Registered project id or path: its folder and department' },
+        cwd: { type: 'string', description: 'Folder to work in (default: the office\'s)' },
+        title: { type: 'string', description: 'Short title for the board' },
+      },
+      required: ['text', 'agent'],
       additionalProperties: false,
     },
     annotations: { readOnlyHint: false, openWorldHint: true },
@@ -749,6 +776,7 @@ export function createMcp({ base = 'http://127.0.0.1:4317', socket = null, versi
         ...(a.phase ? { phase: a.phase } : {}),
         ...(a.from ? { from: a.from } : {}),
         ...(a.todos ? { todos: a.todos } : {}),
+        ...(a.kind === 'task' && ['simple', 'substantial', 'critical'].includes(a.level) ? { level: a.level } : {}),
         ...(a.roles ? { roles: a.roles } : {}),
         agent: harnessOfClient(client.name) || client.name || 'mcp',
       };
@@ -770,6 +798,23 @@ export function createMcp({ base = 'http://127.0.0.1:4317', socket = null, versi
       const out = okOr(await api(`/v1/agents/${encodeURIComponent(id)}/prompt`, { text, entry: entry || 'prompt', ...(newSession ? { session: null } : {}), from: `MCP · ${client.name || 'agent'}` }));
       const x = out.task || out.run || {};
       return { text: `Sent to ${id}: ${x.id || ''} ${x.status || ''}${x.detail ? ` (${x.detail})` : ''}`.trim(), data: { id: x.id, status: x.status, detail: x.detail, mode: out.mode } };
+    },
+
+    async list_agents() {
+      need(await running(), 'the office is not running: start it with office_start');
+      const agents = okOr(await api('/v1/launchers')).launchers || [];
+      return {
+        text: agents.map((a) => `${a.id}: ${a.available ? `installed (${a.path})` : 'not installed'}${a.models.length ? ` · models: ${a.models.slice(0, 12).map((m) => m.id).join(', ')}${a.models.length > 12 ? '…' : ''}` : ''}`).join('\n'),
+        data: { agents },
+      };
+    },
+
+    async relay_instruction({ text, agent, model, project, cwd: dir, title } = {}) {
+      need(String(text || '').trim() && agent, 'text and agent are required');
+      need(await running(), 'the office is not running: start it with office_start');
+      const out = okOr(await api('/v1/instructions', { text, agent, ...(model ? { model } : {}), ...(project ? { project } : {}), ...(dir ? { cwd: where(dir) } : {}), ...(title ? { title } : {}), from: `MCP · ${client.name || 'agent'}` }));
+      const x = out.task || {};
+      return { text: `Relayed to ${out.agent}${out.model ? ` (${out.model})` : ''}: ${x.id || ''} ${x.status || ''}${x.detail ? ` (${x.detail})` : ''}`.trim(), data: { id: x.id, status: x.status, agent: out.agent, model: out.model, office: out.office, cwd: x.cwd } };
     },
 
     async open_pane({ command, agent, prompt, role, title, direction } = {}) {

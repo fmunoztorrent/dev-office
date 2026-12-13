@@ -35,6 +35,7 @@ import { t as tr } from '../public/i18n.js';
 import { MAIN_OFFICE } from './store.js';
 import { companyMap, mapImpact, impactText, mergeInsight, briefLines } from './components.js';
 import { knownResources } from './resources.js';
+import { codeFootprint } from './explore.js';
 import { insideDir, realDir } from './paths.js';
 
 const TEXT_MAX = 4000;
@@ -114,7 +115,8 @@ export class DirectiveDesk extends EventEmitter {
   #impact(text, targets) {
     const company = this.#map();
     const declared = this.store.listResources?.() || [];
-    const map = mapImpact(company, text, { targets, resources: declared });
+    const footprint = codeFootprint(text, company.flatMap((o) => o.projects));
+    const map = mapImpact(company, text, { targets, resources: declared, footprint });
     const seen = this.insights.get(text);
     if (seen && Date.now() - seen.at < INSIGHT_MS) mergeInsight(map, seen.insight, { known: knownResources({ declared, projects: company.flatMap((o) => o.projects) }), model: seen.model });
     return { map, company, declared };
