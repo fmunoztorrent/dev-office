@@ -257,7 +257,7 @@ const TOOLS = [
   {
     name: 'relay_instruction',
     title: 'Relay an instruction to an agent',
-    description: 'Hands an instruction to the agent you pick (see list_agents), with the model you pick, in a new session: that agent runs the prompt. The agent must be installed here. Unlike send_task, it does not need a registered project: pass a project (id or path) or a folder.',
+    description: 'Hands an instruction to the agent you pick (see list_agents), with the model you pick. By default (mode "work") the agent works on it in a new session. With mode "answer" it waits and returns the agent\'s answer as text: read-only, with no project context, the agent as a text generator. The agent must be installed here. Unlike send_task, it does not need a registered project: pass a project (id or path) or a folder.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -267,6 +267,8 @@ const TOOLS = [
         project: { type: 'string', description: 'Registered project id or path: its folder and department' },
         cwd: { type: 'string', description: 'Folder to work in (default: the office\'s)' },
         title: { type: 'string', description: 'Short title for the board' },
+        mode: { type: 'string', enum: ['work', 'answer'], description: '"work" (default): the agent works on it in a new session and you get a task. "answer": you wait and get the agent\'s answer as text (read-only, no project context: the agent as a text generator)' },
+        timeout: { type: 'number', description: 'With mode "answer": seconds to wait (default 120, at most 900)' },
       },
       required: ['text', 'agent'],
       additionalProperties: false,
@@ -809,9 +811,13 @@ export function createMcp({ base = 'http://127.0.0.1:4317', socket = null, versi
       };
     },
 
-    async relay_instruction({ text, agent, model, project, cwd: dir, title } = {}) {
+    async relay_instruction({ text, agent, model, project, cwd: dir, title, mode, timeout } = {}) {
       need(String(text || '').trim() && agent, 'text and agent are required');
       need(await running(), 'the office is not running: start it with office_start');
+      if (mode === 'answer') {
+        const r = okOr(await api('/v1/instructions', { text, agent, mode, ...(model ? { model } : {}), ...(dir ? { cwd: where(dir) } : {}), ...(timeout ? { timeout } : {}) }, 'POST', { timeout: ((Number(timeout) || 120) + 15) * 1000 }));
+        return { text: r.answer, data: { agent: r.agent, model: r.model, ms: r.ms } };
+      }
       const out = okOr(await api('/v1/instructions', { text, agent, ...(model ? { model } : {}), ...(project ? { project } : {}), ...(dir ? { cwd: where(dir) } : {}), ...(title ? { title } : {}), from: `MCP · ${client.name || 'agent'}` }));
       const x = out.task || {};
       return { text: `Relayed to ${out.agent}${out.model ? ` (${out.model})` : ''}: ${x.id || ''} ${x.status || ''}${x.detail ? ` (${x.detail})` : ''}`.trim(), data: { id: x.id, status: x.status, agent: out.agent, model: out.model, office: out.office, cwd: x.cwd } };

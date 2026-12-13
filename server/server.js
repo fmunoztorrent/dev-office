@@ -893,10 +893,13 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
         }
       }
       // The agents this machine can run (installed CLIs) and their models, and the relay of an instruction
-      // to the one you pick: { text, agent, model?, project? | cwd?, title? } → a new session of that agent
+      // to the one you pick: { text, agent, model?, project? | cwd?, title?, mode? } → a new session of that agent, or
+      // with mode "answer" ({ …, timeout? }) its answer as text, waiting for it
       if (req.method === 'GET' && p === '/v1/launchers') return json(res, 200, { ok: true, launchers: await launchers.list() });
       if (req.method === 'POST' && p === '/v1/instructions') {
-        const out = await launchers.relay({ ...(await body(req)), agents: store.listAgents() });
+        const b = await body(req);
+        // mode "answer": the agent's answer as text, waiting for it; otherwise the agent goes to work (a task)
+        const out = b.mode === 'answer' ? await launchers.answer(b) : await launchers.relay({ ...b, agents: store.listAgents() });
         return json(res, out.ok ? 200 : out.status || 400, out);
       }
       // Send it a prompt: { text, entry?: the entry of its harness, session?: id | null (new session) }

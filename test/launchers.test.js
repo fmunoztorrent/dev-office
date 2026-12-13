@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { startServer } from '../server/server.js';
 import { Launchers } from '../server/launchers.js';
 import { createMcp } from '../server/mcp.js';
+import { EventEmitter } from 'node:events';
 
 const post = (base, path, body) => fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 // only Claude Code and OpenCode are installed; OpenCode has its own model listing
@@ -99,4 +100,45 @@ test('REST y MCP: /v1/launchers, /v1/instructions, list_agents y relay_instructi
     assert.equal(r.isError, true);
     assert.match(r.content[0].text, /Codex no está instalado/);
   } finally { await server.close(); }
+});
+
+// a fake agent CLI: what it prints and how it ends
+const fakeSpawn = ({ stdout = '', stderr = '', code = 0, hang = false } = {}, seen = []) => (exe, argv, opts) => {
+  seen.push({ exe, argv, opts });
+  const child = new EventEmitter();
+  child.pid = 99999999; // a process that does not exist: the timeout's kill falls back to child.kill
+  child.kill = () => {};
+  child.stdout = new EventEmitter();
+  child.stderr = new EventEmitter();
+  if (!hang) setImmediate(() => { if (stdout) child.stdout.emit('data', stdout); if (stderr) child.stderr.emit('data', stderr); child.emit('close', code); });
+  return child;
+};
+
+test('answer: devuelve la respuesta del agente como texto, tal cual, sólo lectura y sin contexto de la oficina', async () => {
+  const seen = [];
+  const l = new Launchers({ hub: fakeHub(), prefs: () => ({}), env: {}, find, run, spawn: fakeSpawn({ stdout: '\x1b[0m> build · deepseek\n\n{"ok":true}\n' }, seen) });
+  const out = await l.answer({ text: 'Devuelve {"ok":true}', agent: 'opencode', model: 'opencode/big-pickle' });
+  assert.equal(out.ok, true);
+  assert.equal(out.answer, '{"ok":true}', 'sin el encabezado de OpenCode ni colores');
+  assert.deepEqual([out.agent, out.model], ['opencode', 'opencode/big-pickle']);
+  const { argv, opts } = seen[0];
+  assert.equal(argv.at(-1), 'Devuelve {"ok":true}', 'la instrucción va tal cual, sin alcance ni flujo');
+  assert.ok(argv.includes('plan') && argv.includes('opencode/big-pickle'), 'modo sólo lectura y con el modelo elegido');
+  assert.match(opts.cwd, /tmp|var\/folders|TMPDIR|temp/i, 'carpeta neutra, no un proyecto');
+  assert.equal(opts.env.DEV_TEAM_OFFICE_BTW, '1', 'sus hooks no lo cuentan como trabajo');
+});
+
+test('answer: un agente que falla, que no contesta o que tarda devuelve un error claro', async () => {
+  const mk = (o) => new Launchers({ hub: fakeHub(), prefs: () => ({}), env: {}, find, run, spawn: fakeSpawn(o) });
+  let out = await mk({ code: 1, stderr: 'Error: This API key has expired.\n' }).answer({ text: 'x', agent: 'claude' });
+  assert.deepEqual([out.ok, out.status], [false, 502]);
+  assert.match(out.error, /expired|vencid|key/i);
+  out = await mk({ stdout: '  \n' }).answer({ text: 'x', agent: 'claude' });
+  assert.deepEqual([out.ok, out.status], [false, 502], 'sin respuesta no es un éxito');
+  out = await mk({ hang: true }).answer({ text: 'x', agent: 'claude', timeout: 0.05 });
+  assert.deepEqual([out.ok, out.status], [false, 504]);
+  out = await mk({}).answer({ text: 'x'.repeat(100_001), agent: 'claude' });
+  assert.equal(out.status, 413);
+  out = await mk({}).answer({ text: 'x', agent: 'codex' });
+  assert.equal(out.status, 409, 'un agente que no está instalado no se lanza');
 });

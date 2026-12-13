@@ -4,6 +4,10 @@ All notable changes to Dev Team Office. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Added
+
+- **An instruction can come back as an answer:** `POST /v1/instructions` with `mode: "answer"` (and the MCP tool `relay_instruction` with the same `mode`) waits and returns the agent's answer as text, for the agent and model you pick. The instruction goes as it is, read-only and with none of the office's context, so it works as a text generator for other apps; without `mode` the agent still goes to work in a new session. Before, the only way to get a text back was `/v1/ask`, a side question to a character of the office.
+
 ## [0.34.0] - 2026-12-13
 
 Send an instruction to the agent and model you pick, from the API, MCP or the game; a development flow by level; an impact that reads the code; and a team where the manager is the orchestrator.

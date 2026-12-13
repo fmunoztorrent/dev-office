@@ -562,7 +562,7 @@ export default {
     officesMax: 'at most {n} projects', mainOffice: 'the main project cannot be deleted', timezone: 'unknown time zone: {tz}',
     language: 'unknown language: {lang}', pref: 'unknown setting: {key}', prefValue: '{key}: invalid value',
     taskEmpty: 'the task is empty', taskTooLong: 'the task is longer than {n} characters', taskNoAgent: 'the target agent is missing', cantLaunch: 'I do not know how to launch "{agent}"',
-    agentPick: 'pick an agent: {agents}', agentMissing: '{agent} is not installed here (cannot find "{bin}"); available: {available}', modelBad: 'invalid model: {model}', modelUnknown: '{agent} has no model "{model}"',
+    answerTimeout: 'the agent did not answer within {n} s', answerEmpty: '{agent} ended without an answer (code {code})', agentPick: 'pick an agent: {agents}', agentMissing: '{agent} is not installed here (cannot find "{bin}"); available: {available}', modelBad: 'invalid model: {model}', modelUnknown: '{agent} has no model "{model}"',
     noDir: 'the directory {dir} does not exist', noSession: 'there is no connected {agent} session; ask for a new one', pickClaude: 'pick a Claude Code session',
     unknownTask: 'unknown task', cantCancel: 'a {status} task cannot be cancelled: the agent already has it',
     noSessionField: 'session is missing', pipelineSession: 'that session is not connected or does not have that pipeline', pipelineNone: 'no connected agent has the pipeline "{pipeline}"',

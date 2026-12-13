@@ -2,21 +2,28 @@
 // installed (Claude Code, OpenCode, Pi, Codex), which models each one offers, and `relay()`, which
 // hands a prompt to the one you pick, with the model you pick, in a new session (TaskHub, mode launch).
 // What the REST API (/v1/launchers, /v1/instructions) and the MCP tools (list_agents, relay_instruction)
-// share. The office never runs the work itself: the chosen agent does.
+// share. An instruction either goes to work (`relay`: a new session) or comes back as text (`answer`). The office never runs the work itself: the chosen agent does.
 
 import { spawn as spawnChild } from 'node:child_process';
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { HARNESSES, HARNESS_IDS, harnessId, which as whichBin } from '../integrations/common/devteam.mjs';
+import { HARNESSES, HARNESS_IDS, harnessId, askCommand, which as whichBin } from '../integrations/common/devteam.mjs';
 import { profilesFor, MODEL_ROLES } from '../public/models.js';
 import { t as tr } from '../public/i18n.js';
 import { MAIN_OFFICE } from './store.js';
+import { childEnv } from './tasks.js';
+import { agentFailure } from './humanize.js';
 
 const MODEL = /^[\w.:@[\]/-]{1,80}$/;
 const LIST_TTL = 60_000;
 const FAIL_TTL = 5 * 60_000; // a CLI that hangs or fails is not asked again for a while
 const LIST_TIMEOUT = 4000;
 // Aliases each CLI understands on its own, whatever the provider's catalogue says today
+const TEXT_MAX = 100_000; // one argument of the CLI's command line
+const ANSWER_MAX = 200_000;
+const TIMEOUT = { def: 120, max: 900 }; // seconds
+const ANSI = /\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07/g;
 const ALIASES = { 'claude-code': ['sonnet', 'opus', 'haiku'] };
 
 // The CLIs that can say which models work on this machine, and how to read what they print:
@@ -36,9 +43,10 @@ export class Launchers {
    * @param prefs     () => the general settings (their model profiles are suggested as models)
    * @param find      (bin) => its path, or null (tests)
    * @param run       (exe, argv) => Promise<string>: what the CLI prints for its model listing (tests)
+   * @param spawn     for the tests (the agent that answers)
    */
-  constructor({ hub, company, prefs = () => ({}), env = process.env, find = whichBin, run = runCli } = {}) {
-    Object.assign(this, { hub, company, prefs, env, find, run });
+  constructor({ hub, company, prefs = () => ({}), env = process.env, find = whichBin, run = runCli, spawn = spawnChild } = {}) {
+    Object.assign(this, { hub, company, prefs, env, find, run, spawn });
     this.cache = new Map();
   }
 
@@ -108,6 +116,17 @@ export class Launchers {
    * @param agents   the registered projects ([{ id, path }]), to resolve `project`
    */
   async relay({ text, agent, model, project, cwd, title, from, level, agents = [] } = {}) {
+    const picked = await this.#pick({ agent, model });
+    if (!picked.ok) return picked;
+    const { h, m } = picked;
+    const dir = this.#cwd({ project, cwd, agents });
+    const office = this.company?.officeForPath?.(path.resolve(String(dir).replace(/^~(?=$|\/)/, os.homedir()))) || MAIN_OFFICE;
+    const out = this.hub.submit({ text, title, agent: h, mode: 'launch', cwd: dir, model: m || null, from: from || 'API', office, level });
+    return out.ok ? { ...out, agent: h, model: m || null, office } : { ...out, status: 400 };
+  }
+
+  /** The agent must be a known one, installed here, and the model one its CLI takes. */
+  async #pick({ agent, model }) {
     const h = harnessId(agent);
     if (!h) return { ok: false, status: 400, error: tr('err.agentPick', { agents: HARNESS_IDS.join(', ') }) };
     const all = await this.list();
@@ -115,13 +134,49 @@ export class Launchers {
     if (!me.available) {
       return { ok: false, status: 409, error: tr('err.agentMissing', { agent: me.name, bin: me.bin, available: all.filter((x) => x.available).map((x) => x.id).join(', ') || '—' }), available: all.filter((x) => x.available).map((x) => x.id) };
     }
-    const m = String(model ?? '').trim().replace(/^~(?=$|\/)/, os.homedir());
+    const m = String(model ?? '').trim();
     if (m && !MODEL.test(m)) return { ok: false, status: 400, error: tr('err.modelBad', { model: m }) };
     if (m && me.modelsExact && !me.models.some((x) => x.id === m)) return { ok: false, status: 400, error: tr('err.modelUnknown', { model: m, agent: me.name }), models: me.models.map((x) => x.id) };
-    const dir = this.#cwd({ project, cwd, agents });
-    const office = this.company?.officeForPath?.(path.resolve(String(dir).replace(/^~(?=$|\/)/, os.homedir()))) || MAIN_OFFICE;
-    const out = this.hub.submit({ text, title, agent: h, mode: 'launch', cwd: dir, model: m || null, from: from || 'API', office, level });
-    return out.ok ? { ...out, agent: h, model: m || null, office } : { ...out, status: 400 };
+    return { ok: true, h, m };
+  }
+
+  /**
+   * The agent's answer to an instruction, as text: the instruction goes as it is (the office adds no scope, flow
+   * or project context), read-only and in a neutral folder, and the call waits for the answer. It is the
+   * agent's CLI as a text generator; the game does not count it as work. For the agent to DO the work, use `relay`.
+   * @param timeout seconds to wait (120 by default, 900 at most)
+   */
+  async answer({ text, agent, model, cwd, timeout } = {}) {
+    text = String(text ?? '').trim();
+    if (!text) return { ok: false, status: 400, error: tr('err.taskEmpty') };
+    if (text.length > TEXT_MAX) return { ok: false, status: 413, error: tr('err.taskTooLong', { n: TEXT_MAX }) };
+    const picked = await this.#pick({ agent, model });
+    if (!picked.ok) return picked;
+    const { h, m } = picked;
+    const dir = cwd ? path.resolve(String(cwd).replace(/^~(?=$|\/)/, os.homedir())) : os.tmpdir();
+    if (!fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory()) return { ok: false, status: 400, error: tr('err.noDir', { dir }) };
+    const cmd = askCommand(h, { question: text, model: m || undefined, bin: this.env.DEV_TEAM_OFFICE_CLAUDE_BIN && h === 'claude-code' ? this.env.DEV_TEAM_OFFICE_CLAUDE_BIN : undefined });
+    if (cmd.error) return { ok: false, status: 409, error: cmd.error };
+    const seconds = Math.min(TIMEOUT.max, Math.max(1, Number(timeout) || TIMEOUT.def));
+    const started = Date.now();
+    return new Promise((resolve) => {
+      let out = '', err = '', child, done = false;
+      const end = (v) => { if (done) return; done = true; clearTimeout(timer); resolve({ ...v, agent: h, model: m || null, ms: Date.now() - started }); };
+      const timer = setTimeout(() => { try { process.kill(-child.pid, 'SIGTERM'); } catch { try { child?.kill('SIGTERM'); } catch { /* gone */ } } end({ ok: false, status: 504, error: tr('err.answerTimeout', { n: seconds }) }); }, seconds * 1000);
+      timer.unref?.();
+      try {
+        child = this.spawn(cmd.exe, cmd.argv, { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'], detached: true, env: childEnv({ DEV_TEAM_OFFICE_BTW: '1', DEV_TEAM_OFFICE_LAUNCHED: '1' }) });
+      } catch (e) { return end({ ok: false, status: 502, error: e.message }); }
+      child.stdout?.on('data', (d) => { if (out.length < ANSWER_MAX) out += d; });
+      child.stderr?.on('data', (d) => { if (err.length < 20_000) err += d; });
+      child.on('error', (e) => end({ ok: false, status: 502, error: e.message }));
+      child.on('close', (code) => {
+        // OpenCode prints a "> agent · model" header line before the answer
+        const answer = out.replace(ANSI, '').replace(/\r/g, '').replace(/^\s*>[^\n]*·[^\n]*\n/, '').trim();
+        if (code === 0 && answer) return end({ ok: true, answer });
+        end({ ok: false, status: 502, error: agentFailure(`${err}\n${out}`) || tr('err.answerEmpty', { agent: HARNESSES[h].label, code }) });
+      });
+    });
   }
 }
 

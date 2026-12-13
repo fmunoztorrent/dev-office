@@ -562,7 +562,7 @@ export default {
     officesMax: 'como máximo {n} proyectos', mainOffice: 'el proyecto principal no se puede eliminar', timezone: 'zona horaria desconocida: {tz}',
     language: 'idioma desconocido: {lang}', pref: 'ajuste desconocido: {key}', prefValue: '{key}: valor no válido',
     taskEmpty: 'la tarea está vacía', taskTooLong: 'la tarea supera {n} caracteres', taskNoAgent: 'falta el agente destino', cantLaunch: 'no sé lanzar "{agent}"',
-    agentPick: 'elige un agente: {agents}', agentMissing: '{agent} no está instalado aquí (no encuentro "{bin}"); disponibles: {available}', modelBad: 'modelo inválido: {model}', modelUnknown: '{agent} no tiene el modelo "{model}"',
+    answerTimeout: 'el agente no contestó en {n} s', answerEmpty: '{agent} terminó sin respuesta (código {code})', agentPick: 'elige un agente: {agents}', agentMissing: '{agent} no está instalado aquí (no encuentro "{bin}"); disponibles: {available}', modelBad: 'modelo inválido: {model}', modelUnknown: '{agent} no tiene el modelo "{model}"',
     noDir: 'no existe el directorio {dir}', noSession: 'no hay ninguna sesión de {agent} conectada; pide una nueva', pickClaude: 'elige una sesión de Claude Code',
     unknownTask: 'tarea desconocida', cantCancel: 'no se puede cancelar una tarea {status}: ya la tiene el agente',
     noSessionField: 'falta session', pipelineSession: 'esa sesión no está conectada o no tiene ese pipeline', pipelineNone: 'ningún agente conectado tiene el pipeline "{pipeline}"',
