@@ -4,6 +4,10 @@ All notable changes to Dev Team Office. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-13
+
+Send an instruction to the agent and model you pick, from the API, MCP or the game; a development flow by level; an impact that reads the code; and a team where the manager is the orchestrator.
+
 ### Added
 
 - **Relay an instruction to the agent and model you pick:** `POST /v1/instructions` (and the MCP tool `relay_instruction`) hands a prompt to Claude Code, OpenCode, Pi or Codex, with the model you choose, in a new session; it is refused if that agent is not installed here. `GET /v1/launchers` (MCP `list_agents`) detects the installed agent CLIs and their models, and ⚙ › Repositories shows them with a box to send an instruction.
