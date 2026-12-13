@@ -347,7 +347,7 @@ export default {
   },
   // the screen's signal when an agent (or the analyst) waits for you
   attention: {
-    all: 'See all {n}', inbox: '✋ Waiting for you', inboxHint: 'Oldest first. Each one stays here until you answer.', now: 'just now', one: '{who} is waiting for you', many: '{n} are waiting for you', since: '{min} min', answer: 'Answer', terminal: 'answer in its terminal', 
+    all: 'See all {n}', inbox: '✋ Waiting for you', inboxHint: 'Oldest first. Each one stays here until you answer.', now: 'just now', one: '{who} is waiting for you', many: '{n} are waiting for you', since: '{min} min', answer: 'Answer', terminal: 'See what it needs', 
     question: 'asks you: {text}', clarify: '{name} has {n} question(s) about your brief', title: '✋ ({n}) waiting for you',
     sound: 'A sound when they wait for you', notify: 'A system notification when they wait for you', notifyTitle: 'Dev Team Office: waiting for you',
   },
@@ -896,6 +896,8 @@ export default {
     talkManagerPh: 'An order for the team (it goes to work now), or a question with ?',
     didModel: 'Said by your narrator model (⚙ › Intelligence)', didRules: 'From the log (with a narrator model in ⚙ › Intelligence it says it better)',
     talkIdle: '{name} is free right now: nothing to tell you about.',
+    // what an agent waits for, on the sheet of whoever brings it (the manager, hand up)
+    wait: { title: '✋ {agent} is waiting for you in its terminal', nothing: 'It did not say what it needs.', how: 'The office cannot answer it for you: do it in {agent}\'s terminal{where}. Once you answer, this goes away by itself.', where: ' (project {project})' },
     act: { doing: 'What are you doing?', left: 'How much is left?', teamHow: 'How is the team doing?', blocked: 'Is anything blocked?', problem: 'What problem does this project solve?', undefined: 'What is still to be defined?', built: 'How is the project built?', risks: 'What risks does the current work have?', board: '📋 Order a whole piece of work', daily: '🗣 Ask for the daily', architecture: '🗺 See the architecture' },
     talkAnalystPh: 'A business question for {name}…', talkTlPh: 'A technical question for {name}…',
     setupOne: '{agent} is installed but does not tell the office what it does: its work does not show here. Connect it with:', setupMany: '{agents} are installed but do not tell the office what they do: their work does not show here. Connect them with:', setupCopy: 'Copy', setupCopied: 'Copied', setupDismiss: 'Hide this notice',

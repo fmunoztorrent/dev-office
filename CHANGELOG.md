@@ -4,6 +4,10 @@ All notable changes to Dev Team Office. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Fixed
+
+- **What an agent waits for in its terminal is what you see when you go to answer it.** A login the agent asked for (or any wait the office cannot answer for you) took you, with "answer in its terminal", to the manager's sheet with his usual suggestions (how the team is doing, is anything blocked, a daily), which had nothing to do with it. The button now reads **See what it needs**, and the sheet of whoever brings it shows what the agent waits for, in which project, and that you answer it in its terminal, instead of those suggestions, until it is answered.
+
 ## [0.33.0] - 2026-12-13
 
 Antigravity joins the office, and answering an agent's question from the game no longer leaves it stuck waiting.

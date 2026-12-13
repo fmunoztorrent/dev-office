@@ -133,6 +133,8 @@ Un agente puede detenerse a preguntarte: un permiso («Allow?»), elegir entre o
 
 Tu respuesta se aprieta en el pane del agente, como si estuvieras ahí: las flechas hasta la opción, y Enter. Si la pregunta cambió o ya se respondió en el pane, no se aprieta nada y la oficina muestra lo que dice la pantalla ahora. La oficina lee las preguntas de la pantalla (los permisos de Claude Code, las preguntas de Pi y de OpenCode, el «Allow?» de una extensión), así que sirve con cualquier agente. Fuera de herdr no puede ver las pantallas de los agentes: respondes en la terminal del agente.
 
+Lo que la oficina no puede responder por ti (un login que pide el agente, una pregunta fuera de herdr) sale en el cartel con **Ver qué necesita**: abre la ficha de quien te lo trae (el manager, con la mano levantada), que dice qué espera el agente, en qué proyecto, y que lo respondes en su terminal; en lugar de sus sugerencias de siempre (cómo va el equipo, una daily), que no tienen nada que ver. Cuando respondes, se va sola.
+
 ## Sumar proyectos y equipos
 
 - **`join`** suma un proyecto en un solo paso: levanta la oficina, registra la raíz del repo con su agente y te dice qué personaje hace cada subagente. Está como prompt MCP (`/mcp__dev-team-office__join`), como herramienta MCP (`join_office`), en Pi (`/office`) y en la terminal (`dev-team-office join`).

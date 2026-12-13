@@ -340,6 +340,9 @@ body[data-floor="exec"] .screen[data-view="flat"] .hud-tl, body[data-floor="arch
 .sheet-actions .act.ask { border-left-color: #8ecae6; }
 .sheet-actions .act:hover, .sheet-actions .act:focus-visible { background: #fff3c4; outline: none; }
 .sheet-actions .act:active { transform: translate(1px, 1px); }
+.sheet-wait { flex-basis: 100%; display: grid; gap: 4px; background: #fff3c4; border-left: 6px solid #e76f51; box-shadow: 0 0 0 2px var(--ink), 2px 2px 0 1px #0002; padding: 7px 10px; font: 13px/1.35 "Space Grotesk", sans-serif; color: var(--ink); }
+.sheet-wait q { quotes: "«" "»"; font-weight: 600; overflow-wrap: anywhere; }
+.sheet-wait p { margin: 0; color: #555b70; }
 .sheet-idle { flex-basis: 100%; margin: 0; color: #555b70; font-size: 13px; }
 /* the conversation: it takes all the room there is */
 .talk { flex: 1 1 auto; min-height: 80px; list-style: none; margin: 0; padding: 10px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; background: #e9e4d6; box-shadow: inset 0 0 0 2px #d6cfbc; font-size: 14px; line-height: 1.45; }

@@ -127,6 +127,8 @@ An agent may stop to ask you: a permission ("Allow?"), a choice between options,
 
 Your answer is pressed in the agent's pane, as if you were there: the arrows to the option, and Enter. If the question changed or was already answered in the pane, nothing is pressed and the office shows what the screen says now. The office reads the questions from the screen (Claude Code's permissions, Pi's and OpenCode's questions, an extension's "Allow?"), so it works with any agent. Outside herdr it cannot see the agents' screens: you answer in the agent's terminal.
 
+What the office cannot answer for you (a login the agent asks for, a question outside herdr) shows in the banner with **See what it needs**: it opens the sheet of whoever brings it (the manager, hand up), which says what the agent waits for, in which project, and that you answer it in its terminal; instead of their usual suggestions (how the team is doing, a daily), which have nothing to do with it. Once you answer, it goes away by itself.
+
 ## Adding projects and teams
 
 - **`join`** adds a project in a single step: it starts the office, registers the repo root with its agent and tells you which character plays each subagent. It is available as an MCP prompt (`/mcp__dev-team-office__join`), as an MCP tool (`join_office`), in Pi (`/office`) and in the terminal (`dev-team-office join`).

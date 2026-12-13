@@ -19,7 +19,7 @@ import { watchPixelIcons, selectIcons } from './pixel-icons.js';
 import { t, ta, setLanguage, onLanguage, getLanguage, timeOf } from './i18n.js';
 import { thresholdOf, kTokens } from './compact.js';
 import { createStory } from './story.js';
-import { sheetActions, ADVISORS } from './sheet.js';
+import { sheetActions, waitHolder, ADVISORS } from './sheet.js';
 
 const $ = (id) => document.getElementById(id);
 const OFFICE_SESSION = 'office'; // chat, greetings and panes: not an agent session
@@ -276,23 +276,43 @@ function attentionItems() {
     items.push({ key: `c:${c.id}`, who: TEAM.analyst.name, what: t('attention.clarify', { name: TEAM.analyst.name, n: c.questions.length }), since: c.createdAt, label: t('attention.answer'), go: () => openClarify(c.id) });
   }
   for (const p of asking) items.push({ key: `p:${p.id}:${p.rev}`, who: AGENT_NAME[p.agent] || p.agent || t('prompts.theAgent'), what: p.summary || '', since: p.since || Date.now(), label: t('attention.answer'), go: () => promptsUi.open() });
-  for (const s of sessions.values()) {
-    const w = s.status === 'waiting' && s.waiting;
-    if (!w || Date.now() - w.since > 6 * 3600_000 || asking.some((p) => p.cwd && s.cwd && p.cwd === s.cwd)) continue;
+  for (const w of sessionWaits()) {
     items.push({
-      key: `s:${s.id}:${w.since}`, who: [AGENT_NAME[s.source] || s.source, projectOf(s.id)].filter(Boolean).join(' · '),
-      what: w.question ? t('attention.question', { text: w.text }) : w.text, since: w.since,
-      // outside herdr the office cannot press anything for you: you answer in the agent's terminal
-      label: t('attention.terminal'), go: () => { if (w.role && TEAM[w.role]) select(w.role); },
+      key: `s:${w.session}:${w.since}`, who: w.who, what: w.what, since: w.since,
+      // outside herdr the office cannot press anything for you: you answer in the agent's terminal.
+      // The button takes you to whoever brings it (the manager, hand up), whose sheet says what it waits for.
+      label: t('attention.terminal'), go: () => select(w.holder),
     });
   }
   return items.sort((a, b) => a.since - b.since);
+}
+
+/**
+ * The sessions waiting for you that the office cannot answer for you (no question on a herdr screen):
+ * what each one waits for, which agent and project, and who brings it in the game (`holder`: the role
+ * that asked, or the manager with his hand up).
+ */
+function sessionWaits() {
+  const out = [];
+  for (const s of sessions.values()) {
+    const w = s.status === 'waiting' && s.waiting;
+    if (!w || Date.now() - w.since > 6 * 3600_000 || asking.some((p) => p.cwd && s.cwd && p.cwd === s.cwd)) continue;
+    const agent = AGENT_NAME[s.source] || s.source || t('prompts.theAgent');
+    out.push({
+      session: s.id, agent, project: projectOf(s.id), since: w.since,
+      who: [agent, projectOf(s.id)].filter(Boolean).join(' · '),
+      what: w.question ? t('attention.question', { text: w.text }) : w.text,
+      holder: waitHolder(w.role, TEAM),
+    });
+  }
+  return out.sort((a, b) => a.since - b.since);
 }
 
 function renderAttention() {
   const items = attentionItems();
   const bar = $('attention');
   bar.hidden = !items.length; // on every floor: wherever you are, you see it
+  if (!items.length && selected) renderActions();
   if (!items.length && $('inbox').open) $('inbox').close();
   $('screen').classList.toggle('waiting', items.length > 0);
   document.title = items.length ? `${t('attention.title', { n: items.length })} · ${baseTitle}` : baseTitle;
@@ -307,6 +327,7 @@ function renderAttention() {
   $('attention-all').hidden = items.length < 2;
   $('attention-all').textContent = t('attention.all', { n: items.length });
   if ($('inbox').open) renderInbox(items);
+  if (selected) renderActions(); // a sheet that shows a wait follows it
   // something new: a sound and, if you allowed it, a system notification
   const fresh = items.filter((x) => !announced.has(x.key));
   for (const x of items) announced.add(x.key);
@@ -1069,7 +1090,8 @@ const GO = {
   architecture: () => { select(null); settings.open('architecture'); },
 };
 function actionsFor(id = selected) {
-  return sheetActions(id, { idle: idleWorker(id), present: (r) => !!who(r) }).map((a) => {
+  const waiting = !isNewcomer(id) && sessionWaits().some((w) => w.holder === id);
+  return sheetActions(id, { idle: idleWorker(id), present: (r) => !!who(r), waiting }).map((a) => {
     if (a.ask) return { ask: true, label: `💬 ${t(`ui.act.${a.ask}`)}`, run: () => say(t(`ui.act.${a.ask}`)) };
     if (a.go === 'route') return { label: t(`ui.route.${a.key}`, { name: who(a.to).cfg.name }), color: who(a.to).cfg.shirt, run: () => select(a.to) };
     return { label: t(`ui.act.${a.go}`), run: GO[a.go] };
@@ -1082,7 +1104,15 @@ function renderActions() {
   talkIdle = idleWorker();
   box.replaceChildren();
   if (!who()) return;
-  if (talkIdle) box.append(el('p', 'sheet-idle', t('ui.talkIdle', { name: who().cfg.name })));
+  // what they bring you from an agent that waits for you comes first, and instead of their usual
+  // suggestions: a team question or a daily has nothing to do with it
+  const waits = isNewcomer() ? [] : sessionWaits().filter((w) => w.holder === selected);
+  for (const w of waits) {
+    const card = el('div', 'sheet-wait');
+    card.append(el('b', '', t('ui.wait.title', { agent: w.agent })), el('q', '', w.what || t('ui.wait.nothing')), el('p', '', t('ui.wait.how', { agent: w.agent, where: w.project ? t('ui.wait.where', { project: w.project }) : '' })));
+    box.append(card);
+  }
+  if (talkIdle && !waits.length) box.append(el('p', 'sheet-idle', t('ui.talkIdle', { name: who().cfg.name })));
   for (const a of actionsFor()) {
     const b = el('button', `act${a.ask ? ' ask' : ''}`, a.label);
     b.type = 'button';

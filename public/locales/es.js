@@ -347,7 +347,7 @@ export default {
   },
   // la señal en la pantalla cuando un agente (o la analista) te espera
   attention: {
-    all: 'Ver las {n}', inbox: '✋ Te están esperando', inboxHint: 'Las más antiguas primero. Cada una sigue aquí hasta que respondas.', now: 'recién', one: '{who} te está esperando', many: '{n} te están esperando', since: '{min} min', answer: 'Responder', terminal: 'responde en su terminal', 
+    all: 'Ver las {n}', inbox: '✋ Te están esperando', inboxHint: 'Las más antiguas primero. Cada una sigue aquí hasta que respondas.', now: 'recién', one: '{who} te está esperando', many: '{n} te están esperando', since: '{min} min', answer: 'Responder', terminal: 'Ver qué necesita', 
     question: 'te pregunta: {text}', clarify: '{name} tiene {n} pregunta(s) sobre tu encargo', title: '✋ ({n}) te esperan',
     sound: 'Un sonido cuando te esperan', notify: 'Una notificación del sistema cuando te esperan', notifyTitle: 'Dev Team Office: te esperan',
   },
@@ -875,6 +875,8 @@ export default {
     phone: { title: 'Llamar a un experto', key: 'Llamar a un experto (p)', none: 'Todavía no hay expertos: agrégalos en ⚙ › Personajes › Expertos.', placeholder: '¿Qué necesitas?', call: '📞 Llamar', empty: 'Escribe lo que necesitas, o elige una acción.', calling: 'Llamando a {name}…', sent: '{name} se pone en ello: la tarea fue al agente del proyecto que conoce la skill.' },
     lately: 'Lo último que hizo', newcomerOf: 'Recién llegado · {role} · {project}', visitorOf: 'De visita · {role} · {project}',
     talkIdle: '{name} está libre ahora: no tiene nada que contarte.',
+    // what an agent waits for, on the sheet of whoever brings it (the manager, hand up)
+    wait: { title: '✋ {agent} te espera en su terminal', nothing: 'No dijo qué necesita.', how: 'La oficina no puede responderle por ti: hazlo en la terminal de {agent}{where}. Cuando respondas, esto se va solo.', where: ' (proyecto {project})' },
     act: { doing: '¿Qué estás haciendo?', left: '¿Cuánto te falta?', teamHow: '¿Cómo va el equipo?', blocked: '¿Hay algo bloqueado?', problem: '¿Qué problema resuelve este proyecto?', undefined: '¿Qué falta por definir?', built: '¿Cómo está armado el proyecto?', risks: '¿Qué riesgos tiene lo que se está haciendo?', board: '📋 Encargar un trabajo completo', daily: '🗣 Pedir la daily', architecture: '🗺 Ver la arquitectura' },
     talkAnalystPh: 'Una pregunta de negocio para {name}…', talkTlPh: 'Una pregunta técnica para {name}…',
     setupOne: '{agent} está instalado pero no le cuenta a la oficina lo que hace: su trabajo no se ve aquí. Conéctalo con:', setupMany: '{agents} están instalados pero no le cuentan a la oficina lo que hacen: su trabajo no se ve aquí. Conéctalos con:', setupCopy: 'Copiar', setupCopied: 'Copiado', setupDismiss: 'Ocultar este aviso',
