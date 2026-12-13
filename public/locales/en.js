@@ -365,9 +365,9 @@ export default {
     level: { simple: 'simple', substantial: 'substantial', critical: 'critical' },
     head: 'Development flow — level: {level}',
     steps: {
-      simple: 'A bounded change: a short plan (1 to 3 tasks) → qa red → implement → qa green → tl review. No design document.',
-      substantial: 'analyst criteria (acceptance criteria) → tl architecture (the design, and the work split into tasks) → for each task: qa red → implement → qa green → refactor (suite green) → tl review → qa regression (the whole suite) → analyst accept.',
-      critical: 'analyst criteria → tl architecture + tl adr (the decision and its alternatives) → security audit (access, data, secrets) → devops: how it is deployed and how it is rolled back → for each task: qa red → implement → qa green → refactor → tl review → qa regression (the whole suite and the e2e tests) → security audit of the result → tl approve → analyst accept. Nothing is released without the user’s approval.',
+      simple: 'A bounded change: a short plan (1 to 3 tasks) → qa red → implement → qa green → backend review. No design document.',
+      substantial: 'manager criteria (acceptance criteria) → backend architecture (the design, and the work split into tasks) → for each task: qa red → implement → qa green → refactor (suite green) → backend review → qa regression (the whole suite) → analyst accept.',
+      critical: 'manager criteria → backend architecture + backend adr (the decision and its alternatives) → security audit (access, data, secrets) → devops: how it is deployed and how it is rolled back → for each task: qa red → implement → qa green → refactor → backend review → qa regression (the whole suite and the e2e tests) → security audit of the result → manager approve → analyst accept. Nothing is released without the user’s approval.',
     },
     tasks: 'Split the work into tasks and keep them as your task list (TodoWrite, update_plan, todo or the office’s `todos`): each one is a post-it on the office’s whiteboard. Mark each one in progress and done as you go.',
     tdd: 'TDD: first the test that fails for the right reason (qa red), then the least code that makes it pass (implement), the suite green (qa green, with the count) and only then refactor, with the suite still green. A test that passes in red proves nothing: fix it first.',

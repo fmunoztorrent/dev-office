@@ -59,7 +59,7 @@ Cada encargo lleva el flujo de desarrollo profesional que su riesgo merece, en u
 
 | Nivel | Cuándo | El flujo |
 |---|---|---|
-| **Simple** | Un cambio acotado: una errata, un estilo, un renombre, un arreglo chico en un lugar | un plan corto (1 a 3 tareas) → el test que falla (`qa red`) → el código → la suite en verde (`qa green`) → la revisión del tech lead |
+| **Simple** | Un cambio acotado: una errata, un estilo, un renombre, un arreglo chico en un lugar | un plan corto (1 a 3 tareas) → el test que falla (`qa red`) → el código → la suite en verde (`qa green`) → la revisión de backend |
 | **Sustancial** | Una funcionalidad, un endpoint, un refactor, varios archivos o repositorios: alta demanda cognitiva | criterios de aceptación → el diseño, con el trabajo dividido en tareas → por cada tarea: rojo → el código → verde → refactor → revisión → la suite completa → aceptación |
 | **Crítico** | Pagos, autenticación y permisos, datos personales, migraciones de datos, producción, seguridad | el flujo sustancial más un registro de la decisión (ADR), una revisión de seguridad antes y después, cómo se despliega y cómo se vuelve atrás, y las pruebas e2e. **Antes de escribir código el agente te muestra el diseño, los riesgos y las tareas, y espera tu visto bueno** (un ✋ en la oficina); una sesión a la que nadie puede contestar termina su turno con ese plan y no cambia nada |
 

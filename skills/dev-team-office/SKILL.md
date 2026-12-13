@@ -53,9 +53,9 @@ level in a `🧭` line; otherwise pick it yourself:
 
 | Level | When | Flow |
 |---|---|---|
-| `simple` | A bounded change: a typo, a style, a rename, a small fix in one place | a short plan (1 to 3 tasks) → `qa red` → `implement` → `qa green` → `tl review` |
-| `substantial` | A feature, an endpoint, a refactor, several files or repositories: high cognitive load | `analyst criteria` → `tl architecture` (design + the task split) → for each task: `qa red` → `implement` → `qa green` → `refactor` → `tl review` → `qa regression` (the whole suite) → `analyst accept` |
-| `critical` | Payments, auth and permissions, personal data, data migrations, production, security | the substantial flow + `tl adr` + `security audit` + a deploy and rollback plan (`devops`) + the e2e tests + `tl approve`; **before writing any code**, show the user the design, the risks and the tasks and wait for their OK (`wait`); if nobody can answer in the session, end your turn with that plan and change no code |
+| `simple` | A bounded change: a typo, a style, a rename, a small fix in one place | a short plan (1 to 3 tasks) → `qa red` → `implement` → `qa green` → `backend review` |
+| `substantial` | A feature, an endpoint, a refactor, several files or repositories: high cognitive load | `manager criteria` → `backend architecture` (design + the task split) → for each task: `qa red` → `implement` → `qa green` → `refactor` → `backend review` → `qa regression` (the whole suite) → `analyst accept` |
+| `critical` | Payments, auth and permissions, personal data, data migrations, production, security | the substantial flow + `backend adr` + `security audit` + a deploy and rollback plan (`devops`) + the e2e tests + `manager approve`; **before writing any code**, show the user the design, the risks and the tasks and wait for their OK (`wait`); if nobody can answer in the session, end your turn with that plan and change no code |
 
 In every level:
 

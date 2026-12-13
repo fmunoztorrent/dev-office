@@ -43,7 +43,7 @@ test('cada nivel lleva su flujo: tareas como post-its y TDD siempre; tu aprobaci
     assert.equal(/✋/.test(text), level === 'critical', level);
     assert.equal(levelInBrief(`${text}\n\nArregla algo`), level);
   }
-  assert.match(flowLines('substantial')[1], /tl architecture .* por cada tarea: qa red → implement → qa green → refactor/);
+  assert.match(flowLines('substantial')[1], /backend architecture .* por cada tarea: qa red → implement → qa green → refactor/);
   assert.match(flowLines('critical')[1], /security audit/);
   assert.equal(levelInBrief('Arregla algo'), null);
   assert.equal(unguided(`${flowLines('simple').join('\n')}\n\nArregla algo`), 'Arregla algo', 'la pizarra muestra sólo el pedido');

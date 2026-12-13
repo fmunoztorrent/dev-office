@@ -365,9 +365,9 @@ export default {
     level: { simple: 'simple', substantial: 'sustancial', critical: 'crítico' },
     head: 'Flujo de desarrollo — nivel: {level}',
     steps: {
-      simple: 'Un cambio acotado: un plan corto (1 a 3 tareas) → qa red → implement → qa green → tl review. Sin documento de diseño.',
-      substantial: 'analyst criteria (criterios de aceptación) → tl architecture (el diseño, y el trabajo dividido en tareas) → por cada tarea: qa red → implement → qa green → refactor (suite en verde) → tl review → qa regression (la suite completa) → analyst accept.',
-      critical: 'analyst criteria → tl architecture + tl adr (la decisión y sus alternativas) → security audit (accesos, datos, secretos) → devops: cómo se despliega y cómo se vuelve atrás → por cada tarea: qa red → implement → qa green → refactor → tl review → qa regression (la suite completa y las pruebas e2e) → security audit del resultado → tl approve → analyst accept. Nada se publica sin la aprobación del usuario.',
+      simple: 'Un cambio acotado: un plan corto (1 a 3 tareas) → qa red → implement → qa green → backend review. Sin documento de diseño.',
+      substantial: 'manager criteria (criterios de aceptación) → backend architecture (el diseño, y el trabajo dividido en tareas) → por cada tarea: qa red → implement → qa green → refactor (suite en verde) → backend review → qa regression (la suite completa) → analyst accept.',
+      critical: 'manager criteria → backend architecture + backend adr (la decisión y sus alternativas) → security audit (accesos, datos, secretos) → devops: cómo se despliega y cómo se vuelve atrás → por cada tarea: qa red → implement → qa green → refactor → backend review → qa regression (la suite completa y las pruebas e2e) → security audit del resultado → manager approve → analyst accept. Nada se publica sin la aprobación del usuario.',
     },
     tasks: 'Divide el trabajo en tareas y llévalas como tu lista de tareas (TodoWrite, update_plan, todo o los `todos` de la oficina): cada una es un post-it en la pizarra de la oficina. Marca cada una en curso y terminada a medida que avanzas.',
     tdd: 'TDD: primero el test que falla por la razón correcta (qa red), después el mínimo código que lo hace pasar (implement), la suite en verde (qa green, con la cuenta) y recién entonces refactoriza, con la suite todavía en verde. Un test que pasa en rojo no prueba nada: arréglalo primero.',

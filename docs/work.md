@@ -59,7 +59,7 @@ Every brief carries the professional development flow its risk deserves, in a `�
 
 | Level | When | The flow |
 |---|---|---|
-| **Simple** | A bounded change: a typo, a style, a rename, a small fix in one place | a short plan (1 to 3 tasks) → the failing test (`qa red`) → the code → the suite green (`qa green`) → the tech lead's review |
+| **Simple** | A bounded change: a typo, a style, a rename, a small fix in one place | a short plan (1 to 3 tasks) → the failing test (`qa red`) → the code → the suite green (`qa green`) → the backend's review |
 | **Substantial** | A feature, an endpoint, a refactor, several files or repositories: high cognitive load | acceptance criteria → the design, with the work split into tasks → for each task: red → the code → green → refactor → review → the whole suite → acceptance |
 | **Critical** | Payments, auth and permissions, personal data, data migrations, production, security | the substantial flow plus a decision record (ADR), a security review before and after, how it is deployed and rolled back, and the e2e tests. **Before writing any code the agent shows you the design, the risks and the tasks and waits for your OK** (a ✋ in the office); a session nobody can answer ends its turn with that plan and changes nothing |
 
