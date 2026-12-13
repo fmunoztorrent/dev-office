@@ -4,6 +4,14 @@ All notable changes to Dev Team Office. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-13
+
+Antigravity joins the office, and answering an agent's question from the game no longer leaves it stuck waiting.
+
+### Added
+
+- **Antigravity** is one more agent the office sees: `setup` adds its hooks (`~/.gemini/config/hooks.json`, without `PreToolUse`, so its permissions stay as they are), registers the office's MCP server (`~/.gemini/config/mcp_config.json`) and installs the skills in `~/.agents/skills/`. Its tools are translated to the office's events, and its hook always prints `{}` and exits 0.
+
 ### Fixed
 
 - **Answering an agent's question from the game no longer leaves the game stuck waiting.** Inside herdr, once you answered, the session stayed "waiting for you" until its agent's next event: the banner came back (with its sound) asking you to answer in the terminal what was already answered, and only reloading the page or restarting the office cleared it. Now the question going (answered from the game or in the pane) frees whoever waited on it; the answered question still on screen for a moment does not come back as a new one, and the agent's own late notice of it is ignored.
@@ -549,7 +557,8 @@ First release meant to be installed from the internet.
 - The office as a frontend: agents run the pipelines in their own sessions.
 - Pipelines from the whiteboard, ⚙ Settings and the characters' appearance.
 
-[Unreleased]: https://github.com/fmunoztorrent/dev-office/compare/v0.32.0...HEAD
+[Unreleased]: https://github.com/fmunoztorrent/dev-office/compare/v0.33.0...HEAD
+[0.33.0]: https://github.com/fmunoztorrent/dev-office/compare/v0.32.0...v0.33.0
 [0.32.0]: https://github.com/fmunoztorrent/dev-office/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/fmunoztorrent/dev-office/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/fmunoztorrent/dev-office/compare/v0.29.1...v0.30.0
