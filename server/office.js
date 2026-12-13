@@ -50,7 +50,7 @@ const ANNOUNCEMENTS = new Set(['dispatch', 'clarify', 'standup', 'retro', 'narra
 // Ends of a turn: what a role did before one is not what it is doing now (Office.working).
 const TURN_MARKS = new Set(['turn_end', 'done', 'session_end']);
 const WORKING_MS = 30 * 60_000;
-export const roleStatus = (ev) => (ANNOUNCEMENTS.has(ev.kind) ? null : ev.phase === 'red' ? 'red' : ev.kind === 'waiting' ? 'waiting' : ev.kind === 'done' ? 'done' : ev.kind === 'turn_end' || ev.kind === 'session_end' ? 'idle' : 'working');
+export const roleStatus = (ev) => (ANNOUNCEMENTS.has(ev.kind) ? null : ev.phase === 'red' ? 'red' : ev.kind === 'waiting' ? 'waiting' : ev.kind === 'done' ? 'done' : ['turn_end', 'session_end', 'resumed'].includes(ev.kind) ? 'idle' : 'working');
 const SUB_TOOLS = new Set(['task', 'agent', 'subagent', 'subagent_run', 'subagent_continue']);
 const COMMAND_TOOLS = new Set(['bash', 'shell', 'exec', 'exec_command', 'local_shell', 'unified_exec', 'bash_background']);
 
@@ -131,6 +131,9 @@ export class Office extends EventEmitter {
     const ctx = r.context;
     if (ctx && Number(ctx.max) > 0 && Number(ctx.used) >= 0 && !r.child) s.context = { used: Math.round(Number(ctx.used)), max: Math.round(Number(ctx.max)), at: ev.ts };
     if (r.kind === 'context') return s.context ? { ...ev, role: 'manager', text: '' } : null;
+    // you answered what it was waiting for (in its pane, from the office): it stops waiting for you.
+    // Only for a session that was waiting; nothing goes to the log.
+    if (r.kind === 'resumed') return s.status === 'waiting' ? { ...ev, role: s.waiting?.role && this.roles[s.waiting.role]?.status === 'waiting' ? s.waiting.role : 'manager', text: '' } : null;
 
     // A subagent that is its own process (Pi's) reports to the parent's session with `child`:
     // its work is done by the subagent's character, and its start, its task and its turn ends
@@ -422,6 +425,13 @@ export class Office extends EventEmitter {
   #apply(ev) {
     const s = this.sessions.get(ev.session);
     if (ev.kind === 'context') return; // it only updates the session's context bar: nobody works, nothing is logged
+    if (ev.kind === 'resumed') { // answered: it is not waiting for you any more (and nothing is logged)
+      s.status = 'active';
+      delete s.waiting;
+      const r = this.roles[ev.role];
+      if (r?.status === 'waiting' && (!r.session || r.session === ev.session)) { r.status = 'idle'; r.ts = ev.ts; }
+      return;
+    }
     s.lastAt = ev.ts;
     if (ev.kind === 'tool_start') s.tools++;
     // In RED (TDD) a failing test is expected: it does not count as an error.

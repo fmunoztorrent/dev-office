@@ -54,7 +54,7 @@ import { exportCharacter, parseCharacter, changedLook } from '../public/characte
 import { detectHarness, projectRoot, HARNESSES, which } from '../integrations/common/devteam.mjs';
 import { t, setLanguage, getLanguage } from '../public/i18n.js';
 import { zoneInfo, systemZone } from '../public/clock.js';
-import { insideDir as inside, insideDir } from './paths.js';
+import { insideDir as inside, insideDir, realDir } from './paths.js';
 import { provisionTeam } from '../bin/team.js';
 
 export const VERSION = '0.32.0';
@@ -364,6 +364,23 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
     const session = [...company.sessionPane].find(([, pane]) => pane === q.pane)?.[0] || 'office';
     const agent = AGENT_LABEL[harnessOf(q.agent)] || q.agent || t('prompts.theAgent');
     company.ingest('herdr', { session, office: q.office, kind: 'waiting', text: t('prompts.waiting', { agent, summary: q.summary || '' }) });
+  });
+
+  // the question left (you answered it, here or in its pane): whoever waited on it stops waiting for you.
+  // Otherwise the session stayed "waiting" until its agent's next event, and the banner (with its sound)
+  // came back asking you to answer in the terminal what was already answered.
+  const waitedOn = (q, s) => s.id === 'office' || company.paneOfSession(s.id) === q.pane || (!!q.cwd && !!s.cwd && realDir(s.cwd) === realDir(q.cwd));
+  const resume = (office, session) => company.ingest('herdr', { session, office, kind: 'resumed' });
+  prompts.on('gone', (q) => {
+    if (!company.has(q.office)) return;
+    for (const s of company.get(q.office).sessions.values()) if (s.status === 'waiting' && waitedOn(q, s)) resume(q.office, s.id);
+  });
+  // the agent's own notice of that question may arrive after you answered it: it is already answered
+  company.on('event', (id, ev) => {
+    if (ev.kind !== 'waiting' || ev.subId) return;
+    const s = company.get(id).sessions.get(ev.session);
+    const q = s && prompts.justAnswered().find((x) => x.office === id && waitedOn(x, s) && !prompts.list(id).some((p) => p.pane === x.pane));
+    if (q) queueMicrotask(() => { if (s.status === 'waiting') resume(id, s.id); });
   });
 
   /** Your answer, pressed in the agent's pane: `option` (its number from 0) or `cancel`, for the question `rev` you saw. */

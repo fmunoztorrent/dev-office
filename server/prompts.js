@@ -16,6 +16,7 @@ const HINT = /(↑\s*\/?\s*↓|arrow).{0,40}(enter|select)|\benter\b.{0,12}\b(se
 const RULE = /^[\s─━═▔▁╭╮╰╯┌┐└┘┏┓┗┛-]{8,}$/; // a separator (or a box's top or bottom border)
 const SHELL = /^[\w.-]+@[\w.-]+[\s:].*?[%$#] \S/;   // the shell's prompt that started the agent (user@host dir % claude)
 const TAIL = 30;                                // the dialog is at the bottom of the screen
+const ANSWERED_MS = 8000;                       // how long an answered question may stay on its screen
 
 const indent = (l) => l.length - l.trimStart().length;
 // a box's side borders become spaces, so the columns of what is inside do not move
@@ -88,6 +89,15 @@ export class PromptHub extends EventEmitter {
     Object.assign(this, { herdr, officeOf, now });
     this.prompts = new Map(); // pane → prompt
     this.rev = 0;             // each new question gets its own: an answer names the one it saw
+    this.answered = new Map(); // pane → { prompt, until }: what you just answered, while its screen catches up
+  }
+
+  /** A question left (answered here or in its pane, or its screen moved on): 'gone' tells who waited on it. */
+  #drop(pane, answered = false) {
+    const had = this.prompts.get(pane);
+    if (!had) return;
+    this.prompts.delete(pane);
+    this.emit('gone', had, { answered });
   }
 
   /** One herdr round: what each agent pane shows ([{ pane, agent, cwd, text }]). */
@@ -96,17 +106,27 @@ export class PromptHub extends EventEmitter {
     const changed = new Set();
     for (const s of screens) {
       seen.add(s.pane);
-      const p = parsePrompt(s.text);
+      let p = parsePrompt(s.text);
+      // the screen may still show what you answered for a moment: it is not a new question
+      const just = this.answered.get(s.pane);
+      if (just && (!p || this.now() > just.until)) this.answered.delete(s.pane);
+      else if (just && samePrompt(just.prompt, p)) p = null;
       const had = this.prompts.get(s.pane);
-      if (!p) { if (had) { this.prompts.delete(s.pane); changed.add(had.office); } continue; }
+      if (!p) { if (had) { this.#drop(s.pane); changed.add(had.office); } continue; }
       if (had && samePrompt(had, p)) { if (had.cursor !== p.cursor) { had.cursor = p.cursor; changed.add(had.office); } continue; }
       const prompt = { id: `q-${s.pane}`, rev: ++this.rev, pane: s.pane, agent: s.agent || null, cwd: s.cwd || null, office: this.officeOf(s.pane, s.cwd), ...p, since: this.now() };
       this.prompts.set(s.pane, prompt);
       changed.add(prompt.office);
       this.emit('new', prompt);
     }
-    for (const [pane, p] of this.prompts) if (!seen.has(pane)) { this.prompts.delete(pane); changed.add(p.office); }
+    for (const [pane, p] of this.prompts) if (!seen.has(pane)) { this.#drop(pane); changed.add(p.office); }
     for (const o of changed) this.emit('change', o);
+  }
+
+  /** What you answered in the last few seconds (its screen may not have caught up yet). */
+  justAnswered() {
+    const now = this.now();
+    return [...this.answered.values()].filter((x) => now <= x.until).map((x) => x.prompt);
   }
 
   get(id) { return [...this.prompts.values()].find((p) => p.id === id) || null; }
@@ -128,14 +148,15 @@ export class PromptHub extends EventEmitter {
     if (!samePrompt(now, p)) {
       // it was answered in the pane, or it is another question: the office shows what is there now
       if (now) this.prompts.set(p.pane, { ...p, ...now, rev: ++this.rev, since: this.now() });
-      else this.prompts.delete(p.pane);
+      else this.#drop(p.pane);
       this.emit('change', p.office);
       return { ok: false, status: 409, reason: 'changed' };
     }
     const keys = cancel ? ['esc'] : keysFor(now, Number(option));
     if (!keys) return { ok: false, status: 400, reason: 'option' };
     await this.herdr.keys(p.pane, keys);
-    this.prompts.delete(p.pane);
+    this.answered.set(p.pane, { prompt: { ...p, ...now }, until: this.now() + ANSWERED_MS });
+    this.#drop(p.pane, true);
     this.emit('change', p.office);
     return { ok: true, pane: p.pane, keys, answer: cancel ? null : now.options[Number(option)].label };
   }

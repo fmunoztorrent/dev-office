@@ -497,6 +497,7 @@ it received, or the oldest open one) and its work is done by that subagent's cha
 | `autocompact` | The office asked the agent to compact (emitted by the server): `via` `agent` \| `pane` \| `manual` \| `failed` | A line in the log |
 | `done` | End of the task | Celebration at the table |
 | `context` | How full the agent's context is: `context: { used, max }` (tokens). Any event can also carry `context` | The context bar, at the bottom center. It is not logged |
+| `resumed` | What a waiting session waited for was answered (emitted by the server when a question on an agent's herdr screen goes) | The session stops waiting for you: the banner goes and the manager lowers his hand. It is not logged |
 
 The office adds a `badge` to each `tool_start`, `thinking` and `subagent_start`: what is being done, as small as it gets (`✏️ cart.js`, `🧪 tests`, `💾 commit`, `🔍 total`, `👥 ex-qa`, `🧰 deploy`). The game draws it over the character until that session's turn ends.
 

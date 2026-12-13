@@ -871,7 +871,7 @@ function storyLine(ev, { line, isNew }, opts) {
 }
 
 function addLog(ev, opts) {
-  if (ev.kind === 'context') return; // it only moves the context bar
+  if (ev.kind === 'context' || ev.kind === 'resumed') return; // the context bar; an answered wait (it only lowers the banner)
   const told = story.tell(ev);
   if (told?.skip) return;
   if (told) { storyLine(ev, told, opts); return; }

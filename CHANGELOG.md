@@ -4,6 +4,10 @@ All notable changes to Dev Team Office. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Fixed
+
+- **Answering an agent's question from the game no longer leaves the game stuck waiting.** Inside herdr, once you answered, the session stayed "waiting for you" until its agent's next event: the banner came back (with its sound) asking you to answer in the terminal what was already answered, and only reloading the page or restarting the office cleared it. Now the question going (answered from the game or in the pane) frees whoever waited on it; the answered question still on screen for a moment does not come back as a new one, and the agent's own late notice of it is ignored.
+
 ## [0.32.0] - 2026-11-29
 
 A renderer SDK, so any graphics engine can draw the office; an interface with two clear voices (the game looks like a game, and the settings like a tool), its icons in pixel art; and people who talk one at a time, with bubbles that never cover each other.

@@ -148,3 +148,65 @@ test('el historial de lo que mandaste tiene su ruta, aparte de lo que te pregunt
     await server.close();
   }
 });
+
+test('lo que respondiste no vuelve como pregunta nueva mientras su pantalla se pone al día, y avisa que se fue', async () => {
+  let shown = CLAUDE, clock = 1000;
+  const hub = new PromptHub({ herdr: { read: async () => shown, keys: async () => {} }, officeOf: () => 'main', now: () => clock });
+  const fresh = [], gone = [];
+  hub.on('new', (p) => fresh.push(p.rev));
+  hub.on('gone', (p, how) => gone.push([p.pane, how.answered]));
+  hub.round([{ pane: 'w1:p2', text: shown }]);
+  const [q] = hub.list('main');
+  assert.equal((await hub.answer(q.id, { rev: q.rev, option: 0 })).ok, true);
+  assert.deepEqual(gone, [['w1:p2', true]]);
+  // the pane still shows it for a moment: no new question, no new sound
+  hub.round([{ pane: 'w1:p2', text: shown }]);
+  assert.deepEqual([hub.list('main'), fresh.length], [[], 1]);
+  assert.deepEqual(hub.justAnswered().map((p) => p.pane), ['w1:p2']);
+  // the same question asked again later is a question again
+  clock += 9000;
+  hub.round([{ pane: 'w1:p2', text: shown }]);
+  assert.equal(fresh.length, 2);
+  // gone from the screen (answered in the pane): it says so too
+  shown = 'Listo';
+  hub.round([{ pane: 'w1:p2', text: shown }]);
+  assert.deepEqual(gone.at(-1), ['w1:p2', false]);
+});
+
+test('al responder, la sesión que esperaba deja de esperarte (el cartel y el sonido no vuelven), aunque su aviso llegue tarde', async () => {
+  let shown = CLAUDE;
+  const panes = [{ pane_id: 'w1:p1', workspace_id: 'w1', agent_status: 'unknown' }, { pane_id: 'w1:p2', workspace_id: 'w1', agent: 'claude', agent_status: 'blocked', cwd: '/proyectos/tienda' }];
+  const ok = (result = {}) => JSON.stringify({ id: 'cli', result });
+  const run = async ([group, cmd, ...rest]) => {
+    if (group === 'pane' && cmd === 'list') return ok({ panes });
+    if (group === 'pane' && cmd === 'read') return rest[0] === 'w1:p2' ? shown : '';
+    return ok(); // send-keys: the screen keeps the question a moment longer
+  };
+  const herdr = new Herdr({ env: { HERDR_ENV: '1', HERDR_PANE_ID: 'w1:p1', HERDR_WORKSPACE_ID: 'w1' }, run, every: 30 });
+  const server = await startServer({ port: 0, socket: null, db: openStore(':memory:'), weather: false, herdr });
+  const office = server.company.get('main');
+  const ingest = (ev) => fetch(`${server.url}/v1/events`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(ev) });
+  try {
+    // Claude works in that folder and stops for your permission
+    await ingest({ session: 's1', cwd: '/proyectos/tienda', kind: 'tool_start', role: 'backend', tool: 'Bash', text: 'Borrando build' });
+    await ingest({ session: 's1', cwd: '/proyectos/tienda', kind: 'waiting', text: 'Claude necesita tu permiso' });
+    const [q] = await until(() => server.promptsOf('main').length && server.promptsOf('main'));
+    assert.equal(office.sessions.get('s1').status, 'waiting');
+    const r = await fetch(`${server.url}/v1/prompts/${encodeURIComponent(q.id)}/answer`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ rev: q.rev, option: 0 }) }).then((x) => x.json());
+    assert.equal(r.ok, true);
+    // it is not waiting any more, and the manager lowers his hand
+    assert.equal(office.sessions.get('s1').status, 'active');
+    assert.equal(office.sessions.get('s1').waiting, undefined);
+    assert.notEqual(office.roles.manager.status, 'waiting');
+    // the screen still shows it for a few rounds: it does not come back
+    await sleep(150);
+    assert.deepEqual(server.promptsOf('main'), []);
+    // the agent's own notice of that question, late: already answered
+    await ingest({ session: 's1', cwd: '/proyectos/tienda', kind: 'waiting', text: 'Claude necesita tu permiso' });
+    await until(() => office.sessions.get('s1').status === 'active');
+    // and none of this goes to the log
+    assert.ok(!office.log.some((e) => e.kind === 'resumed'));
+  } finally {
+    await server.close();
+  }
+});

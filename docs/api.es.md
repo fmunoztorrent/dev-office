@@ -497,6 +497,7 @@ suyos: no cambian la sesión del padre. Una `phase` suya cambia la fase del suba
 | `autocompact` | La oficina le pidió al agente que compacte (lo emite el servidor): `via` `agent` \| `pane` \| `manual` \| `failed` | Una línea en la bitácora |
 | `done` | Fin de la tarea | Celebración en la mesa |
 | `context` | Qué tan lleno está el contexto del agente: `context: { used, max }` (tokens). Cualquier evento puede traer también `context` | La barra de contexto, abajo al centro. No va a la bitácora |
+| `resumed` | Lo que esperaba una sesión ya se respondió (lo emite el servidor cuando se va una pregunta de la pantalla de herdr de un agente) | La sesión deja de esperarte: el cartel se va y el encargado baja la mano. No va a la bitácora |
 
 La oficina le agrega un `badge` a cada `tool_start`, `thinking` y `subagent_start`: lo que se está haciendo, lo más chico posible (`✏️ cart.js`, `🧪 tests`, `💾 commit`, `🔍 total`, `👥 ex-qa`, `🧰 deploy`). El juego lo dibuja sobre el personaje hasta que termina el turno de esa sesión.
 
