@@ -44,8 +44,8 @@ test('agentes: crear, validar, no repetir, editar y eliminar', () => {
 test('apariencia e historial de prompts', () => {
   const store = openStore(':memory:');
   assert.deepEqual(store.getAppearance(), {});
-  assert.equal(store.setAppearance({ arquitecto: { name: 'Tito', shirt: '#AA0000' } }).ok, true);
-  assert.deepEqual(store.getAppearance(), { backend: { name: 'Tito', shirt: '#aa0000' } }); // the architect (the TL) is the backend now
+  assert.equal(store.setAppearance({ back: { name: 'Tito', shirt: '#AA0000' } }).ok, true);
+  assert.deepEqual(store.getAppearance(), { backend: { name: 'Tito', shirt: '#aa0000' } }); // an alias, to its role
   assert.match(store.setAppearance({ qa: { shirt: 'rojo' } }).error, /color/);
   assert.equal(store.setAppearance({ backend: null }).ok, true);
   assert.deepEqual(store.getAppearance(), {});
@@ -125,4 +125,32 @@ test('la vista de la oficina: la frontal de siempre por defecto, y la cenital (i
   assert.equal(store.setPrefs({ view: { mode: '3d' } }).ok, false);
   assert.equal(store.getPrefs().view.mode, 'iso');
   store.close();
+});
+
+test('los personajes retirados (PO, analista, tech lead, diseñadora) no pisan a nadie y se borran de la base', () => {
+  const store = openStore(':memory:');
+  // an old settings file: its retired characters are ignored, not moved onto the manager, backend or frontend
+  const r = store.setAppearance({ manager: { name: 'Marco' }, po: { name: 'Fabián' }, analyst: { name: 'Vale' }, tl: { name: 'Tomás' }, designer: { name: 'Camila' }, 'tech-lead': { name: 'X' } });
+  assert.equal(r.ok, true, r.error);
+  assert.deepEqual(store.getAppearance(), { manager: { name: 'Marco' } });
+  // a personality that no longer exists (the dreamer) leaves the role's own
+  assert.equal(store.setAppearance({ frontend: { name: 'Lu', personality: 'dreamer' } }).ok, true);
+  assert.deepEqual(store.getAppearance().frontend, { name: 'Lu' });
+
+  // what an earlier version saved: cleaned when the database opens, in every office, theme and expert
+  const dir = tmp();
+  const file = path.join(dir, 'office.db');
+  openStore(file).db.close();
+  const db = new DatabaseSync(file);
+  const put = (key, value) => db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run(key, JSON.stringify(value));
+  put('appearance', { po: { name: 'Fabián' }, manager: { name: 'Marco', personality: 'dreamer' }, qa: { name: 'Andy' } });
+  put('appearance@anime', { designer: { name: 'Camila' }, backend: { name: 'Dee' } });
+  db.prepare("INSERT INTO experts (id, skill, look, topic, actions, created_at, updated_at) VALUES ('x', 'kafka', ?, '', '[]', 0, 0)").run(JSON.stringify({ name: 'Ana', personality: 'dreamer' }));
+  db.close();
+  const again = openStore(file);
+  assert.deepEqual(again.getAppearance(), { manager: { name: 'Marco' }, qa: { name: 'Andy' } });
+  assert.deepEqual(again.getAppearance(undefined, 'anime'), { backend: { name: 'Dee' } });
+  assert.equal(again.getExpert('x').look.personality, undefined);
+  again.db.close();
+  fs.rmSync(dir, { recursive: true, force: true });
 });

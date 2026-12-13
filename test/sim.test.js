@@ -3,7 +3,7 @@
 import './es.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createSim, assignees, TECH, WORKERS, LINGER_MS, SPOT, TEAM, UNICORN, SKULL, PIZZA, rainbowPixels, DINING, DINING_SEATS, RACK, SOFA, TV, HOT_DESKS, BATHROOM, ELEVATOR, OFFICE_DOOR, TAG_MS, SAY, readMs } from '../public/sim.js';
+import { createSim, assignees, TECH, WORKERS, LINGER_MS, SPOT, TEAM, SKULL, PIZZA, DINING, DINING_SEATS, RACK, SOFA, TV, HOT_DESKS, BATHROOM, ELEVATOR, OFFICE_DOOR, TAG_MS, SAY, readMs } from '../public/sim.js';
 import { Screen } from '../tui/screen.js';
 import { computeLayout, drawFrame } from '../tui/view.js';
 
@@ -364,29 +364,28 @@ test('reset deja a todos en su puesto, sin conversaciones ni sueños', () => {
   assert.equal(sim.scenes.length, 0);
 });
 
-test('la terminal dibuja el unicornio y el arcoíris', () => {
+test('la terminal dibuja los sueños: la calavera y la pizza', () => {
   const { sim, run, now } = office(2);
   run(1);
   const L = computeLayout(280, 70); // large: the dream in pixel art (when small it goes as an emoji)
   const model = { selected: null, log: [], sessions: new Map(), connection: { ok: true, label: '' }, endpoints: [], tasks: { tasks: [], agents: [] }, pipelines: [], targets: [] };
   const render = (kind) => {
-    sim.agents.frontend.dream = { kind, start: now() - 1000, until: now() + 10_000 };
+    sim.agents.qa.dream = { kind, start: now() - 1000, until: now() + 10_000 };
     const scr = new Screen({ colorMode: 'truecolor' });
     scr.resize(280, 70);
     drawFrame(scr, L, sim, model, now());
     return scr.flush();
   };
-  // the dream's colors show up in the output (the mane's pink, the rainbow's bands)
-  assert.match(render('unicorn'), /255;126;182/);
-  assert.match(render('rainbow'), /239;71;111/);
-  assert.ok(UNICORN.every((row) => row.length === UNICORN[0].length));
+  // the dream's colors show up in the output (the pizza's pepperoni, the skull's grey)
+  assert.match(render('pizza'), /214;40;40/);
+  assert.match(render('skull'), /201;204;214/);
+  for (const sp of [SKULL, PIZZA]) assert.ok(sp.every((row) => row.length === sp[0].length));
   // in a small terminal, as an emoji
   const small = new Screen({ colorMode: 'truecolor' });
   small.resize(100, 30);
-  sim.agents.frontend.dream = { kind: 'unicorn', start: now() - 1000, until: now() + 10_000 };
+  sim.agents.qa.dream = { kind: 'skull', start: now() - 1000, until: now() + 10_000 };
   drawFrame(small, computeLayout(100, 30), sim, model, now());
-  assert.match(small.flush(), /🦄/);
-  assert.ok(rainbowPixels(6).length > 20);
+  assert.match(small.flush(), /💀/);
 });
 
 test('el clima de afuera: cuando cambia, se anota y alguien lo comenta; los truenos asustan', () => {

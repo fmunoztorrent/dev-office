@@ -90,12 +90,12 @@ test('la personalidad cambia lo que hacen: las de siempre se portan igual; un QA
   assert.equal(qa.tv, true);
   assert.equal(traitsOf('manager').chats, true, 'el manager conversa con el equipo');
   try {
-    applyAppearance({ qa: { personality: 'chatty' }, manager: { personality: 'focused' }, frontend: { personality: 'dreamer' } });
+    applyAppearance({ qa: { personality: 'chatty' }, manager: { personality: 'focused' }, frontend: { personality: 'chatty' } });
     assert.equal(traitsOf('qa').chats, true);
     assert.ok(traitsOf('qa').social <= qa.social / 2, 'y le dan ganas de hablar mucho antes');
     assert.equal(traitsOf('manager').chats, false, 'un manager concentrado casi no cotorrea');
     assert.ok(traitsOf('manager').breaks > traitsOf('qa').breaks, 'ni se para tanto');
-    assert.ok(traitsOf('frontend').dream > 0, 'una frontend soñadora sueña despierta');
+    assert.equal(PERSONALITIES.dreamer, undefined, 'la soñadora era de la diseñadora: ya no está');
     // in the office: the chatty QA ends up chatting with whoever is free
     const { sim, run } = office(11);
     sim.agents.qa.mind.social = 1.2;

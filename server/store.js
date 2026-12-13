@@ -22,7 +22,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { normRole } from './roles.js';
+import { normRole, isRetired } from './roles.js';
 import { t, isLanguage, DEFAULT_LANGUAGE } from '../public/i18n.js';
 import { validZone } from '../public/clock.js';
 import { DEFAULT_MODELS, normalizeModels } from '../public/models.js';
@@ -392,10 +392,13 @@ function cleanActions(list) {
     return { label, prompt };
   });
 }
+// Personalities that no longer exist (the dreamer was the designer's): a look that has one keeps its role's own.
+const RETIRED_PERSONALITIES = new Set(['dreamer']);
 /** A character's look, checked (`who` names it in the errors): only the keys that can be changed, each with its type. */
 function cleanLook(who, look) {
   const clean = {};
   for (const [k, v] of Object.entries(look || {})) {
+    if (k === 'personality' && RETIRED_PERSONALITIES.has(v)) continue; // one that no longer exists: their role's own
     const type = APPEARANCE[k] || fail(t('err.notEditable', { role: who, key: k }));
     if (type === 'color') { if (!COLOR_RX.test(String(v))) fail(t('err.color', { role: who, key: k })); clean[k] = String(v).toLowerCase(); }
     else if (type === 'bool') clean[k] = !!v;
@@ -430,6 +433,7 @@ export function openStore(file = dbFile()) {
   }
   const store = new Store(db, file);
   store.migrateSystems(); // the systems of before: projects and relations
+  store.migrateLooks(); // the characters of the retired roles, and the personalities that no longer exist
   store.indexAll({ onlyIfEmpty: true }); // an archive from before the RAG gets its chunks
   if (fresh && file !== ':memory:') store.importLegacy(legacyConfig());
   return store;
@@ -948,6 +952,32 @@ export class Store {
   }
 
   /**
+   * The looks saved before the team became dynamic: the retired roles' characters (PO, analyst, tech lead,
+   * designer) are dropped, not moved onto someone else, and a personality that no longer exists goes back to
+   * the role's own. In every office and theme, and in the experts.
+   */
+  migrateLooks() {
+    const fix = (look) => {
+      if (!look || typeof look !== 'object' || !RETIRED_PERSONALITIES.has(look.personality)) return false;
+      delete look.personality;
+      return true;
+    };
+    for (const { key, value } of this.db.prepare("SELECT key, value FROM settings WHERE key = 'appearance' OR key LIKE 'appearance:%' OR key LIKE 'appearance@%'").all()) {
+      const looks = json(value, null);
+      if (!looks || typeof looks !== 'object') continue;
+      let changed = false;
+      for (const role of Object.keys(looks)) {
+        if (isRetired(role)) { delete looks[role]; changed = true; } else if (fix(looks[role])) changed = true;
+      }
+      if (changed) this.#put(key, looks);
+    }
+    for (const row of this.db.prepare('SELECT id, look FROM experts').all()) {
+      const look = json(row.look, null);
+      if (fix(look)) this.db.prepare('UPDATE experts SET look = ? WHERE id = ?').run(JSON.stringify(look), row.id);
+    }
+  }
+
+  /**
    * The systems of an earlier version become the company's projects: each department that answered for
    * several (or for one with another name) becomes an area with a project per system, its repositories
    * go with their project, and what each artifact used becomes a relation. Runs once, when there are any.
@@ -1301,6 +1331,7 @@ export class Store {
       if (!this.getOffice(office)) fail(t('err.unknownOffice', { office }));
       const appearance = { ...this.getAppearance(office) };
       for (const [key, look] of Object.entries(patch || {})) {
+        if (isRetired(key)) continue; // the PO, the analyst, the tech lead and the designer are no longer characters
         const role = normRole(key) || fail(t('err.unknownRole', { role: key }));
         if (look === null) { delete appearance[role]; continue; }
         const clean = cleanLook(role, look);

@@ -7,7 +7,7 @@ export default {
     titles: { manager: 'Manager', frontend: 'Frontend', backend: 'Backend', qa: 'QA', devops: 'DevOps/SRE', security: 'Seguridad', sme: '{g:Experta|Experto} en {skill}' },
   },
   needs: { social: 'Social', coffee: 'Café', bladder: 'Baño', dream: 'Imaginación', doubt: 'Dudas' },
-  dream: { unicorn: 'un unicornio', rainbow: 'un arcoíris', skull: 'una calavera', pizza: 'pizza' },
+  dream: { skull: 'una calavera', pizza: 'pizza' },
   phase: {
     historia: 'Historia', criterios: 'Criterios', prioriza: 'Prioriza', acepta: 'Acepta', rechaza: 'Rechaza', analiza: 'Analiza',
     investiga: 'Investiga', requisitos: 'Requisitos', planifica: 'Planifica', asigna: 'Asigna', desbloquea: 'Desbloquea', release: 'Release',
@@ -114,8 +114,6 @@ export default {
     answers: ['Hazlo simple, después refactorizamos 👍', 'Mándame el PR y lo miro 🔍', 'Sigue el ADR que acordamos 📐', 'Sí, pero agrégale un test 🧪', 'Sepáralo, va a crecer ♻️', 'Hagamos pair 5 minutos 👥'],
     thanks: ['¡Gracias! 🙌', 'Dale, voy 💪', 'Perfecto 👌', '¡Me salvaste! 😅'],
     dreamLines: {
-      unicorn: ['¡Un onboarding con unicornios! 🦄', '¿Un unicornio en la página 404? 🦄✨', 'Imaginen: el logo… ¡con cuerno! 🦄'],
-      rainbow: ['¿Y si el botón fuera un arcoíris? 🌈', 'Un degradado arcoíris en el header 🌈', '¡Más color! 🌈✨'],
       skull: ['Sueño con stack traces 💀', '¿Y si borraron producción? 💀', 'Ese bug va a volver… 💀', 'Un test flaky me persigue 💀'],
       pizza: ['Una pizza por cada PR aprobado… 🍕', '¿Pedimos pizza? 🍕', 'Pizza y deploy: el combo perfecto 🍕', 'Mmm… pepperoni 🤤🍕'],
     },
@@ -833,7 +831,7 @@ export default {
       roster: 'El equipo', who: 'Quién es', looks: 'Cómo se ve',
       hint: 'Cómo se ven y cómo se llaman los personajes de esta oficina. Cada uno sigue representando su rol (QA, backend…).',
       character: 'Personaje', name: 'Nombre', title: 'Cargo', shirt: 'Camisa', pants: 'Pantalón', hair: 'Pelo', skin: 'Piel', long: 'Pelo largo', beard: 'Barba', glasses: 'Lentes',
-      sex: 'Sexo', style: 'Estilo', styles: { normal: 'Normal', concise: 'Conciso: directo al grano', explanatory: 'Explicativo: el porqué, con ejemplos', teacher: 'Enseñador: paso a paso, para aprender', formal: 'Formal: como un informe' }, export: '⬇ Exportar', exportTitle: 'Descargar a {name} como JSON, para compartirlo', import: '⬆ Importar', importTitle: 'Traer un personaje desde un archivo JSON a este rol', imported: 'Listo: {name} importado (Guarda para quedártelo).', sexes: { f: 'Mujer', m: 'Hombre' }, personality: 'Personalidad', personalities: { chatty: 'Conversador(a): habla mucho, en el escritorio y en la cafetería', focused: 'Concentrado(a): casi no se para del escritorio', anxious: 'Ansioso(a): muchas dudas, café seguido', calm: 'Tranquilo(a): se toma sus pausas, sin apuro', dreamer: 'Soñador(a): sueña despierto(a) mientras trabaja' }, traits: { chatty: '{g:conversadora|conversador}', focused: '{g:concentrada|concentrado}', anxious: '{g:ansiosa|ansioso}', calm: '{g:tranquila|tranquilo}', dreamer: '{g:soñadora|soñador}' }, pickColor: 'Elige un color', moreColors: 'Otro color…',
+      sex: 'Sexo', style: 'Estilo', styles: { normal: 'Normal', concise: 'Conciso: directo al grano', explanatory: 'Explicativo: el porqué, con ejemplos', teacher: 'Enseñador: paso a paso, para aprender', formal: 'Formal: como un informe' }, export: '⬇ Exportar', exportTitle: 'Descargar a {name} como JSON, para compartirlo', import: '⬆ Importar', importTitle: 'Traer un personaje desde un archivo JSON a este rol', imported: 'Listo: {name} importado (Guarda para quedártelo).', sexes: { f: 'Mujer', m: 'Hombre' }, personality: 'Personalidad', personalities: { chatty: 'Conversador(a): habla mucho, en el escritorio y en la cafetería', focused: 'Concentrado(a): casi no se para del escritorio', anxious: 'Ansioso(a): muchas dudas, café seguido', calm: 'Tranquilo(a): se toma sus pausas, sin apuro' }, traits: { chatty: '{g:conversadora|conversador}', focused: '{g:concentrada|concentrado}', anxious: '{g:ansiosa|ansioso}', calm: '{g:tranquila|tranquilo}' }, pickColor: 'Elige un color', moreColors: 'Otro color…',
       random: '🎲 Al azar', reset: '↺ Volver al original', randomTitle: 'Al azar', resetTitle: 'Volver al original', role: 'rol: {role}', you: 'eres tú', visitor: 'de visita', visitorHint: 'No tiene escritorio: sube por el ascensor cuando hay trabajo suyo y se va al terminar', preview: 'Vista previa de {name}', of: '{label} de {name}',
       saved: 'Listo: el equipo ya luce así en la oficina.',
     },

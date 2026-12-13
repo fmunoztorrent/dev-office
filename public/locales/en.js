@@ -7,7 +7,7 @@ export default {
     titles: { manager: 'Manager', frontend: 'Frontend', backend: 'Backend', qa: 'QA', devops: 'DevOps/SRE', security: 'Security', sme: 'Expert in {skill}' },
   },
   needs: { social: 'Social', coffee: 'Coffee', bladder: 'Bathroom', dream: 'Imagination', doubt: 'Doubts' },
-  dream: { unicorn: 'a unicorn', rainbow: 'a rainbow', skull: 'a skull', pizza: 'pizza' },
+  dream: { skull: 'a skull', pizza: 'pizza' },
   phase: {
     historia: 'Story', criterios: 'Criteria', prioriza: 'Prioritize', acepta: 'Accept', rechaza: 'Reject', analiza: 'Analyze',
     investiga: 'Research', requisitos: 'Requirements', planifica: 'Plan', asigna: 'Assign', desbloquea: 'Unblock', release: 'Release',
@@ -114,8 +114,6 @@ export default {
     answers: ["Keep it simple, we'll refactor later 👍", "Send me the PR and I'll look 🔍", 'Follow the ADR we agreed on 📐', 'Yes, but add a test 🧪', "Split it, it's going to grow ♻️", "Let's pair for 5 minutes 👥"],
     thanks: ['Thanks! 🙌', 'On it 💪', 'Perfect 👌', 'You saved me! 😅'],
     dreamLines: {
-      unicorn: ['An onboarding with unicorns! 🦄', 'A unicorn on the 404 page? 🦄✨', 'Picture it: the logo… with a horn! 🦄'],
-      rainbow: ['What if the button were a rainbow? 🌈', 'A rainbow gradient in the header 🌈', 'More color! 🌈✨'],
       skull: ['I dream of stack traces 💀', 'What if they deleted production? 💀', 'That bug is coming back… 💀', 'A flaky test is haunting me 💀'],
       pizza: ['A pizza for every approved PR… 🍕', 'Shall we order pizza? 🍕', 'Pizza and deploy: the perfect combo 🍕', 'Mmm… pepperoni 🤤🍕'],
     },
@@ -833,7 +831,7 @@ export default {
       roster: 'The team', who: 'Who they are', looks: 'How they look',
       hint: 'How the characters of this office look and what they are called. Each one still stands for its role (QA, backend…).',
       character: 'Character', name: 'Name', title: 'Title', shirt: 'Shirt', pants: 'Pants', hair: 'Hair', skin: 'Skin', long: 'Long hair', beard: 'Beard', glasses: 'Glasses',
-      sex: 'Sex', style: 'Style', styles: { normal: 'Normal', concise: 'Concise: straight to the point', explanatory: 'Explanatory: the why, with examples', teacher: 'Teacher: step by step, to learn', formal: 'Formal: like a report' }, export: '⬇ Export', exportTitle: 'Download {name} as JSON, to share them', import: '⬆ Import', importTitle: 'Bring a character from a JSON file into this role', imported: 'Done: {name} imported (Save to keep it).', sexes: { f: 'Female', m: 'Male' }, personality: 'Personality', personalities: { chatty: 'Chatty: talks a lot, at the desk and at the café', focused: 'Focused: barely leaves the desk', anxious: 'Anxious: many doubts, coffee often', calm: 'Calm: takes breaks, no rush', dreamer: 'Dreamer: daydreams while working' }, traits: { chatty: 'chatty', focused: 'focused', anxious: 'anxious', calm: 'calm', dreamer: 'dreamer' }, pickColor: 'Pick a color', moreColors: 'Other color…',
+      sex: 'Sex', style: 'Style', styles: { normal: 'Normal', concise: 'Concise: straight to the point', explanatory: 'Explanatory: the why, with examples', teacher: 'Teacher: step by step, to learn', formal: 'Formal: like a report' }, export: '⬇ Export', exportTitle: 'Download {name} as JSON, to share them', import: '⬆ Import', importTitle: 'Bring a character from a JSON file into this role', imported: 'Done: {name} imported (Save to keep it).', sexes: { f: 'Female', m: 'Male' }, personality: 'Personality', personalities: { chatty: 'Chatty: talks a lot, at the desk and at the café', focused: 'Focused: barely leaves the desk', anxious: 'Anxious: many doubts, coffee often', calm: 'Calm: takes breaks, no rush' }, traits: { chatty: 'chatty', focused: 'focused', anxious: 'anxious', calm: 'calm' }, pickColor: 'Pick a color', moreColors: 'Other color…',
       random: '🎲 Random', reset: '↺ Back to the original', randomTitle: 'Random', resetTitle: 'Back to the original', role: 'role: {role}', you: "that's you", visitor: 'visiting', visitorHint: 'No desk of their own: comes up by the elevator when there is work for them and leaves when it is done', preview: 'Preview of {name}', of: '{label} of {name}',
       saved: 'Done: the team now looks like this in the office.',
     },

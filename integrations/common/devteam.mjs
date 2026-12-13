@@ -64,6 +64,9 @@ export const HARNESS_IDS = Object.keys(HARNESSES);
 export const harnessId = (h) => ({ claude: 'claude-code', 'claude-code': 'claude-code', pi: 'pi', opencode: 'opencode', codex: 'codex' }[String(h || '').toLowerCase()] || null);
 
 const clip = (s, n) => { s = String(s ?? '').trim(); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
+// A retired role, by its name or an alias ('po', 'analista', 'designer', 'tech-lead'…): an agent's report of it
+// goes to whoever does that work now (normRole), but a character of it no longer exists (a saved look of it is dropped).
+export const isRetired = (r) => { const k = String(r ?? '').toLowerCase().trim(); return !!(RETIRED[k] || RETIRED[ROLE_ALIASES[k]]); };
 export const normRole = (r) => { const k = String(r ?? '').toLowerCase().trim(); return ALL_ROLES.includes(k) ? k : canon(RETIRED[k] ? k : ROLE_ALIASES[k]) || null; };
 // The PO is the user (they give the orders and decide what gets done): an agent never plays it.
 // What an agent would do as PO, analyst or tech lead is the orchestrator's or the worker's (RETIRED).

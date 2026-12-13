@@ -6,7 +6,7 @@
 
 import {
   createSim, W, H, LEFT, WORLD_W, SPOT, PLANTS, STATUS_ICON, PHASE_COLOR, phaseInfo, onBoard, tvChannel,
-  DREAMS, DREAM_PALETTE, rainbowPixels, CAFE, DINING, DINING_SEATS, PARTITION, RACK, EXTINGUISHER, daylight,
+  DREAMS, DREAM_PALETTE, CAFE, DINING, DINING_SEATS, PARTITION, RACK, EXTINGUISHER, daylight,
   BOARD, EASEL, CLOCK, GLASS, TV, SOFA, ALARM, SIGN, HOT_DESKS, TEAM, BATHROOM, HALL, OFFICE_DOOR, ELEVATOR, gait, screenLines, screenMode,
 } from './sim.js';
 import { outdoor, lightning, colorHex, weatherIcon } from './sky.js';
@@ -25,10 +25,6 @@ const shade = (hex, k = 0.6) => `#${[1, 3, 5].map((i) => Math.round(parseInt(hex
 const FONT = '"VT323", ui-monospace, monospace';
 const EMOJI = 'system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
 const rgbOf = (hex) => { const n = parseInt(hex.slice(1), 16); return `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`; };
-const hslRgb = (h, s, l) => {
-  const f = (n) => { const k = (n + h / 30) % 12; const a = s * Math.min(l, 1 - l); return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); };
-  return `${f(0)},${f(8)},${f(4)}`;
-};
 
 // ---------------------------------------------------------------- the canvas renderer
 //
@@ -1065,8 +1061,7 @@ export function createCanvasRenderer(host) {
     ctx.globalAlpha = 1;
   }
 
-  // What they imagine: a glowing thought cloud (unicorn, rainbow, skull or pizza).
-  const RAINBOW = rainbowPixels(9);
+  // What they imagine: a glowing thought cloud (a skull or a pizza).
   const BLOBS = [[-28, 4, 18], [-10, -10, 20], [12, -12, 20], [30, 2, 18], [8, 10, 18], [-14, 12, 16]];
   function drawDream(a, now) {
     const d = a.dream;
@@ -1077,7 +1072,7 @@ export function createCanvasRenderer(host) {
     const k = Math.min(1, (now - d.start) / 350, (d.until - now) / 400); // fades in and out
     if (k <= 0) return;
     const cx = Math.max(LEFT + 52, Math.min(W - 52, x + 62)), cy = Math.max(46, head - 34 + Math.sin(now / 400) * 3);
-    const rgb = d.kind === 'rainbow' ? hslRgb((now / 6) % 360, 0.9, 0.6) : rgbOf(info.glow);
+    const rgb = rgbOf(info.glow);
     // glow: a faint halo that breathes behind the cloud
     const pulse = 0.92 + 0.08 * Math.sin(now / 420);
     ctx.globalCompositeOperation = 'screen';
@@ -1094,10 +1089,10 @@ export function createCanvasRenderer(host) {
     ctx.fillStyle = info.cloud;
     blob(x + 12, head - 2, 3); blob(x + 24, head - 12, 5);
     for (const [bx, by, r] of BLOBS) blob(cx + bx, cy + by, r);
-    if (info.sprite) {
+    {
       const U = 4; // a bit bigger than the characters: it is a dream
       const sp = info.sprite;
-      const hop = d.kind === 'unicorn' ? Math.abs(Math.sin(now / 160)) * 3 : d.kind === 'skull' ? Math.sin(now / 90) * 1.2 : Math.sin(now / 300) * 2;
+      const hop = d.kind === 'skull' ? Math.sin(now / 90) * 1.2 : Math.sin(now / 300) * 2;
       const ox = cx - (sp[0].length * U) / 2 + (d.kind === 'skull' ? Math.sin(now / 47) : 0), oy = cy - (sp.length * U) / 2 - hop;
       sp.forEach((row, ry) => [...row].forEach((ch, rx) => { if (ch !== '.') R(ox + rx * U, oy + ry * U, U, U, DREAM_PALETTE[ch]); }));
       if (d.kind === 'skull') { // glowing eyes
@@ -1105,10 +1100,6 @@ export function createCanvasRenderer(host) {
         for (const ex of [3.5, 9.5]) glow(ox + ex * U, oy + 4 * U, 6, '160,108,255', 0.45 * k);
         ctx.globalCompositeOperation = 'source-over';
       }
-    } else {
-      const ox = cx, oy = cy + 12;
-      for (const [dx, dy, col] of RAINBOW) R(ox + dx * P, oy + dy * P, P, P, col);
-      for (const ex of [-9, 9]) { R(ox + ex * P - 7, oy - 2, 14, 6, '#e9ecf5'); R(ox + ex * P - 4, oy - 6, 8, 5, '#e9ecf5'); }
     }
     ctx.globalAlpha = 1;
   }

@@ -19,9 +19,9 @@ test('⚙ Personajes: se validan, se guardan y se aplican en caliente', async ()
     assert.deepEqual(r.body.office.appearance, {});
     assert.equal(r.body.office.file, ':memory:');
 
-    r = await call(server.url, 'PUT', '/v1/settings', { appearance: { qa: { name: 'Andrea', shirt: '#AA3344', glasses: true }, arquitecto: { title: 'Arquitecto' } } });
+    r = await call(server.url, 'PUT', '/v1/settings', { appearance: { qa: { name: 'Andrea', shirt: '#AA3344', glasses: true }, be: { title: 'Arquitecto' }, arquitecto: { title: 'Tech lead' } } });
     assert.equal(r.status, 200, r.body.error);
-    assert.deepEqual(server.store.getAppearance(), { qa: { name: 'Andrea', shirt: '#aa3344', glasses: true }, backend: { title: 'Arquitecto' } }); // the architect (the TL) is the backend now
+    assert.deepEqual(server.store.getAppearance(), { qa: { name: 'Andrea', shirt: '#aa3344', glasses: true }, backend: { title: 'Arquitecto' } }); // an alias goes to its role; a retired role (the architect, the TL) is ignored
     await new Promise((res) => setTimeout(res, 50));
     assert.equal(live.at(-1).qa.name, 'Andrea'); // open interfaces see it instantly
     assert.equal((await call(server.url, 'GET', '/v1/state')).body.appearance.backend.title, 'Arquitecto');
@@ -34,7 +34,7 @@ test('⚙ Personajes: se validan, se guardan y se aplican en caliente', async ()
     assert.equal(server.store.getAppearance().qa.name, 'Andrea');
 
     // null = back to the original
-    await call(server.url, 'PUT', '/v1/settings', { appearance: { qa: null, tl: null } });
+    await call(server.url, 'PUT', '/v1/settings', { appearance: { qa: null, backend: null } });
     assert.deepEqual(server.store.getAppearance(), {});
 
     // a foreign website cannot change anything (nor register agents)

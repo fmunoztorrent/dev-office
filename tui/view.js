@@ -2,7 +2,7 @@
 // framebuffer: the terminal is one more renderer of the same scene as the browser's canvas.
 // The 960×600 world is scaled to the available pixels; the text goes in cells on top.
 
-import { W, H, LEFT, WORLD_W, BATHROOM, HALL, OFFICE_DOOR, ELEVATOR, TEAM, personOf, SPOT, BOARD, PLANTS, STATUS_ICON, PHASE_COLOR, phaseInfo, DREAMS, DREAM_PALETTE, RAINBOW_COLORS, rainbowPixels, CAFE, DINING, DINING_SEATS, PARTITION, RACK, EXTINGUISHER, daylight, GLASS, EASEL, CLOCK, TV, SOFA, ALARM, SIGN, tvChannel, HOT_DESKS, gait, screenLines, screenMode, expertPerson } from '../public/sim.js';
+import { W, H, LEFT, WORLD_W, BATHROOM, HALL, OFFICE_DOOR, ELEVATOR, TEAM, personOf, SPOT, BOARD, PLANTS, STATUS_ICON, PHASE_COLOR, phaseInfo, DREAMS, DREAM_PALETTE, CAFE, DINING, DINING_SEATS, PARTITION, RACK, EXTINGUISHER, daylight, GLASS, EASEL, CLOCK, TV, SOFA, ALARM, SIGN, tvChannel, HOT_DESKS, gait, screenLines, screenMode, expertPerson } from '../public/sim.js';
 import { outdoor, lightning, weatherIcon } from '../public/sky.js';
 import { buildScene } from '../public/scene.js';
 import { hex, mix, fit, wrap, strWidth } from './screen.js';
@@ -601,8 +601,7 @@ function drawPerson(g, a, scene, model, now) {
   }
 }
 
-// What they imagine: a glowing cloud with its pixel art (unicorn, rainbow, skull or pizza).
-const RAINBOW_SMALL = rainbowPixels(6);
+// What they imagine: a glowing cloud with its pixel art (a skull or a pizza).
 function drawDream(g, a, now) {
   const d = a.dream;
   if (!d || now > d.until || now < d.start + 150 || a.hidden) return;
@@ -612,22 +611,21 @@ function drawDream(g, a, now) {
   const head = a.seated || a.perch ? Y(a.y - 14) - 6 : Y(a.y) - 10;
   const big = g.s >= 0.14;
   const sprite = info.sprite;
-  const w = sprite ? sprite[0].length : 13, h = sprite ? sprite.length : 7;
+  const w = sprite[0].length, h = sprite.length;
   const x0 = Math.min(L.ox + L.pw - w - 3, x + 4), y0 = Math.max(L.oy + 1, head - h - 4);
   if (!big) { // small terminal: the dream as an emoji, next to the head
     const col = Math.min(L.ox + L.pw - 3, x + 2);
     scr.text(col, Math.max(1, Math.floor(head / 2) - 2), info.emoji, C.white, -1, L.ox + L.pw - col);
     return;
   }
-  // glow around the cloud (the rainbow changes color)
-  const glowColor = hex(d.kind === 'rainbow' ? RAINBOW_COLORS[Math.floor(now / 300) % RAINBOW_COLORS.length] : info.glow);
+  // glow around the cloud
+  const glowColor = hex(info.glow);
   const cx = (x0 + w / 2 - L.ox) / g.s + LEFT, cy = (y0 + h / 2 - L.oy) / g.s;
   g.tint(cx, cy, (w + 8) / g.s * 0.75, glowColor, 0.28 + 0.04 * Math.sin(now / 420));
   const cloud = hex(info.cloud);
   scr.rect(x0 - 1, y0 - 1, w + 2, h + 2, cloud); // the cloud
   scr.pset(x0 - 2, y0 + h - 1, cloud); scr.pset(x0 - 3, y0 + h + 1, cloud); // little bubbles towards the head
-  if (sprite) sprite.forEach((row, ry) => [...row].forEach((ch, rx) => { if (ch !== '.') scr.pset(x0 + rx, y0 + ry, hex(DREAM_PALETTE[ch])); }));
-  else for (const [dx, dy, col] of RAINBOW_SMALL) scr.pset(x0 + 6 + dx, y0 + 6 + dy, hex(col));
+  sprite.forEach((row, ry) => [...row].forEach((ch, rx) => { if (ch !== '.') scr.pset(x0 + rx, y0 + ry, hex(DREAM_PALETTE[ch])); }));
 }
 
 /** Light: at night the color barely cools down (the lights stay on) and the neon, the monitors,

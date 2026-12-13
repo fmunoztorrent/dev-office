@@ -2,7 +2,7 @@
 
 import { t } from '../public/i18n.js';
 import { humanizeCommand, humanizeTool, myToolOf } from './humanize.js';
-import { TEXT_RULES, VISITOR_ROLES, ROLE_IDS, RETIRED, normRole as libNormRole } from '../integrations/common/devteam.mjs';
+import { TEXT_RULES, VISITOR_ROLES, ROLE_IDS, RETIRED, isRetired, normRole as libNormRole } from '../integrations/common/devteam.mjs';
 import { KIND_ROLE } from './systems.js';
 
 // The team (the manager, always there, and whoever does the work) and what the retired roles (the PO,
@@ -16,6 +16,7 @@ export const ALL_ROLE_IDS = [...ROLE_IDS, ...VISITOR_ROLES];
 
 
 export const normRole = (r) => libNormRole(r);
+export { isRetired };
 
 // The PO is the user: they give the orders and decide what gets done. An agent never plays it.
 export const AGENT_ROLE_IDS = ALL_ROLE_IDS;

@@ -8,6 +8,8 @@ All notable changes to Dev Team Office. The format follows [Keep a Changelog](ht
 
 - **The team is dynamic, and the manager is the orchestrator.** Marco, the manager, is the only one always in the office: he reads your requests at the whiteboard, hands them out, brings you the agent's questions and asks for your OK. Backend, frontend and QA come up by the elevator when there is work of theirs and leave a few minutes after it ends, so an empty office means nobody is working.
 - **No more product owner, analyst, designer or tech lead.** You give the orders. Their work goes to whoever does it: design to frontend; reviews, git and code searches to backend; the brief's review, exploration and acceptance to the manager. An agent, team file or pipeline that still says `po`, `analyst`, `tl` or `designer` keeps working: `po` and `analyst` are the manager, `tl` is backend, `designer` is frontend. The office team (`join`) no longer brings `ex-explorer`, and `ex-architect` is the manager's.
+- **The retired characters are removed from your settings.** The looks you saved for the product owner, analyst, tech lead or designer are deleted when the office starts, and a settings file that still brings them imports without them (they never replace the manager's, backend's or frontend's).
+- **The dreamer personality is gone**, with its unicorns and rainbows: it was the designer's. A character that had it keeps their role's own personality.
 
 ### Fixed
 

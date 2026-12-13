@@ -100,20 +100,18 @@ export const SEXES = ['f', 'm'];
  * Personality: how fast each need fills up (a factor: < 1, sooner) and what they do about it.
  *   chatty   — talks a lot: chit-chat at the desks and at the café, even if they are technical
  *   focused  — barely leaves the desk: few breaks, no TV, holds on to their doubts
- *   anxious  — many doubts (to the TL's desk), coffee and bathroom often
+ *   anxious  — many doubts (they go to consult the manager), coffee and bathroom often
  *   calm     — takes it easy: coffee breaks and TV, no rush
- *   dreamer  — daydreams (unicorns and rainbows) while they work
  */
 export const PERSONALITIES = {
   chatty: { social: 0.5, coffee: 0.9, doubt: 1, dream: 1.2, breaks: 0.6, chats: true, tv: true },
   focused: { social: 2.2, coffee: 1.3, doubt: 1.5, dream: 1.6, breaks: 2.2, chats: false, tv: false },
   anxious: { social: 1, coffee: 0.75, bladder: 0.7, doubt: 0.5, dream: 0.8, breaks: 0.9, chats: false, tv: true },
   calm: { social: 1.2, coffee: 0.8, doubt: 1.2, dream: 1, breaks: 0.7, chats: false, tv: true },
-  dreamer: { social: 1, coffee: 1, doubt: 1, dream: 0.45, breaks: 1, chats: false, tv: true, dreams: ['unicorn', 'rainbow'] },
 };
 const defaults = (people) => Object.fromEntries(Object.entries(people).map(([id, c]) => {
   const look = Object.fromEntries(APPEARANCE_KEYS.filter((k) => k !== 'title').map((k) => [k, c[k] ?? false]));
-  // the title follows the language and, where the language has it, their sex (Diseñadora / Diseñador)
+  // the title follows the language and, where the language has it, their sex (Ingeniera / Ingeniero)
   Object.defineProperty(look, 'title', { get: () => t(`team.titles.${id}`, { g: people[id]?.sex || c.sex }), enumerable: true });
   return [id, look];
 }));
@@ -276,23 +274,11 @@ export const STATUS_ICON = { working: '💻', thinking: '💭', blocked: '❗', 
 // ------------------------------------------------------------------------------------ dreams
 
 // What they imagine: pixel art drawn by both renderers (each character is a pixel; '.' is
-// transparent). The rainbow is computed (rainbowPixels).
+// transparent).
 export const DREAM_PALETTE = {
   W: '#ffffff', w: '#e9ecf5', k: '#2b2d42', y: '#ffd166', p: '#ff7eb6', v: '#c86bfa', h: '#8d99ae', b: '#7ad7f0',
   s: '#c9ccd6', c: '#d08c45', C: '#9c5a2a', Y: '#ffe8a3', r: '#d62828', g: '#3fb68b',
 };
-export const UNICORN = [
-  '...y.........',
-  '...yy........',
-  '..WWWpv......',
-  '.WkWWpvp.....',
-  'WWWWWWpv.....',
-  '...WWWWWWWWpv',
-  '...WWWWWWWWvp',
-  '...WWWWWWWW.p',
-  '...W.W..W.W..',
-  '...h.h..h.h..',
-];
 export const SKULL = [
   '....WWWWW....',
   '..WWWWWWWWW..',
@@ -318,31 +304,14 @@ export const PIZZA = [
   '.....yy......',
   '.....y.......',
 ];
-export const RAINBOW_COLORS = ['#ef476f', '#ff9f1c', '#ffd166', '#06d6a0', '#118ab2', '#8e7dbe'];
-/** Each dream: its sprite (or null if computed), the cloud's color and the glow's. */
+/** Each dream: its sprite, the cloud's color and the glow's. */
 export const DREAMS = {
-  unicorn: { sprite: UNICORN, cloud: '#cfe2ff', glow: '#ff7eb6', emoji: '🦄' },
-  rainbow: { sprite: null, cloud: '#ffffff', glow: '#ffd166', emoji: '🌈' },
   skull: { sprite: SKULL, cloud: '#3a3550', glow: '#a06cff', emoji: '💀' },
   pizza: { sprite: PIZZA, cloud: '#fff3d6', glow: '#ff9f1c', emoji: '🍕' },
 };
 for (const [kind, d] of Object.entries(DREAMS)) Object.defineProperty(d, 'label', { get: () => t(`dream.${kind}`), enumerable: true });
 // Who dreams of what.
 export const DREAMERS = { qa: ['skull'], backend: ['pizza'], frontend: ['pizza'] };
-
-/** Pixels of a rainbow of radius r (RAINBOW_COLORS bands going inward): [[dx, dy, color]]. */
-export function rainbowPixels(r = 9) {
-  const out = [];
-  const band = Math.max(1, Math.floor(r / (RAINBOW_COLORS.length + 1)));
-  for (let dy = -r; dy <= 0; dy++) {
-    for (let dx = -r; dx <= r; dx++) {
-      const d = Math.sqrt(dx * dx + dy * dy);
-      const i = Math.floor((r - d) / band);
-      if (d <= r && i < RAINBOW_COLORS.length) out.push([dx, dy, RAINBOW_COLORS[i]]);
-    }
-  }
-  return out;
-}
 
 // Phases of the role flow (`phase` event). `anim` decides what the character does.
 // Each phase's name is in the languages (i18n: phase.<id>).
@@ -422,14 +391,14 @@ export function traitsOf(id) {
   const def = PERSONALITIES[DEFAULT_TEAM[id]?.personality] || now;
   const f = (k) => (now[k] ?? 1) / (def[k] ?? 1);
   const own = now !== def;
-  const dreams = DREAMERS[id] || now.dreams;
+  const dreams = DREAMERS[id];
   return {
     ...base,
     social: base.social * f('social'),
     coffee: base.coffee * f('coffee'),
     bladder: base.bladder * f('bladder'),
     doubt: base.doubt ? base.doubt * f('doubt') : 0,
-    dream: base.dream ? base.dream * f('dream') : now.dreams ? 90 : 0,
+    dream: base.dream ? base.dream * f('dream') : 0,
     breaks: 150 * f('breaks'),
     chats: id === 'manager' ? !own || now.chats : own && now.chats, // the manager chats with the team
     tv: TECH.includes(id) ? !own || now.tv : own && now.tv,
@@ -503,7 +472,7 @@ class Agent {
     this.shakeUntil = 0;
     this.handUp = false;
     this.history = [];
-    this.dream = null;     // { kind: 'unicorn' | 'rainbow' | 'skull' | 'pizza', start, until } what they imagine
+    this.dream = null;     // { kind: 'skull' | 'pizza', start, until } what they imagine
     this.scene = null;     // the conversation they are in
     this.perch = false;    // sitting on a chair that is not theirs (having lunch)
     this.hidden = false;   // inside the bathroom
@@ -2188,7 +2157,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
       a.update(dt, now);
       brain(a, dt);
       if (a.seated && a.state === 'working' && random() < dt * 2.2) emit(a.cfg.seat.x + 34, a.cfg.seat.y - 50, 1, 'code', a.cfg.shirt);
-      if (a.dream && random() < dt * 3) emit(a.x + R(-20, 20), a.y - R(90, 130), 1, 'sparkle', a.dream.kind === 'rainbow' ? P(RAINBOW_COLORS) : DREAMS[a.dream.kind].glow);
+      if (a.dream && random() < dt * 3) emit(a.x + R(-20, 20), a.y - R(90, 130), 1, 'sparkle', DREAMS[a.dream.kind].glow);
       // moods from real signals: stressed (errors in a row) sweat, tired (low context) yawn and want coffee
       if (a.stress && now - a.stress.at > STRESS_MS) a.stress = null;
       if (a.stress?.n >= STRESSED && !a.hidden && random() < dt * 0.15) emit(a.x + R(-6, 6), a.y - 72, 1, 'emote', null, '😰');
