@@ -11,6 +11,98 @@ const flag = (w) => /^-/.test(w);
 const firstArg = (args) => args.find((w) => !flag(w));
 const lastArg = (args) => [...args].reverse().find((w) => !flag(w));
 
+// ---------------------------------------------------------------- what it looks for, and where
+// A command is said with its object: «searching for “total” in src», «reading cart.js», never with
+// the name of the program that does it (the command travels apart, in ev.command).
+
+/** A word that names a file (src/cart.js, cart.js): not a ref (HEAD~1), not a bare word (main). */
+const FILEISH = /\.[A-Za-z0-9]{1,6}$|\//;
+const fileIn = (args) => {
+  const f = args.filter((w) => !flag(w) && FILEISH.test(w) && !/^\d/.test(w) && !/\*/.test(w));
+  return f.length ? short(base(f.at(-1)), 30) : '';
+};
+const dirOf = (p) => {
+  const s = String(p || '').replace(/\/+$/, '');
+  if (!s || /^\.{1,2}$/.test(s)) return '';
+  const name = s.split('/').pop();
+  if (/\*/.test(name)) return s.includes('/') ? short(s.slice(0, s.lastIndexOf('/')).split('/').pop(), 30) : ''; // src/*.js is in src
+  return short(name, 30);
+};
+
+/**
+ * A pattern said out loud: the word itself when it is one («total»), and from a regular expression
+ * the words that survive it («renderTalk\|function talk» → renderTalk, function).
+ */
+function wordsOf(pattern) {
+  const p = String(pattern ?? '').trim();
+  if (!p) return [];
+  if (/^[\p{L}\p{N}_.-]+$/u.test(p) && p.length <= 24) return [p];
+  // the words of an expression, without what is only syntax: ^[a-z]+$ has no word in it
+  const found = (p.match(/[\p{L}_][\p{L}\p{N}_.-]{2,}/gu) || [])
+    .filter((w) => (w.match(/[\p{L}\p{N}]/gu) || []).length >= 3 && !/^.\W.$/.test(w));
+  return [...new Set(found)].slice(0, 2);
+}
+const quoted = (words) => words.map((w) => `«${w}»`).join(t('act.or'));
+
+// find's and fd's flags whose next word is a value (-name x, -type f, -e js): not what it looks for.
+const FIND_VALUED = new Set(['-e', '--extension', '-E', '--exclude', '-t', '--type', '-d', '--max-depth', '--min-depth', '-name', '-iname', '-path', '-ipath', '-type', '-maxdepth', '-mindepth', '-newer', '-mtime', '-size', '-perm', '-exec', '-user', '-group']);
+
+// grep's flags whose next word is their value (a pattern, a folder, a type): never the target.
+const VALUED = new Set([
+  '-e', '-f', '-g', '-t', '-A', '-B', '-C', '-m', '-d', '-j', '-E', '-G', '-P', '-T',
+  '--regexp', '--file', '--glob', '--type', '--type-not', '--context', '--after-context', '--before-context',
+  '--max-count', '--include', '--exclude', '--exclude-dir', '--depth', '--ignore-file', '--engine', '--color', '--colour',
+]);
+
+/** What a grep looks for and where: the pattern (its words) and the folder or file it reads. */
+function searchOf(args) {
+  let pattern = '';
+  const paths = [];
+  for (let i = 0; i < args.length; i++) {
+    const w = args[i];
+    if (w === '-e' || w === '--regexp') { pattern ||= args[++i] || ''; continue; }
+    if (/^--[\w-]+=/.test(w)) continue; // --include=*.js brings its own value
+    if (VALUED.has(w)) { i++; continue; }
+    if (flag(w)) continue;
+    if (!pattern) pattern = w; else paths.push(w);
+  }
+  return { words: wordsOf(pattern), where: dirOf(paths.at(-1)) };
+}
+
+/** A search, said with what it looks for and where (no pattern to say: it is the code itself). */
+function searchSaid({ words, where }) {
+  if (!words.length) return where ? t('act.searchCodeIn', { where }) : t('act.searchCode');
+  const one = words.length === 1;
+  const key = one ? (where ? 'act.searchIn' : 'act.search') : where ? 'act.searchAnyIn' : 'act.searchAny';
+  return t(key, one ? { pattern: words[0], where } : { patterns: quoted(words), where });
+}
+
+/** What a find looks for (a name or a glob) and where: fd cart src, find . -name "*.test.js". */
+function findOf(prog, args) {
+  const ni = args.findIndex((w) => /^-(i?name|i?path)$/.test(w));
+  const nameAt = ni >= 0 ? ni + 1 : -1; // the word after -name is the name, not the folder
+  let wanted = nameAt >= 0 ? unquote(args[nameAt] || '') : '';
+  // find's folders come first and its expressions after (-type f): past the first flag, a word is a value
+  const stop = prog === 'find' ? args.findIndex((w) => flag(w)) : -1;
+  const rest = (stop < 0 ? args : args.slice(0, stop)).filter((w, i) => !flag(w) && i !== nameAt && !/^\.{1,2}\/?$/.test(w) && !(i > 0 && FIND_VALUED.has(args[i - 1])));
+  if (!wanted && prog !== 'find') wanted = rest.shift() || ''; // fd cart, locate cart: the name comes first
+  return { name: wanted ? short(base(wanted), 24) : '', where: dirOf(rest.at(-1)) };
+}
+
+function findSaid(prog, args) {
+  const { name, where } = findOf(prog, args);
+  if (!name) return where ? t('act.findIn', { where }) : t('act.find');
+  return where ? t('act.findFilesIn', { name: `«${name}»`, where }) : t('act.findFiles', { name: `«${name}»` });
+}
+
+/** The files a command reads (cat, head, sed -n…): one by name, several by the first one and how many. */
+function readSaid(args) {
+  const files = args.filter((w) => !flag(w) && !/^\d+(,\d+)?p$/.test(w) && !/^[+-]?\d+$/.test(w));
+  if (!files.length) return t('act.readSome');
+  const first = short(base(files[0]), 30);
+  return files.length === 1 ? t('act.read', { file: first }) : t('act.readMany', { file: first, n: files.length - 1 });
+}
+
 /** A shell line split into simple commands (by && || ; | and newlines), quotes respected. */
 export function segments(line) {
   const out = [];
@@ -72,6 +164,17 @@ const TEST_RUNNERS = new Set(['vitest', 'jest', 'mocha', 'pytest', 'py.test', 't
 const PKG_MANAGERS = new Set(['npm', 'pnpm', 'yarn', 'bun']);
 const RUNTIMES = new Set(['node', 'python', 'python3', 'ruby', 'tsx', 'ts-node', 'deno', 'bash', 'sh', 'zsh', 'perl', 'php']);
 const AGENT_CLIS = { claude: 'Claude Code', pi: 'Pi', opencode: 'OpenCode', codex: 'Codex', gemini: 'Gemini' };
+const LINTERS = new Set(['eslint', 'biome', 'ruff', 'flake8', 'pylint', 'rubocop', 'golangci-lint', 'shellcheck']);
+const FORMATTERS = new Set(['prettier', 'black', 'gofmt', 'rustfmt']);
+const SEARCHERS = new Set(['grep', 'rg', 'ag', 'ack', 'egrep']);
+const CONTAINER_CLIS = new Set(['docker', 'podman', 'docker-compose', 'kubectl', 'helm']);
+const INFRA_CLIS = new Set(['terraform', 'pulumi', 'ansible', 'aws', 'gcloud', 'az', 'fly', 'flyctl', 'vercel', 'netlify', 'wrangler', 'heroku']);
+const DB_CLIS = new Set(['psql', 'mysql', 'sqlite3', 'redis-cli', 'mongo', 'mongosh', 'prisma']);
+// What a container CLI is asked to do, said in words (anything else: working with containers).
+const CONTAINERS = {
+  build: 'act.image', up: 'act.containersUp', start: 'act.containersUp', down: 'act.containersDown', stop: 'act.containersDown',
+  ps: 'act.containersPs', logs: 'act.logs', exec: 'act.containerShell',
+};
 
 const testsOf = (args) => {
   const target = args.find((w) => !flag(w) && /test|spec|\.(js|ts|mjs|py|rb|go)$/.test(w) && !/^(test|run)$/.test(w));
@@ -95,16 +198,24 @@ function git(args) {
   const [sub, ...rest] = a;
   switch (sub) {
     case 'status': return t('act.gitStatus');
-    case 'diff': return t('act.gitDiff');
-    case 'log': case 'shortlog': case 'reflog': return t('act.gitLog');
+    case 'diff': { const f = fileIn(rest); return f ? t('act.gitDiffFile', { file: f }) : t('act.gitDiff'); }
+    case 'log': case 'shortlog': case 'reflog': { const f = fileIn(rest); return f ? t('act.gitLogFile', { file: f }) : t('act.gitLog'); }
     case 'show': case 'blame': return t('act.gitShow');
-    case 'add': return t('act.gitAdd');
+    case 'add': {
+      const files = rest.filter((w) => !flag(w) && FILEISH.test(w) && !/^\d/.test(w));
+      if (files.length > 1) return t('act.gitAddMany', { n: files.length });
+      const f = fileIn(rest);
+      return f ? t('act.gitAddFile', { file: f }) : t('act.gitAdd');
+    }
     case 'commit': {
       const i = rest.findIndex((w) => w === '-m' || w === '--message' || /^-[a-z]*m$/.test(w));
       const msg = i >= 0 ? rest[i + 1] : (rest.find((w) => /^--message=/.test(w)) || '').replace(/^--message=/, '');
       return msg ? t('act.gitCommit', { msg: short(unquote(msg).split('\n')[0], 50) }) : t('act.gitCommitPlain');
     }
-    case 'push': return t('act.gitPush');
+    case 'push': {
+      const ref = rest.filter((w) => !flag(w) && !/^(origin|upstream)$/.test(w)).at(-1);
+      return ref ? t('act.gitPushBranch', { branch: short(ref, 30) }) : t('act.gitPush');
+    }
     case 'pull': case 'fetch': return t('act.gitPull');
     case 'checkout': case 'switch': { const ref = lastArg(rest); return ref ? t('act.gitCheckout', { ref: short(ref, 30) }) : t('act.gitBranch'); }
     case 'branch': return t('act.gitBranch');
@@ -138,7 +249,7 @@ function say({ prog, args }) {
     if (sub === 'publish') return t('act.publish');
     if (sub === 'audit') return t('act.audit');
     if (sub === 'exec' || sub === 'x') return say(command(args.slice(1).join(' ')));
-    return prog === 'npm' ? t('act.tool', { prog }) : script(sub, args.slice(1)); // yarn dev, pnpm build
+    return prog === 'npm' ? t('act.pkgs') : script(sub, args.slice(1)); // yarn dev, pnpm build
   }
   if (TEST_RUNNERS.has(prog)) return testsOf(args);
   if (prog === 'go' || prog === 'cargo' || prog === 'deno' || prog === 'dotnet' || prog === 'mvn' || prog === 'gradle' || prog === 'mix') {
@@ -151,25 +262,24 @@ function say({ prog, args }) {
   }
   if (prog === 'node' && args.includes('--test')) return testsOf(args.filter((w) => w !== '--test'));
   if (prog === 'tsc') return t('act.typecheck');
-  if (['eslint', 'biome', 'ruff', 'flake8', 'pylint', 'rubocop', 'golangci-lint', 'shellcheck'].includes(prog)) return t('act.lint');
-  if (['prettier', 'black', 'gofmt', 'rustfmt'].includes(prog)) return t('act.format');
+  if (LINTERS.has(prog)) return t('act.lint');
+  if (FORMATTERS.has(prog)) return t('act.format');
   if (['vite', 'next', 'nuxt', 'astro', 'webpack', 'parcel', 'esbuild', 'rollup', 'tsup'].includes(prog)) return sub === 'build' || prog === 'esbuild' || prog === 'rollup' || prog === 'tsup' ? t('act.build') : t('act.dev');
   if (['ls', 'tree', 'exa', 'eza', 'dir'].includes(prog)) { const d = firstArg(args); return d && d !== '.' ? t('act.listIn', { dir: short(base(d), 30) }) : t('act.list'); }
-  if (['find', 'fd', 'locate'].includes(prog)) return t('act.find');
-  if (['cat', 'head', 'tail', 'less', 'more', 'bat', 'nl', 'view'].includes(prog) || (prog === 'sed' && args.includes('-n'))) {
-    const f = lastArg(args.filter((w) => !/^\d+(,\d+)?p$/.test(w)));
-    return f ? t('act.read', { file: short(base(f), 30) }) : t('act.readSome');
-  }
-  if (['grep', 'rg', 'ag', 'ack', 'egrep'].includes(prog)) {
-    const pat = args.find((w, i) => !flag(w) && !(i > 0 && /^-(e|f|g|t|A|B|C|m)$/.test(args[i - 1])));
-    // a word is worth saying («total»); a regular expression is not (it reads like code)
-    return pat && !/[\\|^$[\]{}*+?]/.test(pat) && pat.length <= 24 ? t('act.search', { pattern: pat }) : pat ? t('act.searchCode') : t('act.find');
-  }
+  if (['find', 'fd', 'locate'].includes(prog)) return findSaid(prog, args);
+  if (['cat', 'head', 'tail', 'less', 'more', 'bat', 'nl', 'view'].includes(prog) || (prog === 'sed' && args.includes('-n'))) return readSaid(args);
+  if (SEARCHERS.has(prog)) return searchSaid(searchOf(args));
   if (prog === 'sed' || prog === 'awk' || prog === 'perl') return t('act.editText');
   if (prog === 'mkdir') return t('act.mkdir', { dir: short(base(lastArg(args) || ''), 30) });
   if (['rm', 'rmdir', 'trash', 'unlink'].includes(prog)) return t('act.remove', { file: short(base(lastArg(args) || ''), 30) });
-  if (prog === 'mv') return t('act.move', { file: short(base(firstArg(args) || ''), 30) });
-  if (prog === 'cp' || prog === 'rsync' || prog === 'scp') return t('act.copy', { file: short(base(firstArg(args) || ''), 30) });
+  if (prog === 'mv' || prog === 'cp') {
+    const files = args.filter((w) => !flag(w));
+    const file = short(base(files[0] || ''), 30);
+    const to = files.length > 1 ? short(base(files.at(-1)), 24) : ''; // mv a b: b is where it goes
+    if (prog === 'mv') return to ? t('act.moveTo', { file, to }) : t('act.move', { file });
+    return to ? t('act.copyTo', { file, to }) : t('act.copy', { file });
+  }
+  if (prog === 'rsync' || prog === 'scp') return t('act.copy', { file: short(base(firstArg(args) || ''), 30) });
   if (prog === 'touch') return t('act.touch', { file: short(base(lastArg(args) || ''), 30) });
   if (prog === 'ln') return t('act.link');
   if (prog === 'chmod' || prog === 'chown') return t('act.chmod', { file: short(base(lastArg(args) || ''), 30) });
@@ -178,12 +288,18 @@ function say({ prog, args }) {
     try { return t('act.fetch', { host: new URL(url).host }); } catch { return t('act.web'); }
   }
   if (RUNTIMES.has(prog)) {
+    if (args.some((w) => /^(pytest|unittest|nose2?)$/.test(w))) return testsOf(args.filter((w) => !/^(pytest|unittest|nose2?)$/.test(w)));
     if (args.some((w) => ['-e', '-c', '--eval', '-p', '--print'].includes(w))) return t('act.snippet');
     const f = firstArg(args.filter((w) => w !== 'run'));
     return f ? t('act.run', { file: short(base(f), 30) }) : t('act.snippet');
   }
   if (/\.(sh|py|js|mjs|ts|rb)$/.test(prog) || prog.startsWith('./')) return t('act.run', { file: short(prog, 30) });
-  if (['docker', 'podman', 'docker-compose', 'kubectl', 'helm'].includes(prog)) return t('act.containers');
+  if (CONTAINER_CLIS.has(prog)) {
+    const action = sub === 'compose' || prog === 'docker-compose' ? args[1] : sub;
+    return t(CONTAINERS[action] || (prog === 'kubectl' || prog === 'helm' ? 'act.cluster' : 'act.containers'));
+  }
+  if (INFRA_CLIS.has(prog)) return t({ plan: 'act.infraPlan', apply: 'act.infraApply' }[sub] || 'act.infra');
+  if (DB_CLIS.has(prog)) return t('act.db');
   if (['make', 'just', 'task', 'rake'].includes(prog)) { const target = firstArg(args); return target ? t('act.make', { target: short(target, 24) }) : t('act.build'); }
   if (['brew', 'apt', 'apt-get', 'dnf', 'yum', 'pacman', 'pip', 'pip3', 'pipx', 'gem', 'uv', 'poetry', 'composer'].includes(prog)) return t('act.install');
   if (['kill', 'pkill', 'killall'].includes(prog)) return t('act.kill');
@@ -191,7 +307,10 @@ function say({ prog, args }) {
   if (prog === 'sleep' || prog === 'wait') return t('act.sleep');
   if (prog === 'echo' || prog === 'printf') return t('act.echo');
   if (['which', 'type', 'whereis', 'printenv', 'uname', 'whoami', 'hostname', 'date', 'pwd'].includes(prog)) return t('act.env');
-  if (['wc', 'sort', 'uniq', 'jq', 'yq', 'cut', 'tr', 'xargs', 'diff', 'cmp', 'md5', 'shasum'].includes(prog)) return t('act.process');
+  if (['wc', 'sort', 'uniq', 'jq', 'yq', 'cut', 'tr', 'xargs', 'diff', 'cmp', 'md5', 'shasum'].includes(prog)) {
+    const f = fileIn(args);
+    return f ? t('act.processFile', { file: f }) : t('act.process');
+  }
   if (prog === 'open' || prog === 'xdg-open') return t('act.open', { file: short(base(firstArg(args) || ''), 30) });
   if (['tar', 'zip', 'unzip', 'gzip', 'gunzip'].includes(prog)) return t('act.archive');
   if (['du', 'df'].includes(prog)) return t('act.disk');
@@ -199,7 +318,9 @@ function say({ prog, args }) {
   if (prog === 'herdr' || prog === 'tmux') return t('act.panes');
   if (prog === 'dev-team-office') return t('act.office');
   if (AGENT_CLIS[prog]) return t('act.agent', { agent: AGENT_CLIS[prog] });
-  return t('act.other', { prog: short(prog, 24) });
+  // a tool of its own, one the office does not know by name: what it is doing, and to what
+  const f = fileIn(args);
+  return f ? t('act.otherOn', { file: f }) : t('act.other');
 }
 
 /** A whole shell line, in words: its first command that does something (cd, export… do not count). */
@@ -242,11 +363,11 @@ function commandBadge({ prog, args }) {
   const sub = args[0];
   if (prog === 'git') {
     const a = args.filter((w) => !flag(w));
-    return { commit: tag('💾', 'commit'), push: tag('🚀', 'push'), pull: tag('⬇️', 'pull'), fetch: tag('⬇️', 'fetch'), merge: tag('🔀', 'merge'), rebase: tag('🔀', 'rebase'), diff: tag('🌿', 'diff'), log: tag('🌿', 'log'), status: tag('🌿', 'status') }[a[0]] || tag('🌿', 'git');
+    return { commit: tag('💾', 'commit'), push: tag('🚀', 'push'), pull: tag('⬇️', 'pull'), fetch: tag('⬇️', 'fetch'), merge: tag('🔀', 'merge'), rebase: tag('🔀', 'rebase'), diff: tag('🌿', 'diff'), log: tag('🌿', 'log'), status: tag('🌿', 'status') }[a[0]] || tag('🌿', t('badge.repo'));
   }
-  if (prog === 'gh') return tag('🐙', sub || 'gh');
-  if (['npx', 'bunx'].includes(prog)) return commandBadge(command(args.filter((w) => !flag(w) || w === '--test').join(' ')));
-  const isTest = TEST_RUNNERS.has(prog) || (prog === 'node' && args.includes('--test')) || ((PKG_MANAGERS.has(prog) || ['go', 'cargo', 'deno', 'dotnet', 'mvn', 'gradle', 'mix'].includes(prog)) && (/^t(est)?$/.test(sub || '') || (sub === 'run' && /^test/.test(args[1] || ''))));
+  if (prog === 'gh') return tag('🐙', { pr: 'PR', run: 'CI', issue: 'issues', release: 'release' }[sub] || t('badge.github'));
+  if (['npx', 'bunx'].includes(prog) || (prog === 'pnpm' && sub === 'dlx')) return commandBadge(command(args.filter((_, i) => !(prog === 'pnpm' && i === 0)).filter((w) => !flag(w) || w === '--test').join(' ')));
+  const isTest = (RUNTIMES.has(prog) && args.some((w) => /^(pytest|unittest|nose2?)$/.test(w))) || TEST_RUNNERS.has(prog) || (prog === 'node' && args.includes('--test')) || ((PKG_MANAGERS.has(prog) || ['go', 'cargo', 'deno', 'dotnet', 'mvn', 'gradle', 'mix'].includes(prog)) && (/^t(est)?$/.test(sub || '') || (sub === 'run' && /^test/.test(args[1] || ''))));
   if (isTest) return tag('🧪', 'tests');
   if (PKG_MANAGERS.has(prog) || ['brew', 'apt', 'apt-get', 'pip', 'pip3', 'pipx', 'uv', 'poetry', 'gem', 'composer'].includes(prog)) {
     if (!sub || ['install', 'i', 'ci', 'add', 'uninstall', 'remove', 'rm'].includes(sub) || !PKG_MANAGERS.has(prog)) return tag('📦', 'deps');
@@ -256,17 +377,23 @@ function commandBadge({ prog, args }) {
     if (/^(lint|check|format|fmt|typecheck|types)/.test(name)) return tag('🧹', name);
     return tag('▶️', name || prog);
   }
-  if (['build', 'compile', 'package'].includes(sub) || ['tsc', 'webpack', 'esbuild', 'rollup', 'tsup', 'make'].includes(prog)) return tag('🔨', prog === 'make' && sub ? sub : 'build');
-  if (['eslint', 'biome', 'ruff', 'flake8', 'pylint', 'rubocop', 'golangci-lint', 'shellcheck', 'prettier', 'black', 'gofmt', 'rustfmt'].includes(prog)) return tag('🧹', prog);
-  if (['grep', 'rg', 'ag', 'ack', 'find', 'fd'].includes(prog)) return tag('🔍', prog);
-  if (['cat', 'head', 'tail', 'less', 'bat', 'ls', 'tree'].includes(prog) || (prog === 'sed' && args.includes('-n'))) { const f = lastArg(args.filter((w) => !/^\d+(,\d+)?p$/.test(w))); return tag('📖', f ? base(f) : prog); }
+  if (prog === 'tsc') return tag('🧹', t('badge.types'));
+  if (['build', 'compile', 'package'].includes(sub) || ['webpack', 'esbuild', 'rollup', 'tsup', 'make'].includes(prog)) return tag('🔨', prog === 'make' && sub ? sub : 'build');
+  if (['eslint', 'biome', 'ruff', 'flake8', 'pylint', 'rubocop', 'golangci-lint', 'shellcheck'].includes(prog)) return tag('🧹', t('badge.lint'));
+  if (['prettier', 'black', 'gofmt', 'rustfmt'].includes(prog)) return tag('🧹', t('badge.format'));
+  if (SEARCHERS.has(prog)) { const { words } = searchOf(args); return tag('🔍', words[0] || t('badge.search')); }
+  if (['find', 'fd', 'locate'].includes(prog)) { const { name } = findOf(prog, args); return tag('🔍', name || t('badge.files')); }
+  if (['cat', 'head', 'tail', 'less', 'bat', 'nl'].includes(prog) || (prog === 'sed' && args.includes('-n'))) { const f = lastArg(args.filter((w) => !/^\d+(,\d+)?p$/.test(w))); return tag('📖', f ? base(f) : t('badge.files')); }
+  if (['ls', 'tree', 'exa', 'eza'].includes(prog)) { const d = firstArg(args); return tag('📖', d && d !== '.' ? base(d) : t('badge.files')); }
   if (['curl', 'wget', 'http', 'xh'].includes(prog)) { const url = args.find((w) => /^https?:\/\//.test(w)); try { return tag('🌐', new URL(url).host); } catch { return tag('🌐', 'web'); } }
-  if (['docker', 'podman', 'docker-compose', 'kubectl', 'helm', 'terraform'].includes(prog)) return tag('🐳', sub || prog);
-  if (['vite', 'next', 'nuxt', 'astro'].includes(prog)) return tag('▶️', prog);
-  if (RUNTIMES.has(prog)) { const f = firstArg(args.filter((w) => w !== 'run')); return tag('▶️', f ? base(f) : prog); }
-  if (['rm', 'mv', 'cp', 'mkdir', 'touch', 'chmod'].includes(prog)) return tag('🗂', prog);
-  if (['ssh', 'scp', 'rsync'].includes(prog)) return tag('🛰', prog);
-  return tag('⌨️', prog);
+  if (CONTAINER_CLIS.has(prog)) return tag('🐳', t('badge.containers'));
+  if (INFRA_CLIS.has(prog)) return tag('🏗', t('badge.infra'));
+  if (DB_CLIS.has(prog)) return tag('🗄', t('badge.db'));
+  if (['vite', 'next', 'nuxt', 'astro'].includes(prog)) return tag('▶️', 'dev');
+  if (RUNTIMES.has(prog)) { const f = firstArg(args.filter((w) => w !== 'run')); return tag('▶️', f ? base(f) : t('badge.code')); }
+  if (['rm', 'mv', 'cp', 'mkdir', 'touch', 'chmod'].includes(prog)) return tag('🗂', t(`badge.${prog}`));
+  if (['ssh', 'scp', 'rsync'].includes(prog)) return tag('🛰', t('badge.remote'));
+  return tag('⌨️', t('badge.tool'));
 }
 
 /** The badge of a tool with its input: ✏️ cart.js, 🔍 "total", 🧪 tests… (null: nothing to say). */
@@ -289,7 +416,7 @@ export function badgeFor(tool, input = {}) {
   if (/^(task|agent|subagent|subagent_run|subagent_continue)$/.test(tl)) return tag('👥', input.subagent_type || input.agent || t('badge.team'));
   if (BROWSER.test(tl)) return tag('🌐', t('badge.browser'));
   if (/^mcp__/.test(tl)) { const [, server, ...rest] = String(tool).split('__'); return tag('🔌', server === 'dev-team-office' ? rest.join(' ') : server); }
-  return tl ? tag('🛠', tool) : null;
+  return tl ? tag('🛠', t('badge.tool')) : null;
 }
 
 /** A tool with no description of its own (an MCP's, an extension's): its name, in words. */
