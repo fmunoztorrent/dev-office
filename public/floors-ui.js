@@ -15,8 +15,8 @@ import { renderMarkdown } from './markdown.js';
 import { renderImpact, impactQuestions } from './impact-ui.js';
 
 const $ = (id) => document.getElementById(id);
-const KINDS = ['note', 'decision', 'doc', 'term', 'minute', 'skill', 'connector', 'paper'];
-const ICON = { note: '📝', decision: '⚖️', doc: '📘', term: '📖', minute: '🗒️', skill: '🧩', connector: '🔌', paper: '🔬' };
+const KINDS = ['note', 'decision', 'doc', 'term', 'minute', 'skill', 'connector', 'paper', 'article'];
+const ICON = { note: '📝', decision: '⚖️', doc: '📘', term: '📖', minute: '🗒️', skill: '🧩', connector: '🔌', paper: '🔬', article: '📰' };
 
 function el(tag, attrs = {}, ...children) {
   const e = document.createElement(tag);
@@ -281,6 +281,7 @@ export function createArchiveUi({ getOffices = () => [], hhmm = (ts) => new Date
   $('ar-new').onclick = () => edit(null);
   $('ar-ask').onclick = () => ask();
   $('ar-import').onclick = () => importer();
+  $('ar-youtube').onclick = () => youtube();
 
   /** Opens the archive: { kind } shows only that kind, { create: true } a new entry. */
   async function open({ kind = '', create = false } = {}) {
@@ -362,13 +363,16 @@ export function createArchiveUi({ getOffices = () => [], hhmm = (ts) => new Date
       el('p', { class: 'fl-dim' }, [office, e.origin && A('origin', { origin: e.origin }), e.source && A('by', { who: e.source }), A('uses', { n: e.uses }), hhmm(e.updatedAt),
         e.validUntil ? `${A('validUntil')}: ${new Date(e.validUntil).toLocaleDateString()}${expired ? ` (${A('expired')})` : ''}` : null, ...(e.tags || []).map((x) => `#${x}`)].filter(Boolean).join(' · ')),
       e.kind === 'connector' && e.config ? el('pre', { class: 'ar-config' }, e.config.url ? e.config.url : [e.config.command, ...(e.config.args || [])].join(' ')) : null,
+      // an article: its standfirst and the brief of its cover image (marketing can make it)
+      e.kind === 'article' && e.config?.excerpt ? el('p', { class: 'ar-lead' }, e.config.excerpt) : null,
+      e.kind === 'article' && e.config?.imagePrompt ? el('p', { class: 'fl-dim' }, `🎨 ${A('imagePrompt')}: ${e.config.imagePrompt}`) : null,
       e.body ? read : null,
       chunks.length ? el('details', { class: 'ar-index' },
         el('summary', {}, A('index', { n: chunks.length, e: chunks.filter((c) => c.embedded).length })),
         el('ol', {}, chunks.map((c) => el('li', {}, c.heading ? el('b', {}, c.heading) : null, el('span', {}, c.text))))) : null,
     ].filter(Boolean));
     if (e.kind === 'skill' || e.kind === 'connector') installBox(box, e);
-    if (e.kind === 'paper') incorporateBox(box, e);
+    if (e.kind === 'paper' || e.kind === 'article') incorporateBox(box, e);
   }
 
   /**
@@ -378,8 +382,9 @@ export function createArchiveUi({ getOffices = () => [], hhmm = (ts) => new Date
   function incorporateBox(box, e) {
     const list = e.config?.proposals || [];
     const where = (p) => (p.target === 'company' ? `🏛 ${A('toCompany')}` : p.target === 'office' ? `🏢 ${getOffices().find((o) => o.id === p.ref)?.name || p.ref}` : `📁 ${String(p.ref || '').split('/').filter(Boolean).pop()}`);
-    const wrap = el('section', { class: 'ar-install ar-proposals' }, el('h4', {}, A('proposals')));
-    if (!list.length) { wrap.append(el('p', { class: 'fl-dim' }, A('noProposals'))); box.append(wrap); return; }
+    const art = e.kind === 'article';
+    const wrap = el('section', { class: 'ar-install ar-proposals' }, el('h4', {}, A(art ? 'conclusions' : 'proposals')));
+    if (!list.length) { wrap.append(el('p', { class: 'fl-dim' }, A(art ? 'noConclusions' : 'noProposals'))); box.append(wrap); return; }
     const checks = list.map((p) => el('input', { type: 'checkbox', checked: !p.applied, disabled: !!p.applied }));
     const go = el('button', { type: 'button', class: 'btn', disabled: list.every((p) => p.applied) }, A('incorporate'));
     go.onclick = async () => {
@@ -392,7 +397,7 @@ export function createArchiveUi({ getOffices = () => [], hhmm = (ts) => new Date
       $('ar-msg').classList.toggle('ok', !!out.ok);
       show(e.id);
     };
-    wrap.append(el('p', { class: 'fl-dim' }, A('proposalsHint')),
+    wrap.append(el('p', { class: 'fl-dim' }, A(art ? 'conclusionsHint' : 'proposalsHint')),
       el('ul', { class: 'ar-results' }, list.map((p, i) => el('li', { class: p.applied ? 'ok' : '' },
         el('label', {}, checks[i], ' ', el('b', {}, where(p)), ' — ', p.text, p.applied ? el('span', { class: 'fl-dim' }, ` · ✓ ${A('applied')}`) : null)))),
       el('div', { class: 'ar-row' }, go));
@@ -587,6 +592,123 @@ export function createArchiveUi({ getOffices = () => [], hhmm = (ts) => new Date
     );
   }
 
+  /**
+   * YouTube: a playlist (yours, with the sign-in in ⚙ › YouTube, or any public one by its URL) or a video;
+   * its videos, with their captions and whether they are already in the archive; their transcripts into the
+   * archive; and an article from them, asked of R&D.
+   */
+  async function youtube() {
+    st.view = 'youtube';
+    const Y = (k, v) => t(`archive.ui.yt.${k}`, v);
+    const box = $('ar-detail');
+    box.innerHTML = '';
+    const status = await api('/v1/youtube');
+    const say = (text, good = false) => { $('ar-msg').textContent = text; $('ar-msg').classList.toggle('ok', good); };
+    const url = el('input', { type: 'url', placeholder: 'https://www.youtube.com/playlist?list=…', 'aria-label': Y('url') });
+    const mine = el('select', { 'aria-label': Y('mine') }, el('option', { value: '' }, Y('pick')));
+    const office = el('select', {}, el('option', { value: '' }, A('company')), getOffices().map((o) => el('option', { value: o.id }, o.name)));
+    const table = el('div', { class: 'ar-yt-list' });
+    const log = el('ul', { class: 'ar-results' });
+    const direction = el('textarea', { rows: '2', placeholder: Y('directionPh') });
+    const load = el('button', { type: 'button', class: 'btn ghost' }, Y('load'));
+    const importGo = el('button', { type: 'button', class: 'btn', disabled: true }, Y('import'));
+    const article = el('button', { type: 'button', class: 'btn', disabled: true }, Y('article'));
+    let shown = null; // { playlist, videos } or { video }
+    const checks = new Map();
+    const picked = () => [...checks].filter(([, c]) => c.checked).map(([id]) => id);
+    const account = status.connected
+      ? el('p', { class: 'fl-dim' }, Y('connected', { channel: status.channel?.title || '—' }))
+      : el('p', { class: 'fl-dim' }, status.configured ? Y('notConnected') : Y('notConfigured'), ' ',
+        el('a', { href: '#settings/youtube', onclick: () => dialog.close() }, Y('toSettings')));
+    if (status.connected) {
+      api('/v1/youtube/playlists').then((out) => {
+        if (!out.ok) { say(out.error || '?'); return; }
+        for (const p of out.playlists) mine.append(el('option', { value: p.id }, `${p.title} (${p.count})`));
+      });
+    }
+    mine.onchange = () => { if (mine.value) { url.value = `https://www.youtube.com/playlist?list=${mine.value}`; show(); } };
+    const render = () => {
+      table.innerHTML = '';
+      checks.clear();
+      if (!shown) return;
+      if (shown.video) { table.append(el('p', {}, `🎬 ${shown.video}`)); importGo.disabled = false; article.disabled = true; return; }
+      const all = el('input', { type: 'checkbox', checked: true, 'aria-label': Y('all') });
+      const rows = shown.videos.map((v) => {
+        const c = el('input', { type: 'checkbox', checked: true });
+        checks.set(v.id, c);
+        return el('tr', { class: v.entry ? 'ok' : '' },
+          el('td', {}, c),
+          el('td', {}, el('a', { href: v.url, target: '_blank', rel: 'noopener' }, v.title)),
+          el('td', { class: 'fl-dim' }, v.duration),
+          el('td', { title: v.captions ? Y('captions') : Y('noCaptions') }, v.captions ? '✔' : '✖'),
+          el('td', { class: 'fl-dim' }, v.entry ? `📘 ${Y('inArchive')}` : ''));
+      });
+      all.onchange = () => { for (const c of checks.values()) c.checked = all.checked; };
+      const noCap = shown.videos.filter((v) => !v.captions);
+      const minutes = Math.round(noCap.reduce((s, v) => s + (v.seconds || 0), 0) / 60);
+      table.append(
+        el('p', {}, el('b', {}, shown.playlist.title), ' ', el('span', { class: 'fl-dim' }, Y('count', { n: shown.videos.length, inArchive: shown.videos.filter((v) => v.entry).length }))),
+        noCap.length ? el('p', { class: 'fl-dim' }, Y('noCaptionsNote', { n: noCap.length, min: minutes })) : null,
+        el('table', { class: 'ar-yt' }, el('thead', {}, el('tr', {}, el('th', {}, all), el('th', {}, Y('video')), el('th', {}, '⏱'), el('th', {}, Y('cc')), el('th', {}, ''))), el('tbody', {}, rows)),
+      );
+      importGo.disabled = !shown.videos.length;
+      article.disabled = !shown.videos.length;
+    };
+    async function show() {
+      const ref = url.value.trim();
+      if (!ref) { say(Y('needUrl')); return; }
+      say('');
+      load.disabled = true;
+      const isList = /[?&]list=|^(PL|UU|LL|FL|OL|RD)[\w-]{10,}$/.test(ref);
+      const out = isList ? await api(`/v1/youtube/videos?playlist=${encodeURIComponent(ref)}`) : { ok: true, video: ref };
+      load.disabled = false;
+      if (!out.ok) { shown = null; render(); say(out.error || '?'); return; }
+      shown = out;
+      render();
+    }
+    load.onclick = show;
+    url.onkeydown = (ev) => { if (ev.key === 'Enter') show(); };
+    importGo.onclick = async () => {
+      if (!shown) return;
+      const videos = shown.video ? [] : picked();
+      if (!shown.video && !videos.length) { say(Y('pickVideos')); return; }
+      importGo.disabled = true;
+      log.innerHTML = '';
+      log.append(el('li', {}, Y('importing', { n: shown.video ? 1 : videos.length })));
+      const out = await api('/v1/youtube/import', { url: url.value.trim(), ...(shown.video ? {} : { videos }), office: office.value || null });
+      log.innerHTML = '';
+      for (const x of out.saved || []) log.append(el('li', { class: 'ok' }, `✓ ${x.title}${x.action === 'there' ? ` (${Y('there')})` : ''}`));
+      for (const x of out.missing || []) log.append(el('li', { class: 'err' }, `✖ ${Y('missing', { title: x.title, min: Math.round((x.seconds || 0) / 60) })}`));
+      for (const x of out.failed || []) log.append(el('li', { class: 'err' }, `✗ ${x.title}: ${x.error}`));
+      importGo.disabled = false;
+      const n = (out.saved || []).filter((x) => x.action !== 'there').length;
+      say(out.ok ? Y('imported', { n, missing: (out.missing || []).length }) : out.error || '?', !!out.ok);
+      if (!shown.video) show();
+    };
+    article.onclick = async () => {
+      if (!shown?.playlist) return;
+      article.disabled = true;
+      const sources = shown.videos.filter((v) => checks.get(v.id)?.checked && v.entry).map((v) => v.entry);
+      const out = await api('/v1/knowledge/generate', { kind: 'article', playlist: shown.playlist.url, sources, text: direction.value.trim() || shown.playlist.title });
+      article.disabled = false;
+      say(out.ok ? Y('asked') : out.error || '?', !!out.ok);
+    };
+    const row = (label, input) => el('label', { class: 'b-field' }, el('span', {}, label), input);
+    box.append(
+      el('h3', {}, Y('title')),
+      el('p', { class: 'fl-dim' }, Y('hint')),
+      account,
+      el('div', { class: 'ar-form' }, status.connected ? row(Y('mine'), mine) : null, row(Y('url'), el('div', { class: 'ar-row' }, url, load)), row(A('office'), office)),
+      table,
+      el('div', { class: 'ar-row' }, el('button', { type: 'button', class: 'btn ghost', onclick: () => show_(st.current?.id || null) }, A('back')), importGo),
+      log,
+      el('div', { class: 'ar-form' }, el('label', { class: 'note' }, el('span', {}, Y('direction')), direction)),
+      el('div', { class: 'ar-row' }, article),
+    );
+    url.focus();
+  }
+  const show_ = (id) => show(id);
+
   async function remove(e) {
     if (!confirm(A('removeAsk', { title: e.name || e.title }))) return;
     const out = await api(`/v1/knowledge/${encodeURIComponent(e.id)}`, undefined, 'DELETE');
@@ -603,13 +725,13 @@ export function createArchiveUi({ getOffices = () => [], hhmm = (ts) => new Date
     const box = $('ar-detail');
     box.innerHTML = '';
     const targets = ((await api('/v1/agents')).agents || []).filter((a) => a.exists !== false);
-    const first = ['connector', 'paper'].includes(st.kind) ? st.kind : 'skill';
-    const kind = el('select', {}, ['skill', 'connector', 'note', 'doc', 'paper'].map((x) => el('option', { value: x, selected: x === first }, `${ICON[x]} ${t(`knowledgeKind.${x}`)}`)));
+    const first = ['connector', 'paper', 'article'].includes(st.kind) ? st.kind : 'skill';
+    const kind = el('select', {}, ['skill', 'connector', 'note', 'doc', 'paper', 'article'].map((x) => el('option', { value: x, selected: x === first }, `${ICON[x]} ${t(`knowledgeKind.${x}`)}`)));
     const text = el('textarea', { rows: '4', placeholder: A('describePh') });
     const agent = el('select', {}, targets.map((a) => el('option', { value: a.id }, `${a.name} · ${a.harness}${a.sessions?.some((s) => s.live) ? ' ●' : ''}`)));
     // a paper goes to R&D: its agent first, when the company has a research department
     const research = new Set(getOffices().filter((o) => o.kind === 'research').map((o) => o.id));
-    const toResearch = () => { const r = targets.find((a) => research.has(a.office)); if (kind.value === 'paper' && r) agent.value = r.id; };
+    const toResearch = () => { const r = targets.find((a) => research.has(a.office)); if ((kind.value === 'paper' || kind.value === 'article') && r) agent.value = r.id; };
     kind.onchange = toResearch;
     toResearch();
     const go = el('button', { type: 'button', class: 'btn', disabled: !targets.length }, '▶');

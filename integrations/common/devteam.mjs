@@ -501,7 +501,7 @@ export function modelArgs(harness, model) {
 // them in a background session (`claude -p`), and the briefs ask for them (the handoff of a project's
 // artifact, a loop step's criteria, a resource it created, the archive). Never the ones that send work
 // or change the company: those stay the user's.
-export const OFFICE_MCP_TOOLS = ['report_activity', 'handoff', 'loop_report', 'declare_resource', 'search_knowledge', 'get_knowledge', 'save_knowledge', 'get_architecture', 'get_instructions', 'list_systems', 'list_projects', 'list_offices', 'list_loops', 'office_status'];
+export const OFFICE_MCP_TOOLS = ['report_activity', 'handoff', 'loop_report', 'declare_resource', 'search_knowledge', 'get_knowledge', 'save_knowledge', 'youtube_videos', 'import_youtube', 'report_spend', 'get_architecture', 'get_instructions', 'list_systems', 'list_projects', 'list_offices', 'list_loops', 'office_status'];
 
 /**
  * Claude Code's permissions for a session the office launches: the office's MCP tools (registered by

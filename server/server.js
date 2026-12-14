@@ -33,9 +33,10 @@ import { detectKind, suggestUses, orderParts, ARTIFACT_KINDS } from './systems.j
 import { autonomyOf } from './guides.js';
 import { search as ragSearch, createEmbedder, createIndexer } from './rag.js';
 import { fromFile, fromUrl } from './ingest.js';
+import { YouTube, parseYouTube, importVideos, playlistUrl } from './youtube.js';
 import { AskDesk } from './asks.js';
 import { Archive } from './archive.js';
-import { setupDepartment } from './departments.js';
+import { setupDepartment, refreshDepartments } from './departments.js';
 import { applyTools } from './tools.js';
 import { DirectiveDesk } from './directives.js';
 import { LoopDesk } from './loops.js';
@@ -96,7 +97,7 @@ class HttpError extends Error {
  *                 says it, so `update` knows whether it can bring the office back by itself
  * @returns {Promise<{company, office, url, socket, command, handleMessage, close, …}>}
  */
-export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, socket = defaultSocketPath(), log = () => {}, db, weather: weatherOpt, places: placesOpt, services: servicesOpt, herdr: herdrOpt, asks: asksOpt = {}, clarify: clarifyOpt = {}, launchers: launchersOpt = {}, rag: ragOpt = {}, standup: standupOpt = {}, mine: mineOpt = {}, loops: loopsOpt = {}, claudeSettings = null, integrations = null, intelligence: intelOpt = {}, e2e: e2eOpt = {}, departments: deptOpt = {}, mode = 'terminal', outdatedAfter = 3000 } = {}) {
+export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, socket = defaultSocketPath(), log = () => {}, db, weather: weatherOpt, places: placesOpt, services: servicesOpt, herdr: herdrOpt, asks: asksOpt = {}, clarify: clarifyOpt = {}, launchers: launchersOpt = {}, rag: ragOpt = {}, standup: standupOpt = {}, mine: mineOpt = {}, loops: loopsOpt = {}, claudeSettings = null, integrations = null, intelligence: intelOpt = {}, e2e: e2eOpt = {}, departments: deptOpt = {}, youtube: ytOpt = {}, mode = 'terminal', outdatedAfter = 3000 } = {}) {
   const ownStore = !db || typeof db === 'string';
   const store = ownStore ? openStore(db || dbFile()) : db; // oficinas, agentes, ajustes e historial
   setLanguage(store.getPrefs().lang);
@@ -146,6 +147,10 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
   const embedder = createEmbedder(() => store.getPrefs(), ragOpt);
   const indexer = createIndexer(store, embedder);
   archive.on('saved', () => indexer.kick());
+  // the departments made by an older version get this one's skills and expert actions (not the ones you changed)
+  try { refreshDepartments({ store, archive, sources: ['the company', 'la empresa'] }); } catch (err) { log(`departments: ${err.message}`); }
+  // YouTube for the archive: your account, your playlists and each video's transcript (server/youtube.js)
+  const youtube = new YouTube({ store, ...ytOpt });
   // the daily standup, each morning in each office (and on demand)
   // how the daily's text names each one: "Diego (Backend)", with the office's names
   const personIn = (id, role) => {
@@ -182,10 +187,12 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
   company.expertFor = (tool, input) => expertOfTool(expertsNow(), tool, input);
   const expertsChanged = () => { expertsSeen = { at: 0, list: [] }; bus.emit('experts'); };
   // the model the office leans on for judgment (⚙ › Intelligence): the impact of an order (server/intelligence.js)
-  const intel = new Intelligence({ getPrefs: () => store.getPrefs(), ...intelOpt });
+  // what the model's API calls spend (tokens) goes to the spend ledger (⚙ › Spend)
+  const onUsage = (u) => { try { store.addSpend({ kind: 'model', unit: 'token', source: t('spend.office'), ...u }); bus.emit('spend'); } catch { /* closing */ } };
+  const intel = new Intelligence({ getPrefs: () => store.getPrefs(), onUsage, ...intelOpt });
   const intelModel = intel;
   // the narrator: a fast model of yours (prefs.narrator) or the rules, from the real log (server/narrator.js)
-  const narrator = new Narrator({ model: new Intelligence({ getPrefs: () => store.getPrefs(), ...intelOpt, prefKey: 'narrator' }), company });
+  const narrator = new Narrator({ model: new Intelligence({ getPrefs: () => store.getPrefs(), onUsage, ...intelOpt, prefKey: 'narrator' }), company });
   const directives = new DirectiveDesk({ store, registry, hub, pipelines, archive, company, intel });
   // the projects' loops: steps with success criteria, worked through on their own (server/loops.js)
   const { autostart: loopsStart = true, ...loopsRest } = loopsOpt;
@@ -520,7 +527,7 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
     if ('timezone' in patch || 'city' in patch || 'weather' in patch) refreshWeather();
     if ('compact' in patch) syncClaudeCompact(claudeSettings, out.prefs);
     // the departments' tools: written in their folders (TOOLS.md, MCP servers, permissions)
-    if ('tools' in patch) out.applied = applyTools({ store });
+    if ('tools' in patch || 'spend' in patch) out.applied = applyTools({ store });
     bus.emit('prefs', out.prefs);
     // another theme: another cast (and its own customizations) in every office
     if (patch.theme && setTheme(out.prefs.theme)) for (const o of company.list()) bus.emit('appearance', o.id, store.getAppearance(o.id));
@@ -677,6 +684,33 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
     if (!raw) return {};
     try { return JSON.parse(raw); } catch (err) { throw Object.assign(err, { status: 400 }); }
   };
+
+  // the sign-in's way back: the office's own loopback address (Google lets an app on this machine use any port)
+  const ytRedirect = () => `http://127.0.0.1:${port}/v1/youtube/callback`;
+  // a video, a playlist or a list of videos, into the archive (one document per transcript)
+  async function youtubeImport(b = {}) {
+    const ref = b.playlist || b.url || '';
+    const parsed = parseYouTube(ref);
+    let videos = Array.isArray(b.videos) ? b.videos.map(String) : [], playlist = null;
+    if (parsed?.kind === 'playlist') {
+      try {
+        const pl = await youtube.playlist(parsed.id);
+        playlist = pl.playlist;
+        const want = new Set(videos);
+        videos = want.size ? pl.videos.filter((v) => want.has(v.id)) : pl.videos;
+      } catch (err) {
+        // without the sign-in or a key, a playlist cannot be listed: its videos still can, one by one
+        if (!videos.length) return { ok: false, code: err.code, error: err.message };
+        playlist = { id: parsed.id, title: b.playlistTitle || parsed.id, url: playlistUrl(parsed.id) };
+      }
+    } else if (parsed?.kind === 'video' && !videos.length) videos = [parsed.id];
+    if (!videos.length) return { ok: false, error: t('youtube.err.nothing') };
+    if (videos.length > 200) return { ok: false, error: t('youtube.err.tooMany', { n: 200 }) };
+    const office = b.office ? store.findOffice(b.office)?.id || null : null;
+    const out = await importVideos(youtube, archive, { videos, playlist, office, project: b.project || null, tags: b.tags || [], refresh: !!b.refresh, from: b.from || t('events.you'), lang: b.lang });
+    if (out.saved.some((x) => x.action !== 'there')) floor('archive', 'youtube', { text: playlist?.title || out.saved[0]?.title || '', n: out.saved.filter((x) => x.action !== 'there').length });
+    return out;
+  }
 
   const handler = (viaUnix) => async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
@@ -1281,8 +1315,13 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
         return json(res, 200, { ok: true, ...out });
       }
       // A document into the archive: { url } or { name, text | base64 }, plus kind, title, office, project, tags, validUntil
+      // (a YouTube video's or playlist's URL: its transcripts, one document per video)
       if (req.method === 'POST' && p === '/v1/knowledge/import') {
         const b = await body(req);
+        if (b.url && parseYouTube(b.url)) {
+          const out = await youtubeImport({ ...b, from: b.from || t('events.you') });
+          return json(res, out.ok ? 201 : out.status || 400, out);
+        }
         const doc = b.url ? await fromUrl(String(b.url)) : fromFile({ name: b.name, text: b.text, base64: b.base64 });
         if (!doc.ok) return json(res, 400, doc);
         const out = archive.save({ kind: b.kind || 'doc', title: b.title || doc.title, body: doc.text, origin: doc.origin, office: b.office || null, project: b.project || null, tags: b.tags, validUntil: b.validUntil ?? null }, { source: b.from || t('events.you') });
@@ -1331,6 +1370,52 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
           const out = archive.remove(id);
           return json(res, out.ok ? 200 : out.status || 400, out);
         }
+      }
+      // YouTube (server/youtube.js): your account, your playlists, their videos and their transcripts, into the archive
+      if (req.method === 'GET' && p === '/v1/youtube') return json(res, 200, { ok: true, ...youtube.status(), redirect: ytRedirect() });
+      if (req.method === 'GET' && p === '/v1/youtube/login') {
+        const out = youtube.authUrl({ redirect: ytRedirect() });
+        if (!out.ok) return page(res, 400, t('youtube.page.title'), out.error);
+        res.writeHead(302, { location: out.url });
+        return res.end();
+      }
+      if (req.method === 'GET' && p === '/v1/youtube/callback') {
+        const out = await youtube.callback({ code: q('code'), state: q('state'), error: q('error') });
+        bus.emit('youtube', youtube.status());
+        return page(res, out.ok ? 200 : 400, t('youtube.page.title'), out.ok ? t('youtube.page.done', { channel: out.channel?.title || '—' }) : out.error);
+      }
+      if (req.method === 'POST' && p === '/v1/youtube/logout') {
+        const out = await youtube.logout();
+        bus.emit('youtube', youtube.status());
+        return json(res, 200, out);
+      }
+      if (req.method === 'GET' && p === '/v1/youtube/playlists') {
+        try { return json(res, 200, { ok: true, playlists: await youtube.playlists() }); } catch (err) { return json(res, 400, { ok: false, code: err.code, error: err.message }); }
+      }
+      if (req.method === 'GET' && p === '/v1/youtube/videos') {
+        try {
+          const out = await youtube.playlist(q('playlist') || '');
+          // which ones are already in the archive (their transcript's entry)
+          for (const v of out.videos) v.entry = store.findKnowledgeByOrigin(v.url)?.id || null;
+          return json(res, 200, { ok: true, ...out });
+        } catch (err) { return json(res, 400, { ok: false, code: err.code, error: err.message }); }
+      }
+      if (req.method === 'POST' && p === '/v1/youtube/import') {
+        const out = await youtubeImport(await body(req));
+        return json(res, out.ok ? 200 : out.status || 400, out);
+      }
+      // what the paid tools spent (⚙ › Spend): the agents report it (MCP report_spend), and the office its model calls
+      if (req.method === 'GET' && p === '/v1/spend') {
+        const days = Number(q('days')) || 30;
+        return json(res, 200, { ok: true, days, ask: store.getPrefs().spend.ask, ...store.listSpend({ since: Date.now() - days * 86400_000, office: q('office') || null, limit: q('limit') }) });
+      }
+      if (req.method === 'POST' && p === '/v1/spend') {
+        const b = await body(req);
+        // an agent's report: the department of the project it works in (its folder)
+        const office = b.office || (b.cwd ? store.listAgents().find((a) => insideDir(String(b.cwd), a.path))?.office : null) || null;
+        const out = store.addSpend({ ...b, office, source: b.source || b.from || t('events.you') });
+        bus.emit('spend');
+        return json(res, 201, out);
       }
       if (req.method === 'POST' && p === '/v1/messages') {
         const out = handleMessage(await body(req));
@@ -1599,6 +1684,13 @@ function readBody(req) {
     req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
     req.on('error', reject);
   });
+}
+
+/** A small page for the browser (the sign-in's way back), in the office's language. */
+function page(res, status, title, text) {
+  const esc = (x) => String(x ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  res.writeHead(status, { 'content-type': 'text/html; charset=utf-8' });
+  res.end(`<!doctype html><meta charset="utf-8"><title>${esc(title)}</title><body style="font:16px system-ui;background:#1d2230;color:#eee;display:grid;place-items:center;height:100vh;margin:0"><main style="max-width:32em;text-align:center"><h1 style="font-size:20px">${esc(title)}</h1><p>${esc(text)}</p><p style="opacity:.7">${esc(t('youtube.page.close'))}</p></main>`);
 }
 
 function json(res, status, obj) {

@@ -37,6 +37,8 @@ const DUTY = {
     'paper', 'papers', 'whitepaper', 'i+d', 'r&d', 'investigacion sobre', 'investigar sobre', 'investiga sobre', 'research on',
     'research about', 'research into', 'estado del arte', 'state of the art', 'articulo sobre', 'article about', 'article on',
     'estudio sobre', 'study on', 'mejores practicas de', 'best practices for', 'automejora', 'self improvement',
+    'articulo de la playlist', 'articulo con la playlist', 'article from the playlist', 'playlist de youtube', 'youtube playlist',
+    'transcripciones de', 'transcripts of', 'transcribe la playlist', 'transcribe the playlist',
   ],
 };
 
@@ -133,7 +135,7 @@ The tool's metrics for the period asked (the last 2 weeks if not), told in a few
 `,
   },
   paper: {
-    title: 'Researcher (R&D): investigates a topic and writes a paper for the company archive, with proposals to improve the instructions of the company, its departments and its projects. Use it for any paper, research or study.',
+    title: 'Researcher (R&D): papers for the company archive (with proposals for the instructions) and articles from its sources, like the transcripts of a YouTube playlist. For any paper, research, study or article.',
     body: `# R&D papers
 
 A paper answers a question the company has, with evidence, and proposes how to work better. It is saved in
@@ -145,6 +147,7 @@ instructions with one click.
 | Paper | A paper on a topic |
 | Gaps | A paper on what the agents searched in the archive and did not find |
 | Review | A paper on how the company is working: what failed, what repeats |
+| Article | An article for readers outside the company, from the archive's sources (a YouTube playlist's transcripts) |
 
 ## How
 1. The questions: turn the topic into 3 to 7 concrete questions.
@@ -169,6 +172,40 @@ The open gaps of the archive (the brief lists them): answer the most repeated on
 
 ## Review
 The latest minutes, retros and failed tasks in the archive: what repeats and how to avoid it.
+
+## Article
+An article is not a paper: it is for readers outside the company (a blog, a newsletter), and marketing may
+publish it. It is written from sources, usually the transcripts of a YouTube playlist.
+
+1. The sources. The brief lists them (\`[id] title (url)\`) or names a playlist:
+   - read each one whole with \`get_knowledge\`;
+   - a playlist whose videos are not all in the archive yet: \`import_youtube\` with its URL loads their
+     transcripts from the captions (free), and \`youtube_videos\` lists the playlist;
+   - videos with no captions (\`missing\`): see **Transcribe** below; if they cannot be transcribed, write
+     from the rest and say in the article which videos were left out.
+2. Write ONE cohesive, publication-quality article that synthesises all the sources:
+   - do NOT summarise each video one by one: merge the material into a single narrative organised by theme;
+   - an engaging intro, \`##\` section headings and a conclusion;
+   - cover the substantive content of every source; note where they disagree or complement each other;
+   - attribute non-obvious claims inline with a Markdown link to the source video (with its moment when the
+     transcript gives it: \`[12:34]\` → \`&t=754s\`);
+   - end with a \`## Sources\` section listing every video as a Markdown link;
+   - do not invent facts that are not in the sources;
+   - in the language of the brief, unless it asks for another one.
+   - The brief may add a direction from the author (tone, audience, length): follow it.
+3. Save it with \`save_knowledge\`: kind \`article\`, title (a compelling headline), body (the Markdown), tags
+   (3 to 6 topics), \`excerpt\` (the standfirst: 1 or 2 sentences), \`imagePrompt\` (one vivid sentence in
+   English describing a photographic cover image: a scene, not a layout; no text, logos, watermarks or
+   identifiable real people) and \`proposals\`: its key conclusions, 3 to 6 lessons a reader could REUSE, as
+   instructions \`{ target, text }\` (target \`company\` unless one is for a department or a project). Favour
+   what transfers: how to frame an instruction, which constraint prevents a known failure, what to check
+   before trusting an output. Return fewer rather than padding the list.
+4. Do not change any file. Answer with its title, its excerpt and its conclusions.
+
+## Transcribe
+The captions are free (\`import_youtube\`). A video without them needs this department's transcription tool:
+read TOOLS.md › Transcribe and do exactly what it says. If it says to ask before spending, ask first, with
+the videos, their minutes and the cost. Never transcribe some other way, and never invent a transcript.
 `,
   },
 };
@@ -176,7 +213,7 @@ The latest minutes, retros and failed tasks in the archive: what repeats and how
 const EXPERTS = {
   'graphic-design': { name: 'Valentina', sex: 'f', style: 'normal', shirt: '#d9488f', hair: '#2b1d16', glasses: false, actions: ['image', 'post'] },
   'social-media': { name: 'Tomás', sex: 'm', style: 'concise', shirt: '#1d9bf0', hair: '#5a3a22', glasses: false, actions: ['draft', 'schedule'] },
-  paper: { name: 'Elena', sex: 'f', style: 'explanatory', shirt: '#4a6fa5', hair: '#8a8a8a', glasses: true, actions: ['paper', 'gaps'] },
+  paper: { name: 'Elena', sex: 'f', style: 'explanatory', shirt: '#4a6fa5', hair: '#8a8a8a', glasses: true, actions: ['paper', 'gaps', 'article'] },
 };
 
 const KITS = {
@@ -208,6 +245,42 @@ export function kitOf(kind) {
       };
     }),
   };
+}
+
+/**
+ * Brings the departments up to date with the kits of this version, without stepping on what you changed:
+ *   - a kit skill still as the office wrote it (its source is the office's, in any language) gets its new
+ *     body, and is installed again in the department's folders;
+ *   - an expert whose actions are all still the kit's (same labels) gets the kit's new actions.
+ * Returns { skills: [name], experts: [skill] } (what changed).
+ */
+export function refreshDepartments({ store, archive, sources = [] }) {
+  const out = { skills: [], experts: [] };
+  const ours = new Set([t('dept.source'), ...sources]);
+  for (const kind of DEPT_KINDS.filter((k) => k !== 'dev')) {
+    const offices = store.listOffices().filter((o) => deptKind(o.kind) === kind);
+    if (!offices.length) continue;
+    const kit = kitOf(kind);
+    for (const entry of kit.skills) {
+      const known = store.listKnowledge({ kind: 'skill', limit: 500 }).find((e) => e.name === entry.name);
+      if (!known || !ours.has(known.source) || (known.body === entry.body && known.title === entry.title.slice(0, 200))) continue;
+      const saved = archive.save({ id: known.id, title: entry.title, body: entry.body, source: known.source });
+      if (!saved.ok) continue;
+      out.skills.push(entry.name);
+      const agents = store.listAgents().filter((a) => offices.some((o) => o.id === a.office)).map((a) => a.id);
+      if (agents.length) archive.install(known.id, agents);
+    }
+    for (const x of kit.experts) {
+      const e = store.findExpert(x.skill);
+      if (!e) continue;
+      const labels = new Set(x.actions.map((a) => a.label));
+      const have = e.actions || [];
+      if (have.length >= x.actions.length || !have.every((a) => labels.has(a.label))) continue;
+      const r = store.saveExpert({ ...e, actions: x.actions });
+      if (r.ok) out.experts.push(x.skill);
+    }
+  }
+  return out;
 }
 
 /** The folder where the office keeps the departments' working folders: next to its database. */

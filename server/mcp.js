@@ -17,7 +17,7 @@ import { detectHarness, harnessId, projectRoot, HARNESS_IDS, AGENT_ROLE_IDS, ROL
 // the roles an agent may report: today's, and the retired ones (drawn as the role that does that now)
 const REPORT_ROLES = [...AGENT_ROLE_IDS, ...Object.keys(RETIRED)];
 import { defaultLook } from '../public/sim.js';
-import { realDir } from './paths.js';
+import { realDir, insideDir } from './paths.js';
 import { RESOURCE_KINDS, RESOURCE_LINKS } from '../public/impact.js';
 import { guideFor, guideText } from './guides.js';
 import { spawnOffice } from './lifecycle.js';
@@ -473,7 +473,7 @@ const TOOLS = [
   {
     name: 'save_knowledge',
     title: 'Save to the archive',
-    description: 'Saves what the company should remember: a note, a decision, a doc, a skill (name + title: what it does and when to use it + body: its instructions in Markdown) or a connector (name + title: what information it gives + command/args for a local MCP server or url for a remote one + body: how to set it up; never write a secret), or a paper (R&D: title + body in Markdown + proposals: the instructions it proposes, each { target: "company" | a department id or name | a project folder, text }; the user incorporates them). A skill or connector whose name already exists is updated; any entry is updated by passing its id. Skills and connectors are installed in projects from the archive floor.',
+    description: 'Saves what the company should remember: a note, a decision, a doc, a skill (name + title: what it does and when to use it + body: its instructions in Markdown) or a connector (name + title: what information it gives + command/args for a local MCP server or url for a remote one + body: how to set it up; never write a secret), or a paper (R&D: title + body in Markdown + proposals: the instructions it proposes, each { target: "company" | a department id or name | a project folder, text }; the user incorporates them), or an article (R&D, for readers outside the company: title + body in Markdown + excerpt + imagePrompt + proposals: its key conclusions as instructions). A doc that came from a URL (the transcript of a video, a page) carries it as origin. A skill or connector whose name already exists is updated; any entry is updated by passing its id. Skills and connectors are installed in projects from the archive floor.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -486,10 +486,57 @@ const TOOLS = [
         command: { type: 'string', description: "Connector: the local MCP server's command" },
         args: { type: 'array', items: { type: 'string' }, description: "Connector: the command's arguments" },
         url: { type: 'string', description: "Connector: a remote MCP server's URL" },
-        proposals: { type: 'array', items: { type: 'object', properties: { target: { type: 'string', description: '"company" (the standards), a department (id or name) or a project folder' }, text: { type: 'string', description: 'The instruction, short and imperative' } }, required: ['target', 'text'], additionalProperties: false }, description: 'Paper: the instructions it proposes' },
+        proposals: { type: 'array', items: { type: 'object', properties: { target: { type: 'string', description: '"company" (the standards), a department (id or name) or a project folder' }, text: { type: 'string', description: 'The instruction, short and imperative' } }, required: ['target', 'text'], additionalProperties: false }, description: 'Paper: the instructions it proposes. Article: its key conclusions, as instructions' },
+        excerpt: { type: 'string', description: "Article: its standfirst, 1-2 sentences" },
+        imagePrompt: { type: 'string', description: 'Article: one sentence in English describing a photographic cover image (a scene; no text, logos or real people)' },
+        origin: { type: 'string', description: 'Where it came from: a URL (a video, a page) or a file' },
         id: { type: 'string', description: 'Update this entry' },
       },
       required: ['kind', 'title'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, openWorldHint: false },
+  },
+  {
+    name: 'youtube_videos',
+    title: "A YouTube playlist's videos",
+    description: "The videos of a YouTube playlist (the user's, with the sign-in in the office, or a public one), each with its duration, whether it has captions and whether its transcript is already in the archive (entry). Without playlist: the user's playlists.",
+    inputSchema: { type: 'object', properties: { playlist: { type: 'string', description: "The playlist's URL or id (empty: list the user's playlists)" } }, additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: true },
+  },
+  {
+    name: 'import_youtube',
+    title: 'Load YouTube transcripts into the archive',
+    description: "Loads the transcripts of a YouTube video, of a playlist (all its videos, or the ones in videos) or of some videos into the archive, from their captions (free): one doc per video, with its URL as origin and the tags youtube, transcript and playlist-<id>. A video already there is left as it is (refresh: load it again). Returns what was saved and the videos with no captions (missing, with their minutes): those need the transcription tool (TOOLS.md › Transcribe), which may cost money.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        url: { type: 'string', description: "A video's or a playlist's URL (or id)" },
+        videos: { type: 'array', items: { type: 'string' }, description: "Only these videos (ids or URLs); with a playlist's url, only these of it" },
+        lang: { type: 'string', description: 'The captions language preferred (es, en…; default: Spanish, then English)' },
+        office: { type: 'string', description: 'Only for this office (id or name); default: the whole company' },
+        refresh: { type: 'boolean' },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, openWorldHint: true },
+  },
+  {
+    name: 'report_spend',
+    title: 'Report what a paid tool spent',
+    description: "After using a tool that costs money (TOOLS.md says which: transcribing audio, making an image…), report what it spent, so the company sees its spending (Settings › Spend). One call per use.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        kind: { type: 'string', enum: ['transcribe', 'image', 'publish', 'model', 'other'] },
+        tool: { type: 'string', description: "The tool's name, as TOOLS.md says it" },
+        what: { type: 'string', description: 'What for, in a few words (the video, the post…)' },
+        units: { type: 'number', description: 'How much of it (minutes of audio, images…)' },
+        unit: { type: 'string', enum: ['minute', 'image', 'post', 'token', 'call'] },
+        usd: { type: 'number', description: 'What it cost in USD, if you know it (from the tool\'s answer or its price in TOOLS.md)' },
+        origin: { type: 'string', description: 'A URL or an archive entry it was for' },
+      },
+      required: ['kind', 'tool', 'what'],
       additionalProperties: false,
     },
     annotations: { readOnlyHint: false, openWorldHint: false },
@@ -998,7 +1045,7 @@ export function createMcp({ base = 'http://127.0.0.1:4317', socket = null, versi
       need(e, `no entry ${id} in the archive`);
       if (!live) local().touchKnowledge(e.id);
       const how = e.kind === 'connector' && e.config ? `\nConnector: ${e.config.url || [e.config.command, ...(e.config.args || [])].join(' ')}`
-        : e.kind === 'paper' && e.config?.proposals?.length ? `\nProposals: ${e.config.proposals.map((p) => `[${p.target}${p.ref ? ` ${p.ref}` : ''}${p.applied ? ', incorporated' : ''}] ${p.text}`).join(' · ')}` : '';
+        : (e.kind === 'paper' || e.kind === 'article') && e.config?.proposals?.length ? `\nProposals: ${e.config.proposals.map((p) => `[${p.target}${p.ref ? ` ${p.ref}` : ''}${p.applied ? ', incorporated' : ''}] ${p.text}`).join(' · ')}` : '';
       return { text: `[${e.kind}] ${e.name ? `${e.name} — ` : ''}${e.title}${how}\n\n${e.body || ''}`, data: e };
     },
 
@@ -1011,6 +1058,40 @@ export function createMcp({ base = 'http://127.0.0.1:4317', socket = null, versi
         : id ? local().updateKnowledge(id, body) : local().createKnowledge(body);
       const e = okOr(out).entry;
       return { text: `📚 ${out.created ? 'Saved' : 'Updated'} in the archive: ${e.id} [${e.kind}] ${e.name ? `${e.name} — ` : ''}${e.title}${live ? '' : ' · the office is offline: it shows up when it opens'}`, data: { id: e.id, kind: e.kind, name: e.name, title: e.title, created: !!out.created } };
+    },
+
+    async youtube_videos({ playlist = '' } = {}) {
+      need(await running(), 'the office is not running: start it with office_start');
+      if (!String(playlist).trim()) {
+        const out = okOr(await api('/v1/youtube/playlists', undefined, 'GET', { timeout: 60_000 }));
+        return { text: out.playlists.length ? out.playlists.map((p) => `${p.id} "${p.title}" (${p.count} videos) ${p.url}`).join('\n') : 'No playlists in this YouTube account.', data: out };
+      }
+      const out = okOr(await api(`/v1/youtube/videos?playlist=${encodeURIComponent(playlist)}`, undefined, 'GET', { timeout: 120_000 }));
+      const line = (v) => `${v.id} "${v.title}" · ${v.duration} · ${v.captions ? 'captions' : 'no captions'}${v.entry ? ` · in the archive: ${v.entry}` : ''}`;
+      return { text: `"${out.playlist.title}" (${out.videos.length} videos, tag playlist-${out.playlist.id.toLowerCase()})\n${out.videos.map(line).join('\n')}`, data: out };
+    },
+
+    async import_youtube({ url = '', videos, lang, office, refresh } = {}) {
+      need(String(url).trim() || videos?.length, 'pass a video\'s or playlist\'s url, or videos');
+      need(await running(), 'the office is not running: start it with office_start');
+      const out = await api('/v1/youtube/import', { url, ...(videos ? { videos } : {}), ...(lang ? { lang } : {}), ...(office ? { office: await findOffice(office) } : {}), ...(refresh ? { refresh: true } : {}), from: harnessOfClient(client.name) || client.name || 'agent' }, 'POST', { timeout: 20 * 60_000 });
+      need(out && (out.ok || out.missing?.length), out?.error || 'the office did not answer');
+      const lines = [
+        ...(out.saved || []).map((x) => `📄 ${x.entry} "${x.title}" (${x.action === 'there' ? 'already in the archive' : x.action})`),
+        ...(out.missing || []).map((x) => `🔇 ${x.id} "${x.title}" (${Math.round((x.seconds || 0) / 60)} min): no captions — needs TOOLS.md › Transcribe`),
+        ...(out.failed || []).map((x) => `✖ ${x.id} "${x.title}": ${x.error}`),
+      ];
+      return { text: `${out.playlist ? `Playlist "${out.playlist.title}" (tag playlist-${out.playlist.id.toLowerCase()})\n` : ''}${lines.join('\n')}`, data: out };
+    },
+
+    async report_spend(input = {}) {
+      need(input.kind && input.tool && input.what, 'kind, tool and what are required');
+      // the department it was for: the one of the project this agent works in
+      const body = { ...input, cwd: where(), source: harnessOfClient(client.name) || client.name || 'agent' };
+      const live = await running();
+      const out = live ? await api('/v1/spend', body) : local().addSpend({ ...body, office: local().listAgents().find((a) => insideDir(body.cwd, a.path))?.office || null });
+      const e = okOr(out).entry;
+      return { text: `💸 Recorded: ${e.kind} · ${e.tool} · ${e.what}${e.units ? ` · ${e.units} ${e.unit}` : ''}${e.usd !== null ? ` · ${e.usd} USD` : ''}${live ? '' : ' · the office is offline: it shows up when it opens'}`, data: e };
     },
 
     async list_my_tools() {

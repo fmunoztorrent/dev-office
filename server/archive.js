@@ -117,6 +117,26 @@ export class Archive extends EventEmitter {
   }
 
   list(opts = {}) { return this.store.listKnowledge(opts).map(Archive.summary); }
+
+  /**
+   * The sources of an article: the archive's transcripts of a playlist (its tag, server/youtube.js) and the
+   * entries named, as brief lines "- [id] title (url)". { lines, playlist (its URL), tag, title }.
+   */
+  #sources({ playlist, sources }) {
+    const lines = [], seen = new Set();
+    const add = (e) => { if (e && !seen.has(e.id)) { seen.add(e.id); lines.push(`- [${e.id}] ${e.title}${e.origin ? ` (${e.origin})` : ''}`); } };
+    let url = null, tag = null, title = null;
+    const m = String(playlist || '').match(/(?:[?&]list=|^)((?:PL|UU|LL|FL|OL|RD)[\w-]{10,})/);
+    if (m) {
+      url = `https://www.youtube.com/playlist?list=${m[1]}`;
+      tag = `playlist-${m[1].toLowerCase()}`;
+      const docs = this.store.listKnowledge({ kind: 'doc', limit: 1000 }).filter((e) => e.tags.includes(tag));
+      docs.forEach(add);
+      title = docs[0]?.body?.match(/Playlist: (.+?) \(https:/)?.[1] || null;
+    }
+    for (const id of Array.isArray(sources) ? sources : []) add(this.store.getKnowledge(String(id)));
+    return { lines: lines.slice(0, 200), playlist: url, tag, title };
+  }
   counts() { return this.store.knowledgeCounts(); }
   snapshot() { return { counts: this.counts(), recent: this.list({ limit: 40 }) }; }
 
@@ -172,19 +192,25 @@ export class Archive extends EventEmitter {
    * Asks an agent to write a skill, a connector or a note for the archive from a description: it gets
    * the brief and saves the result with the MCP tool save_knowledge.
    */
-  generate({ kind = 'skill', text, target, from, gaps = false } = {}) {
-    const KINDS = ['skill', 'connector', 'note', 'doc', 'paper'];
+  generate({ kind = 'skill', text, target, from, gaps = false, playlist = null, sources = null } = {}) {
+    const KINDS = ['skill', 'connector', 'note', 'doc', 'paper', 'article'];
     if (!KINDS.includes(kind)) return { ok: false, error: tr('err.knowledgeKind', { kinds: KINDS.join(', ') }) };
     // a paper on the archive's gaps: what the agents searched and did not find, the most repeated first
     const open = kind === 'paper' && gaps ? (this.store.listGaps?.({ limit: 30 }) || []) : [];
     if (kind === 'paper' && gaps && !open.length) return { ok: false, error: tr('err.noGaps') };
-    const what = String(text ?? '').trim() || (open.length ? tr('archive.generate.gapsTopic') : '');
+    // an article: the transcripts it is written from (a playlist's, or the entries given), as a list for the brief
+    const src = kind === 'article' ? this.#sources({ playlist, sources }) : null;
+    if (src && !src.lines.length && !src.playlist && !String(text ?? '').trim()) return { ok: false, error: tr('err.noSources') };
+    const what = String(text ?? '').trim() || (open.length ? tr('archive.generate.gapsTopic') : src?.title || '');
     if (!what) return { ok: false, error: tr('err.promptEmpty') };
-    // a paper goes to R&D (the first research department's agent) when nobody says to whom
-    if (!target && kind === 'paper') target = researchAgent(this.store)?.id;
-    if (!target) return { ok: false, error: tr(kind === 'paper' ? 'err.noResearch' : 'err.targetUnknown') };
+    // a paper or an article goes to R&D (the first research department's agent) when nobody says to whom
+    const rd = kind === 'paper' || kind === 'article';
+    if (!target && rd) target = researchAgent(this.store)?.id;
+    if (!target) return { ok: false, error: tr(rd ? 'err.noResearch' : 'err.targetUnknown') };
     const gapLines = open.map((g) => `- ${g.query} (×${g.count})`).join('\n');
-    const brief = tr(`archive.generate.${kind}`, { text: what }) + (gapLines ? `\n\n${tr('archive.generate.gapsList')}\n${gapLines}` : '');
+    let brief = tr(`archive.generate.${kind}`, { text: what }) + (gapLines ? `\n\n${tr('archive.generate.gapsList')}\n${gapLines}` : '');
+    if (src?.playlist) brief += `\n\n${tr('archive.generate.playlist', { url: src.playlist, tag: src.tag })}`;
+    if (src?.lines.length) brief += `\n\n${tr('archive.generate.sources')}\n${src.lines.join('\n')}`;
     const out = this.registry.run({ target, entry: 'prompt', text: brief, title: `📚 ${tr(`knowledgeKind.${kind}`)}: ${what}`.slice(0, 300), from: from || tr('archive.from') });
     if (out.ok) this.emit('generate', { kind, text: what, target });
     return out;

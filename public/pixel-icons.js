@@ -535,6 +535,34 @@ export const ICONS = {
     'keeeeeeeeek.',
     'kkkkkkkkkkk.',
   ],
+  newspaper: [
+    '............',
+    '..kkkkkkkkkk',
+    '..keeeeeeeek',
+    '..kekkkkkkek',
+    '..keeeeeeeek',
+    'kkkekkkeeeek',
+    'kEkekGkekkek',
+    'kEkekkkeeeek',
+    'kEkeeeeekkek',
+    'kEkekkkkkkek',
+    'kEkeeeeeeeek',
+    '.kkkkkkkkkkk',
+  ],
+  money: [
+    '............',
+    'kkkkkkkkkkk.',
+    'ktttttttttk.',
+    'ktTkkkkkTtk.',
+    'kttktTtkttk.',
+    'ktTkkkkkTtk.',
+    'ktttttttttk.',
+    'kkkkkkkkkkk.',
+    '.....k..k...',
+    '...k..k...k.',
+    '.k...k..k...',
+    '............',
+  ],
   page: [
     'kkkkkkk.....',
     'keeeeekk....',
@@ -1852,6 +1880,7 @@ export const EMOJI = {
   '📌': 'pushpin', '🧐': 'monocle', '📑': 'tabs', '🔓': 'unlock', '📐': 'ruler', '♻': 'recycle', '🟢': 'greendot',
   '🐞': 'bug', '🔬': 'microscope', '🔧': 'wrench', '🎨': 'palette', '🏗': 'crane', '🛡': 'shield', '⛔': 'noentry',
   '📱': 'mobile', '📊': 'chart', '📣': 'megaphone', '⚡': 'zap', '🪣': 'bucket', '⏰': 'alarmclock',
+  '📰': 'newspaper', '💸': 'money',
 };
 
 /** An emoji or symbol, as the interface writes it (with or without its variation selector, a skin tone…). */

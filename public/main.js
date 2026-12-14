@@ -692,6 +692,7 @@ function onFloorEvent(ev = {}) {
     saved: () => (ev.entryKind === 'minute' ? null : t(ev.created ? 'archive.log.saved' : 'archive.log.updated', { kind: kind(ev.entryKind), title: ev.text, who: ev.source || t('events.you') })),
     installed: () => (ev.count ? t('floors.archive.react.installed', { name: ev.text, n: ev.count }) : null),
     incorporated: () => t('archive.log.incorporated', { title: ev.text, n: ev.n || 0 }),
+    youtube: () => t('archive.log.youtube', { title: ev.text, n: ev.n || 0 }),
     generate: () => t('archive.log.generate', { kind: kind(ev.entryKind), text: ev.text }),
     read: () => t('floors.archive.react.read', { title: ev.text }),
     search: () => t('floors.archive.react.search', { title: ev.text }),

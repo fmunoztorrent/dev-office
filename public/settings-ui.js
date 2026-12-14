@@ -7,7 +7,9 @@
 //   Architecture    The map (architecture-ui.js: everything related, from a component to the whole company)
 //                   · Projects (a product and its artifacts: server/systems.js) · Infrastructure
 //                   (queues, databases, third-party APIs… and who uses them: server/resources.js)
-//                   · Tools (what marketing makes its images and publishes with: public/tools.js)
+//                   · Tools (what marketing makes its images and publishes with, R&D transcribes with:
+//                   public/tools.js) · Spend (what the paid tools cost, and asking before) · YouTube (your
+//                   account, for the archive's transcripts: server/youtube.js)
 //   The agents      Autonomy · Context (auto-compaction) · Models · Intelligence · Archive (RAG) · Terminal (herdr)
 //   The people      Characters · Experts
 //   Yours           Mine: your private skills and your own tools (server/mine.js)
@@ -57,7 +59,7 @@ async function api(method, path, body) {
 }
 
 // The sections and their groups, in the menu's order, are in settings-sections.js.
-const ICON = { general: '⚙', game: '🎮', company: '🏛', repos: '📦', architecture: '🗺', infra: '🗄', tools: '🧰', autonomy: '🤖', context: '🗜', models: '🎛', intelligence: '🧠', archive: '📚', terminal: '🖥', look: '🧑', experts: '🎓', mine: '🔒', backup: '💾', about: 'ℹ' };
+const ICON = { general: '⚙', game: '🎮', company: '🏛', repos: '📦', architecture: '🗺', infra: '🗄', tools: '🧰', spend: '💸', youtube: '🎬', autonomy: '🤖', context: '🗜', models: '🎛', intelligence: '🧠', archive: '📚', terminal: '🖥', look: '🧑', experts: '🎓', mine: '🔒', backup: '💾', about: 'ℹ' };
 // the sections that keep a draft and save with the button
 const DRAFTS = new Set(['look', 'models']);
 // the ones redrawn when something arrives from the office (they hold no half-written text)
@@ -712,15 +714,16 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
       // what you type is a draft until saved (so a redraw does not lose it)
       const f = st.toolDraft[cap] || (saved[cap] ? structuredClone(saved[cap]) : null);
       const pick = f ? f.preset || 'custom' : 'off';
-      const preview = el('pre', { class: 's-code s-tools-preview' }, howTo(cap, f));
-      const live = () => { const r = cleanTool(cap, f); preview.textContent = howTo(cap, r.ok ? r.tool : f); };
+      const ask = p.spend?.ask !== false;
+      const preview = el('pre', { class: 's-code s-tools-preview' }, howTo(cap, f, { ask }));
+      const live = () => { const r = cleanTool(cap, f); preview.textContent = howTo(cap, r.ok ? r.tool : f, { ask }); };
       const bind = (k, parse = (x) => x) => (e) => { f[k] = parse(e.target.value); st.toolDraft[cap] = f; live(); };
       const headers = (txt) => Object.fromEntries(txt.split('\n').map((l) => l.split(/:(.*)/s)).filter(([k]) => k?.trim()).map(([k, v]) => [k.trim(), (v || '').trim()]));
       const users = (getOffices() || []).filter((o) => CAPABILITIES[cap].kinds.includes(o.kind)).length;
       const select = el('select', { 'aria-label': T('preset'), onchange: (e) => {
         const v = e.target.value;
         if (v === 'custom') { st.toolDraft[cap] = { via: 'cli', name: '', command: '' }; renderTools(); } else save(cap, v === 'off' ? null : v);
-      } }, option('off', T('off'), pick === 'off'), Object.keys(PRESETS[cap]).map((id) => option(id, T(`presets.${id}`), pick === id)), option('custom', T('custom'), pick === 'custom'));
+      } }, option('off', T('off'), pick === 'off'), Object.keys(PRESETS[cap]).map((id) => option(id, T(`presets.${cap}.${id}`), pick === id)), option('custom', T('custom'), pick === 'custom'));
       const fields = !f ? [] : [
         field(T('via'), el('select', { onchange: (e) => { st.toolDraft[cap] = { ...f, via: e.target.value, preset: undefined }; renderTools(); } }, VIAS.map((v) => option(v, T(`vias.${v}`), v === f.via)))),
         field(T('name'), el('input', { type: 'text', value: f.name || '', maxlength: 40, oninput: bind('name') })),
@@ -740,12 +743,94 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
           field(T('tool'), el('input', { type: 'text', value: f.tool || '', oninput: bind('tool') })),
         ] : null,
         field(T('notes'), el('textarea', { rows: 3, value: f.notes || '', oninput: bind('notes') })),
+        // whether it costs money, and how much: the agent asks before using it (⚙ › Spend)
+        check(f.paid !== false, T('paid'), (e) => { f.paid = e.target.checked; st.toolDraft[cap] = f; live(); }),
+        field(T('cost'), el('input', { type: 'text', value: f.cost || '', placeholder: T('costPh'), maxlength: 300, oninput: bind('cost') })),
         el('div', { class: 's-row' }, el('button', { type: 'button', class: 'btn', onclick: () => save(cap, f) }, t('settings.save'))),
       ];
       return card(T(`caps.${cap}`), el('p', { class: 'hint' }, T(`capHints.${cap}`)), users ? null : el('p', { class: 'hint' }, T('noDept')),
         field(T('preset'), select), fields, el('p', { class: 'hint' }, T('preview')), preview);
     };
     put(panelOf('tools'), el('p', { class: 'hint' }, T('hint')), CAPABILITY_IDS.map(capCard));
+  }
+
+  /**
+   * 💸 Spend: what the paid tools cost (the agents report each use; the office, its model's API calls), by
+   * tool and by department, and whether the agents ask before spending.
+   */
+  async function renderSpend() {
+    const panel = panelOf('spend');
+    const S = (k, v) => t(`settings.spend.${k}`, v);
+    const days = st.spendDays || 30;
+    const r = await api('GET', `/v1/spend?days=${days}`);
+    if (!r.ok) { put(panel, el('p', { class: 'hint' }, r.error)); return; }
+    const usd = (x) => (x === null || x === undefined ? '—' : `US$ ${Number(x).toFixed(x > 0 && x < 0.01 ? 4 : 2)}`);
+    const unit = (n, u) => (u ? `${Math.round(n * 100) / 100} ${S(`units.${u}`)}` : '');
+    const office = (id) => getOffices().find((o) => o.id === id)?.name || (id ? id : S('company'));
+    const table = (rows, label) => el('table', { class: 's-table' },
+      el('thead', {}, el('tr', {}, el('th', {}, label), el('th', {}, S('uses')), el('th', {}, S('amount')), el('th', {}, S('cost')))),
+      el('tbody', {}, rows.map((g) => el('tr', {}, el('td', {}, g.label), el('td', {}, String(g.n)), el('td', {}, unit(g.units, g.unit)), el('td', {}, usd(g.usd))))));
+    put(panel,
+      el('p', { class: 'hint' }, S('hint')),
+      card(S('askCard'),
+        check(r.ask, S('ask'), async (e) => { const out = await setPref({ spend: { ask: e.target.checked } }); if (out?.ok) renderSpend(); }),
+        el('p', { class: 'hint' }, r.ask ? S('askOn') : S('askOff'))),
+      card(S('total', { days }),
+        el('div', { class: 's-row' },
+          el('select', { 'aria-label': S('period'), onchange: (e) => { st.spendDays = Number(e.target.value); renderSpend(); } }, [7, 30, 90, 365].map((d) => option(String(d), S('days', { n: d }), d === days))),
+          el('b', { class: 's-big' }, usd(r.total)),
+          r.unknown ? el('span', { class: 'hint' }, S('unknown', { n: r.unknown })) : null),
+        r.n ? [
+          el('h4', {}, S('byKind')), table(r.byKind.map((g) => ({ ...g, label: S(`kinds.${g.key}`) })), S('kind')),
+          el('h4', {}, S('byTool')), table(r.byTool.map((g) => ({ ...g, label: g.key || '—' })), S('tool')),
+          el('h4', {}, S('byOffice')), table(r.byOffice.map((g) => ({ ...g, label: office(g.key) })), S('office')),
+        ] : el('p', { class: 'hint' }, S('empty'))),
+      r.entries.length ? card(S('latest'), el('table', { class: 's-table' },
+        el('thead', {}, el('tr', {}, el('th', {}, S('when')), el('th', {}, S('kind')), el('th', {}, S('what')), el('th', {}, S('amount')), el('th', {}, S('cost')), el('th', {}, S('who')))),
+        el('tbody', {}, r.entries.slice(0, 50).map((x) => el('tr', {},
+          el('td', {}, new Date(x.at).toLocaleString(getLanguage())), el('td', {}, `${S(`kinds.${x.kind}`)} · ${x.tool}`),
+          el('td', {}, x.origin && /^https?:/.test(x.origin) ? el('a', { href: x.origin, target: '_blank', rel: 'noopener' }, x.what || x.origin) : x.what),
+          el('td', {}, unit(x.units, x.unit)), el('td', {}, usd(x.usd)), el('td', { class: 'hint' }, [x.source, x.office ? office(x.office) : null].filter(Boolean).join(' · '))))))) : null);
+  }
+
+  /**
+   * 🎬 YouTube: your account (the Google sign-in, so the archive reads your playlists), where the app's
+   * credentials come from (the environment, or the JSON file Google Cloud gives you), and the address
+   * Google sends you back to.
+   */
+  async function renderYoutube() {
+    const panel = panelOf('youtube');
+    const Y = (k, v) => t(`settings.youtube.${k}`, v);
+    const s = await api('GET', '/v1/youtube');
+    if (!s.ok) { put(panel, el('p', { class: 'hint' }, s.error)); return; }
+    const p = prefs() || {};
+    const file = el('input', { type: 'text', value: p.youtube?.clientFile || '', placeholder: '~/Downloads/client_secret_….json', spellcheck: 'false' });
+    // after the sign-in in its own tab, the account shows up here
+    const watch = () => {
+      let n = 0;
+      clearInterval(st.ytTimer);
+      st.ytTimer = setInterval(async () => {
+        const now = await api('GET', '/v1/youtube');
+        if (now.connected || ++n > 90 || st.tab !== 'youtube') { clearInterval(st.ytTimer); if (now.connected) { msg(Y('connectedNow', { channel: now.channel?.title || '—' }), true); renderYoutube(); } }
+      }, 2000);
+    };
+    put(panel,
+      el('p', { class: 'hint' }, Y('hint')),
+      card(Y('account'),
+        s.connected
+          ? [el('p', {}, '✔ ', Y('connected', { channel: s.channel?.title || '—' })),
+            el('div', { class: 's-row' }, el('button', { type: 'button', class: 'btn ghost', onclick: async () => { await api('POST', '/v1/youtube/logout', {}); msg(Y('disconnected'), true); renderYoutube(); } }, Y('disconnect')))]
+          : [el('p', { class: 'hint' }, s.configured ? Y('notConnected') : Y('needClient')),
+            el('div', { class: 's-row' }, el('a', { class: `btn${s.configured ? '' : ' disabled'}`, href: '/v1/youtube/login', target: '_blank', rel: 'noopener', 'aria-disabled': String(!s.configured), onclick: (e) => { if (!s.configured) e.preventDefault(); else watch(); } }, Y('connect')))],
+        s.key ? el('p', { class: 'hint' }, Y('keyOn')) : null),
+      card(Y('client'),
+        el('p', { class: 'hint' }, s.from === 'env' ? Y('fromEnv') : s.from === 'file' ? Y('fromFile', { type: s.type || '?' }) : Y('noClient')),
+        el('label', { class: 'b-field' }, el('span', {}, Y('file')), file),
+        s.clientFile && s.clientFileOk === false ? el('p', { class: 'hint bad' }, Y('fileBad')) : null,
+        el('div', { class: 's-row' }, el('button', { type: 'button', class: 'btn', onclick: async () => { const out = await setPref({ youtube: { clientFile: file.value.trim() } }); if (out?.ok) renderYoutube(); } }, t('settings.save'))),
+        el('p', { class: 'hint' }, Y('redirect')), el('pre', { class: 's-code' }, s.redirect),
+        el('p', { class: 'hint' }, Y('howTo'))),
+    );
   }
 
   // ------------------------------------------------------------ The company: its areas and their projects
@@ -1657,6 +1742,8 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
     models: () => { st.models = null; renderModels(); },
     intelligence: renderIntelligence,
     tools: renderTools,
+    spend: renderSpend,
+    youtube: renderYoutube,
     archive: () => { renderArchive(); indexStatus(); },
     terminal: renderTerminal,
     look: () => { st.looks = null; renderLook(); },

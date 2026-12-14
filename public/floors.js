@@ -214,6 +214,10 @@ export function createFloors({ clock = () => performance.now() } = {}) {
         // a paper's proposals went into the instructions: the archivist celebrates it
         P.archivist.say(t('floors.archive.react.incorporated', { title: text, n: ev.n || 0 }), 5500);
         if (ev.n) f.burst(P.archivist.x, P.archivist.y - 40, '🎉', 6);
+      } else if (ev.kind === 'youtube') {
+        // a playlist's transcripts came in: the archivist files them, film by film
+        P.archivist.say(t('floors.archive.react.youtube', { title: text, n: ev.n || 0 }), 5000);
+        f.burst(P.archivist.x, P.archivist.y - 40, '🎞', Math.min(8, ev.n || 1));
       } else if (ev.kind === 'removed') {
         who.say(t('floors.archive.react.removed', { title: text }), 3500);
       }

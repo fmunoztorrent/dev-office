@@ -46,7 +46,10 @@ export const AUTONOMY_LEVELS = ['guided', 'balanced', 'autonomous'];
 const PROMPTS_KEEP = 2000;
 const DIRECTIVES_KEEP = 200;
 const KNOWLEDGE_MAX = 5000;
-export const KNOWLEDGE_KINDS = ['note', 'decision', 'doc', 'term', 'minute', 'skill', 'connector', 'paper'];
+export const KNOWLEDGE_KINDS = ['note', 'decision', 'doc', 'term', 'minute', 'skill', 'connector', 'paper', 'article'];
+/** What a paid tool's use is counted in (the spend ledger, ⚙ › Spend). */
+export const SPEND_KINDS = ['transcribe', 'image', 'publish', 'model', 'other'];
+export const SPEND_UNITS = ['minute', 'image', 'post', 'token', 'call'];
 /** Where a paper's proposal goes: the company's standards, a department (its id) or a project (its folder). */
 const PROPOSALS_MAX = 12;
 const NAMED = new Set(['skill', 'connector']); // they are installed in a project by their name
@@ -94,7 +97,13 @@ export const DEFAULT_PREFS = {
   narrator: { provider: 'off', harness: 'claude-code', model: '', url: '', timeout: 30 },
   // the tools of the departments that are not software (public/tools.js): what marketing makes its images
   // and publishes with. null: none (its skills say so and stop); a CLI command, a REST call or an MCP server
-  tools: { image: null, publish: null },
+  tools: { image: null, publish: null, transcribe: null },
+  // YouTube (server/youtube.js): the JSON file Google Cloud gives your OAuth app (a path: its secret is never
+  // copied here). The app's credentials may also come from the environment; your tokens are in their own file
+  youtube: { clientFile: '' },
+  // spending (⚙ › Spend): ask before a paid tool is used (each department's TOOLS.md says so), until you
+  // untick it
+  spend: { ask: true },
 };
 
 // The default language (until one is chosen in ⚙): $DEV_TEAM_OFFICE_LANG, otherwise English.
@@ -342,6 +351,22 @@ const MIGRATIONS = [
    );`,
   // A department's kind: software (null), research (R&D: papers) or marketing (social media) — server/departments.js.
   `ALTER TABLE offices ADD COLUMN kind TEXT;`,
+  // What the paid tools cost (⚙ › Spend): each use, as the agent that made it reports it (or the office, for
+  // the model it calls itself: server/intelligence.js).
+  `CREATE TABLE spend (
+     id        INTEGER PRIMARY KEY AUTOINCREMENT,
+     at        INTEGER NOT NULL,
+     kind      TEXT NOT NULL,                 -- transcribe | image | publish | model | other
+     tool      TEXT NOT NULL DEFAULT '',      -- the tool's name (openai-transcribe, claude-sonnet…)
+     what      TEXT NOT NULL DEFAULT '',      -- what for, in words (the video, the post…)
+     units     REAL NOT NULL DEFAULT 0,       -- how much of it…
+     unit      TEXT NOT NULL DEFAULT 'call',  -- …in what: minute | image | post | token | call
+     usd       REAL,                          -- what it cost (null: unknown)
+     office_id TEXT,                          -- the department it was for
+     source    TEXT NOT NULL DEFAULT '',      -- who reported it
+     origin    TEXT                           -- a URL or an archive entry, if any
+   );
+   CREATE INDEX spend_by_at ON spend (at DESC);`,
 ];
 
 /** The area every project starts in (its name is the language's, while you give it none). */
@@ -1298,8 +1323,25 @@ export class Store {
             next.compact.at = next.compact.unit === 'pct' ? Math.round(next.compact.at) : Math.round(next.compact.at / 1000) * 1000;
             break;
           }
+          case 'youtube':
+            if (!isObj(v)) fail(t('err.prefValue', { key: k }));
+            for (const [yk, yv] of Object.entries(v)) {
+              if (yk !== 'clientFile') fail(t('err.pref', { key: `youtube.${yk}` }));
+              const file = String(yv ?? '').trim();
+              // a path to Google's JSON (never its contents: the secret stays in that file)
+              if (file && (file.length > 500 || file.trimStart().startsWith('{'))) fail(t('err.prefValue', { key: 'youtube.clientFile' }));
+              next.youtube.clientFile = file;
+            }
+            break;
+          case 'spend':
+            if (!isObj(v)) fail(t('err.prefValue', { key: k }));
+            for (const [sk, sv] of Object.entries(v)) {
+              if (sk === 'ask') next.spend.ask = bool('spend.ask', sv);
+              else fail(t('err.pref', { key: `spend.${sk}` }));
+            }
+            break;
           case 'tools':
-            // { image, publish }: each one a preset's id, 'off'/null or a definition (public/tools.js)
+            // { image, publish, transcribe }: each one a preset's id, 'off'/null or a definition (public/tools.js)
             if (!isObj(v)) fail(t('err.prefValue', { key: k }));
             for (const [cap, tv] of Object.entries(v)) {
               const r = cleanTool(cap, tv);
@@ -1500,6 +1542,12 @@ export class Store {
     }
     // a paper (R&D): the instructions it proposes, each one for the company, a department or a project
     if (kind === 'paper') config = this.#proposals(e.proposals !== undefined ? e.proposals : e.config?.proposals, current.config?.proposals || []);
+    // an article (R&D, for readers outside the company): its key conclusions are proposals like a paper's,
+    // with its standfirst and the brief of its cover image (in English, for an image model)
+    if (kind === 'article') {
+      const pick = (k, max) => { const v = e[k] !== undefined ? e[k] : e.config?.[k] !== undefined ? e.config[k] : current.config?.[k]; return String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, max); };
+      config = { ...this.#proposals(e.proposals !== undefined ? e.proposals : e.config?.proposals, current.config?.proposals || []), excerpt: pick('excerpt', 500), imagePrompt: pick('imagePrompt', 600) };
+    }
     const source = e.source !== undefined ? (e.source ? String(e.source).slice(0, 60) : null) : current.source ?? null;
     // a project folder (its scope: only that project's agents get it), where it came from, until when it holds
     const projectRef = e.project !== undefined ? e.project : current.project ?? null;
@@ -1547,7 +1595,7 @@ export class Store {
   incorporatePaper(id, { only = null } = {}) {
     const e = this.getKnowledge(id);
     if (!e) return { ok: false, status: 404, error: t('err.unknownKnowledge') };
-    if (e.kind !== 'paper') return { ok: false, error: t('err.notPaper') };
+    if (e.kind !== 'paper' && e.kind !== 'article') return { ok: false, error: t('err.notPaper') };
     const proposals = (e.config?.proposals || []).map((p) => ({ ...p }));
     const pick = Array.isArray(only) ? new Set(only.map(Number)) : null;
     const results = [];
@@ -1606,6 +1654,52 @@ export class Store {
   }
 
   getKnowledge(id) { return this.#knowledge(this.db.prepare('SELECT * FROM knowledge WHERE id = ?').get(String(id))); }
+  /** The entry that came from this URL or file (a video's transcript, a page), or null. */
+  findKnowledgeByOrigin(origin) { return this.#knowledge(this.db.prepare('SELECT * FROM knowledge WHERE origin = ? ORDER BY updated_at DESC LIMIT 1').get(String(origin))); }
+
+  // ---------------------------------------------------------------- the spend ledger (⚙ › Spend)
+
+  /** A use of a paid tool: { kind, tool, what, units, unit, usd, office, source, origin }. */
+  addSpend(e = {}) {
+    const kind = SPEND_KINDS.includes(e.kind) ? e.kind : fail(t('err.prefValue', { key: 'kind' }));
+    const unit = e.unit === undefined || e.unit === null || e.unit === '' ? 'call' : SPEND_UNITS.includes(e.unit) ? e.unit : fail(t('err.prefValue', { key: 'unit' }));
+    const units = e.units === undefined || e.units === null || e.units === '' ? 1 : Number(e.units);
+    if (!Number.isFinite(units) || units < 0) fail(t('err.prefValue', { key: 'units' }));
+    const usd = e.usd === undefined || e.usd === null || e.usd === '' ? null : Number(e.usd);
+    if (usd !== null && (!Number.isFinite(usd) || usd < 0 || usd > 100000)) fail(t('err.prefValue', { key: 'usd' }));
+    const office = e.office ? this.findOffice(e.office)?.id || null : null;
+    const r = this.db.prepare('INSERT INTO spend (at, kind, tool, what, units, unit, usd, office_id, source, origin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(Number(e.at) || Date.now(), kind, String(e.tool ?? '').trim().slice(0, 80), String(e.what ?? '').trim().replace(/\s+/g, ' ').slice(0, 300), units, unit, usd, office, String(e.source ?? '').slice(0, 60), e.origin ? String(e.origin).slice(0, 500) : null);
+    return { ok: true, entry: this.#spendRow(this.db.prepare('SELECT * FROM spend WHERE id = ?').get(Number(r.lastInsertRowid))) };
+  }
+
+  #spendRow(r) { return r && { id: r.id, at: r.at, kind: r.kind, tool: r.tool, what: r.what, units: r.units, unit: r.unit, usd: r.usd, office: r.office_id, source: r.source, origin: r.origin }; }
+
+  /**
+   * The spend since a moment (default: 30 days): { since, entries (newest first), total (USD, the known ones),
+   * unknown (how many have no price), byKind, byTool, byOffice: [{ key, usd, units, unit, n }] }.
+   */
+  listSpend({ since, office = null, limit = 200 } = {}) {
+    const from = Number.isFinite(Number(since)) && since !== null && since !== '' ? Number(since) : Date.now() - 30 * 86400_000;
+    const rows = this.db.prepare('SELECT * FROM spend WHERE at >= ? ORDER BY at DESC').all(from).map((r) => this.#spendRow(r)).filter((x) => !office || x.office === office);
+    const group = (key) => {
+      const m = new Map();
+      for (const x of rows) {
+        const k = key(x) || '';
+        const g = m.get(k) || { key: k, usd: 0, priced: 0, units: 0, unit: x.unit, n: 0 };
+        g.usd += x.usd || 0; g.n++; if (x.usd !== null) g.priced++; if (g.unit === x.unit) g.units += x.units; else g.unit = null;
+        m.set(k, g);
+      }
+      // a group none of whose uses has a price says so (null), not US$ 0
+      return [...m.values()].map(({ priced, ...g }) => ({ ...g, usd: priced ? g.usd : null })).sort((a, b) => (b.usd || 0) - (a.usd || 0) || b.n - a.n);
+    };
+    return {
+      since: from, entries: rows.slice(0, Math.max(1, Math.min(1000, Number(limit) || 200))),
+      total: rows.reduce((s, x) => s + (x.usd || 0), 0), unknown: rows.filter((x) => x.usd === null).length, n: rows.length,
+      byKind: group((x) => x.kind), byTool: group((x) => x.tool), byOffice: group((x) => x.office),
+    };
+  }
+
   /** A skill or connector by its name. */
   findKnowledge(kind, name) { return this.#knowledge(this.db.prepare('SELECT * FROM knowledge WHERE kind = ? AND name = ?').get(String(kind), slug(String(name), ''))); }
   /** An agent read it: one more use. */

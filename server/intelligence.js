@@ -138,9 +138,16 @@ export class Intelligence {
    * @param getPrefs  () => the settings (prefs.intelligence)
    * @param fetch     for the tests (the HTTP providers)
    * @param spawn     for the tests (the agent provider)
+   * @param onUsage   ({ tool, what, units }) after each API call that reports its tokens (the spend ledger)
    */
-  constructor({ getPrefs, fetch: fetchFn = globalThis.fetch, env = process.env, spawn = spawnChild, askCommand = askCmd, prefKey = 'intelligence' } = {}) {
-    Object.assign(this, { getPrefs, fetchFn, env, spawn, askCommand, prefKey });
+  constructor({ getPrefs, fetch: fetchFn = globalThis.fetch, env = process.env, spawn = spawnChild, askCommand = askCmd, prefKey = 'intelligence', onUsage = null } = {}) {
+    Object.assign(this, { getPrefs, fetchFn, env, spawn, askCommand, prefKey, onUsage });
+  }
+
+  /** An API's answer counted its tokens: to the spend ledger (an API key's calls cost money; Ollama is local). */
+  #usage(c, tokens) {
+    if (!this.onUsage || !(tokens > 0)) return;
+    try { this.onUsage({ tool: `${c.provider} · ${c.model}`, what: this.prefKey, units: tokens }); } catch { /* the answer matters more */ }
   }
 
   /** The current setting, with the provider's defaults: { provider, harness, model, url, timeout }. */
@@ -232,6 +239,7 @@ export class Intelligence {
     }
     const out = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(`Anthropic ${r.status}: ${out?.error?.message || ''}`.trim());
+    this.#usage(c, (out.usage?.input_tokens || 0) + (out.usage?.output_tokens || 0) + (out.usage?.cache_creation_input_tokens || 0) + (out.usage?.cache_read_input_tokens || 0));
     if (out.stop_reason === 'refusal') throw new Error(`refused${out.stop_details?.category ? ` (${out.stop_details.category})` : ''}`);
     return (out.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
   }
@@ -247,6 +255,7 @@ export class Intelligence {
     if (r.status === 400) r = await send(false); // an API without JSON mode
     const out = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(`${c.url} ${r.status}: ${out?.error?.message || ''}`.trim());
+    this.#usage(c, (out.usage?.prompt_tokens || 0) + (out.usage?.completion_tokens || 0));
     return out.choices?.[0]?.message?.content || '';
   }
 

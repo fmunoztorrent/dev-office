@@ -57,7 +57,7 @@ test('el archivo: notas, skills y conectores validados; una skill con el mismo n
   assert.equal(store.listKnowledge({ q: 'POSTGRESQL' })[0].kind, 'decision');
   assert.equal(store.listKnowledge({ q: 'cómo' })[0].id, note.entry.id, 'sin tildes: como = cómo');
   assert.deepEqual(store.listKnowledge({ q: 'nada que ver' }), []);
-  assert.deepEqual(store.knowledgeCounts(), { note: 1, decision: 1, doc: 0, term: 0, minute: 0, skill: 1, connector: 2, paper: 0 });
+  assert.deepEqual(store.knowledgeCounts(), { note: 1, decision: 1, doc: 0, term: 0, minute: 0, skill: 1, connector: 2, paper: 0, article: 0 });
   // an office's entries: its own plus the whole company's
   store.createOffice({ name: 'Pagos' });
   store.createKnowledge({ kind: 'note', title: 'Sólo de pagos', office: 'Pagos' });

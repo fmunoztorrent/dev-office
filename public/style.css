@@ -1880,3 +1880,20 @@ canvas#office.hot, .screen :is(.hud-btn, .office-pick, .svc-chip, .ask-chip, .ct
 .flow-note { padding-left: 8px; box-shadow: inset 3px 0 0 #7cc47f; }
 .flow-note.substantial { box-shadow: inset 3px 0 0 #e9c46a; }
 .flow-note.critical { box-shadow: inset 3px 0 0 #e76f51; }
+
+/* the archive's YouTube panel: a playlist's videos, their captions and whether they are in the archive */
+.ar-yt-list { max-height: 42vh; overflow: auto; }
+.ar-yt { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ar-yt th, .ar-yt td { text-align: left; padding: 3px 6px; border-bottom: 1px solid #e3dcc8; vertical-align: top; }
+.ar-yt tr.ok td:nth-child(2) a { color: #2a7d5f; }
+.ar-yt td:nth-child(3), .ar-yt td:nth-child(4) { white-space: nowrap; }
+/* an article's standfirst */
+.ar-lead { font-style: italic; margin: 0 0 6px; }
+
+/* ⚙ › Spend: the totals and the latest uses */
+.s-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 4px 0 10px; }
+.s-table th, .s-table td { text-align: left; padding: 4px 8px; border-bottom: 1px solid rgba(127, 127, 127, .25); vertical-align: top; }
+.s-table th { font-weight: 600; opacity: .8; }
+.s-big { font-size: 20px; }
+a.btn { display: inline-block; text-decoration: none; }
+a.btn.disabled { opacity: .45; cursor: not-allowed; }
