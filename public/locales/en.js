@@ -273,6 +273,7 @@ export default {
   impact: {
     ask: 'Does "{what}" exist? In which repository and folder, or must it be created?', none: 'I could not tell which projects or repositories it touches: choose them or name them.', unknownHead: 'It names things that are not on the map:',
     why: { named: 'it names it', chosen: 'you chose it', part: 'it names one of its components', department: 'it names its project', system: 'it is part of the project {via}', uses: 'it uses {via}, which changes', resource: 'it uses {via}, which it names', model: 'the analysis says so', code: 'its code has it ({via})', duty: 'it is its job (the order asks for it)' },
+    roles: 'Who works on it: {list}', skills: 'Skills it uses: {list}',
     newDesc: 'new (a directive asked for it)', needAnswers: 'Before it goes, tell me what {what} is: whether it exists and where, whether it must be created, or whether it is a new project.', badAnswer: 'What is "{what}"? Answer: it exists, create it, a separate repo, a new repo, infrastructure, a new project, or not part of the project.', deptEmpty: '{names} was created, but it has no repositories yet: add one (⚙ › Company) and send the directive again.',
     askInfra: '"{what}" ({kind}): does it exist already, and where? Or must it be created, and by whom?', whoCreates: 'Which repository creates "{what}"? Pick one.', needWhere: 'Where is "{what}"? Write its folder or its repository’s URL.', noFolder: 'The folder {path} does not exist', repoExists: 'The folder {path} exists and is not empty: if it is a repo already, answer “It is a separate repo”.',
     ui: {
@@ -469,6 +470,26 @@ export default {
     },
   },
   knowledgeKind: { note: 'note', decision: 'decision', doc: 'doc', term: 'term', minute: 'minutes', skill: 'skill', connector: 'connector', paper: 'paper' },
+  // what the knowledge loop proposes (server/curation.js): knowledge entries, and a guideline
+  suggestionKind: { note: 'note', decision: 'decision', doc: 'doc', term: 'term', guideline: 'guideline' },
+  suggestionStatus: { pending: 'proposed', approved: 'saved', discarded: 'discarded' },
+  // the conclusion of a finished task (server/conclusions.js): what the work log keeps
+  conclusion: { done: 'Finished: {task}', failed: 'Failed: {task}', cancelled: 'Cancelled: {task}', source: 'the work log' },
+  // the office's own knowledge loop (server/curation.js)
+  curation: {
+    title: 'The office proposes', from: 'the knowledge loop', noProposals: 'Nothing to propose now',
+    proposals: 'The office proposes {n} for the archive', gap: 'agents searched “{query}” {count} times and found nothing',
+    gapBody: 'Agents searched for this {count} times and found nothing. Write here what the company knows about it.',
+    failedTask: 'a task failed: {task}', modelSource: 'the intelligence model',
+    log: { proposed: 'proposed {n} knowledge suggestion(s)', approved: 'saved “{title}”', discarded: 'discarded “{title}”' },
+  },
+  // what you do with a proposal (the CRUD)
+  suggestion: {
+    approve: '✔ Save', discard: '✖ Discard', approveAll: 'Save all', discardAll: 'Discard all',
+    remove: 'Remove and don’t propose again', pending: 'proposed', toArchive: 'goes to the archive', toInstructions: 'goes to the instructions',
+    applied: 'saved', discarded: 'discarded', empty: 'No proposals',
+    ui: { title: '💡 The office proposes', chip: '{n} proposal(s)', key: 'Proposals (the office, when idle)', toArchive: 'the archive', toInstructions: 'the instructions', approved: 'saved “{title}”', discarded: 'discarded “{title}”', offline: 'the office is not answering' },
+  },
   floors: {
     lift: { title: 'Elevator', here: 'you are here' },
     name: { exec: '🏛 Executive floor', archive: '📚 Archive' }, key: 'Pick the floor: the executive one, an office or the archive (o · PgUp/PgDn)', going: 'Floor: {name}',
@@ -629,7 +650,7 @@ export default {
     notPaper: 'only a paper is incorporated', incorporateFailed: 'no proposal was incorporated', noGaps: 'the archive has no open gaps', noResearch: 'there is no R&D department with its agent: create one in ⚙ › Company (kind R&D)',
     knowledgeName: 'give it a name (letters, digits and dashes)', knowledgeExists: 'there is another one named "{name}"', knowledgeMax: 'the archive keeps at most {n} entries',
     connectorUrl: "the connector's URL must start with http:// or https://", connectorHow: 'a connector needs a command (a local MCP server) or a URL (a remote one)',
-    unknownKnowledge: 'no such entry in the archive', notInstallable: 'only skills and connectors are installed in a repository', installFailed: 'it was not installed in any repository',
+    unknownKnowledge: 'no such entry in the archive', unknownWork: 'no such conclusion', unknownSuggestion: 'no such proposal', notPending: 'that proposal is already decided', notInstallable: 'only skills and connectors are installed in a repository', installFailed: 'it was not installed in any repository',
     pickProjects: 'pick at least one project or registered repository', unknownProject: 'unknown repository: {project}', tooManyProjects: 'at most {n} repositories per directive', unknownDirective: 'no such directive',
     loopName: 'give the loop a name', loopExists: 'there already is a loop called “{name}”', loopsMax: 'at most {n} loops', unknownLoop: 'no such loop: {loop}', loopInterval: 'the interval is in minutes, from 1 to 1440', loopTries: 'the tries per step go from 1 to 50', loopSteps: 'the steps are a list', loopStepsMax: 'at most {n} steps', loopStepEmpty: 'each step needs what to do', loopCriteria: 'the criteria are a list', loopCriteriaMax: 'at most {n} criteria', loopCriterionEmpty: 'the criterion is empty', unknownStep: 'no such step: {step}', unknownCriterion: 'no such criterion: {criterion}', loopDone: 'the loop already finished', loopNotRunning: 'the loop is {status}', noLoopHere: 'there is no loop running in this folder', loopNoResults: 'how each criterion is going is missing',
     expertSkill: 'the expert\'s skill: its name, in lowercase (letters, digits, dots and dashes)', unknownExpert: 'no such expert: {expert}', expertExists: 'the skill “{skill}” already has its expert', expertName: 'the expert needs a name', expertsMax: 'at most {n} experts', expertAction: 'each action needs a label and a text', expertActionsMax: 'at most {n} actions per expert', expertNoSkillFile: 'the skill “{skill}” has no instructions the office can read', expertNoAgent: 'no registered repository has the skill “{skill}” to send the task to',

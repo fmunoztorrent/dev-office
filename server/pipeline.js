@@ -43,11 +43,12 @@ export function sanitizeProject(p, cwd) {
 
 export class PipelineHub extends EventEmitter {
   /** @param company the offices (server/company.js) */
-  constructor(company, tasks, { store } = {}) {
+  constructor(company, tasks, { store, conclusions = null } = {}) {
     super();
     this.office = company;
     this.tasks = tasks;
     this.store = store; // prompt history (server/store.js)
+    this.conclusions = conclusions; // server/conclusions.js: one entry per finished run
     this.runs = new Map();
     this.announced = new Map(); // Claude Code sessions (without a permanent connection)
     this.seq = 0;
@@ -197,7 +198,16 @@ export class PipelineHub extends EventEmitter {
   }
 
   changed(run) {
-    if (run) this.#save(run);
+    if (run) {
+      this.#save(run);
+      // a finished run leaves its conclusion in the work log (what the knowledge loop reads), once
+      if (!run.concluded && ['done', 'failed', 'cancelled'].includes(run.status)) {
+        run.concluded = true;
+        try {
+          this.conclusions?.record({ office: run.office, project: run.project?.dir || null, agent: run.agent, task: run.task, status: run.status, detail: run.detail, output: [], source: 'pipeline' });
+        } catch { /* the conclusion cannot break the pipeline */ }
+      }
+    }
     this.emit('change', this.snapshot());
   }
   /** @param office only that office's (without an office: everything) */

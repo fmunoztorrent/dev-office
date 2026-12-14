@@ -36,6 +36,7 @@
         <button id="svc-chip" class="svc-chip" type="button" hidden data-i18n-title="ui.servicesKey"></button>
         <button id="ask-chip" class="ask-chip" type="button" hidden></button>
         <button id="loop-chip" class="svc-chip loop-chip" type="button" hidden></button>
+        <button id="sug-chip" class="svc-chip sug-chip" type="button" hidden></button>
       </div>
 
       <!-- Waiting for you: an agent (or the analyst) needs your answer. Big, at the top, pulsing, with
@@ -319,6 +320,22 @@
       <footer class="brief-foot">
         <p id="lp-msg" class="b-problem muted" role="status" aria-live="polite"></p>
         <button type="button" class="btn" id="lp-new" data-i18n="loop.ui.new">✚ New loop</button>
+      </footer>
+    </div>
+  </dialog>
+
+  <dialog id="suggestions" class="brief floors-dlg sug-dlg" aria-labelledby="sg-title">
+    <div class="lp-card">
+      <header class="brief-head">
+        <span class="pin" aria-hidden="true"></span>
+        <h2 id="sg-title" data-i18n="suggestion.ui.title">💡 The office proposes</h2>
+        <button type="button" class="brief-x" id="sg-close" data-i18n-aria="settings.close">✕</button>
+      </header>
+      <ul id="sg-list" class="lp-list"></ul>
+      <footer class="brief-foot">
+        <p id="sg-msg" class="b-problem muted" role="status" aria-live="polite"></p>
+        <button type="button" class="btn ghost" id="sg-discard-all" data-i18n="suggestion.discardAll">✖ Discard all</button>
+        <button type="button" class="btn" id="sg-approve-all" data-i18n="suggestion.approveAll">✔ Save all</button>
       </footer>
     </div>
   </dialog>

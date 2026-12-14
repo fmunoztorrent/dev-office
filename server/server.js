@@ -39,6 +39,8 @@ import { setupDepartment } from './departments.js';
 import { applyTools } from './tools.js';
 import { DirectiveDesk } from './directives.js';
 import { LoopDesk } from './loops.js';
+import { ConclusionLog } from './conclusions.js';
+import { CurationDesk } from './curation.js';
 import { expertOfTool, knownSkills, personalSkillAgent, readSkill, skillAgent, suggestExpertActions } from './experts.js';
 import { Intelligence } from './intelligence.js';
 import { E2EDesk } from './e2e.js';
@@ -96,7 +98,7 @@ class HttpError extends Error {
  *                 says it, so `update` knows whether it can bring the office back by itself
  * @returns {Promise<{company, office, url, socket, command, handleMessage, close, …}>}
  */
-export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, socket = defaultSocketPath(), log = () => {}, db, weather: weatherOpt, places: placesOpt, services: servicesOpt, herdr: herdrOpt, asks: asksOpt = {}, clarify: clarifyOpt = {}, launchers: launchersOpt = {}, rag: ragOpt = {}, standup: standupOpt = {}, mine: mineOpt = {}, loops: loopsOpt = {}, claudeSettings = null, integrations = null, intelligence: intelOpt = {}, e2e: e2eOpt = {}, departments: deptOpt = {}, mode = 'terminal', outdatedAfter = 3000 } = {}) {
+export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, socket = defaultSocketPath(), log = () => {}, db, weather: weatherOpt, places: placesOpt, services: servicesOpt, herdr: herdrOpt, asks: asksOpt = {}, clarify: clarifyOpt = {}, launchers: launchersOpt = {}, rag: ragOpt = {}, standup: standupOpt = {}, mine: mineOpt = {}, loops: loopsOpt = {}, curation: curationOpt = {}, claudeSettings = null, integrations = null, intelligence: intelOpt = {}, e2e: e2eOpt = {}, departments: deptOpt = {}, mode = 'terminal', outdatedAfter = 3000 } = {}) {
   const ownStore = !db || typeof db === 'string';
   const store = ownStore ? openStore(db || dbFile()) : db; // oficinas, agentes, ajustes e historial
   setLanguage(store.getPrefs().lang);
@@ -129,9 +131,11 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
   const herdr = herdrOpt instanceof EventEmitter ? herdrOpt : herdrOpt === true ? new Herdr({ log }) : null;
   const officeUrl = () => `http://${host === '0.0.0.0' ? '127.0.0.1' : host}:${port}`;
   let socketPath = null;
-  const hub = new TaskHub(company, { officeUrl: officeUrl(), store, herdr, prefs: () => store.getPrefs(), socket: null });
+  // the work log: one conclusion per finished task or run (server/conclusions.js)
+  const conclusions = new ConclusionLog({ store });
+  const hub = new TaskHub(company, { officeUrl: officeUrl(), store, herdr, prefs: () => store.getPrefs(), socket: null, conclusions });
   hub.officeName = (id) => company.info(id)?.name || '';
-  const pipelines = new PipelineHub(company, hub, { store });
+  const pipelines = new PipelineHub(company, hub, { store, conclusions });
   const registry = new AgentRegistry({ getAgents: () => store.listAgents(), hub, pipelines, office: company, prefs: () => store.getPrefs() });
   // side questions (btw) to each office's agent on duty
   const asks = new AskDesk({ company, store, officeUrl, ...asksOpt });
@@ -190,6 +194,10 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
   // the projects' loops: steps with success criteria, worked through on their own (server/loops.js)
   const { autostart: loopsStart = true, ...loopsRest } = loopsOpt;
   const loops = new LoopDesk({ store, registry, hub, pipelines, company, archive, ...loopsRest });
+  // the office's own knowledge loop (server/curation.js): idle, it proposes knowledge and guidelines
+  const { autostart: curationStart = true, ...curationRest } = curationOpt;
+  const curation = new CurationDesk({ store, company, archive, hub, pipelines, intelligence: intel, ...curationRest });
+  if (curationStart) curation.start();
   // the end-to-end tests, watched (server/e2e.js): what the Playwright reporter tells, with its traces
   const e2e = new E2EDesk({ store, company, dir: e2eOpt.dir || (store.file && store.file !== ':memory:' ? path.join(path.dirname(store.file), 'e2e-runs') : null), ...e2eOpt });
   if (loopsStart) loops.start();
@@ -257,6 +265,7 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
       office: company.info(id), offices: company.list(), prefs: prefs(), herdr: herdr ? herdr.status() : { available: false, panes: [] },
       asks: asks.list(id, 10), clarifications: clarify.list(id), services: services.list(id), prompts: promptsOf(id),
       directives: directives.list(), archive: archive.snapshot(), overview: overview(), systems: systemsPublic(), loops: loops.list(), experts: store.listExperts(), e2e: e2e.list(),
+      suggestions: curation.list({ office: id }), workLog: store.listWorkLog({ office: id, limit: 20 }),
     };
   };
 
@@ -1232,6 +1241,23 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
         const out = mine.remove(decodeURIComponent(m[1]));
         return json(res, out.ok ? 200 : out.status || 400, out);
       }
+      // the knowledge loop's proposals (server/curation.js): you approve or discard each one
+      if (req.method === 'GET' && p === '/v1/suggestions') return json(res, 200, { ok: true, suggestions: curation.list({ office: q('office') || null, status: q('status') || null }) });
+      if ((m = p.match(/^\/v1\/suggestions\/([^/]+)\/(approve|discard)$/))) {
+        const id = decodeURIComponent(m[1]);
+        const out = m[2] === 'approve' ? curation.approve(id) : curation.discard(id);
+        return json(res, out.ok ? 200 : out.status || 400, out);
+      }
+      if (req.method === 'DELETE' && (m = p.match(/^\/v1\/suggestions\/([^/]+)$/))) {
+        const out = store.deleteSuggestion(decodeURIComponent(m[1]));
+        return json(res, out.ok ? 200 : out.status || 400, out);
+      }
+      // the work log (server/conclusions.js): the conclusions of the finished work
+      if (req.method === 'GET' && p === '/v1/work-log') return json(res, 200, { ok: true, work: store.listWorkLog({ office: q('office') || null, since: q('since') ? Number(q('since')) : null }) });
+      if (req.method === 'DELETE' && (m = p.match(/^\/v1\/work-log\/([^/]+)$/))) {
+        const out = store.deleteWorkLog(decodeURIComponent(m[1]));
+        return json(res, out.ok ? 200 : out.status || 400, out);
+      }
       // the impact before it goes: the departments, projects and components it touches, and what is not on the map
       // (with `think`, the model chosen in ⚙ › Intelligence adds its analysis: it takes a while)
       if (req.method === 'POST' && p === '/v1/directives/plan') {
@@ -1388,6 +1414,8 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
   // a loop looks at whether its project is working or idle (server/loops.js)
   company.on('event', (id, event, session) => loops.onEvent(id, event, session));
   loops.on('change', (list) => broadcast({ type: 'loops', loops: list }));
+  // the knowledge loop's proposals, and the conclusions it reads (server/curation.js)
+  curation.on('change', () => perOffice((id) => ({ type: 'suggestions', suggestions: curation.list({ office: id }), workLog: store.listWorkLog({ office: id, limit: 20 }) })));
   e2e.on('change', (runs) => broadcast({ type: 'e2e', runs }));
   bus.on('experts', () => broadcast({ type: 'experts', experts: store.listExperts() }));
   company.on('reset', (id) => toOffice(id, { type: 'snapshot', state: fullState(id) }));
@@ -1495,6 +1523,7 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
     mine,
     directives,
     loops,
+    curation,
     e2e,
     overview,
     bus,
@@ -1520,6 +1549,7 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
       stopDemo?.();
       standup.stop();
       loops.stop();
+      curation.stop();
       e2e.close();
       indexer.stop();
       clearTimeout(overviewTimer);

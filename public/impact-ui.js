@@ -166,7 +166,10 @@ export function renderImpact(box, map, { title = '', status = '' } = {}) {
   box.hidden = false;
   box.replaceChildren(
     el('div', { class: 'imp-head' }, el('span', { class: 'fl-label' }, U('tree')), status ? el('span', { class: 'imp-status', role: 'status' }, status) : null, graph),
-    el('div', { class: 'imp-scroll' }, s));
+    el('div', { class: 'imp-scroll' }, s),
+    (map.roles?.length || map.skills?.length) ? el('div', { class: 'imp-foot' },
+      map.roles?.length ? el('span', { class: 'imp-roles' }, `👥 ${t('impact.roles', { list: map.roles.map((r) => t(`team.titles.${r}`)).join(', ') })}`) : null,
+      map.skills?.length ? el('span', { class: 'imp-skills' }, `🛠 ${t('impact.skills', { list: map.skills.map((s) => s.name).join(', ') })}`) : null) : null);
 }
 
 // ---------------------------------------------------------------- the graph

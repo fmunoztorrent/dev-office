@@ -44,9 +44,12 @@ const INSTRUCTIONS_MAX = 4000; // a department's or a project's instructions (an
  * balanced (it reviews, the agent works to the end), autonomous (no review). null: the company's. */
 export const AUTONOMY_LEVELS = ['guided', 'balanced', 'autonomous'];
 const PROMPTS_KEEP = 2000;
+const WORK_LOG_KEEP = 2000; // conclusions kept (the oldest go when it grows past this)
 const DIRECTIVES_KEEP = 200;
 const KNOWLEDGE_MAX = 5000;
 export const KNOWLEDGE_KINDS = ['note', 'decision', 'doc', 'term', 'minute', 'skill', 'connector', 'paper'];
+/** What the knowledge loop proposes (server/curation.js): knowledge entries, plus a guideline (an instruction). */
+export const SUGGESTION_KINDS = ['note', 'decision', 'doc', 'term', 'guideline'];
 /** Where a paper's proposal goes: the company's standards, a department (its id) or a project (its folder). */
 const PROPOSALS_MAX = 12;
 const NAMED = new Set(['skill', 'connector']); // they are installed in a project by their name
@@ -92,6 +95,12 @@ export const DEFAULT_PREFS = {
   // the narrator: a fast model (Haiku, a DeepSeek flash…) that says in a short sentence what each one did
   // (the card's line and their bubble when a turn ends); off: the office says it by rules (server/narrator.js)
   narrator: { provider: 'off', harness: 'claude-code', model: '', url: '', timeout: 30 },
+  // the office's own knowledge loop (server/curation.js): every `interval` minutes, when the office is
+  // idle, it reads what was concluded of the finished work and the archive's gaps and proposes
+  // knowledge or guidelines for you to approve or discard. `useModel`: with the intelligence model
+  // (its answers are proposals too); off: only by rules. `minGaps`: how many times a gap must repeat
+  // before it is proposed.
+  curation: { enabled: true, interval: 30, useModel: true, minGaps: 2 },
   // the tools of the departments that are not software (public/tools.js): what marketing makes its images
   // and publishes with. null: none (its skills say so and stop); a CLI command, a REST call or an MCP server
   tools: { image: null, publish: null },
@@ -342,6 +351,38 @@ const MIGRATIONS = [
    );`,
   // A department's kind: software (null), research (R&D: papers) or marketing (social media) — server/departments.js.
   `ALTER TABLE offices ADD COLUMN kind TEXT;`,
+  // 16 → 17: what the office concluded of each finished task (server/conclusions.js), and the
+  // knowledge the office proposes on its own when it is idle (server/curation.js): the suggestions
+  // you approve or discard. A discarded one keeps its fingerprint, so it is never asked again.
+  `CREATE TABLE work_log (
+     id         TEXT PRIMARY KEY,
+     office_id  TEXT NOT NULL DEFAULT 'main',
+     project    TEXT,                          -- the folder it worked in (a registered repo, if known)
+     agent      TEXT,                          -- claude-code | opencode | pi | codex
+     task       TEXT NOT NULL,                 -- what was asked (the board's title)
+     status     TEXT NOT NULL,                 -- done | failed | cancelled
+     detail     TEXT NOT NULL DEFAULT '',      -- why it failed or was cancelled
+     learnings  TEXT NOT NULL DEFAULT '[]',    -- JSON: short lines of what was learned (server/retro.js)
+     source     TEXT NOT NULL DEFAULT 'task',  -- task | pipeline
+     created_at INTEGER NOT NULL
+   );
+   CREATE INDEX work_log_by_office ON work_log (office_id, created_at DESC);
+   CREATE TABLE suggestions (
+     id          TEXT PRIMARY KEY,
+     fingerprint TEXT NOT NULL,                -- kind + target + title, folded: the same idea is one row
+     kind        TEXT NOT NULL,                -- note | decision | doc | term | guideline
+     title       TEXT NOT NULL,
+     body        TEXT NOT NULL DEFAULT '',
+     target      TEXT NOT NULL DEFAULT 'company', -- company | office:<id> | project:<folder>
+     rationale   TEXT NOT NULL DEFAULT '',     -- why it proposes it (what it saw)
+     status      TEXT NOT NULL DEFAULT 'pending', -- pending | approved | discarded
+     source      TEXT NOT NULL DEFAULT 'rules',   -- rules | model
+     office_id   TEXT NOT NULL DEFAULT 'main',
+     created_at  INTEGER NOT NULL,
+     resolved_at INTEGER
+   );
+   CREATE INDEX suggestions_by_office ON suggestions (office_id, status, created_at DESC);
+   CREATE UNIQUE INDEX suggestions_by_fingerprint ON suggestions (fingerprint);`,
 ];
 
 /** The area every project starts in (its name is the language's, while you give it none). */
@@ -562,7 +603,7 @@ export class Store {
         run("UPDATE areas SET name = '', instructions = '' WHERE id = ?", DEFAULT_AREA);
         run("DELETE FROM settings WHERE key LIKE 'appearance:%'");
       }
-      if (want.has('activity')) { for (const tb of ['prompts', 'asks']) run(`DELETE FROM ${tb}`); run("DELETE FROM settings WHERE key LIKE 'standup:%' OR key LIKE 'standupAt:%'"); }
+      if (want.has('activity')) { for (const tb of ['prompts', 'asks', 'work_log', 'suggestions']) run(`DELETE FROM ${tb}`); run("DELETE FROM settings WHERE key LIKE 'standup:%' OR key LIKE 'standupAt:%'"); }
       if (want.has('archive')) for (const tb of ['knowledge_fts', 'knowledge_chunks', 'knowledge_gaps', 'knowledge']) run(`DELETE FROM ${tb}`);
       this.db.exec('COMMIT');
     } catch (err) { this.db.exec('ROLLBACK'); return { ok: false, error: t('err.saveFailed', { error: err.message }) }; }
@@ -1282,6 +1323,22 @@ export class Store {
               } else fail(t('err.pref', { key: `${k}.${ik}` }));
             }
             break;
+          case 'curation':
+            if (!isObj(v)) fail(t('err.prefValue', { key: k }));
+            for (const [ck, cv] of Object.entries(v)) {
+              if (ck === 'enabled') next.curation.enabled = bool('curation.enabled', cv);
+              else if (ck === 'useModel') next.curation.useModel = bool('curation.useModel', cv);
+              else if (ck === 'interval') {
+                const n = Number(cv);
+                if (!Number.isInteger(n) || n < 5 || n > 1440) fail(t('err.prefValue', { key: 'curation.interval' }));
+                next.curation.interval = n;
+              } else if (ck === 'minGaps') {
+                const n = Number(cv);
+                if (!Number.isInteger(n) || n < 1 || n > 100) fail(t('err.prefValue', { key: 'curation.minGaps' }));
+                next.curation.minGaps = n;
+              } else fail(t('err.pref', { key: `curation.${ck}` }));
+            }
+            break;
           case 'compact': {
             if (!isObj(v)) fail(t('err.prefValue', { key: k }));
             const unit = next.compact.unit;
@@ -1742,6 +1799,115 @@ export class Store {
   knowledgeCounts() {
     const out = Object.fromEntries(KNOWLEDGE_KINDS.map((k) => [k, 0]));
     for (const r of this.db.prepare('SELECT kind, count(*) AS n FROM knowledge GROUP BY kind').all()) out[r.kind] = r.n;
+    return out;
+  }
+
+  // ---------------------------------------------------------------- the work log (server/conclusions.js)
+
+  /** A finished task's conclusion (server/conclusions.js): what was asked, how it ended, what was learned. */
+  saveWorkLog({ id, office = MAIN_OFFICE, project = null, agent = '', task = '', status = 'done', detail = '', learnings = [], source = 'task' } = {}) {
+    const text = String(task ?? '').replace(/\s+/g, ' ').trim().slice(0, 2000);
+    if (!text) return { ok: false, error: t('err.taskEmpty') };
+    const now = Date.now();
+    this.db.prepare('INSERT INTO work_log (id, office_id, project, agent, task, status, detail, learnings, source, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(String(id), String(office || MAIN_OFFICE), project ? String(project) : null, String(agent || '').slice(0, 30), text,
+        ['done', 'failed', 'cancelled'].includes(status) ? status : 'done', String(detail ?? '').slice(0, 2000),
+        JSON.stringify(Array.isArray(learnings) ? learnings.slice(0, 40).map((l) => String(l).slice(0, 300)) : []), source === 'pipeline' ? 'pipeline' : 'task', now);
+    if (Math.random() < 0.02) this.db.prepare('DELETE FROM work_log WHERE id NOT IN (SELECT id FROM work_log ORDER BY created_at DESC LIMIT ?)').run(WORK_LOG_KEEP);
+    return { ok: true };
+  }
+
+  #workLog(r) {
+    return { id: r.id, office: r.office_id || MAIN_OFFICE, project: r.project || null, agent: r.agent || '', task: r.task, status: r.status, detail: r.detail || '', learnings: json(r.learnings, []), source: r.source || 'task', at: r.created_at,
+      summary: t(r.status === 'failed' ? 'conclusion.failed' : r.status === 'cancelled' ? 'conclusion.cancelled' : 'conclusion.done', { task: r.task.slice(0, 80) }) };
+  }
+
+  /** The conclusions, the newest first; `office`: that office's; `since`: only from that time. */
+  listWorkLog({ office = null, since = null, limit = 50 } = {}) {
+    const n = Math.min(500, Math.max(1, Number(limit) || 50));
+    let rows = this.db.prepare('SELECT * FROM work_log ORDER BY created_at DESC LIMIT ?').all(n * 4);
+    if (office) rows = rows.filter((r) => !r.office_id || r.office_id === office);
+    if (since) rows = rows.filter((r) => r.created_at >= Number(since));
+    return rows.slice(0, n).map((r) => this.#workLog(r));
+  }
+
+  deleteWorkLog(id) {
+    const r = this.db.prepare('DELETE FROM work_log WHERE id = ?').run(String(id));
+    return r.changes ? { ok: true } : { ok: false, status: 404, error: t('err.unknownWork') };
+  }
+
+  /** How many conclusions were made since a time (nothing else reads them). */
+  workLogCount(since = 0) {
+    return this.db.prepare('SELECT count(*) AS n FROM work_log WHERE created_at >= ?').get(Number(since)).n;
+  }
+
+  // ---------------------------------------------------------------- knowledge suggestions (server/curation.js)
+
+  #suggestion(r) {
+    return r ? { id: r.id, fingerprint: r.fingerprint, kind: r.kind, title: r.title, body: r.body || '', target: r.target || 'company', rationale: r.rationale || '', status: r.status, source: r.source || 'rules', office: r.office_id || MAIN_OFFICE, createdAt: r.created_at, resolvedAt: r.resolved_at || null } : null;
+  }
+
+  /** A suggestion the loop proposes, one per fingerprint (the same idea is never two rows). */
+  saveSuggestion(input = {}) {
+    return this.#write(() => {
+      const kind = String(input.kind || 'note');
+      if (!SUGGESTION_KINDS.includes(kind)) fail(t('err.knowledgeKind', { kinds: SUGGESTION_KINDS.join(', ') }));
+      const title = String(input.title ?? '').replace(/\s+/g, ' ').trim().slice(0, 300);
+      if (!title) fail(t('err.promptEmpty'));
+      const fingerprint = String(input.fingerprint ?? '').trim().slice(0, 120);
+      if (!fingerprint) fail(t('err.promptEmpty'));
+      const id = String(input.id || `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`);
+      this.db.prepare('INSERT INTO suggestions (id, fingerprint, kind, title, body, target, rationale, status, source, office_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(id, fingerprint, kind, title, String(input.body ?? '').slice(0, BODY_MAX), String(input.target || 'company').slice(0, 300), String(input.rationale ?? '').slice(0, 600), 'pending', input.source === 'model' ? 'model' : 'rules', String(input.office || MAIN_OFFICE), Date.now());
+      return { ok: true, suggestion: this.getSuggestion(id) };
+    });
+  }
+
+  getSuggestion(id) { return this.#suggestion(this.db.prepare('SELECT * FROM suggestions WHERE id = ?').get(String(id))); }
+  /** The suggestion that is this same idea (whatever its status): the fingerprint is its identity. */
+  suggestionByFingerprint(fingerprint) { return this.#suggestion(this.db.prepare('SELECT * FROM suggestions WHERE fingerprint = ?').get(String(fingerprint))); }
+
+  /** The suggestions, the newest first; `status` (pending | approved | discarded) or all. */
+  listSuggestions({ office = null, status = null, limit = 50 } = {}) {
+    const n = Math.min(500, Math.max(1, Number(limit) || 50));
+    let rows = this.db.prepare('SELECT * FROM suggestions ORDER BY created_at DESC LIMIT ?').all(n * 4);
+    if (office) rows = rows.filter((r) => !r.office_id || r.office_id === office);
+    if (status) rows = rows.filter((r) => r.status === status);
+    return rows.slice(0, n).map((r) => this.#suggestion(r));
+  }
+
+  /** Approves, discards or reopens a suggestion. Returns { ok, suggestion }. */
+  setSuggestionStatus(id, status) {
+    return this.#write(() => {
+      const cur = this.getSuggestion(id);
+      if (!cur) return { ok: false, status: 404, error: t('err.unknownSuggestion') };
+      if (!['pending', 'approved', 'discarded'].includes(status)) fail(t('err.prefValue', { key: 'status' }));
+      const resolvedAt = status === 'pending' ? null : Date.now();
+      this.db.prepare('UPDATE suggestions SET status = ?, resolved_at = ? WHERE id = ?').run(status, resolvedAt, String(id));
+      return { ok: true, suggestion: this.getSuggestion(id) };
+    });
+  }
+
+  /** Whether this same idea was already discarded (never to be asked again). */
+  isDismissed(fingerprint) {
+    return !!this.db.prepare('SELECT id FROM suggestions WHERE fingerprint = ? AND status = ?').get(String(fingerprint), 'discarded');
+  }
+
+  /** The discarded ideas, to compare a new proposal against them (a rephrasing still matches). */
+  dismissedSuggestions() {
+    return this.db.prepare('SELECT id, fingerprint, kind, title FROM suggestions WHERE status = ?').all('discarded').map((r) => ({ id: r.id, fingerprint: r.fingerprint, kind: r.kind, title: r.title }));
+  }
+
+  /** Deletes a pending suggestion (a proposal you dismissed by deleting it, without a verdict). */
+  deleteSuggestion(id) {
+    const r = this.db.prepare('DELETE FROM suggestions WHERE id = ?').run(String(id));
+    return r.changes ? { ok: true } : { ok: false, status: 404, error: t('err.unknownSuggestion') };
+  }
+
+  /** How many suggestions there are, by status. */
+  suggestionCounts() {
+    const out = { pending: 0, approved: 0, discarded: 0 };
+    for (const r of this.db.prepare('SELECT status, count(*) AS n FROM suggestions GROUP BY status').all()) if (r.status in out) out[r.status] = r.n;
     return out;
   }
 

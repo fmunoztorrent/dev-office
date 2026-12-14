@@ -37,6 +37,9 @@ import { companyMap, mapImpact, impactText, mergeInsight, briefLines } from './c
 import { knownResources } from './resources.js';
 import { codeFootprint } from './explore.js';
 import { insideDir, realDir } from './paths.js';
+import { roleForPath } from './roles.js';
+import { projectSkills } from './experts.js';
+import { KIND_ROLE } from './systems.js';
 
 const TEXT_MAX = 4000;
 const PARTS_MAX = 20;
@@ -119,7 +122,33 @@ export class DirectiveDesk extends EventEmitter {
     const map = mapImpact(company, text, { targets, resources: declared, footprint });
     const seen = this.insights.get(text);
     if (seen && Date.now() - seen.at < INSIGHT_MS) mergeInsight(map, seen.insight, { known: knownResources({ declared, projects: company.flatMap((o) => o.projects) }), model: seen.model });
+    this.#team(map);
     return { map, company, declared };
+  }
+
+  /** Who will work and which experts come: the roles and skills of the projects the order touches. */
+  #team(map) {
+    const impacted = map.departments.flatMap((o) => o.projects.filter((p) => p.impacted));
+    const roles = new Set();
+    for (const p of impacted) {
+      if (KIND_ROLE[p.kind]) roles.add(KIND_ROLE[p.kind]);
+      else roles.add('backend');
+      for (const c of (p.components || []).filter((x) => x.impacted)) {
+        const r = roleForPath(c.name);
+        if (r) roles.add(r);
+      }
+    }
+    const experts = this.store.listExperts?.() || [];
+    const bySkill = new Map(experts.map((e) => [e.skill, e]));
+    const skills = [];
+    for (const p of impacted) {
+      for (const name of projectSkills(p.path)) {
+        const e = bySkill.get(name);
+        if (e && !skills.some((s) => s.skill === name)) skills.push({ skill: name, name: e.look?.name || name, title: e.look?.title || '' });
+      }
+    }
+    map.roles = [...roles];
+    map.skills = skills;
   }
 
   /**

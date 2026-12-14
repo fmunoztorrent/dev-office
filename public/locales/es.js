@@ -273,6 +273,7 @@ export default {
   impact: {
     ask: '¿Existe «{what}»? ¿En qué repositorio y carpeta está, o hay que crearlo?', none: 'No identifiqué qué proyectos ni repositorios toca: elígelos o nómbralos.', unknownHead: 'Nombra cosas que no están en el mapa:',
     why: { named: 'lo nombra', chosen: 'lo elegiste', part: 'nombra un componente suyo', department: 'nombra su proyecto', system: 'es parte del proyecto {via}', uses: 'usa {via}, que cambia', resource: 'usa {via}, que nombra', model: 'lo dice el análisis', code: 'su código lo tiene ({via})', duty: 'es su trabajo (lo pide el encargo)' },
+    roles: 'Quién trabaja en ello: {list}', skills: 'Skills que usa: {list}',
     newDesc: 'nuevo (lo pidió una directiva)', needAnswers: 'Antes de enviarla, dime qué es {what}: si existe y dónde, si hay que crearlo o si es un proyecto nuevo.', badAnswer: '¿Qué es «{what}»? Contesta: existe, crearlo, un repo aparte, un repo nuevo, infraestructura, proyecto nuevo o no es parte del proyecto.', deptEmpty: 'Se creó {names}, pero todavía no tiene repositorios: súmale uno (⚙ › Empresa) y vuelve a enviar la directiva.',
     askInfra: '«{what}» ({kind}): ¿ya existe, y dónde? ¿O hay que crearla, y quién?', whoCreates: '¿Qué repositorio crea «{what}»? Elige uno.', needWhere: '¿Dónde está «{what}»? Escribe su carpeta o la URL de su repositorio.', noFolder: 'No existe la carpeta {path}', repoExists: 'La carpeta {path} ya existe y no está vacía: si ya es un repo, contesta «Es un repo aparte».',
     ui: {
@@ -469,6 +470,26 @@ export default {
     },
   },
   knowledgeKind: { note: 'nota', decision: 'decisión', doc: 'documento', term: 'término', minute: 'acta', skill: 'skill', connector: 'conector', paper: 'paper' },
+  // lo que propone el loop de conocimiento (server/curation.js): entradas de conocimiento, y una directriz
+  suggestionKind: { note: 'nota', decision: 'decisión', doc: 'documento', term: 'término', guideline: 'directriz' },
+  suggestionStatus: { pending: 'propuesta', approved: 'guardada', discarded: 'descartada' },
+  // la conclusión de una tarea terminada (server/conclusions.js): lo que guarda la bitácora de trabajo
+  conclusion: { done: 'Terminado: {task}', failed: 'Falló: {task}', cancelled: 'Cancelado: {task}', source: 'la bitácora de trabajo' },
+  // el loop de conocimiento propio de la oficina (server/curation.js)
+  curation: {
+    title: 'La oficina propone', from: 'el loop de conocimiento', noProposals: 'Nada que proponer ahora',
+    proposals: 'La oficina propone {n} para el archivo', gap: 'los agentes buscaron «{query}» {count} veces y no encontraron nada',
+    gapBody: 'Los agentes buscaron esto {count} veces y no encontraron nada. Escribe aquí lo que la empresa sabe al respecto.',
+    failedTask: 'una tarea falló: {task}', modelSource: 'el modelo de inteligencia',
+    log: { proposed: 'propuso {n} sugerencia(s) de conocimiento', approved: 'guardó «{title}»', discarded: 'descartó «{title}»' },
+  },
+  // qué haces con una propuesta (el CRUD)
+  suggestion: {
+    approve: '✔ Guardar', discard: '✖ Descartar', approveAll: 'Guardar todas', discardAll: 'Descartar todas',
+    remove: 'Quitar y no volver a proponer', pending: 'propuesta', toArchive: 'va al archivo', toInstructions: 'va a las indicaciones',
+    applied: 'guardada', discarded: 'descartada', empty: 'Sin propuestas',
+    ui: { title: '💡 La oficina propone', chip: '{n} propuesta(s)', key: 'Propuestas (la oficina, cuando está libre)', toArchive: 'el archivo', toInstructions: 'las indicaciones', approved: 'guardada «{title}»', discarded: 'descartada «{title}»', offline: 'la oficina no responde' },
+  },
   floors: {
     lift: { title: 'Ascensor', here: 'estás aquí' },
     name: { exec: '🏛 Dirección', archive: '📚 Archivo' }, key: 'Elige el piso: la dirección, una oficina o el archivo (o · RePág/AvPág)', going: 'Piso: {name}',
@@ -629,7 +650,7 @@ export default {
     notPaper: 'sólo se incorpora un paper', incorporateFailed: 'no se incorporó ninguna propuesta', noGaps: 'el archivo no tiene vacíos abiertos', noResearch: 'no hay un departamento de I+D con su agente: créalo en ⚙ › Empresa (tipo I+D)',
     knowledgeName: 'ponle un nombre (letras, números y guiones)', knowledgeExists: 'ya hay otra con el nombre «{name}»', knowledgeMax: 'el archivo guarda como máximo {n} entradas',
     connectorUrl: 'la URL del conector debe empezar con http:// o https://', connectorHow: 'un conector necesita un comando (servidor MCP local) o una URL (remoto)',
-    unknownKnowledge: 'no existe esa entrada del archivo', notInstallable: 'sólo las skills y los conectores se instalan en un repositorio', installFailed: 'no se instaló en ningún repositorio',
+    unknownKnowledge: 'no existe esa entrada del archivo', unknownWork: 'no existe esa conclusión', unknownSuggestion: 'no existe esa propuesta', notPending: 'esa propuesta ya está decidida', notInstallable: 'sólo las skills y los conectores se instalan en un repositorio', installFailed: 'no se instaló en ningún repositorio',
     pickProjects: 'elige al menos un proyecto o un repositorio registrado', unknownProject: 'repositorio desconocido: {project}', tooManyProjects: 'como máximo {n} repositorios por directiva', unknownDirective: 'no existe esa directiva',
     loopName: 'ponle un nombre al loop', loopExists: 'ya hay un loop que se llama «{name}»', loopsMax: 'como máximo {n} loops', unknownLoop: 'no existe ese loop: {loop}', loopInterval: 'el intervalo va en minutos, de 1 a 1440', loopTries: 'los intentos por paso van de 1 a 50', loopSteps: 'los pasos son una lista', loopStepsMax: 'como máximo {n} pasos', loopStepEmpty: 'cada paso necesita qué hacer', loopCriteria: 'los criterios son una lista', loopCriteriaMax: 'como máximo {n} criterios', loopCriterionEmpty: 'el criterio está vacío', unknownStep: 'no existe ese paso: {step}', unknownCriterion: 'no existe ese criterio: {criterion}', loopDone: 'el loop ya terminó', loopNotRunning: 'el loop está {status}', noLoopHere: 'no hay un loop en curso en esta carpeta', loopNoResults: 'falta cómo va cada criterio',
     expertSkill: 'la skill del experto: su nombre, en minúsculas (letras, números, puntos y guiones)', unknownExpert: 'no existe ese experto: {expert}', expertExists: 'la skill «{skill}» ya tiene su experto', expertName: 'el experto necesita un nombre', expertsMax: 'como máximo {n} expertos', expertAction: 'cada acción necesita una etiqueta y un texto', expertActionsMax: 'como máximo {n} acciones por experto', expertNoSkillFile: 'la skill «{skill}» no tiene instrucciones que la oficina pueda leer', expertNoAgent: 'no hay un repositorio registrado con la skill «{skill}» para mandarle la tarea',

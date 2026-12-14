@@ -393,6 +393,8 @@ export function impactText(m) {
   const named = (m.resources || []).filter((r) => r.impacted);
   if (named.length) out.push(...named.map((r) => `${resourceLabel(r)}${r.projects?.length ? ` ← ${r.projects.map((x) => x.name).join(', ')}` : ''}${r.state === 'planned' ? ` · ${t('infra.planned')}` : ''}`));
   for (const s of (m.systems || []).filter((x) => x.impacted)) out.push(`🧩 ${s.name}: ${s.parts.map((p) => `${p.name}${p.impacted === 'touched' ? ' ✱' : p.impacted === 'uses' ? ' ↺' : ''}`).join(' · ')}`);
+  if (m.roles?.length) out.push(`👥 ${t('impact.roles', { list: m.roles.map((r) => t(`team.titles.${r}`)).join(', ') })}`);
+  if (m.skills?.length) out.push(`🛠 ${t('impact.skills', { list: m.skills.map((s) => s.name).join(', ') })}`);
   if (!out.length) out.push(t('impact.none'));
   if (m.insight?.summary) out.unshift(`🧠 ${m.insight.summary}${m.insight.model ? ` (${m.insight.model})` : ''}`, '');
   if (m.unknown.length) out.push('', t('impact.unknownHead'), ...m.unknown.map((u) => `  ? ${u.question}`));

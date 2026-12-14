@@ -448,11 +448,12 @@ const CONFIG_KEYS = [
   'archive.push', 'archive.embeddings', 'archive.model', 'archive.url',
   'intelligence.provider', 'intelligence.harness', 'intelligence.model', 'intelligence.url', 'intelligence.timeout',
   'narrator.provider', 'narrator.harness', 'narrator.model', 'narrator.url', 'narrator.timeout',
+  'curation.enabled', 'curation.interval', 'curation.useModel', 'curation.minGaps',
   'herdr.launch', 'herdr.subagents', 'herdr.direction', 'herdr.startAgent',
   'tools.image', 'tools.publish',
 ];
-const CONFIG_BOOLS = ['weather', 'log.life', 'autonomy.clarify', 'autonomy.autonomous', 'compact.auto', 'archive.push', 'herdr.launch', 'herdr.subagents'];
-const CONFIG_NUMBERS = ['capacity', 'intelligence.timeout', 'narrator.timeout'];
+const CONFIG_BOOLS = ['weather', 'log.life', 'autonomy.clarify', 'autonomy.autonomous', 'compact.auto', 'archive.push', 'herdr.launch', 'herdr.subagents', 'curation.enabled', 'curation.useModel'];
+const CONFIG_NUMBERS = ['capacity', 'intelligence.timeout', 'narrator.timeout', 'curation.interval', 'curation.minGaps'];
 /** A setting as `config` shows it: on/off, the limit with its unit, a long text cut. */
 function configShown(key, value, prefs) {
   if (typeof value === 'boolean') return value ? 'on' : 'off';

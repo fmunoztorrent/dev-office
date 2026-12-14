@@ -77,6 +77,14 @@ function skillsIn(dir) {
   } catch { return []; }
 }
 
+/** The skills a project keeps in its own folders (skills/, .claude/skills, .agents/skills…): [names]. */
+export function projectSkills(dir) {
+  if (!dir || !fs.existsSync(dir)) return [];
+  const out = new Set();
+  for (const sub of PROJECT_SKILL_DIRS) for (const n of skillsIn(path.join(dir, sub))) out.add(n);
+  return [...out];
+}
+
 /**
  * The skills the company knows, to pick an expert's: the archive's, yours (⚙ › Mine and your personal
  * folders) and the registered projects' ([{ name, where }], each name once).

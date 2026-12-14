@@ -86,13 +86,14 @@ export class TaskHub extends EventEmitter {
    * @param herdr    server/herdr.js: inside herdr, new sessions open in a pane
    * @param prefs    () => the settings (herdr.launch, herdr.direction)
    */
-  constructor(company, { cwd = process.cwd(), officeUrl, store, herdr = null, prefs = () => ({}), socket = null } = {}) {
+  constructor(company, { cwd = process.cwd(), officeUrl, store, herdr = null, prefs = () => ({}), socket = null, conclusions = null } = {}) {
     super();
     this.office = company;
     this.store = store;
     this.herdr = herdr;
     this.prefs = prefs;
     this.socket = socket;
+    this.conclusions = conclusions; // server/conclusions.js: one entry per finished task
     this.boot = Date.now().toString(36); // task ids restart with the office; in the database they do not
     this.officeUrl = officeUrl;
     this.defaultCwd = cwd;
@@ -413,6 +414,13 @@ export class TaskHub extends EventEmitter {
     task.detail = detail || '';
     task.updatedAt = Date.now();
     this.#save(task);
+    // a finished task leaves its conclusion in the work log (what the knowledge loop reads), once
+    if (!task.concluded && ['done', 'failed', 'cancelled'].includes(status)) {
+      task.concluded = true;
+      try {
+        this.conclusions?.record({ office: task.office, project: task.cwd || null, agent: task.agent, task: task.text, status, detail: task.detail, output: task.output || [], source: 'task' });
+      } catch { /* the conclusion cannot break the delivery */ }
+    }
     this.#changed();
   }
 

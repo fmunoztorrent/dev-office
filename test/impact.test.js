@@ -89,6 +89,25 @@ test('el mapa de impacto: departamentos, proyectos y componentes que nombra; lo 
   } finally { store.close(); for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }); }
 });
 
+test('el impacto dice quién trabaja (roles) y qué expertos vienen (skills)', () => {
+  const store = openStore(':memory:');
+  const dir = mkdirs(tmp(), 'apps/web', 'skills/pci-dss');
+  write(dir, 'package.json', { name: 'tienda-web', dependencies: { react: '18' } });
+  write(dir, 'skills/pci-dss/SKILL.md', '---\nname: pci-dss\ndescription: PCI\n---\n');
+  const web = store.createAgent({ path: dir, harness: 'pi', name: 'tienda' }).agent;
+  store.saveExpert({ skill: 'pci-dss', look: { name: 'Ana' } });
+  const hub = Object.assign(new EventEmitter(), { tasks: new Map(), cancel() { return { ok: true }; } });
+  const desk = new DirectiveDesk({ store, registry: { run: () => ({ ok: true, task: { id: 't', status: 'running' } }) }, hub, company: { info: (id) => ({ name: id }) } });
+  try {
+    const r = desk.plan({ text: 'Pagar con tarjeta en la tienda' });
+    assert.equal(r.ok, true);
+    assert.ok(r.map.roles.includes('frontend'), `roles: ${r.map.roles}`); // la tienda es frontend (apps/web)
+    assert.ok(r.map.skills.some((s) => s.skill === 'pci-dss' && s.name === 'Ana'), `skills: ${JSON.stringify(r.map.skills)}`);
+    assert.match(r.text, /👥 Quién trabaja en ello: Frontend/);
+    assert.match(r.text, /🛠 Skills que usa: Ana/);
+  } finally { store.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('un solo departamento con cuatro proyectos: el mapa marca sólo el que el pedido nombra', () => {
   // the reported case: one department, four projects, and an order that names one of them. The picker
   // ticks nothing by itself (public/floors-ui.js), so the plan only sees what the PO picks.

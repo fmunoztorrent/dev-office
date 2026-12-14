@@ -8,6 +8,7 @@ import { createBoardView } from './board-ui.js';
 import { createPrompts } from './prompts-ui.js';
 import { createDirectivesUi, createArchiveUi } from './floors-ui.js';
 import { createLoops } from './loops-ui.js';
+import { createCuration } from './curation-ui.js';
 import { createPhone } from './phone-ui.js';
 import { skillButton } from './skill-ui.js';
 import { createPulse } from './pulse-ui.js';
@@ -48,6 +49,7 @@ let clarifications = []; // the analyst's reviews of your briefs (server/clarify
 let directives = [];
 let overview = [];
 let loops = []; // the projects' loops (server/loops.js): the 🔁 chip and its dialog
+let suggestions = []; // the office's own proposals (server/curation.js): the 💡 chip and its dialog
 
 // the whiteboard: with tickets it expands to show them as post-its; without them, a new brief
 // with a question pending, clicking the manager (hand up) opens the questions
@@ -132,6 +134,7 @@ function connect() {
       systems = st.systems || [];
       onTargets(st.targets);
       onLoops(st.loops || []);
+      onSuggestions(st.suggestions || []);
       e2eUi.update(st.e2e || []);
       onExperts(st.experts || []);
       onServices(st.services || []);
@@ -151,6 +154,7 @@ function connect() {
     if (msg.type === 'targets') onTargets(msg.targets);
     if (msg.type === 'systems') { systems = msg.systems || []; if ($('brief').open) renderBrief(); }
     if (msg.type === 'loops') onLoops(msg.loops);
+    if (msg.type === 'suggestions' && msg.suggestions) onSuggestions(msg.suggestions);
     if (msg.type === 'e2e') e2eUi.update(msg.runs);
     if (msg.type === 'experts') { onExperts(msg.experts); settings?.expertsChanged?.(msg.experts); }
     if (msg.type === 'services' && msg.office === office?.id) onServices(msg.services);
@@ -231,6 +235,24 @@ function onLoops(list) {
   renderLoopChip();
   loopsUi.refresh();
 }
+// the knowledge loop's proposals (server/curation.js): the 💡 chip and its dialog
+const curationUi = createCuration({ getSuggestions: () => suggestions, office: () => office?.id || 'main' });
+function onSuggestions(list) {
+  suggestions = Array.isArray(list) ? list : [];
+  renderSugChip();
+  curationUi.refresh();
+}
+/** The 💡 chip in the HUD: the office's proposals waiting for your answer (it shows up with the first one). */
+function renderSugChip() {
+  const n = curationUi.pending();
+  const chip = $('sug-chip');
+  chip.hidden = !suggestions.length;
+  chip.textContent = `💡 ${n}`;
+  chip.classList.toggle('idle', !n);
+  chip.title = t('suggestion.ui.chip', { n });
+  chip.setAttribute('aria-label', chip.title);
+}
+$('sug-chip').onclick = () => curationUi.open();
 /** The 🔁 chip in the HUD: the office's loops that are going (it shows up with the first one); red if one waits for you. */
 function renderLoopChip() {
   const mine = loopsUi.mine();

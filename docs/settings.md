@@ -26,6 +26,7 @@ Everything you set up in the office lives in one place: the **settings area**. O
 | | **Context** | Auto-compaction: on or off, and the limit (in thousands of tokens, or a share of the window; 400k tokens by default) |
 | | **Models** | The model profiles: which model each role uses, for which harnesses, and the default profile |
 | | **Intelligence** | The model the office leans on to judge (today, an order's impact), and the **narrator**: a fast, cheap model (Claude Haiku by default; a DeepSeek flash or any OpenAI-compatible API; Ollama; an agent's CLI) that says in one short sentence what each one did, on their card and in their bubble when a turn ends (off: by rules, from the log). Each with **🧪 Try it**, and a warning when something is missing (the key, the model, the agent's CLI). Keys go in the environment, never in the database |
+| | **Knowledge loop** | The office's own loop ([more](curation.md)): on or off, every how many minutes it looks (only when the office is idle), whether the intelligence model also proposes (off: by rules alone), and how many times a gap must repeat before it proposes it |
 | | **Archive** | Whether the archive's passages go on top of every brief, the search by meaning (embeddings, with Ollama or OpenAI) and the index (**↻ Index it again**) |
 | | **Terminal** | herdr: open the agent in a pane, each subagent in its own pane, which way panes open, and which agent opens at start |
 | The people | **Characters** | The people of the project you are watching, as a row of portraits; pick one to edit who they are (name, title, personality: chatty, focused, anxious or calm, which changes how often they take breaks and have doubts and the tone of their answers; style: how they answer you) and how they look (sex, colors, long hair, beard, glasses), with 🎲 random, ↺ back to default, ⬇ export and ⬆ import as a JSON file |
@@ -54,6 +55,7 @@ Everything you set up in the office lives in one place: the **settings area**. O
 | `archive.push` · `archive.embeddings` · `archive.model` · `archive.url` | `on`\|`off` · `off`\|`ollama`\|`openai` · the embeddings' model and address |
 | `intelligence.provider` · `.harness` · `.model` · `.url` · `.timeout` | `off`\|`agent`\|`anthropic`\|`openai`\|`ollama` · the agent whose CLI it uses · its model · its address · seconds (10–600) |
 | `narrator.provider` · `.harness` · `.model` · `.url` · `.timeout` | the same, for the narrator (the fast model of the short sentences; `claude-haiku-5-5` by default with `anthropic`) |
+| `curation.enabled` · `curation.interval` · `curation.useModel` · `curation.minGaps` | `on`\|`off`: the knowledge loop · minutes between looks (5–1440; 30 by default) · the model also proposes (`on`\|`off`) · a gap must repeat this many times before it is proposed (1–100; 2 by default) |
 | `herdr.launch` · `herdr.subagents` · `herdr.direction` · `herdr.startAgent` | `on`\|`off` · `on`\|`off` · `right`\|`down` · `auto`\|`none`\|a repository's id |
 | `tools.image` · `tools.publish` | a preset (`antigravity`\|`comfyui`\|`openai`\|`gemini` · `buffer`), `off`, or the tool as JSON (`{"via":"http","url":…}`) |
 
