@@ -32,6 +32,7 @@ import { ARTIFACT_KINDS, PARTS_MAX, orderParts, detectKind } from './systems.js'
 import { chunkText } from './chunks.js';
 import { RESOURCE_KINDS, RESOURCE_LINKS } from '../public/impact.js';
 import { THEMES } from '../public/themes.js';
+import { DEPT_KINDS, deptKind } from './departments.js';
 
 const HARNESS_IDS = ['claude-code', 'opencode', 'pi', 'codex'];
 const ASKS_KEEP = 500;
@@ -44,7 +45,9 @@ export const AUTONOMY_LEVELS = ['guided', 'balanced', 'autonomous'];
 const PROMPTS_KEEP = 2000;
 const DIRECTIVES_KEEP = 200;
 const KNOWLEDGE_MAX = 5000;
-export const KNOWLEDGE_KINDS = ['note', 'decision', 'doc', 'term', 'minute', 'skill', 'connector'];
+export const KNOWLEDGE_KINDS = ['note', 'decision', 'doc', 'term', 'minute', 'skill', 'connector', 'paper'];
+/** Where a paper's proposal goes: the company's standards, a department (its id) or a project (its folder). */
+const PROPOSALS_MAX = 12;
 const NAMED = new Set(['skill', 'connector']); // they are installed in a project by their name
 const BODY_MAX = 1024 * 1024; // a whole document (its readable text); the archive indexes it in chunks
 const COLOR_RX = /^#[0-9a-f]{6}$/i;
@@ -333,6 +336,8 @@ const MIGRATIONS = [
      updated_at INTEGER NOT NULL,
      UNIQUE (from_agent, to_agent)
    );`,
+  // A department's kind: software (null), research (R&D: papers) or marketing (social media) — server/departments.js.
+  `ALTER TABLE offices ADD COLUMN kind TEXT;`,
 ];
 
 /** The area every project starts in (its name is the language's, while you give it none). */
@@ -457,7 +462,7 @@ export class Store {
 
   // An office is a project: a floor of the building with its people, in an area of the company.
   #office(r) {
-    return r ? { id: r.id, name: r.name, area: r.area_id || DEFAULT_AREA, timezone: r.timezone || null, location: r.location || null, instructions: r.instructions || '', autonomy: AUTONOMY_LEVELS.includes(r.autonomy) ? r.autonomy : null, position: r.position, createdAt: r.created_at, updatedAt: r.updated_at } : null;
+    return r ? { id: r.id, name: r.name, area: r.area_id || DEFAULT_AREA, timezone: r.timezone || null, location: r.location || null, instructions: r.instructions || '', autonomy: AUTONOMY_LEVELS.includes(r.autonomy) ? r.autonomy : null, kind: deptKind(r.kind), position: r.position, createdAt: r.created_at, updatedAt: r.updated_at } : null;
   }
   listOffices() { return this.db.prepare('SELECT * FROM offices ORDER BY position, created_at').all().map((r) => this.#office(r)); }
   getOffice(id) { return this.#office(this.db.prepare('SELECT * FROM offices WHERE id = ?').get(String(id))); }
@@ -481,7 +486,8 @@ export class Store {
     // its area: by id or name (the default one when nobody says)
     const areaRef = o.area ?? current.area ?? DEFAULT_AREA;
     const area = (areaRef === DEFAULT_AREA ? this.#defaultArea() : this.findArea(areaRef)) || fail(t('err.unknownArea', { area: areaRef }));
-    return { name, timezone: tz, location, instructions, autonomy, area: area.id };
+    const kind = o.kind !== undefined ? (DEPT_KINDS.includes(o.kind || 'dev') ? o.kind || 'dev' : fail(t('err.deptKind', { kinds: DEPT_KINDS.join(', ') }))) : current.kind ?? 'dev';
+    return { name, timezone: tz, location, instructions, autonomy, area: area.id, kind };
   }
 
   createOffice(input = {}) {
@@ -492,8 +498,8 @@ export class Store {
       for (let i = 2; this.getOffice(id); i++) id = `${slug(o.name, 'oficina')}-${i}`;
       const now = Date.now();
       const position = (this.db.prepare('SELECT max(position) AS p FROM offices').get().p ?? 0) + 1;
-      this.db.prepare('INSERT INTO offices (id, name, timezone, location, instructions, autonomy, area_id, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        .run(id, o.name, o.timezone, o.location, o.instructions || null, o.autonomy, o.area, position, now, now);
+      this.db.prepare('INSERT INTO offices (id, name, timezone, location, instructions, autonomy, area_id, kind, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(id, o.name, o.timezone, o.location, o.instructions || null, o.autonomy, o.area, o.kind === 'dev' ? null : o.kind, position, now, now);
       return { ok: true, office: this.getOffice(id) };
     });
   }
@@ -503,7 +509,7 @@ export class Store {
       const current = this.getOffice(id);
       if (!current) return { ok: false, error: t('err.unknownOffice', { office: id }), status: 404 };
       const o = this.#cleanOffice(patch, current);
-      this.db.prepare('UPDATE offices SET name = ?, timezone = ?, location = ?, instructions = ?, autonomy = ?, area_id = ?, updated_at = ? WHERE id = ?').run(o.name, o.timezone, o.location, o.instructions || null, o.autonomy, o.area, Date.now(), current.id);
+      this.db.prepare('UPDATE offices SET name = ?, timezone = ?, location = ?, instructions = ?, autonomy = ?, area_id = ?, kind = ?, updated_at = ? WHERE id = ?').run(o.name, o.timezone, o.location, o.instructions || null, o.autonomy, o.area, o.kind === 'dev' ? null : o.kind, Date.now(), current.id);
       return { ok: true, office: this.getOffice(current.id) };
     });
   }
@@ -1479,6 +1485,8 @@ export class Store {
       if (!Array.isArray(args) || args.some((x) => typeof x !== 'string')) fail(t('err.args', { name }));
       config = url ? { url: url.slice(0, 500) } : { command, args: args.slice(0, 30).map((x) => x.slice(0, 300)) };
     }
+    // a paper (R&D): the instructions it proposes, each one for the company, a department or a project
+    if (kind === 'paper') config = this.#proposals(e.proposals !== undefined ? e.proposals : e.config?.proposals, current.config?.proposals || []);
     const source = e.source !== undefined ? (e.source ? String(e.source).slice(0, 60) : null) : current.source ?? null;
     // a project folder (its scope: only that project's agents get it), where it came from, until when it holds
     const projectRef = e.project !== undefined ? e.project : current.project ?? null;
@@ -1489,6 +1497,63 @@ export class Store {
     const validUntil = until === null || until === '' ? null : Number.isFinite(Number(until)) ? Number(until) : Date.parse(String(until));
     if (validUntil !== null && !Number.isFinite(validUntil)) fail(t('err.prefValue', { key: 'validUntil' }));
     return { kind, name, title, body, tags, office, source, config, project, origin, validUntil };
+  }
+
+  /**
+   * A paper's proposals, checked: [{ target: 'company' | 'office' | 'project', ref, text, applied }] (as config).
+   * Each one comes as { target, text }: target 'company' (the standards), a department's id or name, or a
+   * project's folder. One already incorporated keeps when it was (`applied`).
+   */
+  #proposals(list, before = []) {
+    if (list === undefined || list === null) return { proposals: before };
+    if (!Array.isArray(list)) fail(t('err.proposals'));
+    if (list.length > PROPOSALS_MAX) fail(t('err.proposalsMax', { n: PROPOSALS_MAX }));
+    const proposals = list.map((x) => {
+      const text = String(x?.text ?? '').trim().slice(0, 1000);
+      const raw = String(x?.ref ?? x?.target ?? 'company').trim();
+      if (!text) fail(t('err.proposals'));
+      let target = 'company', ref = null;
+      if (x?.target === 'office' || x?.target === 'project') { target = x.target; ref = raw; }
+      else if (raw && !['company', 'empresa', 'standards', 'estandares', 'estándares'].includes(raw.toLowerCase())) {
+        const dir = raw.replace(/^~(?=$|\/)/, os.homedir());
+        if (path.isAbsolute(dir)) { target = 'project'; ref = realDir(dir); }
+        else { target = 'office'; ref = (this.findOffice(raw) || fail(t('err.unknownOffice', { office: raw }))).id; }
+      }
+      if (target === 'office' && !this.getOffice(ref)) fail(t('err.unknownOffice', { office: ref }));
+      const was = before.find((b) => b.target === target && b.ref === ref && b.text === text);
+      return { target, ref, text, applied: was?.applied || null };
+    });
+    return { proposals };
+  }
+
+  /**
+   * Incorporates a paper's proposals (all, or the ones in `only`, by their index) into the instructions:
+   * the company's standards, a department's or a project's. A text already there is not added twice.
+   * Returns { ok, entry, results: [{ index, target, ref, ok, action: 'added' | 'there' | reason }] }.
+   */
+  incorporatePaper(id, { only = null } = {}) {
+    const e = this.getKnowledge(id);
+    if (!e) return { ok: false, status: 404, error: t('err.unknownKnowledge') };
+    if (e.kind !== 'paper') return { ok: false, error: t('err.notPaper') };
+    const proposals = (e.config?.proposals || []).map((p) => ({ ...p }));
+    const pick = Array.isArray(only) ? new Set(only.map(Number)) : null;
+    const results = [];
+    const append = (cur, text) => (cur.includes(text) ? null : `${cur.trim()}${cur.trim() ? '\n' : ''}${text}`);
+    proposals.forEach((p, index) => {
+      if (pick && !pick.has(index)) return;
+      const cur = p.target === 'company' ? this.getPrefs().standards || '' : p.target === 'office' ? this.getOffice(p.ref)?.instructions ?? null : this.getProjectInstructions(p.ref);
+      if (cur === null) { results.push({ index, target: p.target, ref: p.ref, ok: false, action: 'gone' }); return; }
+      const next = append(cur, p.text);
+      if (next !== null && next.length > INSTRUCTIONS_MAX) { results.push({ index, target: p.target, ref: p.ref, ok: false, action: 'full' }); return; }
+      if (next !== null) {
+        const out = p.target === 'company' ? this.setPrefs({ standards: next }) : p.target === 'office' ? this.updateOffice(p.ref, { instructions: next }) : this.setProjectInstructions(p.ref, next);
+        if (out && out.ok === false) { results.push({ index, target: p.target, ref: p.ref, ok: false, action: 'error', error: out.error }); return; }
+      }
+      p.applied = p.applied || Date.now();
+      results.push({ index, target: p.target, ref: p.ref, ok: true, action: next === null ? 'there' : 'added' });
+    });
+    this.db.prepare('UPDATE knowledge SET config = ?, updated_at = ? WHERE id = ?').run(JSON.stringify({ ...(e.config || {}), proposals }), Date.now(), e.id);
+    return { ok: results.some((r) => r.ok), entry: this.getKnowledge(e.id), results, ...(results.some((r) => r.ok) ? {} : { error: t('err.incorporateFailed') }) };
   }
 
   /** Saves a new entry. With the name of a skill or connector that already exists, it updates that one. */

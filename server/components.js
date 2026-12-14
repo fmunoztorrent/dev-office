@@ -19,6 +19,7 @@ import { t } from '../public/i18n.js';
 import { realDir, insideDir } from './paths.js';
 import { consumersOf, detectKind } from './systems.js';
 import { detectInfra, namedInfra, knownResources, findResource, resourceLabel } from './resources.js';
+import { dutyKinds } from './departments.js';
 
 const CACHE_MS = 60_000;
 const COMPONENTS_MAX = 60;
@@ -95,7 +96,7 @@ export function companyMap(store, { name = (o) => o.name } = {}) {
   const declared = store.listComponents();
   const systems = store.listSystems?.() || [];
   return store.listOffices().map((o) => ({
-    id: o.id, name: name(o), area: o.area,
+    id: o.id, name: name(o), area: o.area, kind: o.kind || 'dev',
     projects: agents.filter((a) => a.office === o.id).map((a) => {
       const own = declared.filter((c) => c.project === realDir(a.path)).map((c) => ({ id: c.id, name: c.name, path: c.path, description: c.description, declared: true }));
       const auto = detectComponents(a.path).filter((c) => !own.some((x) => x.path && x.path === c.path) && !own.some((x) => words(x.name) === words(c.name)));
@@ -180,8 +181,11 @@ export function mapImpact(map, text, { targets = [], resources = [] } = {}) {
   const parts = namedParts(text).filter((p) => !infra.some((m) => ` ${m.w} `.includes(` ${p.key} `) || ` ${p.key} `.includes(` ${m.w} `)));
   const known = new Set(); // the keys of the named parts that are on the map
   const knows = (key, name) => { const w = words(name).trim(); return w === key || ` ${w} `.includes(` ${key} `) || ` ${key} `.includes(` ${w} `); };
+  // the duty it speaks of ("a post on LinkedIn", "a paper on…"): the departments of that kind take it
+  const duties = dutyKinds(text);
   const departments = map.map((o) => {
     const deptNamed = !!o.name && o.id !== 'main' && says(flat, o.name);
+    const duty = duties.has(o.kind);
     for (const p of parts) if (o.name && knows(p.key, o.name)) known.add(p.key);
     const projects = o.projects.map((a) => {
       const projNamed = says(flat, a.name) || says(flat, path.basename(a.path));
@@ -193,11 +197,12 @@ export function mapImpact(map, text, { targets = [], resources = [] } = {}) {
         if (generic && says(flat, c.name) && (projNamed || chosen.has(a.id))) hit = true;
         return { ...c, impacted: hit };
       });
-      const why = chosen.has(a.id) ? 'chosen' : projNamed ? 'named' : components.some((c) => c.impacted) ? 'part' : deptNamed ? 'department' : null;
+      const why = chosen.has(a.id) ? 'chosen' : projNamed ? 'named' : components.some((c) => c.impacted) ? 'part' : deptNamed ? 'department' : duty ? 'duty' : null;
       return { id: a.id, name: a.name, harness: a.harness, path: a.path, kind: a.kind, infra: a.infra || [], impacted: !!why, why, components };
     });
-    const impacted = projects.some((p) => p.impacted) || deptNamed;
-    return { id: o.id, name: o.name, impacted, why: deptNamed ? 'named' : impacted ? 'part' : null, projects };
+    const impacted = projects.some((p) => p.impacted) || deptNamed || duty;
+    const own = projects.some((p) => p.impacted && p.why !== 'duty');
+    return { id: o.id, name: o.name, kind: o.kind || 'dev', impacted, why: deptNamed ? 'named' : own ? 'part' : duty ? 'duty' : impacted ? 'part' : null, projects };
   });
   const all = departments.flatMap((o) => o.projects);
   // the infrastructure: what it names reaches the projects that use it (a technology alone, like

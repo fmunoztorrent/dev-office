@@ -65,6 +65,27 @@ The interfaces show **one project's floor at a time**: the one you pick in the s
 
 **Before this version** a company had departments and "systems" (products grouping repositories). When the office opens a database from before, it turns each system into a project of its own (in an area named after its department when the department had several), its parts into relations between repositories, and nothing is lost.
 
+## Departments that are not software: R&D and marketing
+
+A project has a **kind** (⚙ › Company › its form, *Kind*): **software** (the usual one: code repositories and the team of always), **R&D** or **marketing and social media**. The last two have no repository: when you create one (or change its kind), it comes with everything it needs to work, and nothing that is already there is stepped on:
+
+- **its working folder** (next to the office's database, in `departments/<id>/`) with **its agent** registered there (Claude Code unless you pick another in *Its agent*);
+- **its instructions** (they go on top of each of its briefs) and **its workers' titles** (in R&D: researcher, technical writer, source reviewer; in marketing: content strategist, copywriter, brand reviewer);
+- **its skills and connectors**, saved in the archive for that department and installed in its folder;
+- **its experts**: the characters behind those skills (⚙ › Characters › Experts). They come up the elevator when the agent uses their skill, and the 📞 phone calls them with their quick buttons.
+
+**R&D writes papers** that improve the company. A paper answers a question with evidence (the archive, the map, the repositories it may read and the web, citing each source) and **proposes instructions**: for the company's standards, for a department or for a project. It is saved in the archive (kind *paper*), where every agent finds it from then on. On the archive floor, open the paper and, under **Proposals**, tick the ones you want and press **✔ Incorporate**: they are added to those instructions (a text already there is not added twice, and the ones incorporated stay marked). Ask for a paper from the archive (✨ *Ask an agent*, kind *paper*: it goes to R&D's agent), from its researcher on the 📞 phone, or with a directive ("a paper on how we measure the releases"). In the archive's **🕳 Gaps** tab, **🔬 R&D paper on these gaps** asks for one on everything the agents searched and did not find. It comes with the `paper` skill and its researcher, Elena.
+
+**Marketing publishes on your social networks with [Buffer](https://buffer.com)** and has a **graphic designer** who is a skill:
+
+- **`social-media`** (Tomás, the community manager): one copy per network, published with Buffer's MCP connector. By default a post goes to each channel's queue; right away only when the brief says so; as an idea (a draft) when it does not ask to publish.
+- **`nano-banana`** (Valentina, the graphic designer): she writes the art brief and hands it to **Antigravity** (`agy -p`, headless), which generates the image with **Nano Banana**; it is saved in `assets/images/` of the department's folder. If Antigravity is not installed or signed in, she says so: she never fakes an image.
+- **The `buffer` connector** (`https://mcp.buffer.com/mcp`) in the folder's MCP config. You sign in once with your Buffer account, from the agent (Claude Code: `/mcp` → buffer), with no key in any file.
+
+**The executive floor sends them their work without naming them**: an order that speaks of social networks, a post, a campaign, LinkedIn, Instagram… goes to marketing; one that asks for a paper, a study or the state of the art, to R&D (in the impact map: *it is its job*). Words that are also code ("a POST endpoint", "publish the package", "investigate the bug") do not count.
+
+From the CLI: `dev-team-office departments add "Marketing" --kind marketing [--harness claude-code]`; through MCP, `create_office` with `kind`.
+
 ## Repositories: each one with its agent (its harness engineering)
 
 A **repository** is a full path plus the agent (CLI) that serves it (Claude Code, OpenCode or Pi), its kind (detected from its folder, or the one you say) and **the project it belongs to, which you always choose** (it never lands in one by itself). It is registered in **⚙ › Repositories** — one light row each, grouped by area and project; its details open in its own window — or with `dev-team-office agents add`, and saved in the office's SQLite database. What that path brings belongs to the agent: its orchestrator, its subagents, its commands, its pipelines. The office **detects** it and, when sending it a prompt, starts **that** pipeline:

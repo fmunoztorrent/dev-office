@@ -139,6 +139,20 @@ body[data-floor="exec"] .screen[data-view="flat"] .hud-tl, body[data-floor="arch
   animation: attention-pulse 1.1s ease-in-out infinite alternate;
 }
 .attention[hidden] { display: none; }
+/* an order from the executive floor under way: its title, like the song that is playing */
+.tour {
+  position: absolute; z-index: 6; top: calc(1.4cqi + var(--hud) + 10px + var(--attention-h, 0px)); left: 50%; transform: translateX(-50%);
+  max-width: min(620px, calc(100% - 32px)); display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 12px;
+  color: #e8e9f1; background: rgb(18 20 33 / .92); font: 15px/1.2 "Space Grotesk", sans-serif;
+  box-shadow: 0 0 0 2px #1b1f33, inset 3px 0 0 #ffd166, 4px 4px 0 2px #0008;
+}
+.tour[hidden] { display: none; }
+.tour-play { color: #ffd166; animation: tour-blink 1.2s steps(2) infinite; }
+.tour-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tour-stop { flex: none; border: 0; background: transparent; color: #9aa0b8; cursor: pointer; font: inherit; padding: 2px 6px; }
+.tour-stop:hover, .tour-stop:focus-visible { color: #fff; }
+@keyframes tour-blink { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .tour-play { animation: none; } }
 /* an agent installed here that is not connected: under the waiting banner, quieter, with its command */
 .setup-note {
   position: absolute; z-index: 7; top: calc(1.4cqi + var(--hud) + 10px + var(--attention-only-h, 0px)); left: 50%; transform: translateX(-50%);

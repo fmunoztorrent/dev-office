@@ -18,7 +18,7 @@ import { ANIME_FLOORS } from './themes.js';
 export const FLOOR_IDS = ['exec', 'office', 'archive'];
 const SPEED = 110;
 const AISLE = 154; // the walkway along the back wall
-const KIND_COLOR = { note: '#ffd166', decision: '#ef476f', doc: '#4cc9f0', minute: '#a8dadc', skill: '#06d6a0', connector: '#c77dff' };
+const KIND_COLOR = { note: '#ffd166', decision: '#ef476f', doc: '#4cc9f0', minute: '#a8dadc', skill: '#06d6a0', connector: '#c77dff', paper: '#f4a261' };
 const STATUS_COLOR = { running: '#ffd166', done: '#06d6a0', partial: '#f4a261', failed: '#ef476f', cancelled: '#8d99ae', interrupted: '#8d99ae' };
 
 // ---------------------------------------------------------------- the layouts (the world is the office's: 960 × 600)
@@ -210,6 +210,10 @@ export function createFloors({ clock = () => performance.now() } = {}) {
       } else if (ev.kind === 'generate') {
         P.archivist.say(t('floors.archive.react.generate', { text, kind: t(`knowledgeKind.${ev.entryKind || 'skill'}`) }), 5500);
         setTimeout(() => f.ride(who, 3600), 1200);
+      } else if (ev.kind === 'incorporated') {
+        // a paper's proposals went into the instructions: the archivist celebrates it
+        P.archivist.say(t('floors.archive.react.incorporated', { title: text, n: ev.n || 0 }), 5500);
+        if (ev.n) f.burst(P.archivist.x, P.archivist.y - 40, '🎉', 6);
       } else if (ev.kind === 'removed') {
         who.say(t('floors.archive.react.removed', { title: text }), 3500);
       }

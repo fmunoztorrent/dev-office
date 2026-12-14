@@ -48,6 +48,14 @@
         <button id="attention-all" class="attention-go ghost" type="button" hidden></button>
       </div>
 
+      <!-- an order from the executive floor under way: only its title, while the game goes from one office
+           that took it to the next (the workers do each part) -->
+      <div id="tour" class="tour" hidden role="status" aria-live="polite">
+        <span class="tour-play" aria-hidden="true">▶</span>
+        <b id="tour-title" class="tour-title"></b>
+        <button id="tour-stop" class="tour-stop" type="button" data-i18n-aria="ui.tourStop" data-i18n-title="ui.tourStop">✕</button>
+      </div>
+
       <!-- an agent installed on this machine that does not tell the office what it does: how to connect it -->
       <div id="setup-note" class="setup-note" hidden role="status">
         <span id="setup-note-text" class="setup-note-text"></span>

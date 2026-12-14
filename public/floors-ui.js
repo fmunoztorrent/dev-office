@@ -14,8 +14,8 @@ import { renderMarkdown } from './markdown.js';
 import { renderImpact, impactQuestions } from './impact-ui.js';
 
 const $ = (id) => document.getElementById(id);
-const KINDS = ['note', 'decision', 'doc', 'term', 'minute', 'skill', 'connector'];
-const ICON = { note: '📝', decision: '⚖️', doc: '📘', term: '📖', minute: '🗒️', skill: '🧩', connector: '🔌' };
+const KINDS = ['note', 'decision', 'doc', 'term', 'minute', 'skill', 'connector', 'paper'];
+const ICON = { note: '📝', decision: '⚖️', doc: '📘', term: '📖', minute: '🗒️', skill: '🧩', connector: '🔌', paper: '🔬' };
 
 function el(tag, attrs = {}, ...children) {
   const e = document.createElement(tag);
@@ -360,13 +360,42 @@ export function createArchiveUi({ getOffices = () => [], hhmm = (ts) => new Date
       e.name ? el('p', { class: 'ar-desc' }, e.title) : null,
       el('p', { class: 'fl-dim' }, [office, e.origin && A('origin', { origin: e.origin }), e.source && A('by', { who: e.source }), A('uses', { n: e.uses }), hhmm(e.updatedAt),
         e.validUntil ? `${A('validUntil')}: ${new Date(e.validUntil).toLocaleDateString()}${expired ? ` (${A('expired')})` : ''}` : null, ...(e.tags || []).map((x) => `#${x}`)].filter(Boolean).join(' · ')),
-      e.config ? el('pre', { class: 'ar-config' }, e.config.url ? e.config.url : [e.config.command, ...(e.config.args || [])].join(' ')) : null,
+      e.kind === 'connector' && e.config ? el('pre', { class: 'ar-config' }, e.config.url ? e.config.url : [e.config.command, ...(e.config.args || [])].join(' ')) : null,
       e.body ? read : null,
       chunks.length ? el('details', { class: 'ar-index' },
         el('summary', {}, A('index', { n: chunks.length, e: chunks.filter((c) => c.embedded).length })),
         el('ol', {}, chunks.map((c) => el('li', {}, c.heading ? el('b', {}, c.heading) : null, el('span', {}, c.text))))) : null,
     ].filter(Boolean));
     if (e.kind === 'skill' || e.kind === 'connector') installBox(box, e);
+    if (e.kind === 'paper') incorporateBox(box, e);
+  }
+
+  /**
+   * A paper's proposals (R&D): the instructions it proposes for the company, a department or a project.
+   * The ones you tick go into those instructions (the ones already in are marked).
+   */
+  function incorporateBox(box, e) {
+    const list = e.config?.proposals || [];
+    const where = (p) => (p.target === 'company' ? `🏛 ${A('toCompany')}` : p.target === 'office' ? `🏢 ${getOffices().find((o) => o.id === p.ref)?.name || p.ref}` : `📁 ${String(p.ref || '').split('/').filter(Boolean).pop()}`);
+    const wrap = el('section', { class: 'ar-install ar-proposals' }, el('h4', {}, A('proposals')));
+    if (!list.length) { wrap.append(el('p', { class: 'fl-dim' }, A('noProposals'))); box.append(wrap); return; }
+    const checks = list.map((p) => el('input', { type: 'checkbox', checked: !p.applied, disabled: !!p.applied }));
+    const go = el('button', { type: 'button', class: 'btn', disabled: list.every((p) => p.applied) }, A('incorporate'));
+    go.onclick = async () => {
+      const only = list.map((p, i) => i).filter((i) => checks[i].checked && !list[i].applied);
+      if (!only.length) { $('ar-msg').textContent = A('pickProposals'); return; }
+      go.disabled = true;
+      const out = await api(`/v1/knowledge/${encodeURIComponent(e.id)}/incorporate`, { only });
+      const added = (out.results || []).filter((r) => r.ok && r.action === 'added').length;
+      $('ar-msg').textContent = out.ok ? A('incorporated', { n: added }) : out.error || '?';
+      $('ar-msg').classList.toggle('ok', !!out.ok);
+      show(e.id);
+    };
+    wrap.append(el('p', { class: 'fl-dim' }, A('proposalsHint')),
+      el('ul', { class: 'ar-results' }, list.map((p, i) => el('li', { class: p.applied ? 'ok' : '' },
+        el('label', {}, checks[i], ' ', el('b', {}, where(p)), ' — ', p.text, p.applied ? el('span', { class: 'fl-dim' }, ` · ✓ ${A('applied')}`) : null)))),
+      el('div', { class: 'ar-row' }, go));
+    box.append(wrap);
   }
 
   async function installBox(box, e) {
@@ -482,6 +511,18 @@ export function createArchiveUi({ getOffices = () => [], hhmm = (ts) => new Date
             el('button', { type: 'button', class: 'fl-mini', onclick: () => { st.answering = g.id; edit(null, { kind: 'note' }); $('ar-detail').querySelector('input[maxlength="200"]').value = g.query; } }, A('gapAnswer')),
             el('button', { type: 'button', class: 'fl-mini', onclick: async () => { await api(`/v1/knowledge/gaps/${g.id}/resolve`, {}); load(); } }, A('gapDismiss'))))));
     }
+    // R&D answers them all at once: a paper on the gaps, the most repeated first
+    if (st.gaps.length) {
+      const go = el('button', { type: 'button', class: 'fl-mini' }, `🔬 ${A('gapsPaper')}`);
+      go.onclick = async () => {
+        go.disabled = true;
+        const out = await api('/v1/knowledge/generate', { kind: 'paper', gaps: true });
+        go.disabled = false;
+        $('ar-msg').textContent = out.ok ? A('gapsPaperSent') : out.error || '?';
+        $('ar-msg').classList.toggle('ok', !!out.ok);
+      };
+      ul.append(el('li', { class: 'ar-row' }, go));
+    }
   }
 
   /** Loading documents: files (picked or dropped) or a web address; their readable text is kept and indexed. */
@@ -561,9 +602,15 @@ export function createArchiveUi({ getOffices = () => [], hhmm = (ts) => new Date
     const box = $('ar-detail');
     box.innerHTML = '';
     const targets = ((await api('/v1/agents')).agents || []).filter((a) => a.exists !== false);
-    const kind = el('select', {}, ['skill', 'connector', 'note', 'doc'].map((x) => el('option', { value: x, selected: x === (st.kind === 'connector' ? 'connector' : 'skill') }, `${ICON[x]} ${t(`knowledgeKind.${x}`)}`)));
+    const first = ['connector', 'paper'].includes(st.kind) ? st.kind : 'skill';
+    const kind = el('select', {}, ['skill', 'connector', 'note', 'doc', 'paper'].map((x) => el('option', { value: x, selected: x === first }, `${ICON[x]} ${t(`knowledgeKind.${x}`)}`)));
     const text = el('textarea', { rows: '4', placeholder: A('describePh') });
     const agent = el('select', {}, targets.map((a) => el('option', { value: a.id }, `${a.name} · ${a.harness}${a.sessions?.some((s) => s.live) ? ' ●' : ''}`)));
+    // a paper goes to R&D: its agent first, when the company has a research department
+    const research = new Set(getOffices().filter((o) => o.kind === 'research').map((o) => o.id));
+    const toResearch = () => { const r = targets.find((a) => research.has(a.office)); if (kind.value === 'paper' && r) agent.value = r.id; };
+    kind.onchange = toResearch;
+    toResearch();
     const go = el('button', { type: 'button', class: 'btn', disabled: !targets.length }, '▶');
     go.onclick = async () => {
       go.disabled = true;

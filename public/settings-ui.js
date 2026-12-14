@@ -63,7 +63,11 @@ const DOCS = 'https://github.com/fmunoztorrent/dev-office';
 const fold = (x) => String(x ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 const emptyForm = () => ({ id: null, path: '', harness: '', name: '', bin: '', args: '', office: '', kind: '', instructions: '', detected: null, touched: false });
-const emptyOffice = () => ({ id: null, name: '', timezone: '', location: '', instructions: '', autonomy: '' });
+const emptyOffice = () => ({ id: null, name: '', kind: 'dev', harness: 'claude-code', timezone: '', location: '', instructions: '', autonomy: '' });
+// the kinds of department (server/departments.js): software, R&D and marketing
+const DEPT_KINDS = ['dev', 'research', 'marketing'];
+const DEPT_ICON = { dev: '💻', research: '🔬', marketing: '📣' };
+const DEPT_HARNESSES = ['claude-code', 'opencode', 'pi', 'codex'];
 const AUTONOMY = ['guided', 'balanced', 'autonomous'];
 
 /** A time zone field: type to search (city, region or country) among all zones. */
@@ -684,7 +688,7 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
   // ------------------------------------------------------------ The company: its areas and their projects
 
   const O = (k, v) => t(`settings.offices.${k}`, v);
-  const officeForm = (o) => ({ id: o.id, name: o.custom ? o.name : '', area: o.area || 'general', timezone: o.ownTimezone || '', location: o.location || '', instructions: o.instructions || '', autonomy: o.autonomy || '' });
+  const officeForm = (o) => ({ id: o.id, name: o.custom ? o.name : '', kind: o.kind || 'dev', harness: 'claude-code', area: o.area || 'general', timezone: o.ownTimezone || '', location: o.location || '', instructions: o.instructions || '', autonomy: o.autonomy || '' });
   const emptyArea = () => ({ id: null, name: '', instructions: '' });
 
   /**
@@ -706,6 +710,7 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
       return el('div', { class: `s-project${o.id === here() ? ' viewing' : ''}` },
         el('div', { class: 's-agent-head' },
           el('b', {}, `🧩 ${o.name}`), o.id === 'main' ? el('span', { class: 's-tag' }, O('main')) : null,
+          o.kind && o.kind !== 'dev' ? el('span', { class: 's-tag kind', title: O(`kindHint.${o.kind}`) }, `${DEPT_ICON[o.kind]} ${O(`kinds.${o.kind}`)}`) : null,
           o.autonomy ? el('span', { class: 's-tag kind', title: O(`autonomyHint.${o.autonomy}`) }, `🤖 ${O(`autonomyLevel.${o.autonomy}`)}`) : null,
           o.instructions ? el('span', { class: 's-tag kind', title: o.instructions }, `📋 ${O('hasInstructions')}`) : null,
           o.ownTimezone || o.place?.name ? el('span', { class: 'hint' }, [o.ownTimezone ? tzLabel(o.timezone) : '', o.place?.name ? `📍 ${o.place.name}` : ''].filter(Boolean).join(' · ')) : null,
@@ -774,6 +779,12 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
       el('label', { class: 'b-field' }, el('span', {}, O('name')), el('input', { type: 'text', value: f.name, maxlength: 40, placeholder: f.id === 'main' ? t('offices.main') : O('namePh'), oninput: (e) => { f.name = e.target.value; } })),
       el('label', { class: 'b-field' }, el('span', {}, O('area')),
         el('select', { onchange: (e) => { f.area = e.target.value; } }, areas.map((a) => option(a.id, a.name, a.id === f.area)))),
+      // its kind: what it is for, and what it comes with (a research or marketing department: its folder, agent, skills and experts)
+      f.id === 'main' ? null : el('label', { class: 'b-field' }, el('span', {}, O('kind')),
+        el('select', { onchange: (e) => { f.kind = e.target.value; renderCompany(); } }, DEPT_KINDS.map((k) => option(k, `${DEPT_ICON[k]} ${O(`kinds.${k}`)}`, (f.kind || 'dev') === k)))),
+      f.id === 'main' ? null : el('p', { class: 'hint' }, O(`kindHint.${f.kind || 'dev'}`)),
+      f.kind && f.kind !== 'dev' && (!f.id || getOffices().find((o) => o.id === f.id)?.kind !== f.kind) ? el('label', { class: 'b-field' }, el('span', {}, O('kindAgent')),
+        el('select', { onchange: (e) => { f.harness = e.target.value; } }, DEPT_HARNESSES.map((h) => option(h, HARNESS_NAME[h], (f.harness || 'claude-code') === h)))) : null,
       el('label', { class: 'note' }, el('span', {}, O('instructions')),
         el('textarea', { rows: 3, maxlength: 4000, placeholder: O('instructionsPh'), oninput: (e) => { f.instructions = e.target.value; } }, f.instructions || '')),
       el('label', { class: 'b-field' }, el('span', {}, O('autonomy')),
@@ -974,10 +985,12 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
 
   async function saveOffice() {
     const f = st.office;
-    const body = { name: f.name, area: f.area || 'general', timezone: f.timezone || null, location: f.location || null, instructions: f.instructions || '', autonomy: f.autonomy || null };
+    const body = { name: f.name, area: f.area || 'general', timezone: f.timezone || null, location: f.location || null, instructions: f.instructions || '', autonomy: f.autonomy || null, ...(f.id === 'main' ? {} : { kind: f.kind || 'dev', harness: f.harness || 'claude-code' }) };
     const r = f.id ? await api('PUT', `/v1/offices/${encodeURIComponent(f.id)}`, body) : await api('POST', '/v1/offices', body);
     if (!r.ok) return msg(r.error);
-    msg(f.id ? t('settings.offices.updated') : t('settings.offices.created', { name: r.office.name }), true);
+    // a research or marketing department came with its kit: where its agent works, and what it brought
+    const kit = r.setup?.ok && r.setup.agent ? ` ${t('settings.offices.kitReady', { path: tilde(r.setup.agent.path), list: (r.setup.installed || []).filter((x) => x.ok).map((x) => x.name).join(', ') || '—' })}` : r.setup && !r.setup.ok ? ` ⚠ ${r.setup.error}` : '';
+    msg((f.id ? t('settings.offices.updated') : t('settings.offices.created', { name: r.office.name })) + kit, true);
     st.office = null;
     await reloadOffices();
     await load();

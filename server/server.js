@@ -35,6 +35,7 @@ import { search as ragSearch, createEmbedder, createIndexer } from './rag.js';
 import { fromFile, fromUrl } from './ingest.js';
 import { AskDesk } from './asks.js';
 import { Archive } from './archive.js';
+import { setupDepartment } from './departments.js';
 import { DirectiveDesk } from './directives.js';
 import { LoopDesk } from './loops.js';
 import { expertOfTool, knownSkills, skillAgent, suggestExpertActions } from './experts.js';
@@ -93,7 +94,7 @@ class HttpError extends Error {
  *                 says it, so `update` knows whether it can bring the office back by itself
  * @returns {Promise<{company, office, url, socket, command, handleMessage, close, …}>}
  */
-export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, socket = defaultSocketPath(), log = () => {}, db, weather: weatherOpt, places: placesOpt, services: servicesOpt, herdr: herdrOpt, asks: asksOpt = {}, clarify: clarifyOpt = {}, rag: ragOpt = {}, standup: standupOpt = {}, mine: mineOpt = {}, loops: loopsOpt = {}, claudeSettings = null, integrations = null, intelligence: intelOpt = {}, e2e: e2eOpt = {}, mode = 'terminal', outdatedAfter = 3000 } = {}) {
+export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, socket = defaultSocketPath(), log = () => {}, db, weather: weatherOpt, places: placesOpt, services: servicesOpt, herdr: herdrOpt, asks: asksOpt = {}, clarify: clarifyOpt = {}, rag: ragOpt = {}, standup: standupOpt = {}, mine: mineOpt = {}, loops: loopsOpt = {}, claudeSettings = null, integrations = null, intelligence: intelOpt = {}, e2e: e2eOpt = {}, departments: deptOpt = {}, mode = 'terminal', outdatedAfter = 3000 } = {}) {
   const ownStore = !db || typeof db === 'string';
   const store = ownStore ? openStore(db || dbFile()) : db; // oficinas, agentes, ajustes e historial
   setLanguage(store.getPrefs().lang);
@@ -466,11 +467,11 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
   const officeName = (id) => company.info(id)?.name || id;
   directives.on('created', (d) => {
     const offices = [...new Set(d.parts.map((p) => p.office))];
-    floor('exec', 'directive', { text: d.title, offices: offices.map(officeName), total: d.total, waiting: d.parts.filter((p) => p.status === 'waiting').length });
+    floor('exec', 'directive', { id: d.id, text: d.title, offices: offices.map(officeName), ids: offices, total: d.total, waiting: d.parts.filter((p) => p.status === 'waiting').length });
     say(t('exec.log.created', { title: d.title, n: d.total, offices: offices.map(officeName).join(', ') }), { floor: 'exec' });
   });
   directives.on('ended', (d) => {
-    floor('exec', 'directive_end', { text: d.title, status: d.status, done: d.done, total: d.total });
+    floor('exec', 'directive_end', { id: d.id, text: d.title, status: d.status, done: d.done, total: d.total });
     say(t('exec.log.ended', { title: d.title, status: t(`directiveStatus.${d.status}`), done: d.done, total: d.total }), { floor: 'exec' });
   });
   archive.on('saved', (e, created) => {
@@ -529,6 +530,20 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
     officesChanged();
     bus.emit('prefs', prefs());
     for (const o of company.list()) bus.emit('appearance', o.id, store.getAppearance(o.id));
+  }
+
+  /**
+   * A department that is not software (R&D, marketing) gets its kit: a working folder with its agent,
+   * its instructions, skills, connectors and experts (server/departments.js). `b`: { harness, path, bin }.
+   */
+  function setupDept(office, b = {}) {
+    const dir = b.path || (deptOpt.dir ? path.join(deptOpt.dir, office.id) : null);
+    const out = setupDepartment({ store, archive, office, harness: b.harness || deptOpt.harness || 'claude-code', dir, bin: b.bin || deptOpt.bin || null });
+    if (out.ok) {
+      if (out.experts.length) expertsChanged();
+      bus.emit('appearance', office.id, store.getAppearance(office.id));
+    }
+    return out;
   }
 
   function officesChanged() {
@@ -760,8 +775,10 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
       // The company's offices (teams or domains)
       if (req.method === 'GET' && p === '/v1/offices') return json(res, 200, { ok: true, offices: company.list(), view: view() });
       if (req.method === 'POST' && p === '/v1/offices') {
-        const out = store.createOffice(await body(req));
+        const b = await body(req);
+        const out = store.createOffice(b);
         if (out.ok) {
+          if (out.office.kind !== 'dev') out.setup = setupDept(out.office, b);
           officesChanged();
           out.office = company.info(out.office.id);
           floor('exec', 'department', { text: out.office.name }); // operations takes note of the new department
@@ -800,7 +817,10 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
         const id = decodeURIComponent(m[1]);
         if (req.method === 'GET') { const o = company.info(id); return o ? json(res, 200, { ok: true, office: o }) : json(res, 404, { ok: false, error: t('err.unknownOffice', { office: id }) }); }
         if (req.method === 'PUT' || req.method === 'PATCH') {
-          const out = store.updateOffice(id, await body(req));
+          const b = await body(req);
+          const before = store.getOffice(id)?.kind;
+          const out = store.updateOffice(id, b);
+          if (out.ok && out.office.kind !== 'dev' && out.office.kind !== before) out.setup = setupDept(out.office, b);
           if (out.ok) { officesChanged(); out.office = company.info(id); }
           return json(res, out.ok ? 200 : out.status || 400, out);
         }
@@ -1245,6 +1265,18 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
       if (req.method === 'POST' && p === '/v1/knowledge/generate') {
         const out = archive.generate(await body(req));
         return json(res, out.ok ? 200 : 400, out);
+      }
+      // a paper's proposals, into the instructions (the company's standards, a department's, a project's)
+      if (req.method === 'POST' && (m = p.match(/^\/v1\/knowledge\/([^/]+)\/incorporate$/))) {
+        const b = await body(req);
+        const out = store.incorporatePaper(decodeURIComponent(m[1]), { only: b.only ?? null });
+        if (out.ok) {
+          if (out.results.some((r) => r.ok && r.action === 'added' && r.target === 'office')) officesChanged();
+          if (out.results.some((r) => r.ok && r.action === 'added' && r.target === 'company')) bus.emit('prefs', prefs());
+          floor('archive', 'incorporated', { text: out.entry.title, n: out.results.filter((r) => r.ok && r.action === 'added').length });
+          archive.emit('change');
+        }
+        return json(res, out.ok ? 200 : out.status || 400, out);
       }
       if ((m = p.match(/^\/v1\/knowledge\/([^/]+)(\/install)?$/))) {
         const id = decodeURIComponent(m[1]);

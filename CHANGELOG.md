@@ -4,6 +4,13 @@ All notable changes to Dev Team Office. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Added
+
+- **Departments that are not software: R&D and marketing.** A project now has a kind (⚙ › Company): software, **R&D** or **marketing and social media**. The last two come with their working folder and agent, their instructions, their skills and connectors (from the archive, installed in their folder) and their experts. → [The company](docs/company.md#departments-that-are-not-software-rd-and-marketing)
+- **R&D writes papers that improve the company.** A paper answers a question with evidence and proposes instructions for the company, a department or a project. It stays in the archive for every agent, and on the archive floor you tick its proposals and **✔ Incorporate** them into those instructions. Ask for one from the archive, from the researcher's phone, with a directive, or on the archive's gaps (**🔬 R&D paper on these gaps**).
+- **Marketing publishes with Buffer and has a graphic designer.** Its community manager (the `social-media` skill) writes for each network and publishes through Buffer's MCP connector (to the queue by default, right away only when asked). Its graphic designer (the `nano-banana` skill) hands the art brief to Antigravity (`agy -p`), which makes the image with Nano Banana. If Buffer or Antigravity cannot, they say so.
+- **The executive floor hands out by duty, and takes you there.** An order about social networks goes to marketing and one asking for a paper to R&D, without naming them. When you give an order on the executive floor, the game goes to the office that took it, or from one to the next when several did, with a sign that says only its title, until it ends or you go somewhere yourself.
+
 ### Changed
 
 - **The team is dynamic, and the manager is the orchestrator.** Marco, the manager, is the only one always in the office: he reads your requests at the whiteboard, hands them out, brings you the agent's questions and asks for your OK. Backend, frontend and QA come up by the elevator when there is work of theirs and leave a few minutes after it ends, so an empty office means nobody is working.

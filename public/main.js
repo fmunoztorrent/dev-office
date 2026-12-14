@@ -12,6 +12,7 @@ import { createPhone } from './phone-ui.js';
 import { createPulse } from './pulse-ui.js';
 import { renderImpact, impactQuestions } from './impact-ui.js';
 import { createE2E } from './e2e-ui.js';
+import { createTour } from './tour.js';
 import './renderers/plan.js'; // the reference renderer of the SDK (public/sdk/index.js): ?renderer=plan
 import './renderers/blocks.js'; // a 3D one, in WebGL: ?renderer=blocks
 import { drawSprite } from './sprite.js';
@@ -339,7 +340,7 @@ setInterval(renderAttention, 15_000); // the "for N min" grows
 // The card on the right sits between the waiting banner and the dock (their heights go to the stylesheet:
 // --attention-h, --dock-h), and the game keeps people's bubbles and badges out of everything the page lays
 // over its canvas (scene.covered, as fractions of it).
-const OVERLAYS = ['attention', 'setup-note', 'dock', 'sheet', 'feed', 'e2e-mini'];
+const OVERLAYS = ['attention', 'tour', 'setup-note', 'dock', 'sheet', 'feed', 'e2e-mini'];
 const overlayEls = () => [...OVERLAYS.map((id) => $(id)), ...document.querySelectorAll('.screen .hud-tl')].filter(Boolean);
 const shownEl = (el) => !el.hidden && el.getClientRects().length > 0;
 // ---------------------------------------------------------------- agents that are not connected
@@ -655,9 +656,30 @@ function onFloors({ directives: d, overview: o, archive: a } = {}) {
   game.floors.setData({ directives: d, overview: o, archive: a });
 }
 
+// ---------------------------------------------------------------- the tour: from the executive floor to the offices
+
+// an order you give on the executive floor: off to the offices that took it, one after the other (public/tour.js)
+const tour = createTour({
+  go: (id) => {
+    game.sim.elevator.doorAt = performance.now(); // down the elevator
+    setFloor('office'); // saved: the settings that come back must not send you up again
+    viewOffice(id);
+  },
+  sign: (title) => {
+    $('tour-title').textContent = title || '';
+    $('tour-title').title = title || '';
+    $('tour').hidden = !title;
+    if (title && $('directives').open) $('directives').close(); // the order is sent: watch it go
+  },
+});
+$('tour-stop').onclick = () => tour.stop();
+
 /** What happens on the shared floors: the game animates it and the log tells it. */
 function onFloorEvent(ev = {}) {
   game.floors.handle(ev);
+  // an order given while you are on the executive floor: off to the offices that took it
+  if (ev.kind === 'directive' && game.floor === 'exec') tour.start(ev, offices);
+  if (ev.kind === 'directive_end') tour.end(ev.id);
   const kind = (k) => t(`knowledgeKind.${k || 'note'}`);
   const line = {
     directive: () => t('exec.log.created', { title: ev.text, n: ev.total || 0, offices: (ev.offices || []).join(', ') }),
@@ -665,6 +687,7 @@ function onFloorEvent(ev = {}) {
     directive_end: () => t('exec.log.ended', { title: ev.text, status: t(`directiveStatus.${ev.status}`), done: ev.done ?? 0, total: ev.total ?? 0 }),
     saved: () => (ev.entryKind === 'minute' ? null : t(ev.created ? 'archive.log.saved' : 'archive.log.updated', { kind: kind(ev.entryKind), title: ev.text, who: ev.source || t('events.you') })),
     installed: () => (ev.count ? t('floors.archive.react.installed', { name: ev.text, n: ev.count }) : null),
+    incorporated: () => t('archive.log.incorporated', { title: ev.text, n: ev.n || 0 }),
     generate: () => t('archive.log.generate', { kind: kind(ev.entryKind), text: ev.text }),
     read: () => t('floors.archive.react.read', { title: ev.text }),
     search: () => t('floors.archive.react.search', { title: ev.text }),
@@ -724,6 +747,7 @@ $('lift-close').onclick = () => $('lift').close();
 $('lift').onclick = (e) => { if (e.target === $('lift')) $('lift').close(); }; // a click outside the panel closes it
 
 function pickFloor(value) {
+  tour.stop(); // you chose where to go: the tour is over
   if (value === FLOOR_VALUE.exec) return setFloor('exec');
   if (value === FLOOR_VALUE.archive) return setFloor('archive');
   setFloor('office');

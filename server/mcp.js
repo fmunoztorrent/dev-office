@@ -23,6 +23,8 @@ import { guideFor, guideText } from './guides.js';
 import { spawnOffice } from './lifecycle.js';
 import { KNOWLEDGE_KINDS } from './store.js';
 import { toolSpec, toolNamed, runTool } from './mine.js';
+import { setupDepartment } from './departments.js';
+import { Archive } from './archive.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
@@ -188,7 +190,7 @@ const TOOLS = [
     description: 'Adds a department (an office: a team or domain, like a real company): its name, and optionally its instructions (how to work there), its IANA timezone (for its clock, daylight and weather) and location. Then give it its projects with register_project or update_project. Use it when a directive is for a department that does not exist yet.',
     inputSchema: {
       type: 'object',
-      properties: { name: { type: 'string' }, timezone: { type: 'string', description: 'IANA zone, e.g. Europe/Madrid' }, location: { type: 'string', description: 'City or "lat,lon" for the weather' }, instructions: { type: 'string', description: 'How to work in this department: they go with every brief, directive and question to its projects' } },
+      properties: { name: { type: 'string' }, kind: { type: 'string', enum: ['dev', 'research', 'marketing'], description: 'dev (software, the default); research (R&D: writes papers that improve the instructions and the archive); marketing (social media: posts with Buffer, images with Nano Banana). research and marketing come with a working folder and its agent, their skills, connectors and experts' }, timezone: { type: 'string', description: 'IANA zone, e.g. Europe/Madrid' }, location: { type: 'string', description: 'City or "lat,lon" for the weather' }, instructions: { type: 'string', description: 'How to work in this department: they go with every brief, directive and question to its projects' } },
       required: ['name'],
       additionalProperties: false,
     },
@@ -442,7 +444,7 @@ const TOOLS = [
   {
     name: 'save_knowledge',
     title: 'Save to the archive',
-    description: 'Saves what the company should remember: a note, a decision, a doc, a skill (name + title: what it does and when to use it + body: its instructions in Markdown) or a connector (name + title: what information it gives + command/args for a local MCP server or url for a remote one + body: how to set it up; never write a secret). A skill or connector whose name already exists is updated; any entry is updated by passing its id. Skills and connectors are installed in projects from the archive floor.',
+    description: 'Saves what the company should remember: a note, a decision, a doc, a skill (name + title: what it does and when to use it + body: its instructions in Markdown) or a connector (name + title: what information it gives + command/args for a local MCP server or url for a remote one + body: how to set it up; never write a secret), or a paper (R&D: title + body in Markdown + proposals: the instructions it proposes, each { target: "company" | a department id or name | a project folder, text }; the user incorporates them). A skill or connector whose name already exists is updated; any entry is updated by passing its id. Skills and connectors are installed in projects from the archive floor.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -455,6 +457,7 @@ const TOOLS = [
         command: { type: 'string', description: "Connector: the local MCP server's command" },
         args: { type: 'array', items: { type: 'string' }, description: "Connector: the command's arguments" },
         url: { type: 'string', description: "Connector: a remote MCP server's URL" },
+        proposals: { type: 'array', items: { type: 'object', properties: { target: { type: 'string', description: '"company" (the standards), a department (id or name) or a project folder' }, text: { type: 'string', description: 'The instruction, short and imperative' } }, required: ['target', 'text'], additionalProperties: false }, description: 'Paper: the instructions it proposes' },
         id: { type: 'string', description: 'Update this entry' },
       },
       required: ['kind', 'title'],
@@ -711,12 +714,19 @@ export function createMcp({ base = 'http://127.0.0.1:4317', socket = null, versi
       return { text: offices.map((o) => `${o.id}: ${o.name || 'Main office'}${o.timezone ? ` · ${o.timezone}` : ''}${o.instructions ? `\n  📋 ${o.instructions.replace(/\n/g, '\n     ')}` : ''}`).join('\n'), data: { offices } };
     },
 
-    async create_office({ name, timezone, location, instructions } = {}) {
+    async create_office({ name, kind, timezone, location, instructions } = {}) {
       need(String(name || '').trim(), 'name is required');
-      const body = { name, ...(timezone ? { timezone } : {}), ...(location ? { location } : {}), ...(instructions ? { instructions } : {}) };
-      const out = (await running()) ? await api('/v1/offices', body) : local().createOffice(body);
+      const body = { name, ...(kind ? { kind } : {}), ...(timezone ? { timezone } : {}), ...(location ? { location } : {}), ...(instructions ? { instructions } : {}) };
+      let out;
+      if (await running()) out = await api('/v1/offices', body);
+      else {
+        // offline: the department and its kit, straight in the database
+        out = local().createOffice(body);
+        if (out.ok && out.office.kind !== 'dev') out.setup = setupDepartment({ store: local(), archive: new Archive({ store: local(), registry: null }), office: out.office });
+      }
       const o = okOr(out).office;
-      return { text: `Office ${o.id} created: ${o.name}${o.timezone ? ` (${o.timezone})` : ''}`, data: o };
+      const kit = out.setup?.agent ? ` · its agent works in ${out.setup.agent.path}; installed: ${(out.setup.installed || []).filter((x) => x.ok).map((x) => x.name).join(', ') || 'nothing'}` : '';
+      return { text: `Office ${o.id} created: ${o.name}${o.kind && o.kind !== 'dev' ? ` [${o.kind}]` : ''}${o.timezone ? ` (${o.timezone})` : ''}${kit}`, data: o };
     },
 
     async update_office({ id, ...patch } = {}) {
@@ -936,7 +946,8 @@ export function createMcp({ base = 'http://127.0.0.1:4317', socket = null, versi
       if (!e) e = live ? okOr(await api(`/v1/knowledge/${encodeURIComponent(id)}?from=agent`)).entry : local().getKnowledge(id);
       need(e, `no entry ${id} in the archive`);
       if (!live) local().touchKnowledge(e.id);
-      const how = e.config ? `\nConnector: ${e.config.url || [e.config.command, ...(e.config.args || [])].join(' ')}` : '';
+      const how = e.kind === 'connector' && e.config ? `\nConnector: ${e.config.url || [e.config.command, ...(e.config.args || [])].join(' ')}`
+        : e.kind === 'paper' && e.config?.proposals?.length ? `\nProposals: ${e.config.proposals.map((p) => `[${p.target}${p.ref ? ` ${p.ref}` : ''}${p.applied ? ', incorporated' : ''}] ${p.text}`).join(' · ')}` : '';
       return { text: `[${e.kind}] ${e.name ? `${e.name} — ` : ''}${e.title}${how}\n\n${e.body || ''}`, data: e };
     },
 

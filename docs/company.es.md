@@ -65,6 +65,27 @@ Las interfaces muestran **el piso de un proyecto a la vez**: el que eliges en el
 
 **Antes de esta versión** una empresa tenía departamentos y «sistemas» (productos que agrupaban repositorios). Cuando la oficina abre una base de antes, convierte cada sistema en un proyecto propio (en un área con el nombre de su departamento cuando el departamento tenía varios), sus partes en relaciones entre repositorios, y no se pierde nada.
 
+## Departamentos que no son de software: I+D y marketing
+
+Un proyecto tiene un **tipo** (⚙ › Empresa › su formulario, *Tipo*): **software** (el de siempre: repositorios de código y el equipo de siempre), **I+D** o **marketing y redes sociales**. Los dos últimos no tienen repositorio: al crear uno (o al cambiarle el tipo) llega con todo lo que necesita para trabajar, sin pisar nada de lo que ya hay:
+
+- **su carpeta de trabajo** (junto a la base de la oficina, en `departments/<id>/`) con **su agente** registrado ahí (Claude Code, salvo que elijas otro en *Su agente*);
+- **sus indicaciones** (van arriba de cada encargo suyo) y **los títulos de sus trabajadores** (en I+D: investigador(a), redactor(a) técnico(a), revisor(a) de fuentes; en marketing: estratega de contenidos, redactor(a), revisor(a) de marca);
+- **sus skills y conectores**, guardados en el archivo para ese departamento e instalados en su carpeta;
+- **sus expertos**: los personajes detrás de esas skills (⚙ › Personajes › Expertos). Suben por el ascensor cuando el agente usa su skill, y el teléfono 📞 los llama con sus botones rápidos.
+
+**I+D escribe papers** que mejoran la empresa. Un paper contesta una pregunta con evidencia (el archivo, el mapa, los repositorios que puede leer y la web, citando cada fuente) y **propone indicaciones**: para los estándares de la empresa, para un departamento o para un proyecto. Se guarda en el archivo (tipo *paper*), donde desde ese momento lo encuentran todos los agentes. En el piso del archivo, abre el paper y, bajo **Propuestas**, marca las que quieres y aprieta **✔ Incorporar**: se suman a esas indicaciones (un texto que ya está no se agrega dos veces, y las incorporadas quedan marcadas). Pide un paper desde el archivo (✨ *Pedírsela a un agente*, tipo *paper*: va al agente de I+D), a su investigadora por el teléfono 📞, o con una directiva («un paper sobre cómo medimos los lanzamientos»). En la pestaña **🕳 Vacíos** del archivo, **🔬 Paper de I+D sobre estos vacíos** pide uno sobre todo lo que los agentes buscaron y no encontraron. Trae la skill `paper` y su investigadora, Elena.
+
+**Marketing publica en tus redes sociales con [Buffer](https://buffer.com)** y tiene una **diseñadora gráfica** que es una skill:
+
+- **`social-media`** (Tomás, el community manager): un texto para cada red, publicado con el conector MCP de Buffer. Por defecto un post va a la cola de cada canal; al instante sólo si el encargo lo dice; como idea (borrador) si no pide publicar.
+- **`nano-banana`** (Valentina, la diseñadora gráfica): escribe el brief de arte y se lo pasa a **Antigravity** (`agy -p`, sin interfaz), que genera la imagen con **Nano Banana**; queda en `assets/images/` de la carpeta del departamento. Si Antigravity no está instalado o no tiene sesión, lo dice: nunca inventa una imagen.
+- **El conector `buffer`** (`https://mcp.buffer.com/mcp`) en la configuración MCP de la carpeta. Se entra una vez con tu cuenta de Buffer, desde el agente (Claude Code: `/mcp` → buffer), sin claves en ningún archivo.
+
+**La dirección les manda su trabajo sin nombrarlos**: una orden que habla de redes sociales, un post, una campaña, LinkedIn, Instagram… va a marketing; una que pide un paper, un estudio o el estado del arte, a I+D (en el mapa de impacto: *es su trabajo*). Las palabras que también son código («un endpoint POST», «publica el paquete», «investiga el bug») no cuentan.
+
+Desde la CLI: `dev-team-office departments add "Marketing" --kind marketing [--harness claude-code]`; por MCP, `create_office` con `kind`.
+
 ## Repositorios: cada uno con su agente (su harness engineering)
 
 Un **repositorio** es una ruta completa más el agente (CLI) que la atiende (Claude Code, OpenCode o Pi), su tipo (detectado de su carpeta, o el que digas) y **el proyecto al que pertenece, que eliges siempre tú** (nunca cae en uno por sí solo). Se registra en **⚙ › Repositorios** (una fila liviana cada uno, agrupados por área y proyecto; sus detalles se abren en su propia ventana) o con `dev-team-office agents add`, y se guarda en la base SQLite de la oficina. Lo que trae esa ruta es del agente: su orquestador, sus subagentes, sus comandos, sus pipelines. La oficina lo **detecta** y, al mandarle un prompt, arranca **ese** pipeline:

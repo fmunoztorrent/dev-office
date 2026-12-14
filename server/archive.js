@@ -91,6 +91,12 @@ export function installConnector(entry, { dir, harness }) {
   return { ok: true, action: exists ? 'updated' : 'created', file };
 }
 
+/** The agent of the company's R&D: the first research department's first registered agent (or null). */
+export function researchAgent(store) {
+  const ids = store.listOffices().filter((o) => o.kind === 'research').map((o) => o.id);
+  return store.listAgents().find((a) => ids.includes(a.office)) || null;
+}
+
 export class Archive extends EventEmitter {
   /**
    * @param store     the database (server/store.js): the archive's entries
@@ -166,12 +172,19 @@ export class Archive extends EventEmitter {
    * Asks an agent to write a skill, a connector or a note for the archive from a description: it gets
    * the brief and saves the result with the MCP tool save_knowledge.
    */
-  generate({ kind = 'skill', text, target, from } = {}) {
-    const what = String(text ?? '').trim();
+  generate({ kind = 'skill', text, target, from, gaps = false } = {}) {
+    const KINDS = ['skill', 'connector', 'note', 'doc', 'paper'];
+    if (!KINDS.includes(kind)) return { ok: false, error: tr('err.knowledgeKind', { kinds: KINDS.join(', ') }) };
+    // a paper on the archive's gaps: what the agents searched and did not find, the most repeated first
+    const open = kind === 'paper' && gaps ? (this.store.listGaps?.({ limit: 30 }) || []) : [];
+    if (kind === 'paper' && gaps && !open.length) return { ok: false, error: tr('err.noGaps') };
+    const what = String(text ?? '').trim() || (open.length ? tr('archive.generate.gapsTopic') : '');
     if (!what) return { ok: false, error: tr('err.promptEmpty') };
-    if (!['skill', 'connector', 'note', 'doc'].includes(kind)) return { ok: false, error: tr('err.knowledgeKind', { kinds: 'skill, connector, note, doc' }) };
-    if (!target) return { ok: false, error: tr('err.targetUnknown') };
-    const brief = tr(`archive.generate.${kind}`, { text: what });
+    // a paper goes to R&D (the first research department's agent) when nobody says to whom
+    if (!target && kind === 'paper') target = researchAgent(this.store)?.id;
+    if (!target) return { ok: false, error: tr(kind === 'paper' ? 'err.noResearch' : 'err.targetUnknown') };
+    const gapLines = open.map((g) => `- ${g.query} (×${g.count})`).join('\n');
+    const brief = tr(`archive.generate.${kind}`, { text: what }) + (gapLines ? `\n\n${tr('archive.generate.gapsList')}\n${gapLines}` : '');
     const out = this.registry.run({ target, entry: 'prompt', text: brief, title: `📚 ${tr(`knowledgeKind.${kind}`)}: ${what}`.slice(0, 300), from: from || tr('archive.from') });
     if (out.ok) this.emit('generate', { kind, text: what, target });
     return out;

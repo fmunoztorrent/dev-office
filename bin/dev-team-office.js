@@ -18,6 +18,8 @@ import { defaultLook } from '../public/sim.js';
 import { exportSettings, importSettings } from '../server/settings-io.js';
 import { normRole } from '../server/roles.js';
 import { compareVersions, installedVersion, officeMode, sameInstall, stopOffice, startOffice } from '../server/lifecycle.js';
+import { setupDepartment } from '../server/departments.js';
+import { Archive } from '../server/archive.js';
 
 // ---------------------------------------------------------------- argumentos
 
@@ -383,21 +385,25 @@ async function cmdCharacter() {
 async function cmdOffices() {
   const [, sub, ...rest] = args._;
   const live = await runningOffice();
-  const body = () => ({ ...(str(args.name) || (sub === 'add' && rest.length) ? { name: str(args.name) || rest.join(' ') } : {}), ...(args.instructions !== undefined ? { instructions: str(args.instructions) || '' } : {}), ...(args.timezone !== undefined ? { timezone: args.timezone === 'system' || args.timezone === true ? null : args.timezone } : {}), ...(args.location !== undefined ? { location: args.location === true ? null : args.location } : {}) });
+  const body = () => ({ ...(str(args.name) || (sub === 'add' && rest.length) ? { name: str(args.name) || rest.join(' ') } : {}), ...(args.instructions !== undefined ? { instructions: str(args.instructions) || '' } : {}), ...(args.timezone !== undefined ? { timezone: args.timezone === 'system' || args.timezone === true ? null : args.timezone } : {}), ...(args.location !== undefined ? { location: args.location === true ? null : args.location } : {}), ...(str(args.kind) ? { kind: str(args.kind) } : {}), ...(str(args.harness) ? { harness: str(args.harness) } : {}) });
+  // offline, a research or marketing department gets its kit straight in the database (server/departments.js)
+  const kit = (s, out) => { if (out.ok && out.office.kind !== 'dev') out.setup = setupDepartment({ store: s, archive: new Archive({ store: s, registry: null }), office: out.office, harness: str(args.harness) || 'claude-code' }); return out; };
   const run = async (method, path, b, local) => {
     if (live) return api(path, b, method);
     const store = openStore();
     try { return local(store); } finally { store.close(); }
   };
   if (sub === 'add') {
-    const out = await run('POST', '/v1/offices', body(), (s) => s.createOffice(body()));
+    const out = await run('POST', '/v1/offices', body(), (s) => kit(s, s.createOffice(body())));
     if (!out?.ok) fail(t('cli.couldNot', { error: out?.error || t('cli.noAnswer') }));
     console.log(t('cli.officeAdded', { id: out.office.id, name: out.office.name, tz: out.office.timezone || systemZone() }));
+    if (out.setup?.agent) console.log(t('cli.officeKit', { path: out.setup.agent.path, list: (out.setup.installed || []).filter((x) => x.ok).map((x) => x.name).join(', ') || '—' }));
+    else if (out.setup && !out.setup.ok) console.log(`⚠ ${out.setup.error}`);
     return;
   }
   if (sub === 'set') {
     const id = rest[0];
-    const out = await run('PUT', `/v1/offices/${encodeURIComponent(id || '')}`, body(), (s) => s.updateOffice(id, body()));
+    const out = await run('PUT', `/v1/offices/${encodeURIComponent(id || '')}`, body(), (s) => { const was = s.getOffice(id)?.kind; const r = s.updateOffice(id, body()); return r.ok && r.office.kind !== was ? kit(s, r) : r; });
     if (!out?.ok) fail(t('cli.couldNot', { error: out?.error || t('cli.noAnswer') }));
     console.log(t('cli.officeSaved', { id }));
     return;

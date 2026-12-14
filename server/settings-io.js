@@ -4,7 +4,7 @@
 //   prefs        the general settings: language, time zone and city, weather, herdr, the log, how the
 //                game looks (front or top-down), the model profiles, the autonomy, the company's
 //                standards, the capacity and the archive's search
-//   departments  each office: name, time zone, city, instructions, autonomy and its characters (the
+//   departments  each office: name, time zone, city, instructions, autonomy, kind (software, R&D, marketing) and its characters (the
 //                looks, names and ways of being customized in ⚙ › Characters)
 //   projects     the registered agents (folder, harness, executable, arguments, department) with their
 //                instructions and the components you declared (the map the directives use); and the
@@ -53,7 +53,7 @@ export function exportSettings(store, { app = '', home = null, skills: withSkill
   // the areas, and each project (an office, kept under its old name in the file) with its area and its people
   const areas = (store.listAreas?.() || []).map((a) => ({ id: a.id, name: a.name, instructions: a.instructions || '' }));
   const departments = store.listOffices().map((o) => ({
-    id: o.id, name: o.name, area: o.area, timezone: o.timezone, location: o.location, instructions: o.instructions || '', autonomy: o.autonomy,
+    id: o.id, name: o.name, area: o.area, timezone: o.timezone, location: o.location, instructions: o.instructions || '', autonomy: o.autonomy, kind: o.kind || 'dev',
     characters: store.getAppearance(o.id) || {},
   }));
   const declared = store.listComponents?.() || [];
@@ -122,7 +122,7 @@ export function importSettings(store, raw, { mine: yours = new Mine({ store }), 
   for (const o of Array.isArray(d.departments) ? d.departments : []) {
     if (!isObj(o) || !o.id) continue;
     const area = o.area ? areaIds.get(o.area) || (store.findArea(o.area)?.id) || undefined : undefined;
-    const fields = { name: o.name, timezone: o.timezone ?? null, location: o.location ?? null, instructions: o.instructions ?? '', autonomy: o.autonomy ?? null, ...(area ? { area } : {}) };
+    const fields = { name: o.name, timezone: o.timezone ?? null, location: o.location ?? null, instructions: o.instructions ?? '', autonomy: o.autonomy ?? null, ...(o.kind ? { kind: o.kind } : {}), ...(area ? { area } : {}) };
     const here = store.getOffice(o.id) || (o.name ? store.findOffice(o.name) : null);
     const out = here ? store.updateOffice(here.id, o.id === MAIN_OFFICE ? { ...fields, name: o.name ?? here.name } : fields) : store.createOffice({ id: o.id, ...fields });
     if (!out.ok) { skip(t('settingsIo.department', { name: o.name || o.id }), out.error); continue; }

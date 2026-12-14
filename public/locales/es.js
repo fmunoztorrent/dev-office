@@ -266,7 +266,7 @@ export default {
   // el mapa de impacto de una directiva (server/components.js)
   impact: {
     ask: '¿Existe «{what}»? ¿En qué repositorio y carpeta está, o hay que crearlo?', none: 'No identifiqué qué proyectos ni repositorios toca: elígelos o nómbralos.', unknownHead: 'Nombra cosas que no están en el mapa:',
-    why: { named: 'lo nombra', chosen: 'lo elegiste', part: 'nombra un componente suyo', department: 'nombra su proyecto', system: 'es parte del proyecto {via}', uses: 'usa {via}, que cambia', resource: 'usa {via}, que nombra', model: 'lo dice el análisis' },
+    why: { named: 'lo nombra', chosen: 'lo elegiste', part: 'nombra un componente suyo', department: 'nombra su proyecto', system: 'es parte del proyecto {via}', uses: 'usa {via}, que cambia', resource: 'usa {via}, que nombra', model: 'lo dice el análisis', duty: 'es su trabajo (lo pide el encargo)' },
     newDesc: 'nuevo (lo pidió una directiva)', needAnswers: 'Antes de enviarla, dime qué es {what}: si existe y dónde, si hay que crearlo o si es un proyecto nuevo.', badAnswer: '¿Qué es «{what}»? Contesta: existe, crearlo, un repo aparte, un repo nuevo, infraestructura, proyecto nuevo o no es parte del proyecto.', deptEmpty: 'Se creó {names}, pero todavía no tiene repositorios: súmale uno (⚙ › Empresa) y vuelve a enviar la directiva.',
     askInfra: '«{what}» ({kind}): ¿ya existe, y dónde? ¿O hay que crearla, y quién?', whoCreates: '¿Qué repositorio crea «{what}»? Elige uno.', needWhere: '¿Dónde está «{what}»? Escribe su carpeta o la URL de su repositorio.', noFolder: 'No existe la carpeta {path}', repoExists: 'La carpeta {path} ya existe y no está vacía: si ya es un repo, contesta «Es un repo aparte».',
     ui: {
@@ -396,7 +396,47 @@ export default {
     },
     minuteTitle: 'Loop «{name}»', minuteProject: 'Repositorio: {project}', minuteTries: '{n} intentos',
   },
-  knowledgeKind: { note: 'nota', decision: 'decisión', doc: 'documento', term: 'término', minute: 'acta', skill: 'skill', connector: 'conector' },
+  // the departments that are not software (server/departments.js): what each one comes with
+  dept: {
+    source: 'la empresa',
+    err: { noFolder: 'dile dónde trabaja su agente (path)' },
+    instructions: {
+      research: 'Somos I+D. Nuestro trabajo son papers: cada uno contesta una pregunta de la empresa con evidencia (el archivo, el mapa, los repositorios que podemos leer y la web, citando cada fuente) y propone indicaciones concretas para trabajar mejor. Usa la skill «paper» y guarda cada paper en el archivo (save_knowledge, kind "paper", con sus proposals). No cambiamos código ni archivos de otros proyectos.',
+      marketing: 'Somos marketing y redes sociales. Escribimos para cada red con su tono y su largo, y publicamos con Buffer (skill «social-media»): por defecto a la cola de cada canal, al instante sólo si el encargo lo dice, y como idea (borrador) si no pide publicar. Las imágenes las hace la diseñadora gráfica (skill «nano-banana»: Antigravity con Nano Banana) y quedan en assets/images. Si Buffer o Antigravity no responden, se dice: nunca se publica ni se inventa de otra forma.',
+    },
+    titles: {
+      research: { backend: 'Investigador(a)', frontend: 'Redactor(a) técnico(a)', qa: 'Revisor(a) de fuentes' },
+      marketing: { backend: 'Estratega de contenidos', frontend: 'Redactor(a)', qa: 'Revisor(a) de marca' },
+    },
+    buffer: {
+      title: 'Buffer: publica y programa en tus redes sociales (LinkedIn, Instagram, X, Facebook…)',
+      body: 'El servidor MCP de Buffer (https://mcp.buffer.com/mcp). Se entra una vez con tu cuenta de Buffer, sin claves en ningún archivo: en Claude Code, `/mcp` → buffer → iniciar sesión. Sus herramientas: get_account, list_channels, create_post, upload_asset, create_idea, list_posts, get_aggregated_post_metrics…',
+    },
+    experts: {
+      'nano-banana': {
+        title: 'Diseñadora gráfica', topic: 'Imágenes con Nano Banana (Antigravity)',
+        actions: {
+          image: { label: 'Generar imagen', prompt: 'Usa la skill nano-banana (acción «Generate image»): genera una imagen de ' },
+          post: { label: 'Imagen para un post', prompt: 'Usa la skill nano-banana (acción «Post image»): una imagen para un post en LinkedIn sobre ' },
+        },
+      },
+      'social-media': {
+        title: 'Community manager', topic: 'Redes sociales con Buffer',
+        actions: {
+          draft: { label: 'Borrador de post', prompt: 'Usa la skill social-media (acción «Draft post»): un post para cada red sobre ' },
+          schedule: { label: 'Programar post', prompt: 'Usa la skill social-media (acción «Schedule post»): programa en la cola un post sobre ' },
+        },
+      },
+      paper: {
+        title: 'Investigadora', topic: 'Papers de I+D',
+        actions: {
+          paper: { label: 'Paper sobre…', prompt: 'Usa la skill paper (acción «Paper»): un paper sobre ' },
+          gaps: { label: 'Paper de los vacíos', prompt: 'Usa la skill paper (acción «Gaps»): un paper sobre lo que los agentes buscaron en el archivo y no encontraron (búscalo con search_knowledge y las actas).' },
+        },
+      },
+    },
+  },
+  knowledgeKind: { note: 'nota', decision: 'decisión', doc: 'documento', term: 'término', minute: 'acta', skill: 'skill', connector: 'conector', paper: 'paper' },
   floors: {
     lift: { title: 'Ascensor', here: 'estás aquí' },
     name: { exec: '🏛 Dirección', archive: '📚 Archivo' }, key: 'Elige el piso: la dirección, una oficina o el archivo (o · RePág/AvPág)', going: 'Piso: {name}',
@@ -437,6 +477,7 @@ export default {
       react: {
         saved: 'Archivado: {kind} «{title}»', read: '📖 Un agente consulta: «{title}»', search: '🔎 Un agente busca: «{title}»',
         installed: '«{name}» instalada en {n} repositorio(s)', generate: 'Le pido a un agente un(a) {kind}: «{text}»', removed: 'Retiro «{title}» del archivo',
+        incorporated: '{n} propuesta(s) del paper «{title}» ya están en las indicaciones',
       },
       who: {
         archivist: 'Archivista: guardo lo que la empresa sabe y se lo busco a los agentes', skills: 'Skills: las preparo y las instalo en cada repositorio',
@@ -479,16 +520,20 @@ export default {
       skill: 'El archivo de la empresa te pide una skill: {text}\n\nEscríbela y guárdala en el archivo con la herramienta MCP save_knowledge de dev-team-office (kind "skill", name en minúsculas con guiones, title: qué hace y cuándo usarla, body: las instrucciones en Markdown). No cambies archivos del proyecto.',
       connector: 'El archivo de la empresa te pide un conector a información externa: {text}\n\nBusca el servidor MCP adecuado y guárdalo en el archivo con la herramienta MCP save_knowledge de dev-team-office (kind "connector", name, title: qué información da, command + args para uno local o url para uno remoto, body: cómo se configura y qué credenciales pide, sin escribir ningún secreto). No cambies archivos del proyecto.',
       note: 'El archivo de la empresa te pide una nota: {text}\n\nInvestiga lo necesario y guárdala con la herramienta MCP save_knowledge de dev-team-office (kind "note", title y body en Markdown). No cambies archivos del proyecto.',
+      paper: 'I+D: la empresa te pide un paper sobre: {text}\n\nUsa la skill «paper» si la tienes. Conviértelo en preguntas concretas, contéstalas con evidencia (el archivo con search_knowledge, el mapa con get_architecture, las carpetas que puedes leer y la web si puedes, citando cada fuente) y escribe el paper en Markdown: resumen, preguntas con lo encontrado, recomendaciones y fuentes. Guárdalo con la herramienta MCP save_knowledge de dev-team-office (kind "paper", title, body, tags y proposals: las indicaciones que propones, cada una { target: "company" | el nombre de un departamento | la carpeta de un proyecto, text }). No cambies archivos.',
+      gapsTopic: 'lo que los agentes buscaron en el archivo y no encontraron',
+      gapsList: 'Los vacíos del archivo (lo más repetido primero):',
       doc: 'El archivo de la empresa te pide un documento: {text}\n\nEscríbelo y guárdalo con la herramienta MCP save_knowledge de dev-team-office (kind "doc", title y body en Markdown). No cambies archivos del proyecto.',
     },
     log: {
       saved: '📚 {who} guardó en el archivo: {kind} «{title}»', updated: '📚 {who} actualizó en el archivo: {kind} «{title}»',
+      incorporated: '🔬 Se incorporaron {n} propuesta(s) del paper «{title}» a las indicaciones',
       installed: '📚 {kind} «{name}» instalada en: {projects}', generate: '📚 El archivo le pidió a un agente: {kind} «{text}»',
     },
     reason: { exists: 'ya tiene uno propio con ese nombre', manual: 'tiene opencode.jsonc: agrégalo a mano', invalid: 'su archivo de configuración no es JSON válido', harness: 'su agente no lo admite', unknown: 'no está registrado', error: 'no se pudo escribir' },
     action: { created: 'instalada', updated: 'agregada', same: 'ya la tenía' },
     ui: {
-      title: '📚 Archivo', search: 'Buscar en el archivo…', all: 'Todo', kinds: { note: 'Notas', decision: 'Decisiones', doc: 'Docs', term: 'Glosario', minute: 'Actas', skill: 'Skills', connector: 'Conectores' },
+      title: '📚 Archivo', search: 'Buscar en el archivo…', all: 'Todo', kinds: { note: 'Notas', decision: 'Decisiones', doc: 'Docs', term: 'Glosario', minute: 'Actas', skill: 'Skills', connector: 'Conectores', paper: 'Papers' },
       empty: 'El archivo está vacío. Guarda lo que la empresa sabe, o pídeselo a un agente.', none: 'Nada coincide con «{q}».', pickOne: 'Elige una entrada para leerla.',
       new: '✚ Nueva', ask: '✨ Pedírsela a un agente', edit: '✎ Editar', remove: '🗑 Eliminar', removeAsk: '¿Eliminar «{title}» del archivo?', save: 'Guardar', back: '← Volver',
       kind: 'Tipo', name: 'Nombre', titleField: 'Título', descField: 'Descripción (qué hace y cuándo usarla)', infoField: 'Qué información da', body: 'Texto (Markdown)', instructions: 'Instrucciones (Markdown)', setup: 'Cómo se configura (sin secretos)',
@@ -501,6 +546,9 @@ export default {
       import: '📥 Cargar', importTitle: 'Cargar documentos', importHint: 'Markdown, texto, CSV, JSON, HTML, PDF o Word (PDF y Word necesitan pdftotext o pandoc en esta máquina). Se guarda su texto legible y se indexa para los agentes.',
       drop: 'Suelta aquí los archivos, o elígelos', importUrl: 'o una dirección web', importGo: '📥 Cargar al archivo', importing: 'Cargando {name}…', imported: 'Cargado(s): {n} documento(s)', importFailed: '{name}: {error}',
       gaps: '🕳 Vacíos', gapsHint: 'Lo que los agentes buscaron y no encontraron. Contéstalo (una nota, un documento, un término) y la próxima vez lo encuentran.', gapsEmpty: 'Sin vacíos: los agentes encontraron lo que buscaron.',
+      gapsPaper: 'Paper de I+D sobre estos vacíos', gapsPaperSent: 'Se lo pediste a I+D: el paper llega al archivo cuando termine',
+      proposals: 'Propuestas', proposalsHint: 'Las indicaciones que propone el paper. Marca las que quieres y se suman a las de la empresa, del departamento o del proyecto (el paper ya está en el archivo: los agentes lo encuentran).',
+      noProposals: 'Este paper no propone indicaciones.', incorporate: '✔ Incorporar', pickProposals: 'Marca al menos una propuesta', incorporated: 'Listo: {n} propuesta(s) incorporada(s)', applied: 'incorporada', toCompany: 'Estándares de la empresa',
       gapTimes: '{n} vez/veces', gapAnswer: '✍ Contestarlo', gapDismiss: 'Descartar',
     },
   },
@@ -543,6 +591,8 @@ export default {
     tooLarge: 'payload demasiado grande', noHerdr: 'no estás dentro de herdr (HERDR_ENV=1)', unknownService: 'no existe ese servicio', serviceNoLog: 'ese servicio no tiene un log que seguir', herdrFailed: 'herdr: {error}', paneMissing: 'falta el pane',
     promptGone: 'esa pregunta ya no está', promptChanged: 'la pregunta cambió en la pantalla del agente: ésta es la que muestra ahora', promptOption: 'esa opción no existe',
     knowledgeKind: 'tipo desconocido: usa {kinds}', knowledgeTitle: 'ponle un título (en una skill: qué hace y cuándo usarla)', knowledgeTooLong: 'el texto supera {n} KB',
+    deptKind: 'tipo de departamento desconocido: usa {kinds}', proposals: 'cada propuesta necesita { target, text }', proposalsMax: 'un paper propone como máximo {n} indicaciones',
+    notPaper: 'sólo se incorpora un paper', incorporateFailed: 'no se incorporó ninguna propuesta', noGaps: 'el archivo no tiene vacíos abiertos', noResearch: 'no hay un departamento de I+D con su agente: créalo en ⚙ › Empresa (tipo I+D)',
     knowledgeName: 'ponle un nombre (letras, números y guiones)', knowledgeExists: 'ya hay otra con el nombre «{name}»', knowledgeMax: 'el archivo guarda como máximo {n} entradas',
     connectorUrl: 'la URL del conector debe empezar con http:// o https://', connectorHow: 'un conector necesita un comando (servidor MCP local) o una URL (remoto)',
     unknownKnowledge: 'no existe esa entrada del archivo', notInstallable: 'sólo las skills y los conectores se instalan en un repositorio', installFailed: 'no se instaló en ningún repositorio',
@@ -790,6 +840,13 @@ export default {
       standards: 'Estándares de la empresa (los del CTO)', standardsPh: 'Lo que siguen todos los repositorios de la empresa: convenciones, seguridad, cómo documentar… Van arriba de cada encargo, antes de las indicaciones del área, del proyecto y del repositorio.',
       capacity: 'Capacidad', capacityHint: 'Cuántos encargos toma un proyecto a la vez de una directiva (contando los que ya tiene abiertos). Operaciones no satura a nadie: el resto espera turno y sale en cuanto termina uno.',
       autonomy: 'Autonomía', autonomyCompany: 'La de la empresa (⚙ › Autonomía)', autonomyCompanyHint: 'Trabaja como dice ⚙ › Autonomía.',
+      kind: 'Tipo', kinds: { dev: 'Software', research: 'I+D (investigación)', marketing: 'Marketing y redes sociales' },
+      kindHint: {
+        dev: 'Repositorios de código: el equipo de siempre (backend, frontend y QA).',
+        research: 'Escribe papers que mejoran las indicaciones y el archivo de la empresa. Viene con su carpeta de trabajo y su agente, la skill «paper» y su investigadora.',
+        marketing: 'Publica en tus redes con Buffer e incluye a una diseñadora gráfica (una skill que usa Antigravity y Nano Banana para las imágenes). Viene con su carpeta, su agente, sus skills, el conector de Buffer y sus expertos.',
+      },
+      kindAgent: 'Su agente', kitReady: 'Su agente trabaja en {path}; instalado: {list}.',
       autonomyLevel: { guided: 'Guiada', balanced: 'Equilibrada', autonomous: 'Autónoma' },
       autonomyHint: { guided: 'El manager revisa cada encargo y el agente te pregunta cuando tiene dudas.', balanced: 'El manager revisa cada encargo; después el agente trabaja solo hasta terminar.', autonomous: 'Sin revisión: cada encargo pasa directo a trabajo y el agente trabaja solo hasta terminar.' },
       name: 'Nombre', timezone: 'Zona horaria', inherit: 'la de la empresa ({tz})', location: 'Ciudad (clima)', locationPh: 'la de la zona horaria ({city})', cityInherit: 'la de la empresa ({city})',
@@ -848,7 +905,7 @@ export default {
     // what an agent waits for, on the sheet of whoever brings it (the manager, hand up)
     wait: { title: '✋ {agent} te espera en su terminal', nothing: 'No dijo qué necesita.', how: 'La oficina no puede responderle por ti: hazlo en la terminal de {agent}{where}. Cuando respondas, esto se va solo.', where: ' (proyecto {project})' },
     act: { doing: '¿Qué estás haciendo?', left: '¿Cuánto te falta?', teamHow: '¿Cómo va el equipo?', blocked: '¿Hay algo bloqueado?', problem: '¿Qué problema resuelve este proyecto?', undefined: '¿Qué falta por definir?', built: '¿Cómo está armado el proyecto?', risks: '¿Qué riesgos tiene lo que se está haciendo?', board: '📋 Encargar un trabajo completo', daily: '🗣 Pedir la daily', architecture: '🗺 Ver la arquitectura' },
-    setupOne: '{agent} está instalado pero no le cuenta a la oficina lo que hace: su trabajo no se ve aquí. Conéctalo con:', setupMany: '{agents} están instalados pero no le cuentan a la oficina lo que hacen: su trabajo no se ve aquí. Conéctalos con:', setupCopy: 'Copiar', setupCopied: 'Copiado', setupDismiss: 'Ocultar este aviso',
+    setupOne: '{agent} está instalado pero no le cuenta a la oficina lo que hace: su trabajo no se ve aquí. Conéctalo con:', setupMany: '{agents} están instalados pero no le cuentan a la oficina lo que hacen: su trabajo no se ve aquí. Conéctalos con:', setupCopy: 'Copiar', setupCopied: 'Copiado', setupDismiss: 'Ocultar este aviso', tourStop: 'Dejar de seguir la directiva',
     talkGuide: '¿Con quién hablar?',
     route: { now: 'Que se haga ya: {name}', board: 'Un trabajo completo: la pizarra', boardTitle: 'Análisis, desarrollo y pruebas, con su flujo completo (t)' },
     contextNone: 'El contexto del agente, como barra de vida: aparece cuando un agente lo informa (Claude Code, Pi y OpenCode lo hacen mientras trabajan).',
@@ -920,7 +977,7 @@ Uso:
   dev-team-office status          ¿Hay una oficina corriendo? Muestra versión y endpoints.
   dev-team-office demo [--pi]     Reproduce una sesión de ejemplo (Claude Code, o flujo TDD de Pi).
   dev-team-office offices         Los proyectos de la empresa (oficinas: cada uno un piso con su personal). También: departments.
-  dev-team-office offices add "<nombre>" [--timezone Europe/Madrid] [--location "Madrid"] [--instructions "<cómo se trabaja ahí>"]
+  dev-team-office offices add "<nombre>" [--kind dev|research|marketing [--harness claude-code]] [--timezone Europe/Madrid] [--location "Madrid"] [--instructions "<cómo se trabaja ahí>"]
   dev-team-office offices set <id> [--name …] [--timezone …] [--location …] [--instructions …]
   dev-team-office offices rm <id>
   dev-team-office config [clave] [valor]
@@ -1017,7 +1074,7 @@ API: docs/api.es.md (POST /v1/events/<source>, GET /v1/state, WS /v1/ws)`,
     promptUsage: 'Uso: dev-team-office prompt <id> "<texto>" [--pipeline <entrada>] [--new]   (los id: dev-team-office agents)',
     unknownCommand: 'Comando desconocido: {cmd}',
     offices: 'Proyectos:', officeLine: '  {id}  {name}  · {tz}{country}  · {agents} repositorio(s){viewing}', viewing: '  ← la que se mira',
-    officeAdded: 'Proyecto creado: {id}  ({name}, {tz})', officeSaved: 'Proyecto actualizado: {id}', agentSaved: 'Repositorio actualizado: {id}', agentsUsage: 'Uso: dev-team-office agents [add <ruta completa> --agent … | set <id> | rm <id>] [--name …] [--office …] [--instructions …]', characterUsage: 'Uso: dev-team-office character export <rol> [--office <id>] [--out <archivo>]  ·  character import <archivo.json> [--role <rol>] [--office <id>]', characterRole: '¿Para qué rol es? Agrega --role qa|backend|frontend|manager|devops|security', characterExported: '{name} exportado a {file}', characterImported: '{name} es ahora el {role} de {office}', officeRemoved: 'Proyecto eliminado: {id} (sus repositorios pasaron al principal)',
+    officeKit: 'Su agente trabaja en {path}; instalado: {list}', officeAdded: 'Proyecto creado: {id}  ({name}, {tz})', officeSaved: 'Proyecto actualizado: {id}', agentSaved: 'Repositorio actualizado: {id}', agentsUsage: 'Uso: dev-team-office agents [add <ruta completa> --agent … | set <id> | rm <id>] [--name …] [--office …] [--instructions …]', characterUsage: 'Uso: dev-team-office character export <rol> [--office <id>] [--out <archivo>]  ·  character import <archivo.json> [--role <rol>] [--office <id>]', characterRole: '¿Para qué rol es? Agrega --role qa|backend|frontend|manager|devops|security', characterExported: '{name} exportado a {file}', characterImported: '{name} es ahora el {role} de {office}', officeRemoved: 'Proyecto eliminado: {id} (sus repositorios pasaron al principal)',
     officesUsage: 'Uso: dev-team-office offices [add "<nombre>" | set <id> | rm <id>] [--name …] [--timezone …] [--location …]',
     config: 'Ajustes (en {file}):', configSaved: '{key} = {value}', configUnknown: 'Ajuste desconocido: {key}. Los ajustes: {keys}', configBool: '{key} es on u off', configLimit: 'compact.at es un número de tokens (400k, 400000) o una parte de la ventana (80%)',
     paneUsage: 'Uso: dev-team-office pane [--role qa] [--title "tests"] [--agent pi|claude|opencode|codex] -- <comando o prompt>',
