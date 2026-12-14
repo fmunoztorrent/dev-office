@@ -614,6 +614,7 @@ export default {
     waiting: '{agent} te pregunta: {summary}', answered: '✋ respondiste «{answer}» en el pane {pane}', cancelled: '✋ cancelaste la pregunta del pane {pane}',
   },
   err: {
+    dbSchema: 'la base {file} no es de esta versión de la oficina: le falta {missing} (la base dice versión {version}; este código tiene {code} migraciones). Suele pasar al cambiar de rama o de versión: usa la oficina que la creó, o abre otra base con DEV_TEAM_OFFICE_DB',
     toolField: 'a la herramienta le falta un {key} válido', toolCapability: 'herramienta desconocida «{cap}»: usa {caps}', toolPreset: 'preset desconocido «{preset}»: usa {presets}, off, o su definición', toolVia: 'a una herramienta se llega por {vias}', toolSecret: 'la cabecera {header} lleva una clave: escríbela como ${…} con una variable de entorno adentro, nunca su valor', toolMcp: 'un servidor MCP necesita su URL o su comando',
     skillsNoRepos: 'no elegiste ningún repositorio registrado donde instalarlas',
     skillInstall: { exists: 'ya hay otra skill distinta con ese nombre: quedó como estaba', invalid: 'la skill del archivo no es válida' },

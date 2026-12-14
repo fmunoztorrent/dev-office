@@ -144,6 +144,7 @@ Más detalle en [docs/conventions.es.md](docs/conventions.es.md) y [CONTRIBUTING
 ## Cosas que no son obvias
 
 - **macOS:** `/tmp` es `/private/tmp`. Las rutas se comparan con `insideDir`/`realDir` (`server/paths.js`), nunca como texto.
+- **Las migraciones de la base son posicionales** (`MIGRATIONS` en `server/store.js`, contadas por `PRAGMA user_version`): dos ramas que agregan una cada una usan el mismo número, y una base que pasó por las dos queda «al día» sin una tabla. Quien junta segundo pone la suya al final, escrita con `IF NOT EXISTS`. Al abrir, `schemaGaps` compara la base con lo que hacen las migraciones de una vacía y, si falta algo, `openStore` se niega con `err.dbSchema` (ver [docs/conventions.es.md](docs/conventions.es.md#las-migraciones-de-la-base)).
 - **Los subagentes de Pi** (gentle-pi) son otros procesos `pi` con la misma extensión.
   - Reportan a la sesión del padre con `child: <pid>` (la marca es `DEV_TEAM_OFFICE_PI_PID`).
   - La oficina los asocia por la tarea que recibieron.

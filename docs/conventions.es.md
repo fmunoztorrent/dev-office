@@ -72,6 +72,12 @@ Para agregar algo:
   - Los subagentes que son su propio proceso (Pi) reportan a la sesión del padre con `child`.
   - En Claude Code, las herramientas de un subagente traen su `agent_id`.
 
+## Las migraciones de la base
+
+- `MIGRATIONS` en [`server/store.js`](../server/store.js) es posicional: `PRAGMA user_version` dice cuántas corrieron, y la migración *i* lleva la base de la versión *i* a la *i + 1*. Una nueva va siempre al final, y nunca se cambia una que ya salió.
+- Dos ramas que agregan una migración cada una la numeran igual: quien junta segundo pone la suya después de la otra. Escríbela para que pueda correr sobre una base que ya la tiene (`CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`).
+- Al abrirla, la oficina compara la base con lo que sus migraciones hacen de una vacía (`schemaGaps`): si le falta una tabla o una columna, se niega a abrirla con un error claro en vez de fallar en su primer uso.
+
 ## Tests
 
 ```bash

@@ -352,8 +352,9 @@ const MIGRATIONS = [
   // A department's kind: software (null), research (R&D: papers) or marketing (social media) — server/departments.js.
   `ALTER TABLE offices ADD COLUMN kind TEXT;`,
   // What the paid tools cost (⚙ › Spend): each use, as the agent that made it reports it (or the office, for
-  // the model it calls itself: server/intelligence.js).
-  `CREATE TABLE spend (
+  // the model it calls itself: server/intelligence.js). IF NOT EXISTS: a database another branch already gave a
+  // `spend` (with this migration in another place) gets through it untouched.
+  `CREATE TABLE IF NOT EXISTS spend (
      id        INTEGER PRIMARY KEY AUTOINCREMENT,
      at        INTEGER NOT NULL,
      kind      TEXT NOT NULL,                 -- transcribe | image | publish | model | other
@@ -366,8 +367,36 @@ const MIGRATIONS = [
      source    TEXT NOT NULL DEFAULT '',      -- who reported it
      origin    TEXT                           -- a URL or an archive entry, if any
    );
-   CREATE INDEX spend_by_at ON spend (at DESC);`,
+   CREATE INDEX IF NOT EXISTS spend_by_at ON spend (at DESC);`,
 ];
+
+let shape = null;
+/** The tables (and their columns) this code needs: what MIGRATIONS make of an empty database. Built once. */
+export function schemaShape() {
+  if (shape) return shape;
+  const db = new DatabaseSync(':memory:');
+  try {
+    for (const m of MIGRATIONS) db.exec(m);
+    shape = new Map(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all()
+      .map(({ name }) => [name, db.prepare(`PRAGMA table_info("${name}")`).all().map((c) => c.name)]));
+  } finally { db.close(); }
+  return shape;
+}
+
+/**
+ * What the database lacks of what this code needs: ['table', 'table.column'…] (empty: nothing). PRAGMA user_version
+ * only counts migrations, so a database another branch or version migrated (its migration N is not this one's) can
+ * say it is up to date and still miss a table: better to refuse it when it opens than to fail on its first use.
+ */
+export function schemaGaps(db) {
+  const gaps = [];
+  for (const [table, cols] of schemaShape()) {
+    const have = new Set(db.prepare(`PRAGMA table_info("${table}")`).all().map((c) => c.name));
+    if (!have.size) { gaps.push(table); continue; }
+    for (const c of cols) if (!have.has(c)) gaps.push(`${table}.${c}`);
+  }
+  return gaps;
+}
 
 /** The area every project starts in (its name is the language's, while you give it none). */
 /** What can be started over (store.reset). */
@@ -464,6 +493,11 @@ export function openStore(file = dbFile()) {
   for (let v = version; v < MIGRATIONS.length; v++) {
     db.exec('BEGIN');
     try { db.exec(MIGRATIONS[v]); db.exec(`PRAGMA user_version = ${v + 1}`); db.exec('COMMIT'); } catch (err) { db.exec('ROLLBACK'); throw err; }
+  }
+  const gaps = schemaGaps(db);
+  if (gaps.length) {
+    db.close();
+    throw new Error(t('err.dbSchema', { file, missing: gaps.slice(0, 6).join(', ') + (gaps.length > 6 ? '…' : ''), version, code: MIGRATIONS.length }));
   }
   const store = new Store(db, file);
   store.migrateSystems(); // the systems of before: projects and relations

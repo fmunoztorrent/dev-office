@@ -614,6 +614,7 @@ export default {
     waiting: '{agent} is asking you: {summary}', answered: '✋ answered “{answer}” in pane {pane}', cancelled: '✋ question cancelled in pane {pane}',
   },
   err: {
+    dbSchema: 'the database {file} is not from this version of the office: it lacks {missing} (the database says version {version}; this code has {code} migrations). It usually happens after switching branches or versions: use the office that made it, or open another database with DEV_TEAM_OFFICE_DB',
     toolField: 'the tool needs a valid {key}', toolCapability: 'unknown tool "{cap}": use {caps}', toolPreset: 'unknown preset "{preset}": use {presets}, off, or its definition', toolVia: 'a tool is reached by {vias}', toolSecret: 'the header {header} carries a key: write it as ${…} with an environment variable inside, never its value', toolMcp: 'an MCP server needs its URL or its command',
     skillsNoRepos: 'no registered repository was chosen to install them in',
     skillInstall: { exists: 'there is already a different skill with that name: it was left as it was', invalid: 'the skill in the file is not valid' },

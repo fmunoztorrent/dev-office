@@ -16,6 +16,10 @@ All notable changes to Dev Team Office. The format follows [Keep a Changelog](ht
 - **⚙ › Spend:** what the paid tools cost (each preset says whether it is paid and how much), by kind, tool and department, as the agents report each use (MCP `report_spend`, `POST /v1/spend`), plus the tokens of the office's own model API. **Ask me before spending** (on by default, `spend.ask`): the agents tell you the price and wait for your go-ahead before a paid tool. `dev-team-office spend`.
 - **An instruction can come back as an answer:** `POST /v1/instructions` with `mode: "answer"` (and the MCP tool `relay_instruction` with the same `mode`) waits and returns the agent's answer as text, for the agent and model you pick. The instruction goes as it is, read-only and with none of the office's context, so it works as a text generator for other apps; without `mode` the agent still goes to work in a new session. Before, the only way to get a text back was `/v1/ask`, a side question to a character of the office.
 
+### Fixed
+
+- **A database another branch or version migrated no longer crashes the office on its first use.** The migration counter only counts, so a database whose migration N was a different one could say it was up to date and still lack a table (`no such table` on the first WebSocket). Now the office checks, when it opens the database, that it has every table and column the code needs, and if not it refuses with a message that says what is missing and what to do. The `spend` migration can also run again over a database that already has it.
+
 ## [0.34.0] - 2026-12-13
 
 Send an instruction to the agent and model you pick, from the API, MCP or the game; a development flow by level; an impact that reads the code; and a team where the manager is the orchestrator.
