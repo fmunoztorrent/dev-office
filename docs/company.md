@@ -84,7 +84,7 @@ A project has a **kind** (⚙ › Company › its form, *Kind*): **software** (t
 
 ### The tools: a command, a REST API or an MCP server
 
-Each tool (**🎨 Images** and **📣 Publish**) is reached in one of the industry's three standard ways, so any service fits:
+Each tool (**🎨 Images** and **📣 Publish** for marketing, **🎙 Transcribe** for R&D) is reached in one of the industry's three standard ways, so any service fits:
 
 | How | What you give | Examples |
 |---|---|---|
@@ -92,7 +92,7 @@ Each tool (**🎨 Images** and **📣 Publish**) is reached in one of the indust
 | **A REST call** | Method, URL, headers, body and where the result is. A key goes as `${VARIABLE}`, an environment variable of the agent: one written as is is refused | ComfyUI on your machine, OpenAI Images, Gemini, Higgsfield, Replicate, fal… |
 | **An MCP server** | Its URL (or its command and arguments) and its tools | Buffer (`https://mcp.buffer.com/mcp`), any other |
 
-**Presets** fill one in: **Antigravity · Nano Banana** (CLI), **ComfyUI** (REST, at `127.0.0.1:8188`, with your workflow exported in API format as `workflow.json` in the folder), **OpenAI Images** and **Gemini · Nano Banana** (REST) and **Buffer** (MCP). Any other (Higgsfield, Replicate…) is *My own…*, written with its API's docs. Pick them in **⚙ › Tools** (it shows what the agent will read), with `dev-team-office config tools.image <preset|off|JSON>` and `tools.publish`, or with `PUT /v1/settings` (`prefs.tools`).
+**Presets** fill one in: **Antigravity · Nano Banana** (CLI), **ComfyUI** (REST, at `127.0.0.1:8188`, with your workflow exported in API format as `workflow.json` in the folder), **OpenAI Images** and **Gemini · Nano Banana** (REST) and **Buffer** (MCP); for transcribing, **Whisper on this machine** (`yt-dlp` + `whisper`, free) and **OpenAI** (`yt-dlp` + its API, paid), with `{url}`, `{id}` and `{lang}` and the text in `transcripts/{id}.txt`, which R&D saves in the archive. Any other (Higgsfield, Replicate…) is *My own…*, written with its API's docs. Pick them in **⚙ › Tools** (it shows what the agent will read), with `dev-team-office config tools.image <preset|off|JSON>`, `tools.publish` and `tools.transcribe`, or with `PUT /v1/settings` (`prefs.tools`).
 
 The office **never runs them**. It writes in the folder of each department that uses them:
 
@@ -101,6 +101,21 @@ The office **never runs them**. It writes in the folder of each department that 
 - **With Claude Code**, the permissions the tool needs in `.claude/settings.json` (its command; `curl` and `base64` for a REST one; its MCP server), since nobody approves a prompt in a session the office starts. The ones already there stay.
 
 **The executive floor sends them their work without naming them**: an order that speaks of social networks, a post, a campaign, LinkedIn, Instagram… goes to marketing; one that asks for a paper, a study or the state of the art, to R&D (in the impact map: *it is its job*). Words that are also code ("a POST endpoint", "publish the package", "investigate the bug") do not count.
+
+### YouTube: transcripts into the archive, and the articles R&D writes from them
+
+**A YouTube playlist (or video) goes into the archive as its transcripts:** one document per video (kind *doc*) with its URL as origin and the tags `youtube`, `transcript` and `playlist-<id>`, indexed like any other document, so every agent finds what was said in it. The text comes from the video's own captions (the manual ones first, then the automatic ones; in the brief's language, Spanish or English), with its minute every paragraph (`[12:30]`), and costs nothing. Load them on the archive floor (**🎬 YouTube**: your playlists, or a URL; each video with its duration, whether it has captions and whether it is already in the archive), with `dev-team-office youtube import <url>` (or `archive import <url>`), with `POST /v1/knowledge/import` and the MCP tool `import_youtube`.
+
+- **Your YouTube account** (⚙ › YouTube) shows your playlists, also the private ones. It is Google's sign-in with an OAuth app of yours: in Google Cloud Console enable *YouTube Data API v3*, create an OAuth client ID of type *Desktop app*, download its JSON and give its path in ⚙ › YouTube (or `dev-team-office config youtube.clientFile <file>`, or `DEV_TEAM_OFFICE_GOOGLE_CLIENT_FILE`; also `DEV_TEAM_OFFICE_GOOGLE_CLIENT_ID` and `_SECRET`). The secret stays in that file; the office only reads (`youtube.readonly`) and keeps your access in `youtube.json` next to the database (`0600`), never in it. Without signing in, a public playlist is read with an API key (`DEV_TEAM_OFFICE_YOUTUBE_KEY`), and a single video always works.
+- **A video without captions** is listed with its minutes: R&D transcribes it with the company's **🎙 transcription tool** (⚙ › Tools, below), never the office.
+
+**R&D writes articles** (kind *article*) from the archive's sources: an article for readers outside the company, organised by theme and not video by video, citing each claim with a link to the minute of its video, with a closing **Sources** section, in the language of the request. It carries its **lead** (excerpt), a **cover image prompt** (for marketing's graphic designer) and its **key conclusions**: lessons the company could reuse, which, like a paper's proposals, you tick and **✔ Incorporate** into the instructions. Ask for one on the archive floor (**📰 Ask R&D for an article** under a playlist's videos, with your direction), from the researcher's 📞 phone (**Article from a playlist…**), with a directive ("an article about the playlist …") or `dev-team-office archive article <playlist URL> "<direction>"`. Its brief lists the transcripts already in the archive; R&D loads the missing ones itself.
+
+*Why an article is not a paper:* a paper answers a question of the company and proposes changes to its instructions; an article is for people outside, marketing may publish it, and it has its lead and cover. What they share (proposals that can be incorporated) works the same in both.
+
+### Spend: what the paid tools cost, and asking before spending
+
+Some tools cost money (OpenAI's transcription and images, Gemini; each preset says whether it is paid and how much). **While ⚙ › Spend › Ask me before spending is on** (`spend.ask`, on by default), the agents tell you what a paid tool will cost (which videos, how many minutes, the price) and wait for your go-ahead: `TOOLS.md` says so for each paid tool. Untick it and they use them when the work needs it. Either way, each use is reported (the MCP tool `report_spend`, `POST /v1/spend`) and **⚙ › Spend** adds it up by kind, tool and department, with the latest uses; the office's own calls to a model's API (⚙ › Intelligence and the narrator) go there too, in tokens. `dev-team-office spend [--days 30]` shows the same.
 
 From the CLI: `dev-team-office departments add "Marketing" --kind marketing [--harness claude-code]`; through MCP, `create_office` with `kind`.
 

@@ -179,6 +179,9 @@ Es el `/btw` de Claude Code llevado a cada harness: contesta la sesión que trab
 | `dev-team-office join [ruta] [--agent <cli>] [--office <oficina>] [--team <pack>\|--no-team] [--open]` | Suma un proyecto al juego y le completa el equipo con el de la oficina (ver arriba) |
 | `dev-team-office agents` · `agents add` · `agents set` · `agents rm` | Los repositorios: cada uno con su agente, su departamento y sus indicaciones |
 | `dev-team-office offices` · `offices add` · `offices set` · `offices rm` | Los departamentos (también `departments`); `--kind research \| marketing` le da lo suyo ([I+D y marketing](company.es.md#departamentos-que-no-son-de-software-id-y-marketing)) |
+| `dev-team-office youtube [login \| logout \| playlists \| videos <playlist> \| import <url>]` | YouTube para el archivo: tu cuenta (`login` abre el inicio de sesión de Google), tus playlists, los videos de una playlist con sus subtítulos, y sus transcripciones al archivo ([más](company.es.md#youtube-las-transcripciones-al-archivo-y-los-artículos-que-escribe-id-con-ellas)) |
+| `dev-team-office archive import <archivo o URL>` · `archive article <URL de la playlist> ["<indicaciones>"]` | Un documento al archivo (una URL de YouTube: sus transcripciones) · le pide a I+D un artículo con las transcripciones de una playlist |
+| `dev-team-office spend [--days 30]` | Lo que gastaron las herramientas pagadas, por tipo, herramienta y departamento |
 | `dev-team-office architecture [--json]` | La arquitectura de la empresa como esquema (también `map`): departamentos, repositorios, proyectos, infraestructura y la revisión. La misma que leen los agentes con `get_architecture` |
 | `dev-team-office task` · `tasks` · `prompt` | Mandar trabajo y ver cómo va |
 | `dev-team-office pane … -- <comando>` | Dentro de herdr: una actividad en otro pane |
