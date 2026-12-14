@@ -449,12 +449,15 @@ const CONFIG_KEYS = [
   'intelligence.provider', 'intelligence.harness', 'intelligence.model', 'intelligence.url', 'intelligence.timeout',
   'narrator.provider', 'narrator.harness', 'narrator.model', 'narrator.url', 'narrator.timeout',
   'herdr.launch', 'herdr.subagents', 'herdr.direction', 'herdr.startAgent',
+  'tools.image', 'tools.publish',
 ];
 const CONFIG_BOOLS = ['weather', 'log.life', 'autonomy.clarify', 'autonomy.autonomous', 'compact.auto', 'archive.push', 'herdr.launch', 'herdr.subagents'];
 const CONFIG_NUMBERS = ['capacity', 'intelligence.timeout', 'narrator.timeout'];
 /** A setting as `config` shows it: on/off, the limit with its unit, a long text cut. */
 function configShown(key, value, prefs) {
   if (typeof value === 'boolean') return value ? 'on' : 'off';
+  // a department's tool: its preset, or how it is reached and its name
+  if (key.startsWith('tools.')) return value ? (value.preset || `${value.via} ${value.name}`) : 'off';
   if (key === 'compact.at') return prefs.compact.unit === 'pct' ? `${value}%` : `${Math.round(value / 1000)}k`;
   const s = String(value ?? '');
   return s.length > 60 ? `${s.slice(0, 59).replace(/\s+/g, ' ')}…` : s;
@@ -471,6 +474,11 @@ async function configPatch(store, key, raw) {
   if (key === 'timezone' && (!raw || raw === 'system')) value = null;
   if (key === 'city') value = !raw || raw === 'zone' ? null : await cityLocation(raw, store.getPrefs().timezone || systemZone());
   if (key === 'standards') value = raw === '-' ? '' : raw;
+  // a tool: a preset (antigravity, comfyui, buffer…), off, or its definition as JSON
+  if (key.startsWith('tools.')) {
+    if (!raw || raw === 'off') value = null;
+    else if (raw.startsWith('{')) { try { value = JSON.parse(raw); } catch { fail(t('cli.configJson', { key })); } }
+  }
   // the auto-compaction limit: 400k (tokens) or 80% (of the model's window)
   if (key === 'compact.at') {
     const m = /^(\d+(?:\.\d+)?)\s*(k|%)?$/i.exec(raw.trim());
@@ -492,7 +500,7 @@ async function cmdConfig() {
       const zone = p.timezone || systemZone();
       for (const k of CONFIG_KEYS) {
         const v = get(k);
-        const shown = v === null || v === undefined ? (k === 'city' ? `zone (${zoneInfo(zone).city || zone})` : `system (${systemZone()})`) : configShown(k, v, p);
+        const shown = (v === null || v === undefined) && !k.startsWith('tools.') ? (k === 'city' ? `zone (${zoneInfo(zone).city || zone})` : `system (${systemZone()})`) : configShown(k, v, p);
         console.log(`  ${k.padEnd(23)}${shown === '' ? '—' : shown}`);
       }
       return;
@@ -503,9 +511,11 @@ async function cmdConfig() {
     const patch = made.patch || made;
     const out = live ? await api('/v1/settings', { prefs: patch }, 'PUT') : store.setPrefs(patch);
     if (!out?.ok) fail(t('cli.couldNot', { error: out?.error || t('cli.noAnswer') }));
+    // offline, the departments' folders get their tools here (a running office does it itself)
+    if (!live && key.startsWith('tools.')) (await import('../server/tools.js')).applyTools({ store });
     if (key === 'lang') setLanguage(made.value);
     const now = key.split('.').reduce((o, x) => o?.[x], out.prefs);
-    const shown = now === null || now === undefined ? 'system' : configShown(key, now, out.prefs);
+    const shown = (now === null || now === undefined) && !key.startsWith('tools.') ? 'system' : configShown(key, now, out.prefs);
     console.log(t('cli.configSaved', { key, value: shown === '' ? '—' : shown }));
   } finally { store.close(); }
 }

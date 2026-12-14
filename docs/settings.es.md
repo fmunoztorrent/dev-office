@@ -21,6 +21,7 @@ Todo lo que configuras en la oficina vive en un solo lugar: el **área de ajuste
 | | **Repositorios** | Una fila liviana por repositorio, agrupados por área y proyecto, con ✉ prompt, 🗺 mapa, ✎ editar y 🗑. Agregar o editar uno abre su ventana: su ruta completa (el harness que trae se detecta mientras escribes), su nombre, **su proyecto (siempre se pregunta)**, su agente, su tipo, sus indicaciones, qué usa de otros repositorios y, en Avanzado, su ejecutable y argumentos. ⌕ **Elegir uno conocido** lista las sesiones abiertas que nadie registró |
 | | **Mapa** | El [mapa de la arquitectura](company.es.md#el-mapa-de-la-arquitectura): áreas, proyectos, repositorios e infraestructura; relacionar repositorios (🔗), 🔍 explorar sus relaciones en el código, y su revisión |
 | | **Infraestructura** | Los recursos declarados con quién usa cada uno y cómo (vincular y desvincular ahí mismo), lo que nombran los repositorios y nadie declaró todavía (**Declarar**), el stack de cada repositorio (haz clic en uno: para qué, dónde y cómo, desde el código), y el formulario |
+| | **Herramientas** | Con qué hace marketing sus imágenes y con qué publica: para **🎨 Imágenes** y **📣 Publicar**, un preset (Antigravity · Nano Banana, ComfyUI, OpenAI Images, Gemini, Buffer), ninguna, o una tuya: un comando (CLI), una llamada REST (las claves como `${VARIABLE}`) o un servidor MCP. Muestra lo que va a leer el agente. La oficina lo escribe en la carpeta de cada departamento de marketing (`TOOLS.md`, el servidor MCP y los permisos) y nunca lo corre. [Más](company.es.md#las-herramientas-un-comando-una-api-rest-o-un-servidor-mcp) |
 | Los agentes | **Autonomía** | Si el manager revisa cada encargo antes de que pase a trabajo, y si los agentes trabajan hasta el final sin detenerse a preguntar. Cada proyecto puede tener su propio nivel (⚙ › Empresa) |
 | | **Contexto** | La autocompactación: encendida o apagada, y el tope (en miles de tokens, o una parte de la ventana; 400k tokens por defecto) |
 | | **Modelos** | Los perfiles de modelos: qué modelo usa cada rol, para qué harnesses, y el perfil por defecto |
@@ -54,6 +55,7 @@ Todo lo que configuras en la oficina vive en un solo lugar: el **área de ajuste
 | `intelligence.provider` · `.harness` · `.model` · `.url` · `.timeout` | `off`\|`agent`\|`anthropic`\|`openai`\|`ollama` · el agente cuya CLI usa · su modelo · su dirección · segundos (10–600) |
 | `narrator.provider` · `.harness` · `.model` · `.url` · `.timeout` | lo mismo, para el narrador (el modelo rápido de las frases cortas; `claude-haiku-5-5` por defecto con `anthropic`) |
 | `herdr.launch` · `herdr.subagents` · `herdr.direction` · `herdr.startAgent` | `on`\|`off` · `on`\|`off` · `right`\|`down` · `auto`\|`none`\|el id de un repositorio |
+| `tools.image` · `tools.publish` | un preset (`antigravity`\|`comfyui`\|`openai`\|`gemini` · `buffer`), `off`, o la herramienta como JSON (`{"via":"http","url":…}`) |
 
 `dev-team-office departments`, `agents`, `character`, `architecture` y `settings export|import` cubren el resto. Todos los comandos: [la CLI completa](usage.es.md#la-cli-completa).
 

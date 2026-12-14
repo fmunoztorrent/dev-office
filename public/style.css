@@ -1040,6 +1040,7 @@ ol.arch-list { list-style: decimal; padding-left: 20px; }
 .s-mine-form { display: grid; gap: 6px; padding: 10px; margin: 4px 0 10px; background: #fbf9f3; box-shadow: 0 0 0 2px #e4ddcc; }
 .s-mine-form textarea { width: 100%; box-sizing: border-box; resize: vertical; }
 .s-code { font: 13px/1.35 ui-monospace, "SF Mono", Menlo, monospace; tab-size: 2; }
+.s-tools-preview { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 18em; overflow: auto; margin: 0; padding: 8px 10px; border-radius: 6px; background: #2b2d42; color: #e8e9f1; font-size: 12px; }
 .s-compact { display: inline-flex; gap: 6px; align-items: center; }
 .s-compact select, .b-field .s-compact select { width: auto; }
 @media (max-width: 640px) { .s-mine-row { grid-template-columns: 1fr auto auto auto; } .s-mine-title { grid-column: 1 / -1; order: 5; white-space: normal; } }

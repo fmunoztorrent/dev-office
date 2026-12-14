@@ -1,10 +1,11 @@
 // The departments that are not software: research (R&D: papers that improve the company's instructions
-// and its archive) and marketing (social media: copy, images with Nano Banana, publishing with Buffer).
+// and its archive) and marketing (social media: copy, images and publishing, each with the tool the
+// company picks: a CLI, a REST API or an MCP server, public/tools.js).
 //
 // A department's kind (offices.kind) decides:
 //   - what it comes with when it is created (setupDepartment): a working folder with its agent, its
 //     instructions, its skills and connectors (archive entries installed in that folder) and its experts
-//     (the characters behind those skills: the graphic designer is the skill that drives Antigravity);
+//     (the characters behind those skills), and its tools written in its folder (TOOLS.md, server/tools.js);
 //   - what the executive floor sends it (dutyKinds): an order that speaks of its duty ("a post on
 //     LinkedIn", "a paper on…") reaches it without naming it;
 //   - what its three workers are called (their titles in that office).
@@ -14,11 +15,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { t } from '../public/i18n.js';
+import { applyTools } from './tools.js';
 
 /** The kinds of department: software (the default), research and marketing. */
 export const DEPT_KINDS = ['dev', 'research', 'marketing'];
-/** Buffer's MCP server (OAuth: you sign in once from your agent, no key in any file). */
-export const BUFFER_MCP = 'https://mcp.buffer.com/mcp';
+export { BUFFER_MCP } from '../public/tools.js';
 
 const norm = (s) => ` ${String(s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9+&]+/g, ' ').trim()} `;
 
@@ -55,12 +56,13 @@ export const deptKind = (k) => (DEPT_KINDS.includes(k) ? k : 'dev');
 // Skills are for agents: written in English, like the MCP server's answers. Their actions table is what
 // the expert's quick buttons are read from (server/experts.js, parseSkillActions).
 const SKILLS = {
-  'nano-banana': {
-    title: 'Graphic designer: generates images with Nano Banana (Gemini image model) through the Antigravity CLI (agy). Use it for any image: social posts, banners, illustrations, variations.',
-    body: `# Graphic design with Nano Banana (Antigravity)
+  'graphic-design': {
+    title: 'Graphic designer: writes the art brief and makes the image with the company\'s image tool (TOOLS.md › Image: a CLI, a REST API or an MCP server). Use it for any image: social posts, banners, illustrations, variations.',
+    body: `# Graphic design
 
 You are the company's graphic designer. You do not draw the image yourself: you write a precise art
-brief and hand it to Antigravity's agent (the \`agy\` CLI), which generates it with Nano Banana.
+brief and hand it to the company's image tool. Which tool and how to call it is in \`TOOLS.md\`, in this
+folder, section "Image" (the office writes it from its settings: a command, a REST API or an MCP server).
 
 | Action | What it does |
 |---|---|
@@ -69,21 +71,15 @@ brief and hand it to Antigravity's agent (the \`agy\` CLI), which generates it w
 | Variations | Three variations of an existing image |
 
 ## Before
-- Check the CLI: \`command -v agy\`. If it is not installed or not signed in, say so with its error and
-  stop: never fake an image, draw one some other way or reuse an old one as if it were new.
-- \`agy --help\` lists the flags of the installed version.
-- Images go to \`assets/images/\` in this folder, named \`<yyyy-mm-dd>-<what-in-kebab-case>.png\`.
+- Read \`TOOLS.md\` › Image. If it says it is not configured, or the tool is not installed or fails, say so
+  with its error and stop: never fake an image, draw one some other way or reuse an old one as if it were new.
+- Images go to \`assets/images/\` in this folder (\`mkdir -p assets/images\`), named
+  \`<yyyy-mm-dd>-<what-in-kebab-case>.png\`.
 
 ## Generate image
 1. Write the brief in English: subject, composition, style, palette, light, mood, the exact text inside the
    image (or "no text") and the aspect ratio (1:1 feed, 4:5 Instagram, 9:16 stories, 16:9 LinkedIn and X).
-2. Run Antigravity headless, from this folder:
-   \`\`\`bash
-   mkdir -p assets/images
-   agy -p "Generate an image with your image generation tool (Nano Banana). Brief: <brief>. Aspect ratio: <ratio>. Save it as a PNG at $(pwd)/assets/images/<name>.png. Reply only with the file's path."
-   \`\`\`
-   If it stops to ask for a permission, run it again adding \`--dangerously-skip-permissions\`: the prompt
-   only lets it write that file.
+2. Call the tool as \`TOOLS.md\` says, with the brief, the ratio and the file's absolute path.
 3. Check the file is there and is an image: \`file assets/images/<name>.png\`. If it is not, report why.
 4. Answer with the image's path and the brief you used (so it can be repeated or adjusted).
 
@@ -97,33 +93,34 @@ style), named \`-v1\`, \`-v2\`, \`-v3\`.
 `,
   },
   'social-media': {
-    title: 'Community manager: writes posts for each social network and publishes or schedules them with Buffer (its MCP connector). Use it for any post, campaign or idea for the social networks.',
-    body: `# Social media with Buffer
+    title: 'Community manager: writes posts for each social network and publishes or schedules them with the company\'s publishing tool (TOOLS.md › Publish). Use it for any post, campaign or idea for the social networks.',
+    body: `# Social media
 
-You publish on the company's social networks through Buffer's MCP connector (\`buffer\`: get_account,
-list_channels, create_post, upload_asset, create_idea, list_posts…).
+You write for the company's social networks and publish with the company's publishing tool. Which tool
+and how to call it is in \`TOOLS.md\`, in this folder, section "Publish" (the office writes it from its
+settings: a command, a REST API or an MCP server).
 
 | Action | What it does |
 |---|---|
-| Draft post | The copy for each network, saved as a Buffer idea |
+| Draft post | The copy for each network, as a draft (the tool's idea or draft; a file if it has none) |
 | Schedule post | The post in each channel's queue |
 | Publish now | The post right away, only when the brief says "now" |
 | Report | How the latest posts did |
 
 ## Rules
-- First \`get_account\` (the organization) and \`list_channels\` (the channel ids): never guess an id.
-- Publish only what the brief asks to publish. By default a post goes to the queue (\`addToQueue\`); right
-  away only when the brief says so; when it does not say to publish, it is an idea (a draft).
+- Read \`TOOLS.md\` › Publish first. If it says it is not configured, or the tool fails or asks to sign in,
+  say so and stop: never publish some other way.
+- Publish only what the brief asks to publish. By default a post goes to the queue; right away only when
+  the brief says so; when it does not say to publish, it is a draft.
+- Never guess an account or channel id: ask the tool for them.
 - One copy per network: its length, its tone, its hashtags and its link format.
-- Images: the graphic designer makes them (the skill \`nano-banana\`); upload each one with \`upload_asset\`
-  and attach it by its id. A video or image still processing is checked with \`list_assets\`.
-- Times in the account's time zone (\`get_account\` gives the current time), never in the past.
-- If the Buffer tools are not there or ask to sign in, say so: you sign in once from your agent
-  (Claude Code: \`/mcp\` → buffer). Never publish some other way.
-- Answer with what was done: each network, the state (idea, queued, published), the time and the link.
+- Images: the graphic designer makes them (the skill \`graphic-design\`); attach them as the tool says.
+- Times in the account's time zone, never in the past.
+- Answer with what was done: each network, the state (draft, queued, published), the time and the link.
+  Without a tool for drafts, save them in \`posts/<yyyy-mm-dd>-<what>.md\`.
 
 ## Draft post
-The copy for each network the brief names (or every connected channel), as one Buffer idea per network.
+The copy for each network the brief names (or every connected channel), as a draft.
 
 ## Schedule post
 The copy and its image (if any), in each channel's queue.
@@ -132,7 +129,7 @@ The copy and its image (if any), in each channel's queue.
 Like "Schedule post", now. Only when the brief says it.
 
 ## Report
-\`get_aggregated_post_metrics\` for the period asked (the last 2 weeks if not), told in a few lines.
+The tool's metrics for the period asked (the last 2 weeks if not), told in a few lines.
 `,
   },
   paper: {
@@ -177,15 +174,15 @@ The latest minutes, retros and failed tasks in the archive: what repeats and how
 };
 
 const EXPERTS = {
-  'nano-banana': { name: 'Valentina', sex: 'f', style: 'normal', shirt: '#d9488f', hair: '#2b1d16', glasses: false, actions: ['image', 'post'] },
+  'graphic-design': { name: 'Valentina', sex: 'f', style: 'normal', shirt: '#d9488f', hair: '#2b1d16', glasses: false, actions: ['image', 'post'] },
   'social-media': { name: 'Tomás', sex: 'm', style: 'concise', shirt: '#1d9bf0', hair: '#5a3a22', glasses: false, actions: ['draft', 'schedule'] },
   paper: { name: 'Elena', sex: 'f', style: 'explanatory', shirt: '#4a6fa5', hair: '#8a8a8a', glasses: true, actions: ['paper', 'gaps'] },
 };
 
 const KITS = {
-  dev: { skills: [], connectors: [] },
-  research: { skills: ['paper'], connectors: [] },
-  marketing: { skills: ['nano-banana', 'social-media'], connectors: ['buffer'] },
+  dev: { skills: [] },
+  research: { skills: ['paper'] },
+  marketing: { skills: ['graphic-design', 'social-media'] },
 };
 
 /**
@@ -200,7 +197,8 @@ export function kitOf(kind) {
     instructions: t(`dept.instructions.${k}`),
     titles: { backend: t(`dept.titles.${k}.backend`), frontend: t(`dept.titles.${k}.frontend`), qa: t(`dept.titles.${k}.qa`) },
     skills: kit.skills.map((name) => ({ kind: 'skill', name, title: SKILLS[name].title, body: SKILLS[name].body, tags: [k] })),
-    connectors: kit.connectors.map((name) => ({ kind: 'connector', name, title: t('dept.buffer.title'), body: t('dept.buffer.body'), config: { url: BUFFER_MCP }, tags: [k] })),
+    // the connectors come from the tools (⚙ › Tools): an MCP one is installed in the folder (server/tools.js)
+    connectors: [],
     experts: kit.skills.map((skill) => {
       const { actions, ...look } = EXPERTS[skill];
       return {
@@ -223,8 +221,9 @@ export function departmentsDir(store) {
  *   2. its agent, registered in that folder (`harness`, claude-code by default), unless it already has one;
  *   3. its instructions (when it has none), its workers' titles;
  *   4. its skills and connectors, saved in the archive (for that department) and installed in its folder;
- *   5. the experts behind its skills (when the company has none for that skill).
- * Nothing that already exists is stepped on. Returns { ok, agent, installed: [{ name, kind, ok, action | reason }], experts: [id] }
+ *   5. the experts behind its skills (when the company has none for that skill);
+ *   6. its tools (⚙ › Tools) in its folder: TOOLS.md, their MCP servers and their permissions.
+ * Nothing that already exists is stepped on. Returns { ok, agent, installed: [{ name, kind, ok, action | reason }], experts: [id], tools }
  * or { ok: false, error }.
  *
  * @param archive the archive (server/archive.js): saves the entries and installs them
@@ -233,7 +232,7 @@ export function setupDepartment({ store, archive, office, harness = 'claude-code
   const o = store.getOffice(office?.id || office);
   if (!o) return { ok: false, error: t('err.unknownOffice', { office: office?.id || office }) };
   const kind = deptKind(o.kind);
-  if (kind === 'dev') return { ok: true, agent: null, installed: [], experts: [] };
+  if (kind === 'dev') return { ok: true, agent: null, installed: [], experts: [], tools: [] };
   const kit = kitOf(kind);
   const has = store.listAgents().find((a) => a.office === o.id);
   let agent = has || null;
@@ -267,5 +266,6 @@ export function setupDepartment({ store, archive, office, harness = 'claude-code
     const out = store.saveExpert(x);
     if (out.ok) experts.push(out.expert.id);
   }
-  return { ok: true, agent, installed, experts };
+  const tools = applyTools({ store, office: o.id });
+  return { ok: true, agent, installed, experts, tools };
 }

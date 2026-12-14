@@ -4,7 +4,7 @@
 
 export const SETTINGS_GROUPS = [
   ['office', ['general', 'game']],
-  ['company', ['company', 'repos', 'infra', 'architecture']],
+  ['company', ['company', 'repos', 'infra', 'architecture', 'tools']],
   ['agents', ['autonomy', 'context', 'models', 'intelligence', 'archive', 'terminal']],
   ['people', ['look', 'experts']],
   ['yours', ['mine']],

@@ -36,6 +36,7 @@ import { fromFile, fromUrl } from './ingest.js';
 import { AskDesk } from './asks.js';
 import { Archive } from './archive.js';
 import { setupDepartment } from './departments.js';
+import { applyTools } from './tools.js';
 import { DirectiveDesk } from './directives.js';
 import { LoopDesk } from './loops.js';
 import { expertOfTool, knownSkills, personalSkillAgent, readSkill, skillAgent, suggestExpertActions } from './experts.js';
@@ -518,6 +519,8 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
     if (patch.lang) setLanguage(out.prefs.lang);
     if ('timezone' in patch || 'city' in patch || 'weather' in patch) refreshWeather();
     if ('compact' in patch) syncClaudeCompact(claudeSettings, out.prefs);
+    // the departments' tools: written in their folders (TOOLS.md, MCP servers, permissions)
+    if ('tools' in patch) out.applied = applyTools({ store });
     bus.emit('prefs', out.prefs);
     // another theme: another cast (and its own customizations) in every office
     if (patch.theme && setTheme(out.prefs.theme)) for (const o of company.list()) bus.emit('appearance', o.id, store.getAppearance(o.id));
@@ -530,6 +533,7 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
     if (out.lang) setLanguage(out.lang);
     syncClaudeCompact(claudeSettings, store.getPrefs());
     setTheme(store.getPrefs().theme);
+    applyTools({ store });
     officesChanged();
     bus.emit('prefs', prefs());
     for (const o of company.list()) bus.emit('appearance', o.id, store.getAppearance(o.id));
@@ -742,6 +746,7 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
           const r = setPrefs(b.prefs);
           if (!r.ok) return json(res, 400, r);
           out.prefs = r.prefs;
+          if (r.applied) out.tools = r.applied;
         }
         if (b.appearance) {
           const r = store.setAppearance(b.appearance, id);

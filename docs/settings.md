@@ -21,6 +21,7 @@ Everything you set up in the office lives in one place: the **settings area**. O
 | | **Repositories** | One light row per repository, grouped by area and project, with ✉ prompt, 🗺 map, ✎ edit and 🗑. Adding or editing one opens its window: its full path (the harness it brings is detected as you type), its name, **its project (always asked)**, its agent, its kind, its instructions, what it uses of other repositories and, in Advanced, its executable and arguments. ⌕ **Pick a known one** lists the open sessions nobody registered |
 | | **Map** | The [architecture map](company.md#the-architecture-map): areas, projects, repositories and infrastructure; relate repositories (🔗), 🔍 explore their relations in the code, and its review |
 | | **Infrastructure** | The declared resources with who uses each one and how (link and unlink in place), what the repositories name and nobody declared yet (**Declare**), each repository's stack (click one: what it is for, where and how, from the code), and the form |
+| | **Tools** | What marketing makes its images and publishes with: for **🎨 Images** and **📣 Publish**, a preset (Antigravity · Nano Banana, ComfyUI, OpenAI Images, Gemini, Buffer), none, or yours: a command (CLI), a REST call (keys as `${VARIABLE}`) or an MCP server. It shows what the agent will read. The office writes it in each marketing department's folder (`TOOLS.md`, the MCP server and the permissions) and never runs it. [More](company.md#the-tools-a-command-a-rest-api-or-an-mcp-server) |
 | The agents | **Autonomy** | Whether the manager reviews each brief before it becomes work, and whether the agents work to the end without stopping to ask. Each project can have its own level (⚙ › Company) |
 | | **Context** | Auto-compaction: on or off, and the limit (in thousands of tokens, or a share of the window; 400k tokens by default) |
 | | **Models** | The model profiles: which model each role uses, for which harnesses, and the default profile |
@@ -54,6 +55,7 @@ Everything you set up in the office lives in one place: the **settings area**. O
 | `intelligence.provider` · `.harness` · `.model` · `.url` · `.timeout` | `off`\|`agent`\|`anthropic`\|`openai`\|`ollama` · the agent whose CLI it uses · its model · its address · seconds (10–600) |
 | `narrator.provider` · `.harness` · `.model` · `.url` · `.timeout` | the same, for the narrator (the fast model of the short sentences; `claude-haiku-5-5` by default with `anthropic`) |
 | `herdr.launch` · `herdr.subagents` · `herdr.direction` · `herdr.startAgent` | `on`\|`off` · `on`\|`off` · `right`\|`down` · `auto`\|`none`\|a repository's id |
+| `tools.image` · `tools.publish` | a preset (`antigravity`\|`comfyui`\|`openai`\|`gemini` · `buffer`), `off`, or the tool as JSON (`{"via":"http","url":…}`) |
 
 `dev-team-office departments`, `agents`, `character`, `architecture` and `settings export|import` cover the rest. Every command: [the full CLI](usage.md#the-full-cli).
 

@@ -33,6 +33,7 @@ import { chunkText } from './chunks.js';
 import { RESOURCE_KINDS, RESOURCE_LINKS } from '../public/impact.js';
 import { THEMES } from '../public/themes.js';
 import { DEPT_KINDS, deptKind } from './departments.js';
+import { cleanTool } from '../public/tools.js';
 
 const HARNESS_IDS = ['claude-code', 'opencode', 'pi', 'codex'];
 const ASKS_KEEP = 500;
@@ -91,6 +92,9 @@ export const DEFAULT_PREFS = {
   // the narrator: a fast model (Haiku, a DeepSeek flash…) that says in a short sentence what each one did
   // (the card's line and their bubble when a turn ends); off: the office says it by rules (server/narrator.js)
   narrator: { provider: 'off', harness: 'claude-code', model: '', url: '', timeout: 30 },
+  // the tools of the departments that are not software (public/tools.js): what marketing makes its images
+  // and publishes with. null: none (its skills say so and stop); a CLI command, a REST call or an MCP server
+  tools: { image: null, publish: null },
 };
 
 // The default language (until one is chosen in ⚙): $DEV_TEAM_OFFICE_LANG, otherwise English.
@@ -1294,6 +1298,15 @@ export class Store {
             next.compact.at = next.compact.unit === 'pct' ? Math.round(next.compact.at) : Math.round(next.compact.at / 1000) * 1000;
             break;
           }
+          case 'tools':
+            // { image, publish }: each one a preset's id, 'off'/null or a definition (public/tools.js)
+            if (!isObj(v)) fail(t('err.prefValue', { key: k }));
+            for (const [cap, tv] of Object.entries(v)) {
+              const r = cleanTool(cap, tv);
+              if (!r.ok) fail(r.error);
+              next.tools[cap] = r.tool;
+            }
+            break;
           case 'models': {
             // a whole set ({ active, profiles }) or just which one is active ({ active })
             const merged = isObj(v) && !v.profiles ? { ...next.models, ...v } : v;

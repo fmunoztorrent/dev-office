@@ -432,26 +432,22 @@ export default {
     err: { noFolder: 'tell it where its agent works (path)' },
     instructions: {
       research: 'We are R&D. Our work is papers: each one answers a question the company has, with evidence (the archive, the map, the repositories we may read and the web, citing each source), and proposes concrete instructions to work better. Use the "paper" skill and save each paper in the archive (save_knowledge, kind "paper", with its proposals). We do not change code or other projects\' files.',
-      marketing: 'We are marketing and social media. We write for each network in its tone and length, and publish with Buffer (the "social-media" skill): to each channel\'s queue by default, right away only when the brief says so, and as an idea (a draft) when it does not ask to publish. The graphic designer makes the images (the "nano-banana" skill: Antigravity with Nano Banana) and they go to assets/images. If Buffer or Antigravity do not answer, we say so: we never publish or make up anything some other way.',
+      marketing: 'We are marketing and social media. We write for each network in its tone and length, and publish with the company\'s publishing tool (the "social-media" skill; TOOLS.md says which and how): to each channel\'s queue by default, right away only when the brief says so, and as a draft when it does not ask to publish. The graphic designer makes the images (the "graphic-design" skill, with the company\'s image tool) and they go to assets/images. If a tool is not configured or does not answer, we say so: we never publish or make up anything some other way.',
     },
     titles: {
       research: { backend: 'Researcher', frontend: 'Technical writer', qa: 'Source reviewer' },
       marketing: { backend: 'Content strategist', frontend: 'Copywriter', qa: 'Brand reviewer' },
     },
-    buffer: {
-      title: 'Buffer: publishes and schedules on your social networks (LinkedIn, Instagram, X, Facebook…)',
-      body: 'Buffer\'s MCP server (https://mcp.buffer.com/mcp). You sign in once with your Buffer account, with no key in any file: in Claude Code, `/mcp` → buffer → sign in. Its tools: get_account, list_channels, create_post, upload_asset, create_idea, list_posts, get_aggregated_post_metrics…',
-    },
     experts: {
-      'nano-banana': {
-        title: 'Graphic designer', topic: 'Images with Nano Banana (Antigravity)',
+      'graphic-design': {
+        title: 'Graphic designer', topic: 'Images with the company\'s image tool',
         actions: {
-          image: { label: 'Generate image', prompt: 'Use the nano-banana skill ("Generate image" action): generate an image of ' },
-          post: { label: 'Image for a post', prompt: 'Use the nano-banana skill ("Post image" action): an image for a LinkedIn post about ' },
+          image: { label: 'Generate image', prompt: 'Use the graphic-design skill ("Generate image" action): generate an image of ' },
+          post: { label: 'Image for a post', prompt: 'Use the graphic-design skill ("Post image" action): an image for a LinkedIn post about ' },
         },
       },
       'social-media': {
-        title: 'Community manager', topic: 'Social media with Buffer',
+        title: 'Community manager', topic: 'Social media with the company\'s publishing tool',
         actions: {
           draft: { label: 'Draft a post', prompt: 'Use the social-media skill ("Draft post" action): a post for each network about ' },
           schedule: { label: 'Schedule a post', prompt: 'Use the social-media skill ("Schedule post" action): queue a post about ' },
@@ -598,6 +594,7 @@ export default {
     waiting: '{agent} is asking you: {summary}', answered: '✋ answered “{answer}” in pane {pane}', cancelled: '✋ question cancelled in pane {pane}',
   },
   err: {
+    toolField: 'the tool needs a valid {key}', toolCapability: 'unknown tool "{cap}": use {caps}', toolPreset: 'unknown preset "{preset}": use {presets}, off, or its definition', toolVia: 'a tool is reached by {vias}', toolSecret: 'the header {header} carries a key: write it as ${…} with an environment variable inside, never its value', toolMcp: 'an MCP server needs its URL or its command',
     skillsNoRepos: 'no registered repository was chosen to install them in',
     skillInstall: { exists: 'there is already a different skill with that name: it was left as it was', invalid: 'the skill in the file is not valid' },
     resetNothing: 'choose what to start over',
@@ -752,7 +749,7 @@ export default {
     groups: { office: 'The office', company: 'The company', architecture: 'Architecture', agents: 'The agents', people: 'The people', yours: 'Yours', system: 'System' },
     nav: {
       general: 'General', game: 'The game', company: 'Company', repos: 'Repositories', architecture: 'Map', infra: 'Infrastructure',
-      autonomy: 'Autonomy', context: 'Context', models: 'Models', intelligence: 'Intelligence', archive: 'Archive', terminal: 'Terminal', look: 'Characters', experts: 'Experts', mine: 'Mine', backup: 'Backup', about: 'About',
+      tools: 'Tools', autonomy: 'Autonomy', context: 'Context', models: 'Models', intelligence: 'Intelligence', archive: 'Archive', terminal: 'Terminal', look: 'Characters', experts: 'Experts', mine: 'Mine', backup: 'Backup', about: 'About',
     },
     desc: {
       general: 'The language, and where the company is: its time zone, its city and the weather outside.',
@@ -761,6 +758,7 @@ export default {
       repos: 'Each repository with its project, the agent that serves it, how to work on it and what it uses of other repositories.',
       architecture: 'How everything relates, from a repository up to the whole company: who uses whom and how, on what infrastructure; and an explorer that infers it from the code.',
       infra: 'What the code runs on or talks to and is not a repository: queues, topics, databases, third-party APIs… who uses each one, where and what for.',
+      tools: 'What marketing makes its images and publishes with: a command, a REST API or an MCP server, the one you use (Antigravity, ComfyUI, OpenAI, Gemini, Buffer… or any other).',
       autonomy: 'How much the team does on its own: whether the manager reviews each brief first, and whether the agents work to the end without asking.',
       context: 'When an agent’s context is compacted on its own.',
       models: 'Which model each role uses: the profiles a new session or a pipeline stage starts with.',
@@ -781,6 +779,7 @@ export default {
       repos: 'repository repo agent harness path folder claude codex opencode pi cli bin register project kind uses relation',
       architecture: 'architecture map diagram graph dependencies relations uses review findings explore infer connect bff core',
       infra: 'infrastructure queue topic database cache bucket storage api scheduler cron kafka sqs postgres redis stripe resource',
+      tools: 'tools image images publish social networks buffer antigravity nano banana comfyui higgsfield openai gemini replicate fal cli command rest api http curl mcp server marketing designer community',
       autonomy: 'autonomy manager clarify questions review autonomous',
       context: 'context compact compaction tokens limit window',
       models: 'model profile role anthropic opencode provider',
@@ -792,6 +791,16 @@ export default {
       mine: 'private skills tools scripts personal mcp',
       backup: 'export import json file backup database migrate skills reset start over erase clean',
       about: 'version about update docs documentation changelog shortcuts keys help',
+    },
+    tools: {
+      hint: 'The departments\' skills say what to do; these tools, with what. Each one is a command (CLI), a REST call or an MCP server. The office writes how to use them in each department\'s folder (TOOLS.md), with the MCP server and the permissions they need; it never runs them itself.',
+      caps: { image: '🎨 Images', publish: '📣 Publish' },
+      capHints: { image: 'The graphic designer\'s (the graphic-design skill). Placeholders: {prompt}, {out} (the PNG to write), {ratio}.', publish: 'The community manager\'s (the social-media skill). Placeholders: {text}, {image}, {channels}, {when}.' },
+      preset: 'Tool', off: 'None (its skill says so and stops)', custom: 'My own…',
+      presets: { antigravity: 'Antigravity · Nano Banana (CLI)', comfyui: 'ComfyUI on this machine (REST)', openai: 'OpenAI Images (REST)', gemini: 'Gemini · Nano Banana (REST)', buffer: 'Buffer (MCP)' },
+      via: 'How', vias: { cli: 'A command (CLI)', http: 'A REST call', mcp: 'An MCP server' },
+      name: 'Name', command: 'Command', method: 'Method', url: 'URL', headers: 'Headers (one per line: Name: value)', headersHint: 'Keys go as ${VARIABLE} (an environment variable of the agent), never their value.', body: 'Body', result: 'Where the result is', mcpUrl: 'Server URL', mcpCommand: 'Or its command', mcpArgs: 'Arguments', tool: 'Its tools', notes: 'Notes for the agent',
+      preview: 'What the agent reads (TOOLS.md)', applied: 'Written in {n} folder(s).', noDept: 'No department uses it yet: create a marketing one in ⚙ › Company.',
     },
     about: {
       version: 'Version', address: 'Address', data: 'Database', installed: 'Installed in', terminal: 'herdr', herdrOn: 'connected', herdrOff: 'not in use',
@@ -875,7 +884,7 @@ export default {
       kindHint: {
         dev: 'Code repositories: the usual team (backend, frontend and QA).',
         research: 'Writes papers that improve the company\'s instructions and archive. It comes with its working folder and its agent, the "paper" skill and its researcher.',
-        marketing: 'Publishes on your social networks with Buffer and has a graphic designer (a skill that uses Antigravity and Nano Banana for the images). It comes with its folder, its agent, its skills, the Buffer connector and its experts.',
+        marketing: 'Writes and publishes on your social networks and has a graphic designer. It comes with its folder, its agent, its skills and its experts; what it makes images and publishes with is yours to pick (⚙ › Tools: Antigravity, ComfyUI, Buffer… any command, REST API or MCP server).',
       },
       kindAgent: 'Its agent', kitReady: 'Its agent works in {path}; installed: {list}.',
       autonomyLevel: { guided: 'Guided', balanced: 'Balanced', autonomous: 'Autonomous' },
@@ -1109,7 +1118,7 @@ API: docs/api.md (POST /v1/events/<source>, GET /v1/state, WS /v1/ws)`,
     offices: 'Projects:', officeLine: '  {id}  {name}  · {tz}{country}  · {agents} repo(s){viewing}', viewing: '  ← the one being viewed',
     officeKit: 'Its agent works in {path}; installed: {list}', officeAdded: 'Project created: {id}  ({name}, {tz})', officeSaved: 'Project updated: {id}', agentSaved: 'Repository updated: {id}', agentsUsage: 'Usage: dev-team-office agents [add <full path> --agent … | set <id> | rm <id>] [--name …] [--office …] [--instructions …]', characterUsage: 'Usage: dev-team-office character export <role> [--office <id>] [--out <file>]  ·  character import <file.json> [--role <role>] [--office <id>]', characterRole: 'Which role is it for? Add --role qa|backend|frontend|manager|devops|security', characterExported: '{name} exported to {file}', characterImported: '{name} is now the {role} of {office}', officeRemoved: 'Project deleted: {id} (its repositories moved to the main one)',
     officesUsage: 'Usage: dev-team-office offices [add "<name>" | set <id> | rm <id>] [--name …] [--timezone …] [--location …]',
-    config: 'Settings (in {file}):', configSaved: '{key} = {value}', configUnknown: 'Unknown setting: {key}. The settings: {keys}', configBool: '{key} is on or off', configLimit: 'compact.at is a number of tokens (400k, 400000) or a share of the window (80%)',
+    config: 'Settings (in {file}):', configSaved: '{key} = {value}', configUnknown: 'Unknown setting: {key}. The settings: {keys}', configJson: '{key} is a preset, off, or its definition as JSON', configBool: '{key} is on or off', configLimit: 'compact.at is a number of tokens (400k, 400000) or a share of the window (80%)',
     paneUsage: 'Usage: dev-team-office pane [--role qa] [--title "tests"] [--agent pi|claude|opencode|codex] -- <command or prompt>',
     teams: 'Teams:', teamNone: '(no team packs shipped)',
     teamUsage: 'Usage: dev-team-office team [list] | dev-team-office team install <team> --agent <pi|claude|opencode|codex> [--project <dir>] [--from <packsRoot>]',

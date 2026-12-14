@@ -71,16 +71,34 @@ A project has a **kind** (⚙ › Company › its form, *Kind*): **software** (t
 
 - **its working folder** (next to the office's database, in `departments/<id>/`) with **its agent** registered there (Claude Code unless you pick another in *Its agent*);
 - **its instructions** (they go on top of each of its briefs) and **its workers' titles** (in R&D: researcher, technical writer, source reviewer; in marketing: content strategist, copywriter, brand reviewer);
-- **its skills and connectors**, saved in the archive for that department and installed in its folder;
+- **its skills**, saved in the archive for that department and installed in its folder, and **its tools** (marketing: see below);
 - **its experts**: the characters behind those skills (⚙ › Characters › Experts). They come up the elevator when the agent uses their skill, and the 📞 phone calls them with their quick buttons.
 
 **R&D writes papers** that improve the company. A paper answers a question with evidence (the archive, the map, the repositories it may read and the web, citing each source) and **proposes instructions**: for the company's standards, for a department or for a project. It is saved in the archive (kind *paper*), where every agent finds it from then on. On the archive floor, open the paper and, under **Proposals**, tick the ones you want and press **✔ Incorporate**: they are added to those instructions (a text already there is not added twice, and the ones incorporated stay marked). Ask for a paper from the archive (✨ *Ask an agent*, kind *paper*: it goes to R&D's agent), from its researcher on the 📞 phone, or with a directive ("a paper on how we measure the releases"). In the archive's **🕳 Gaps** tab, **🔬 R&D paper on these gaps** asks for one on everything the agents searched and did not find. It comes with the `paper` skill and its researcher, Elena.
 
-**Marketing publishes on your social networks with [Buffer](https://buffer.com)** and has a **graphic designer** who is a skill:
+**Marketing writes and publishes on your social networks** and has a **graphic designer**. Its skills say *what* to do; **what it does it with is yours to pick** (⚙ › Tools):
 
-- **`social-media`** (Tomás, the community manager): one copy per network, published with Buffer's MCP connector. By default a post goes to each channel's queue; right away only when the brief says so; as an idea (a draft) when it does not ask to publish.
-- **`nano-banana`** (Valentina, the graphic designer): she writes the art brief and hands it to **Antigravity** (`agy -p`, headless), which generates the image with **Nano Banana**; it is saved in `assets/images/` of the department's folder. If Antigravity is not installed or signed in, she says so: she never fakes an image.
-- **The `buffer` connector** (`https://mcp.buffer.com/mcp`) in the folder's MCP config. You sign in once with your Buffer account, from the agent (Claude Code: `/mcp` → buffer), with no key in any file.
+- **`social-media`** (Tomás, the community manager): one copy per network, published with the company's **publishing tool**. By default a post goes to each channel's queue; right away only when the brief says so; as a draft when it does not ask to publish.
+- **`graphic-design`** (Valentina, the graphic designer): she writes the art brief and hands it to the company's **image tool**; the image is saved in `assets/images/` of the department's folder.
+- If a tool is not configured, or fails, they say so and stop: they never fake an image or publish some other way.
+
+### The tools: a command, a REST API or an MCP server
+
+Each tool (**🎨 Images** and **📣 Publish**) is reached in one of the industry's three standard ways, so any service fits:
+
+| How | What you give | Examples |
+|---|---|---|
+| **A command (CLI)** | The command, with `{prompt}`, `{out}`, `{ratio}` (images) or `{text}`, `{image}`, `{channels}`, `{when}` (publishing) | Antigravity with Nano Banana (`agy -p …`), your own script |
+| **A REST call** | Method, URL, headers, body and where the result is. A key goes as `${VARIABLE}`, an environment variable of the agent: one written as is is refused | ComfyUI on your machine, OpenAI Images, Gemini, Higgsfield, Replicate, fal… |
+| **An MCP server** | Its URL (or its command and arguments) and its tools | Buffer (`https://mcp.buffer.com/mcp`), any other |
+
+**Presets** fill one in: **Antigravity · Nano Banana** (CLI), **ComfyUI** (REST, at `127.0.0.1:8188`, with your workflow exported in API format as `workflow.json` in the folder), **OpenAI Images** and **Gemini · Nano Banana** (REST) and **Buffer** (MCP). Any other (Higgsfield, Replicate…) is *My own…*, written with its API's docs. Pick them in **⚙ › Tools** (it shows what the agent will read), with `dev-team-office config tools.image <preset|off|JSON>` and `tools.publish`, or with `PUT /v1/settings` (`prefs.tools`).
+
+The office **never runs them**. It writes in the folder of each department that uses them:
+
+- **`TOOLS.md`**: how to call each tool (the command, the `curl` or the MCP server), the file the skills read. It is rewritten on each change while it keeps the office's mark; one of yours, without it, stays.
+- **The MCP server** of a tool that is one, in the folder's MCP config (Buffer: you sign in once with your account from the agent, Claude Code: `/mcp` → buffer, with no key in any file).
+- **With Claude Code**, the permissions the tool needs in `.claude/settings.json` (its command; `curl` and `base64` for a REST one; its MCP server), since nobody approves a prompt in a session the office starts. The ones already there stay.
 
 **The executive floor sends them their work without naming them**: an order that speaks of social networks, a post, a campaign, LinkedIn, Instagram… goes to marketing; one that asks for a paper, a study or the state of the art, to R&D (in the impact map: *it is its job*). Words that are also code ("a POST endpoint", "publish the package", "investigate the bug") do not count.
 

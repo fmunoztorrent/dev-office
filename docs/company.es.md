@@ -71,16 +71,34 @@ Un proyecto tiene un **tipo** (⚙ › Empresa › su formulario, *Tipo*): **sof
 
 - **su carpeta de trabajo** (junto a la base de la oficina, en `departments/<id>/`) con **su agente** registrado ahí (Claude Code, salvo que elijas otro en *Su agente*);
 - **sus indicaciones** (van arriba de cada encargo suyo) y **los títulos de sus trabajadores** (en I+D: investigador(a), redactor(a) técnico(a), revisor(a) de fuentes; en marketing: estratega de contenidos, redactor(a), revisor(a) de marca);
-- **sus skills y conectores**, guardados en el archivo para ese departamento e instalados en su carpeta;
+- **sus skills**, guardadas en el archivo para ese departamento e instaladas en su carpeta, y **sus herramientas** (marketing: ver abajo);
 - **sus expertos**: los personajes detrás de esas skills (⚙ › Personajes › Expertos). Suben por el ascensor cuando el agente usa su skill, y el teléfono 📞 los llama con sus botones rápidos.
 
 **I+D escribe papers** que mejoran la empresa. Un paper contesta una pregunta con evidencia (el archivo, el mapa, los repositorios que puede leer y la web, citando cada fuente) y **propone indicaciones**: para los estándares de la empresa, para un departamento o para un proyecto. Se guarda en el archivo (tipo *paper*), donde desde ese momento lo encuentran todos los agentes. En el piso del archivo, abre el paper y, bajo **Propuestas**, marca las que quieres y aprieta **✔ Incorporar**: se suman a esas indicaciones (un texto que ya está no se agrega dos veces, y las incorporadas quedan marcadas). Pide un paper desde el archivo (✨ *Pedírsela a un agente*, tipo *paper*: va al agente de I+D), a su investigadora por el teléfono 📞, o con una directiva («un paper sobre cómo medimos los lanzamientos»). En la pestaña **🕳 Vacíos** del archivo, **🔬 Paper de I+D sobre estos vacíos** pide uno sobre todo lo que los agentes buscaron y no encontraron. Trae la skill `paper` y su investigadora, Elena.
 
-**Marketing publica en tus redes sociales con [Buffer](https://buffer.com)** y tiene una **diseñadora gráfica** que es una skill:
+**Marketing escribe y publica en tus redes sociales** y tiene una **diseñadora gráfica**. Sus skills dicen *qué* hacer; **con qué lo hace lo eliges tú** (⚙ › Herramientas):
 
-- **`social-media`** (Tomás, el community manager): un texto para cada red, publicado con el conector MCP de Buffer. Por defecto un post va a la cola de cada canal; al instante sólo si el encargo lo dice; como idea (borrador) si no pide publicar.
-- **`nano-banana`** (Valentina, la diseñadora gráfica): escribe el brief de arte y se lo pasa a **Antigravity** (`agy -p`, sin interfaz), que genera la imagen con **Nano Banana**; queda en `assets/images/` de la carpeta del departamento. Si Antigravity no está instalado o no tiene sesión, lo dice: nunca inventa una imagen.
-- **El conector `buffer`** (`https://mcp.buffer.com/mcp`) en la configuración MCP de la carpeta. Se entra una vez con tu cuenta de Buffer, desde el agente (Claude Code: `/mcp` → buffer), sin claves en ningún archivo.
+- **`social-media`** (Tomás, el community manager): un texto para cada red, publicado con la **herramienta de publicación** de la empresa. Por defecto un post va a la cola de cada canal; al instante sólo si el encargo lo dice; como borrador si no pide publicar.
+- **`graphic-design`** (Valentina, la diseñadora gráfica): escribe el brief de arte y se lo pasa a la **herramienta de imágenes** de la empresa; la imagen queda en `assets/images/` de la carpeta del departamento.
+- Si una herramienta no está configurada, o falla, lo dicen y se detienen: nunca inventan una imagen ni publican por otro lado.
+
+### Las herramientas: un comando, una API REST o un servidor MCP
+
+A cada herramienta (**🎨 Imágenes** y **📣 Publicar**) se llega por una de las tres formas estándar de la industria, así que cabe cualquier servicio:
+
+| Cómo | Qué le das | Ejemplos |
+|---|---|---|
+| **Un comando (CLI)** | El comando, con `{prompt}`, `{out}`, `{ratio}` (imágenes) o `{text}`, `{image}`, `{channels}`, `{when}` (publicar) | Antigravity con Nano Banana (`agy -p …`), un script tuyo |
+| **Una llamada REST** | Método, URL, cabeceras, cuerpo y dónde está el resultado. Una clave va como `${VARIABLE}`, una variable de entorno del agente: una escrita tal cual se rechaza | ComfyUI en tu máquina, OpenAI Images, Gemini, Higgsfield, Replicate, fal… |
+| **Un servidor MCP** | Su URL (o su comando y argumentos) y sus herramientas | Buffer (`https://mcp.buffer.com/mcp`), cualquier otro |
+
+**Los presets** llenan una: **Antigravity · Nano Banana** (CLI), **ComfyUI** (REST, en `127.0.0.1:8188`, con tu workflow exportado en formato API como `workflow.json` en la carpeta), **OpenAI Images** y **Gemini · Nano Banana** (REST) y **Buffer** (MCP). Cualquier otra (Higgsfield, Replicate…) es *Una mía…*, escrita con la documentación de su API. Se eligen en **⚙ › Herramientas** (muestra lo que va a leer el agente), con `dev-team-office config tools.image <preset|off|JSON>` y `tools.publish`, o con `PUT /v1/settings` (`prefs.tools`).
+
+La oficina **nunca las corre**. Escribe en la carpeta de cada departamento que las usa:
+
+- **`TOOLS.md`**: cómo llamar a cada herramienta (el comando, el `curl` o el servidor MCP), el archivo que leen las skills. Se reescribe con cada cambio mientras lleve la marca de la oficina; uno tuyo, sin ella, se queda.
+- **El servidor MCP** de una herramienta que lo es, en la configuración MCP de la carpeta (Buffer: entras una vez con tu cuenta desde el agente, Claude Code: `/mcp` → buffer, sin claves en ningún archivo).
+- **Con Claude Code**, los permisos que la herramienta necesita en `.claude/settings.json` (su comando; `curl` y `base64` para una REST; su servidor MCP), porque en una sesión que lanza la oficina nadie aprueba un permiso. Los que ya estaban se quedan.
 
 **La dirección les manda su trabajo sin nombrarlos**: una orden que habla de redes sociales, un post, una campaña, LinkedIn, Instagram… va a marketing; una que pide un paper, un estudio o el estado del arte, a I+D (en el mapa de impacto: *es su trabajo*). Las palabras que también son código («un endpoint POST», «publica el paquete», «investiga el bug») no cuentan.
 

@@ -7,6 +7,7 @@
 //   Architecture    The map (architecture-ui.js: everything related, from a component to the whole company)
 //                   · Projects (a product and its artifacts: server/systems.js) · Infrastructure
 //                   (queues, databases, third-party APIs… and who uses them: server/resources.js)
+//                   · Tools (what marketing makes its images and publishes with: public/tools.js)
 //   The agents      Autonomy · Context (auto-compaction) · Models · Intelligence · Archive (RAG) · Terminal (herdr)
 //   The people      Characters · Experts
 //   Yours           Mine: your private skills and your own tools (server/mine.js)
@@ -27,6 +28,7 @@ import { tildeHome as tilde, artifactFolder } from './targets.js';
 import { createArchitecture } from './architecture-ui.js';
 import { openSkill } from './skill-ui.js';
 import { SETTINGS_GROUPS, SETTINGS_SECTIONS } from './settings-sections.js';
+import { CAPABILITIES, CAPABILITY_IDS, PRESETS, VIAS, cleanTool, howTo, toolsOf } from './tools.js';
 import { RESOURCE_ICON as RICON, RESOURCE_KINDS as RKINDS, RESOURCE_LINKS as RHOWS, KIND_ICON } from './impact.js';
 
 const ROLE_ORDER = ['manager', 'backend', 'frontend', 'qa', 'devops', 'security']; // the last two: the visiting specialists
@@ -55,7 +57,7 @@ async function api(method, path, body) {
 }
 
 // The sections and their groups, in the menu's order, are in settings-sections.js.
-const ICON = { general: '⚙', game: '🎮', company: '🏛', repos: '📦', architecture: '🗺', infra: '🗄', autonomy: '🤖', context: '🗜', models: '🎛', intelligence: '🧠', archive: '📚', terminal: '🖥', look: '🧑', experts: '🎓', mine: '🔒', backup: '💾', about: 'ℹ' };
+const ICON = { general: '⚙', game: '🎮', company: '🏛', repos: '📦', architecture: '🗺', infra: '🗄', tools: '🧰', autonomy: '🤖', context: '🗜', models: '🎛', intelligence: '🧠', archive: '📚', terminal: '🖥', look: '🧑', experts: '🎓', mine: '🔒', backup: '💾', about: 'ℹ' };
 // the sections that keep a draft and save with the button
 const DRAFTS = new Set(['look', 'models']);
 // the ones redrawn when something arrives from the office (they hold no half-written text)
@@ -684,6 +686,66 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
       list(r.skills), f?.kind === 'skill' ? form() : add('skill'),
       el('h3', {}, M('tools')), el('p', { class: 'hint' }, M('toolsHint')),
       list(r.tools), f?.kind === 'tool' ? form() : add('tool'));
+  }
+
+  /**
+   * 🧰 Tools: what the departments that are not software do their jobs with (public/tools.js). Each
+   * capability is a preset, none, or yours (a command, a REST call or an MCP server); its fields, saved
+   * with its button, and what the agent reads (TOOLS.md) under them.
+   */
+  function renderTools() {
+    const p = prefs();
+    if (!p) return;
+    const T = (k, v) => t(`settings.tools.${k}`, v);
+    const saved = toolsOf(p);
+    st.toolDraft ||= {};
+    const field = (label, input) => el('label', { class: 'b-field' }, el('span', {}, label), input);
+    const save = async (cap, value) => {
+      const r = await setPref({ tools: { [cap]: value } }, { redraw: true });
+      if (!r?.ok) return;
+      delete st.toolDraft[cap];
+      if (r.tools?.length) msg(T('applied', { n: r.tools.length }), true);
+      // the new settings may have arrived (and redrawn) before the draft was dropped
+      if (JSON.stringify(prefs()?.tools?.[cap] ?? null) === JSON.stringify(r.prefs?.tools?.[cap] ?? null)) renderTools();
+    };
+    const capCard = (cap) => {
+      // what you type is a draft until saved (so a redraw does not lose it)
+      const f = st.toolDraft[cap] || (saved[cap] ? structuredClone(saved[cap]) : null);
+      const pick = f ? f.preset || 'custom' : 'off';
+      const preview = el('pre', { class: 's-code s-tools-preview' }, howTo(cap, f));
+      const live = () => { const r = cleanTool(cap, f); preview.textContent = howTo(cap, r.ok ? r.tool : f); };
+      const bind = (k, parse = (x) => x) => (e) => { f[k] = parse(e.target.value); st.toolDraft[cap] = f; live(); };
+      const headers = (txt) => Object.fromEntries(txt.split('\n').map((l) => l.split(/:(.*)/s)).filter(([k]) => k?.trim()).map(([k, v]) => [k.trim(), (v || '').trim()]));
+      const users = (getOffices() || []).filter((o) => CAPABILITIES[cap].kinds.includes(o.kind)).length;
+      const select = el('select', { 'aria-label': T('preset'), onchange: (e) => {
+        const v = e.target.value;
+        if (v === 'custom') { st.toolDraft[cap] = { via: 'cli', name: '', command: '' }; renderTools(); } else save(cap, v === 'off' ? null : v);
+      } }, option('off', T('off'), pick === 'off'), Object.keys(PRESETS[cap]).map((id) => option(id, T(`presets.${id}`), pick === id)), option('custom', T('custom'), pick === 'custom'));
+      const fields = !f ? [] : [
+        field(T('via'), el('select', { onchange: (e) => { st.toolDraft[cap] = { ...f, via: e.target.value, preset: undefined }; renderTools(); } }, VIAS.map((v) => option(v, T(`vias.${v}`), v === f.via)))),
+        field(T('name'), el('input', { type: 'text', value: f.name || '', maxlength: 40, oninput: bind('name') })),
+        f.via === 'cli' ? field(T('command'), el('textarea', { rows: 3, class: 's-code', spellcheck: 'false', value: f.command || '', oninput: bind('command') })) : null,
+        f.via === 'http' ? [
+          field(T('method'), el('select', { onchange: bind('method') }, ['GET', 'POST', 'PUT', 'PATCH'].map((m) => option(m, m, m === (f.method || 'POST'))))),
+          field(T('url'), el('input', { type: 'text', value: f.url || '', oninput: bind('url') })),
+          field(T('headers'), el('textarea', { rows: 2, class: 's-code', spellcheck: 'false', value: Object.entries(f.headers || {}).map(([k, v]) => `${k}: ${v}`).join('\n'), oninput: bind('headers', headers) })),
+          el('p', { class: 'hint' }, T('headersHint')),
+          field(T('body'), el('textarea', { rows: 3, class: 's-code', spellcheck: 'false', value: f.body || '', oninput: bind('body') })),
+          field(T('result'), el('input', { type: 'text', value: f.result || '', oninput: bind('result') })),
+        ] : null,
+        f.via === 'mcp' ? [
+          field(T('mcpUrl'), el('input', { type: 'text', value: f.url || '', placeholder: 'https://…/mcp', oninput: bind('url') })),
+          field(T('mcpCommand'), el('input', { type: 'text', value: f.command || '', placeholder: 'npx', oninput: bind('command') })),
+          field(T('mcpArgs'), el('input', { type: 'text', value: (f.args || []).join(' '), oninput: bind('args', (x) => x.split(/\s+/).filter(Boolean)) })),
+          field(T('tool'), el('input', { type: 'text', value: f.tool || '', oninput: bind('tool') })),
+        ] : null,
+        field(T('notes'), el('textarea', { rows: 3, value: f.notes || '', oninput: bind('notes') })),
+        el('div', { class: 's-row' }, el('button', { type: 'button', class: 'btn', onclick: () => save(cap, f) }, t('settings.save'))),
+      ];
+      return card(T(`caps.${cap}`), el('p', { class: 'hint' }, T(`capHints.${cap}`)), users ? null : el('p', { class: 'hint' }, T('noDept')),
+        field(T('preset'), select), fields, el('p', { class: 'hint' }, T('preview')), preview);
+    };
+    put(panelOf('tools'), el('p', { class: 'hint' }, T('hint')), CAPABILITY_IDS.map(capCard));
   }
 
   // ------------------------------------------------------------ The company: its areas and their projects
@@ -1594,6 +1656,7 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
     context: renderContext,
     models: () => { st.models = null; renderModels(); },
     intelligence: renderIntelligence,
+    tools: renderTools,
     archive: () => { renderArchive(); indexStatus(); },
     terminal: renderTerminal,
     look: () => { st.looks = null; renderLook(); },
