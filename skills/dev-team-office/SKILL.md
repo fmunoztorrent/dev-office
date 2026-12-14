@@ -30,7 +30,9 @@ node <skill-folder>/office-event.mjs done "summary"
 
 ## Rules
 
-1. **When you start**, send `task` with the request in one line.
+1. **When you start**, send `task` with the request in one line and its level (below): with MCP,
+   `report_activity` with `level`; with the script, `task "…" --level substantial`. If the brief
+   already has a `🧭` line, the office chose the level with the user: follow that one.
 2. **Before working as a role**, send `phase <role> <phase> "detail"` — only when the role or the
    phase changes, not on every tool call.
 3. **Detail**: at most 80 characters, concrete (file, endpoint, test count): `"POST /orders checks
@@ -43,6 +45,25 @@ node <skill-folder>/office-event.mjs done "summary"
 7. **End-to-end tests (Playwright)** show live in the office by themselves: each test, its steps and the
    browser's frames. Run them with the trace on (`npx playwright test --trace=on`, or
    `dev-team-office e2e -- <command>`) so the user can watch the movie of each test.
+
+## Pick the level, split the work
+
+Every piece of work gets the process its risk deserves. A brief sent from the office carries its
+level in a `🧭` line; otherwise pick it yourself:
+
+| Level | When | Flow |
+|---|---|---|
+| `simple` | A bounded change: a typo, a style, a rename, a small fix in one place | a short plan (1 to 3 tasks) → `qa red` → `implement` → `qa green` → `backend review` |
+| `substantial` | A feature, an endpoint, a refactor, several files or repositories: high cognitive load | `manager criteria` → `backend architecture` (design + the task split) → for each task: `qa red` → `implement` → `qa green` → `refactor` → `backend review` → `qa regression` (the whole suite) → `analyst accept` |
+| `critical` | Payments, auth and permissions, personal data, data migrations, production, security | the substantial flow + `backend adr` + `security audit` + a deploy and rollback plan (`devops`) + the e2e tests + `manager approve`; **before writing any code**, show the user the design, the risks and the tasks and wait for their OK (`wait`); if nobody can answer in the session, end your turn with that plan and change no code |
+
+In every level:
+
+- **Split the work into tasks** and keep them as your task list (TodoWrite, TaskCreate/TaskUpdate,
+  `update_plan`, `todo`, or `todos` to the office): each one is a post-it on the office's whiteboard.
+  Mark each one in progress and done as you go.
+- **TDD:** the failing test first (`qa red`, for the right reason), the least code that passes
+  (`implement`), the suite green (`qa green`, with the count), and only then `refactor`.
 
 ## Roles and phases
 

@@ -266,13 +266,14 @@ export default {
   // a directive's impact map (server/components.js)
   impact: {
     ask: 'Does "{what}" exist? In which repository and folder, or must it be created?', none: 'I could not tell which projects or repositories it touches: choose them or name them.', unknownHead: 'It names things that are not on the map:',
-    why: { named: 'it names it', chosen: 'you chose it', part: 'it names one of its components', department: 'it names its project', system: 'it is part of the project {via}', uses: 'it uses {via}, which changes', resource: 'it uses {via}, which it names', model: 'the analysis says so', duty: 'it is its job (the order asks for it)' },
+    why: { named: 'it names it', chosen: 'you chose it', part: 'it names one of its components', department: 'it names its project', system: 'it is part of the project {via}', uses: 'it uses {via}, which changes', resource: 'it uses {via}, which it names', model: 'the analysis says so', code: 'its code has it ({via})', duty: 'it is its job (the order asks for it)' },
     newDesc: 'new (a directive asked for it)', needAnswers: 'Before it goes, tell me what {what} is: whether it exists and where, whether it must be created, or whether it is a new project.', badAnswer: 'What is "{what}"? Answer: it exists, create it, a separate repo, a new repo, infrastructure, a new project, or not part of the project.', deptEmpty: '{names} was created, but it has no repositories yet: add one (⚙ › Company) and send the directive again.',
     askInfra: '"{what}" ({kind}): does it exist already, and where? Or must it be created, and by whom?', whoCreates: 'Which repository creates "{what}"? Pick one.', needWhere: 'Where is "{what}"? Write its folder or its repository’s URL.', noFolder: 'The folder {path} does not exist', repoExists: 'The folder {path} exists and is not empty: if it is a repo already, answer “It is a separate repo”.',
     ui: {
       tree: 'The repos it touches', component: 'component', expand: '⤢ See the detail', graphTitle: '🗺 The impact in detail', task: 'The order', unknown: '❓ Not on the map', dept: '{n} repo(s)',
       thinking: '🧠 {model} is analyzing the order…', thought: '🧠 Analyzed with {model} ({s} s)', thinkFailed: '🧠 The analysis by {model} did not come ({error}): the map by words stays.', thinkOff: 'For a finer analysis (how each repo is touched and what is missing), choose a model in ⚙ › Intelligence.', rethink: '🧠 Analyze again',
-      why: 'Why', how: 'How it is touched', components: 'Components', infra: 'Infrastructure', stack: 'Uses', system: 'Project', path: 'Folder', answerBelow: 'Not on the map: answer it below.', summary: 'The analysis', usedBy: 'Used by', where: 'Where',
+      why: 'Why', how: 'How it is touched', components: 'Components', infra: 'Infrastructure', stack: 'Uses', system: 'Project', path: 'Folder', answerBelow: 'Not on the map: answer it below.', summary: 'The analysis', usedBy: 'Used by', where: 'Where', files: 'In the code',
+      checking: '🗺 Measuring its impact before sending it…', review: 'Before sending it, look at its impact: {what}. Check it and press "Get to work!" again.', reviewWhat: { others: 'it also touches {list}', unknown: '{n} thing(s) not on the map' },
       level: { high: 'high impact', medium: 'medium impact', low: 'low impact' },
       legend: { impacted: 'touched', reached: 'uses something that changes', dependency: 'dependency', new: 'to create', unknown: 'not on the map' },
       zoomIn: 'Zoom in', zoomOut: 'Zoom out', fit: 'Fit', count: '{n} node(s) · {e} link(s)', empty: 'Nothing to draw yet: write the order and see its impact.',
@@ -303,6 +304,7 @@ export default {
   intel: { off: 'No model chosen (⚙ › Intelligence).', problem: { key: 'the key is missing: put it in ANTHROPIC_API_KEY or DEV_TEAM_OFFICE_MODEL_KEY and restart the office', model: 'the model is missing' } },
   // the daily standup (server/standup.js)
   standup: { title: 'Daily · {office} · {date}', did: 'Yesterday: {did} ({steps}).', didSince: '{from}: {did} ({steps}).', since: { today: 'since {at}', yesterday: 'since yesterday at {at}', day: 'since {date}' }, doing: 'Now: {what}.', doingOnly: 'Now: {what} ({steps}).', quiet: 'Nothing new since the last daily.', steps: { one: '1 step', other: '{n} steps' }, errors: { one: 'It got stuck once.', other: 'It got stuck {n} times.' }, nothing: 'reviewing and planning', waitingHead: 'Waiting for you:', openHead: 'Still open:', source: 'The daily', now: '🗣 Daily now' },
+  expert: { useSkill: 'Use the skill “{skill}” for this.' },
   rag: { block: 'From the archive (cite its [id]; search more with search_knowledge):' },
   clarify: {
     promptHead: '[review] Before a brief goes to work, check whether it has everything needed to do it end to end without asking anyone. Do not change any file and do not start the work: only review it.',
@@ -343,6 +345,34 @@ export default {
     team: 'asks a teammate for help', teamN: 'asks {n} teammates for help', tool: 'uses a tool', toolN: 'uses {n} tools',
     mine: 'uses one of your tools', mineName: 'uses your tool {name}', ask: 'has a question for you',
     trip: 'hits a snag', tripN: 'hits {n} snags', more: '{n} more things',
+  },
+  // the development flow by level (public/flow.js): the brief's 🧭 lines and the whiteboard's picker
+  answers: {
+    doing: 'Right now: {what}.', before: 'Before that: {what}.', lately: "I'm not doing anything now; the last thing: {what}.",
+    left: '{done} of {total} done.', leftNow: 'Now: {what}.', leftNext: 'Next: {list}.', more: 'And {n} more.', leftNone: 'Nothing: the {total} steps of the plan are done.',
+    team: '{n} working: {list}.', teamIdle: 'Nobody is working right now.', board: 'The plan is at {done} of {total}.',
+    stuck: 'Yes: {list}.', prompts: '{n} question(s) from the agents wait for you (✋).', nothingBlocked: 'Nothing blocked: nobody is waiting for you.',
+    why: { blocked: 'stuck', waiting: 'waiting for you', red: 'tests in red' },
+  },
+  flow: {
+    pick: 'Flow', auto: 'Auto: {level}', chip: '🧭 {level}',
+    short: {
+      simple: 'Simple: a short plan, TDD and a review.',
+      substantial: 'Substantial: criteria, a design split into post-its, TDD per task, review, the whole suite and acceptance.',
+      critical: 'Critical: all of the substantial flow plus a decision record, a security review, a rollback plan and e2e tests, and the agent waits for your OK before writing code.',
+    },
+    why: '(because of «{word}»)', whyRepos: '(it touches several repositories)', whySize: '(it is a big request)',
+    level: { simple: 'simple', substantial: 'substantial', critical: 'critical' },
+    head: 'Development flow — level: {level}',
+    steps: {
+      simple: 'A bounded change: a short plan (1 to 3 tasks) → qa red → implement → qa green → backend review. No design document.',
+      substantial: 'manager criteria (acceptance criteria) → backend architecture (the design, and the work split into tasks) → for each task: qa red → implement → qa green → refactor (suite green) → backend review → qa regression (the whole suite) → analyst accept.',
+      critical: 'manager criteria → backend architecture + backend adr (the decision and its alternatives) → security audit (access, data, secrets) → devops: how it is deployed and how it is rolled back → for each task: qa red → implement → qa green → refactor → backend review → qa regression (the whole suite and the e2e tests) → security audit of the result → manager approve → analyst accept. Nothing is released without the user’s approval.',
+    },
+    tasks: 'Split the work into tasks and keep them as your task list (TodoWrite, update_plan, todo or the office’s `todos`): each one is a post-it on the office’s whiteboard. Mark each one in progress and done as you go.',
+    tdd: 'TDD: first the test that fails for the right reason (qa red), then the least code that makes it pass (implement), the suite green (qa green, with the count) and only then refactor, with the suite still green. A test that passes in red proves nothing: fix it first.',
+    approve: '✋ Critical: before writing any code, show the user the design, the risks and the tasks, and wait for their OK (send `wait`). If nobody can answer in this session, end your turn with that plan as your answer and do not change any code.',
+    report: 'Tell the office each change of role and phase (the dev-team-office skill, or report_activity).',
   },
   narrate: { list: '{first} and {last}', withFails: '{what} (failures: {n})', system: 'You tell a software team manager, in ONE short concrete sentence (max 18 words, past tense, in English), what a team member did: name the files, features or tests; no fluff, no invention beyond the facts. Reply with the JSON object {"text": "…"} only.', user: 'Who: {who}\nWhat they did (oldest first):\n{facts}\nFailures: {fails}' },
   retro: { title: 'Retro: {task} ({office})', about: 'What we learned from: {task}', noTask: 'the last task', tag: 'learning', source: 'the retro', failed: 'It failed: {detail}', event: 'Retro: {n} learning(s) to the archive' },
@@ -491,7 +521,7 @@ export default {
     waitFor: 'waits for {names} (it uses it)', depFailed: 'it did not go: {name} did not finish', handoffFrom: 'What {name} left (you use it):', noHandoff: 'it left no handoff: check its recent changes in {path} (you may read it).',
     leaveHandoff: '{list} use it and work after you: when you finish, leave the handoff with the MCP tool handoff (what changed in what you expose: endpoints, types, events, and how to try it).',
     brief: '🏛 Directive from the executive floor: "{title}". Also working on it: {others}. Do this repository\'s part.',
-    components: 'Components of this repository it touches: {list}.', newComponent: 'New component "{name}"{path}: create it as part of this directive.',
+    components: 'Components of this repository it touches: {list}.', newComponent: 'New component "{name}"{path}: create it as part of this directive.', codeFiles: 'Where to start (where the code already has what it asks for): {list}.',
     newRepo: 'This repository is new (an empty folder): set it up from scratch for what follows (git init, its structure, its README).', createResource: 'Create {what}: create it as part of this work (and, once it exists, declare it with the MCP tool declare_resource).', touchesResource: 'It touches {what} ({how}).', externalRepo: '"{name}" lives in a repository the office does not have: {where}. Do not change it from here: if it is needed, say so in your summary.', analysis: 'According to the analysis: {how}',
     interrupted: 'the office restarted before it ended',
     minuteTitle: 'Minutes: {title}', minuteAsked: 'Asked by: {who}', minuteParts: 'How it ended in each repository:',
@@ -580,6 +610,7 @@ export default {
     officesMax: 'at most {n} projects', mainOffice: 'the main project cannot be deleted', timezone: 'unknown time zone: {tz}',
     language: 'unknown language: {lang}', pref: 'unknown setting: {key}', prefValue: '{key}: invalid value',
     taskEmpty: 'the task is empty', taskTooLong: 'the task is longer than {n} characters', taskNoAgent: 'the target agent is missing', cantLaunch: 'I do not know how to launch "{agent}"',
+    answerTimeout: 'the agent did not answer within {n} s', answerEmpty: '{agent} ended without an answer (code {code})', agentPick: 'pick an agent: {agents}', agentMissing: '{agent} is not installed here (cannot find "{bin}"); available: {available}', modelBad: 'invalid model: {model}', modelUnknown: '{agent} has no model "{model}"',
     noDir: 'the directory {dir} does not exist', noSession: 'there is no connected {agent} session; ask for a new one', pickClaude: 'pick a Claude Code session',
     unknownTask: 'unknown task', cantCancel: 'a {status} task cannot be cancelled: the agent already has it',
     noSessionField: 'session is missing', pipelineSession: 'that session is not connected or does not have that pipeline', pipelineNone: 'no connected agent has the pipeline "{pipeline}"',
@@ -598,7 +629,7 @@ export default {
     unknownKnowledge: 'no such entry in the archive', notInstallable: 'only skills and connectors are installed in a repository', installFailed: 'it was not installed in any repository',
     pickProjects: 'pick at least one project or registered repository', unknownProject: 'unknown repository: {project}', tooManyProjects: 'at most {n} repositories per directive', unknownDirective: 'no such directive',
     loopName: 'give the loop a name', loopExists: 'there already is a loop called “{name}”', loopsMax: 'at most {n} loops', unknownLoop: 'no such loop: {loop}', loopInterval: 'the interval is in minutes, from 1 to 1440', loopTries: 'the tries per step go from 1 to 50', loopSteps: 'the steps are a list', loopStepsMax: 'at most {n} steps', loopStepEmpty: 'each step needs what to do', loopCriteria: 'the criteria are a list', loopCriteriaMax: 'at most {n} criteria', loopCriterionEmpty: 'the criterion is empty', unknownStep: 'no such step: {step}', unknownCriterion: 'no such criterion: {criterion}', loopDone: 'the loop already finished', loopNotRunning: 'the loop is {status}', noLoopHere: 'there is no loop running in this folder', loopNoResults: 'how each criterion is going is missing',
-    expertSkill: 'the expert\'s skill: its name, in lowercase (letters, digits, dots and dashes)', unknownExpert: 'no such expert: {expert}', expertExists: 'the skill “{skill}” already has its expert', expertName: 'the expert needs a name', expertsMax: 'at most {n} experts', expertAction: 'each action needs a label and a text', expertActionsMax: 'at most {n} actions per expert', expertNoAgent: 'no registered repository has the skill “{skill}” to send the task to',
+    expertSkill: 'the expert\'s skill: its name, in lowercase (letters, digits, dots and dashes)', unknownExpert: 'no such expert: {expert}', expertExists: 'the skill “{skill}” already has its expert', expertName: 'the expert needs a name', expertsMax: 'at most {n} experts', expertAction: 'each action needs a label and a text', expertActionsMax: 'at most {n} actions per expert', expertNoSkillFile: 'the skill “{skill}” has no instructions the office can read', expertNoAgent: 'no registered repository has the skill “{skill}” to send the task to',
     resourceKind: 'its kind is one of: {kinds}', resourceName: 'its name is missing', unknownResource: 'no such infrastructure: {resource}', resourceExists: 'there is already a “{name}” of that kind', resourceHow: 'how it is used is one of: {hows}', resourcesMax: 'at most {n}',
   },
   server: {
@@ -637,7 +668,7 @@ export default {
     usage: 'Usage: dev-team-office follow --session <session> --sub <subagent id> [--office <id>]',
   },
   // ---------------------------------------------------------------- terminal and web
-  conn: { live: 'live', offline: 'offline', connecting: 'connecting…', connectingTo: 'connecting to {host}…', connectedTo: 'connected to {host}', retrying: 'lost connection to {host}, retrying…' },
+  conn: { unreachable: 'The office is not answering (stopped or restarting). Try again in a moment.', badAnswer: 'The office answered something unexpected: it may be an older version (restart it).', live: 'live', offline: 'offline', connecting: 'connecting…', connectingTo: 'connecting to {host}…', connectedTo: 'connected to {host}', retrying: 'lost connection to {host}, retrying…' },
   tui: {
     msgTo: ' Message for {name}: ', msgTeam: ' Message to the team: ', msgHint: '  Enter send · Esc cancel ',
     keys: { t: 'brief (or click the board)', c: 'settings ⚙', a: 'activity >_', q: 'log', tab: 'pick', m: 'message', b: 'btw (ask)', s: 'say hi', x: 'cancel', d: 'demo', p: 'TDD demo', r: 'reset', esc: 'deselect', o: 'office', quit: 'quit', l: 'services (or click the rack)' },
@@ -859,6 +890,7 @@ export default {
     repos: {
       addOne: 'Repository', project: 'Project', pickProject: '— which project —', kind: 'Kind', kindDetected: 'Detected: {kind}', kindAuto: 'Detect it from its folder', basics: 'The repository',
       usesTitle: 'What it uses of other repositories', usesNone: 'Nothing yet: say it here or on the map (⚙ › Map), or explore the folders there.', relTo: '— which repository —', relHow: 'How',
+      agentsTitle: 'Agents on this machine', agentsHint: 'The agent CLIs I found installed. Send an instruction to the one you pick, with the model you pick: it runs it in a new session (the folder is the office\'s; use the API or MCP to pick another).', modelsN: '{n} models', noAgents: 'No agent CLI is installed (Claude Code, OpenCode, Pi, Codex).', relayAgent: 'Agent', relayModel: 'Model', relayModelOwn: 'Model (empty: the agent\'s own)', relayText: 'The instruction for the agent', relayEmpty: 'Write the instruction first', relaySend: 'Send to the agent', relaySent: 'Sent to {agent}: it shows up on the board',
       pathMissingShort: 'no folder', cliMissingShort: 'agent missing', sessionOpenShort: 'session open',
       instructions: 'Repository instructions', instructionsPh: 'How to work with this repository (for every agent in its folder): commands, conventions, what not to touch… They go with every brief, pipeline and question.', 
       hint: 'Each repository is a full path, the agent (CLI) that serves it and the project it belongs to. The office detects the pipeline of that harness (Errementari, commands, prompts, .devteam/). A prompt from the board starts it: in the session open in that path, or in a new session (inside herdr, in a pane).',
@@ -882,7 +914,7 @@ export default {
       namePh: 'Name', skill: 'Skill', skillPh: 'its name, e.g. pci-dss', topic: 'Knows about', topicPh: 'e.g. payments and PCI',
       role: 'expert in the skill “{skill}”', new: 'new: save them so they come', remove: 'Delete the expert', removeConfirm: 'Delete {name}, expert in “{skill}”?',
       save: '💾 Save', saved: '{name} is now the expert in “{skill}”.', add: '＋ New expert',
-      actionsHint: 'Quick-action buttons: each one sends its task to the agent of the repository that knows the skill.', actionLabel: 'Label', actionPrompt: 'The task to dispatch', actionAdd: '＋ Action', actionRemove: 'Remove the action', actionRun: 'Run', actionSuggest: 'Suggest from the skill', actionSuggested: '{n} action(s) suggested from the skill.', actionNoSuggest: 'No actions found in the skill\'s SKILL.md.', actionSaveFirst: 'Save the expert before running.', actionPromptEmpty: 'The action has no text to dispatch.', actionSent: 'Task sent to the agent.', skillFirst: 'Pick a skill to suggest its actions.',
+      skillView: 'View instructions', actionsHint: 'Quick-action buttons: each one sends its task to the agent of the repository that knows the skill.', actionLabel: 'Label', actionPrompt: 'The task to dispatch', actionAdd: '＋ Action', actionRemove: 'Remove the action', actionRun: 'Run', actionSuggest: 'Suggest from the skill', actionSuggested: '{n} action(s) suggested from the skill.', actionNoSuggest: 'No actions found in the skill\'s SKILL.md.', actionSaveFirst: 'Save the expert before running.', actionPromptEmpty: 'The action has no text to dispatch.', actionSent: 'Task sent to the agent.', skillFirst: 'Pick a skill to suggest its actions.',
     },
     look: {
       roster: 'The team', who: 'Who they are', looks: 'How they look',
@@ -899,7 +931,8 @@ export default {
     tip: { card: 'Click: their card (what they did, what they are on)', talk: 'Talk to {name} or ask for something (from their card)', poke: '👉 Get their attention', answer: '✋ Click: answer what they ask you' },
     dock: 'Buttons', 
     pulse: { title: '⏱ What everyone is on', closes: 'closes in {t}', ago: '{t} ago', waiting: 'waiting for you: {text}', thinking: 'thinking…' },
-    phone: { title: 'Call an expert', key: 'Call an expert (p)', none: 'No experts yet: add them in ⚙ › Characters › Experts.', placeholder: 'What do you need from them?', call: '📞 Call', empty: 'Write what you need, or pick an action.', calling: 'Calling {name}…', sent: '{name} is on it: the task went to the project agent that knows the skill.' },
+    skill: { open: 'Instructions', title: '{skill}: instructions (SKILL.md)', loading: 'Loading…', none: 'No instructions to show.', noFile: 'Kept in the office ({where}), not as a file', truncated: 'Only the start is shown.' },
+    phone: { title: 'Call an expert', key: 'Call an expert (p)', none: 'No experts yet: add them in ⚙ › Characters › Experts.', placeholder: 'What do you need from them?', call: '📞 Call', empty: 'Write what you need, or pick an action.', calling: 'Calling {name}…', sent: '{name} is on it: the task went to {agent}.' },
     lately: 'What they did lately', newcomerOf: 'Newcomer · {role} · {project}', visitorOf: 'Visiting · {role} · {project}',
     contextNone: 'The agent’s context, as a health bar: it shows up when an agent reports it (Claude Code, Pi and OpenCode do while they work).',
     context: 'Context · {agent}', contextAria: 'Context: {pct}% free ({used} of {max} used)', contextLimit: 'Compacts by itself at {at}', contextCompacted: 'Compacted: how full it is will be known with its next answer',

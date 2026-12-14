@@ -4,6 +4,7 @@ import { ALL_ROLE_IDS, roleForTool, roleForText, describe, clip, normRole, agent
 import { t } from '../public/i18n.js';
 import { realDir, insideDir } from './paths.js';
 import { unguided } from './guides.js';
+import { levelInBrief, isLevel } from '../public/flow.js';
 import { badgeFor, myToolOf, providerError } from './humanize.js';
 
 const LOG_MAX = 300;
@@ -14,6 +15,22 @@ const FLOW_MAX = 40;
 const OFFICE_CLI = /office-event(\.mjs)?\b/;
 
 const TODO_STATUS = new Set(['pending', 'in_progress', 'completed']);
+/**
+ * A step forward in a list that is not sent whole (the Claude desktop app's update_plan): `advance`
+ * completes the step in progress and starts the next pending one; `done` (1-based) completes those
+ * steps and `start` starts one. False when it changes nothing.
+ */
+function stepTodos(todos, { advance, done, start } = {}) {
+  let changed = false;
+  const set = (todo, status) => { if (todo && todo.status !== status) { todo.status = status; changed = true; } };
+  if (advance) {
+    set(todos.find((x) => x.status === 'in_progress'), 'completed');
+    set(todos.find((x) => x.status === 'pending'), 'in_progress');
+  }
+  for (const n of Array.isArray(done) ? done : []) set(todos[Number(n) - 1], 'completed');
+  if (Number.isInteger(start)) set(todos[start - 1], 'in_progress');
+  return changed;
+}
 function normTodos(list) {
   if (!Array.isArray(list)) return [];
   return list.filter((t) => t && t.status !== 'dropped').slice(0, 50).map((t, i) => ({
@@ -175,6 +192,13 @@ export class Office extends EventEmitter {
         s.todos = normTodos(input.tasks);
         return { ...ev, kind: 'todos', role: 'manager', text: t('events.updateBoard') };
       }
+      // the Claude desktop app's task list (mcp__ccd_turn__update_plan): the whole list, or a step of it
+      if (/^mcp__ccd_turn__update_plan$/.test(tl)) {
+        if (!start || sub) return null;
+        if (Array.isArray(input.items)) s.todos = normTodos(input.items);
+        else if (!stepTodos(s.todos, input)) return null;
+        return { ...ev, kind: 'todos', role: 'manager', text: t('events.updateBoard') };
+      }
       if (tl === 'todowrite') {
         if (!start) return null;
         s.todos = normTodos(input.todos);
@@ -251,6 +275,8 @@ export class Office extends EventEmitter {
       case 'subagent_end':
         return this.#endSub(s, ev, { agentId: r.agentId, toolUseId: r.toolUseId, subId: r.subId, fromHook: r.exact || (!r.toolUseId && !r.subId), output: r.output });
       case 'task':
+        // the flow's level it was sent with (its 🧭 line, flow.js), or the one the agent reports
+        const level = levelInBrief(r.text) || (isLevel(r.level) ? r.level : null);
         // the scope line the office puts before a brief (tasks.js) is not part of the request
         if (typeof r.text === 'string') r.text = unguided(r.text); // the 📁 scope and the 📋 instructions are the office's
         // a directive's part (directives.js): its header becomes a 🏛 before the request
@@ -258,8 +284,10 @@ export class Office extends EventEmitter {
         // a loop's step (loops.js): its header line stays, short, before the request
         if (typeof r.text === 'string' && r.text.startsWith('🔁 ')) r.text = r.text.replace(/^(🔁 [^\n]*)\n+/, '$1: ');
         // Pi's extension and skill may announce the same task: the duplicate is dropped.
-        if (s.title === clip(r.text, 300) && ev.ts - (s.taskAt || 0) < 30_000) return null;
+        // (the skill's may bring the level the hook's did not have)
+        if (s.title === clip(r.text, 300) && ev.ts - (s.taskAt || 0) < 30_000) { if (level) s.level = level; return null; }
         s.title = clip(r.text, 300);
+        s.level = level;
         s.taskAt = ev.ts;
         s.turn = s.phase = null;
         s.flow = [];

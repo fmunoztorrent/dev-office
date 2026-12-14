@@ -38,13 +38,14 @@ import { Archive } from './archive.js';
 import { setupDepartment } from './departments.js';
 import { DirectiveDesk } from './directives.js';
 import { LoopDesk } from './loops.js';
-import { expertOfTool, knownSkills, skillAgent, suggestExpertActions } from './experts.js';
+import { expertOfTool, knownSkills, personalSkillAgent, readSkill, skillAgent, suggestExpertActions } from './experts.js';
 import { Intelligence } from './intelligence.js';
 import { E2EDesk } from './e2e.js';
 import { knownResources, RESOURCE_KINDS } from './resources.js';
 import { openStore, dbFile, MAIN_OFFICE, RELATION_HOWS } from './store.js';
 import { inferRelations, explainInfra } from './explore.js';
 import { Weather, findPlaces } from './weather.js';
+import { Launchers } from './launchers.js';
 import { Herdr, HERDR_KIND, paneRole, quote } from './herdr.js';
 import { clip, normRole } from './roles.js';
 import { SubPanes } from './subpanes.js';
@@ -58,7 +59,7 @@ import { zoneInfo, systemZone } from '../public/clock.js';
 import { insideDir as inside, insideDir, realDir } from './paths.js';
 import { provisionTeam } from '../bin/team.js';
 
-export const VERSION = '0.33.0';
+export const VERSION = '0.34.0';
 export const DEFAULT_PORT = 4317;
 export const DEFAULT_HOST = '127.0.0.1';
 const MAX_BODY = 16 * 1024 * 1024; // PostToolUse carries the tool's full result
@@ -94,7 +95,7 @@ class HttpError extends Error {
  *                 says it, so `update` knows whether it can bring the office back by itself
  * @returns {Promise<{company, office, url, socket, command, handleMessage, close, …}>}
  */
-export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, socket = defaultSocketPath(), log = () => {}, db, weather: weatherOpt, places: placesOpt, services: servicesOpt, herdr: herdrOpt, asks: asksOpt = {}, clarify: clarifyOpt = {}, rag: ragOpt = {}, standup: standupOpt = {}, mine: mineOpt = {}, loops: loopsOpt = {}, claudeSettings = null, integrations = null, intelligence: intelOpt = {}, e2e: e2eOpt = {}, departments: deptOpt = {}, mode = 'terminal', outdatedAfter = 3000 } = {}) {
+export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, socket = defaultSocketPath(), log = () => {}, db, weather: weatherOpt, places: placesOpt, services: servicesOpt, herdr: herdrOpt, asks: asksOpt = {}, clarify: clarifyOpt = {}, launchers: launchersOpt = {}, rag: ragOpt = {}, standup: standupOpt = {}, mine: mineOpt = {}, loops: loopsOpt = {}, claudeSettings = null, integrations = null, intelligence: intelOpt = {}, e2e: e2eOpt = {}, departments: deptOpt = {}, mode = 'terminal', outdatedAfter = 3000 } = {}) {
   const ownStore = !db || typeof db === 'string';
   const store = ownStore ? openStore(db || dbFile()) : db; // oficinas, agentes, ajustes e historial
   setLanguage(store.getPrefs().lang);
@@ -134,6 +135,8 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
   // side questions (btw) to each office's agent on duty
   const asks = new AskDesk({ company, store, officeUrl, ...asksOpt });
   // a brief from you is reviewed first by the analyst: does it have everything? (server/clarify.js)
+  // the agents installed here, and the relay of an instruction to the one you pick (server/launchers.js)
+  const launchers = new Launchers({ hub, company, prefs: () => store.getPrefs(), ...launchersOpt });
   const clarify = new ClarifyDesk({ registry, store, company, ...clarifyOpt });
   const publicAsk = ({ id, office: o, agent, question, answer, status, error, from, forked, role, createdAt, updatedAt }) => ({ id, office: o, agent, question, answer, status, error, from, forked, role, createdAt, updatedAt });
   // the two floors that serve every office: the archive (the company's knowledge) and the executive one (directives)
@@ -909,6 +912,16 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
           return json(res, out.ok ? 200 : out.status || 400, out);
         }
       }
+      // The agents this machine can run (installed CLIs) and their models, and the relay of an instruction
+      // to the one you pick: { text, agent, model?, project? | cwd?, title?, mode? } → a new session of that agent, or
+      // with mode "answer" ({ …, timeout? }) its answer as text, waiting for it
+      if (req.method === 'GET' && p === '/v1/launchers') return json(res, 200, { ok: true, launchers: await launchers.list() });
+      if (req.method === 'POST' && p === '/v1/instructions') {
+        const b = await body(req);
+        // mode "answer": the agent's answer as text, waiting for it; otherwise the agent goes to work (a task)
+        const out = b.mode === 'answer' ? await launchers.answer(b) : await launchers.relay({ ...b, agents: store.listAgents() });
+        return json(res, out.ok ? 200 : out.status || 400, out);
+      }
       // Send it a prompt: { text, entry?: the entry of its harness, session?: id | null (new session) }
       if (req.method === 'POST' && (m = p.match(/^\/v1\/agents\/([^/]+)\/prompt$/))) {
         const out = clarify.review({ ...(await body(req)), target: decodeURIComponent(m[1]) });
@@ -971,7 +984,7 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
           else {
             const task = hub.takeForClaude(session);
             // with the instructions of its project and department on top (Claude already works in its folder)
-            if (task) out.task = { id: task.id, text: task.command ? task.text : hub.brief(task.text, company.session(session)?.cwd, { office: task.office, scope: !!task.reads?.length, reads: task.reads }), ...(task.command ? { command: task.command, args: task.args } : {}) };
+            if (task) out.task = { id: task.id, text: task.command ? task.text : hub.brief(task.text, company.session(session)?.cwd, { office: task.office, scope: !!task.reads?.length, reads: task.reads, level: task.level }), ...(task.command ? { command: task.command, args: task.args } : {}) };
           }
         }
         const cancel = session ? pipelines.cancelsFor(session) : [];
@@ -1127,16 +1140,30 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
       if (req.method === 'GET' && p === '/v1/experts') return json(res, 200, { ok: true, experts: store.listExperts(), skills: knownSkills(store, { dirs: mine.list().dirs, home: mine.home }) });
       // the quick actions a skill offers, suggested from its SKILL.md (to fill an expert's buttons)
       if (req.method === 'GET' && p === '/v1/experts/suggest') return json(res, 200, { ok: true, actions: suggestExpertActions(store, q('skill'), { dirs: mine.list().dirs }) });
+      // the instructions of a skill (its SKILL.md), to read them in a modal: from an expert's card or editor
+      if (req.method === 'GET' && (m = p.match(/^\/v1\/skills\/([^/]+)$/))) {
+        const name = decodeURIComponent(m[1]);
+        const skill = readSkill(store, name, { dirs: mine.list().dirs, home: mine.home });
+        if (!skill) return json(res, 404, { ok: false, error: t('err.expertNoSkillFile', { skill: name }) });
+        return json(res, 200, { ok: true, skill });
+      }
       // an expert's quick action: dispatch its prompt to the project agent that knows the skill
       if (req.method === 'POST' && (m = p.match(/^\/v1\/experts\/([^/]+)\/run$/))) {
         const expert = store.findExpert(decodeURIComponent(m[1]));
         if (!expert) return json(res, 404, { ok: false, error: t('err.unknownExpert', { expert: m[1] }) });
-        const prompt = String((await body(req)).prompt ?? '').trim();
+        const b = await body(req);
+        const prompt = String(b.prompt ?? '').trim();
         if (!prompt) return json(res, 400, { ok: false, error: t('err.expertAction') });
-        const agent = skillAgent(store, expert.skill);
+        // the project whose folder has the skill; a personal skill (yours, a plugin's) is read by every agent, so any project can take it
+        let agent = skillAgent(store, expert.skill), personal = false;
+        if (!agent) {
+          const where = (b.agent && store.listAgents().find((x) => x.id === b.agent || x.path === b.agent)) || null;
+          if (readSkill(store, expert.skill, { dirs: mine.list().dirs, home: mine.home })) { agent = where || personalSkillAgent(store.listAgents()); personal = !!agent; }
+        }
         if (!agent) return json(res, 400, { ok: false, error: t('err.expertNoAgent', { skill: expert.skill }) });
-        const out = clarify.review({ target: agent.id, entry: 'prompt', session: null, text: prompt, from: expert.look?.name || expert.skill });
-        return json(res, out.ok ? 200 : 400, out);
+        const text = personal ? `${t('expert.useSkill', { skill: expert.skill })}\n\n${prompt}` : prompt;
+        const out = clarify.review({ target: agent.id, entry: 'prompt', session: null, text, from: expert.look?.name || expert.skill });
+        return json(res, out.ok ? 200 : 400, out.ok ? { ...out, agent: agent.name } : out);
       }
       if ((req.method === 'POST' && p === '/v1/experts') || (req.method === 'PUT' && (m = p.match(/^\/v1\/experts\/([^/]+)$/)))) {
         const out = store.saveExpert({ ...(await body(req)), ...(m ? { id: decodeURIComponent(m[1]) } : {}) });

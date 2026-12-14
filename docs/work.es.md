@@ -13,6 +13,7 @@ Al hacer clic en la pizarra de la oficina, en la terminal o en la web (en la ter
 - **Sesión:** una abierta en esa ruta, o una nueva.
 - **Modelos:** el modelo del agente, o un **perfil de modelos** (⚙ › Modelos: los de Anthropic y OpenCode vienen listos, y puedes agregar los tuyos). Una sesión nueva arranca con el modelo del perfil; las etapas de un pipeline que no fijan uno toman el de su rol.
 - **El prompt**, en una nota adhesiva.
+- **Flujo:** cuánto proceso lleva (ver [el flujo de desarrollo](#el-flujo-de-desarrollo-por-nivel)): *Automático* muestra el nivel que sugieren sus palabras y por qué; puedes elegir otro.
 
 El encargo va con su alcance delante: el agente trabaja **sólo dentro de la carpeta de su repositorio**, y sólo en lo que se pidió (a OpenCode además le llega como regla: leer o cambiar archivos fuera de la carpeta se le niega). El skill **stay-focused**, que instala `setup`, le dice lo mismo a cualquier agente.
 
@@ -25,7 +26,9 @@ Lo demás es como diga su modo de permisos (`acceptEdits` por defecto: edita arc
 
 Antes de enviar, el diálogo muestra las etapas del pipeline y qué personaje hace cada una. Con **✉ Enviar prompt** en ⚙ › Repositorios se abre con ese agente ya elegido.
 
-**🗺 Impacto** dimensiona el encargo antes de que salga, como una directiva: el árbol de los repos que toca (⤢ el grafo), el análisis del modelo si hay uno, y las preguntas sobre lo que no está en el mapa. Tus respuestas quedan en el mapa al enviarlo, y lo que dicen va arriba del encargo. Si también toca otros repos, **🏛 Hacerlo directiva** lo lleva a la dirección con el texto ya escrito.
+**🗺 Impacto** dimensiona el encargo antes de que salga, como una directiva: el árbol de los repos que toca (⤢ el grafo), el análisis del modelo si hay uno, y las preguntas sobre lo que no está en el mapa. Además de las palabras, lee **el código** de cada repositorio registrado, sin modelo: los archivos cuyos nombres, carpetas e identificadores llevan las palabras del pedido (las palabras en español por el nombre que les da el código: «cupón» es `coupon`, «carrito» es `cart`), los componentes que los contienen y la infraestructura que usan esos archivos (un archivo que importa `ioredis` trae a Redis). Otro repositorio entra cuando un archivo suyo tiene el pedido (por qué: *su código lo tiene*). Tus respuestas quedan en el mapa al enviarlo, y lo que dice el impacto va arriba del encargo: los componentes que toca, la infraestructura y **🔎 por dónde empezar** (los archivos donde el código ya tiene lo que pide, para que el agente no tenga que buscarlos). Si también toca otros repos, **🏛 Hacerlo directiva** lo lleva a la dirección con el texto ya escrito.
+
+**▶ ¡A trabajar! mide el impacto primero** (por palabras y código, sin modelo): si el encargo también toca otros repositorios o nombra algo que no está en el mapa, se detiene y te muestra el impacto para que lo mires; apriétalo otra vez para enviarlo tal cual.
 
 Los pipelines de `.devteam/pipelines/*.json` los corre la sesión del agente, etapa por etapa:
 
@@ -50,11 +53,27 @@ Formato completo en [docs/pipelines.es.md](pipelines.es.md) y un ejemplo en [`ex
 
 Desde la CLI: `dev-team-office task "Agrega paginación" --agent pi` para una tarea directa. Sin argumentos muestra a quién se le puede enviar.
 
+## El flujo de desarrollo por nivel
+
+Cada encargo lleva el flujo de desarrollo profesional que su riesgo merece, en una línea `🧭` antes del pedido (un pipeline no: sus etapas son su flujo). Hay tres niveles:
+
+| Nivel | Cuándo | El flujo |
+|---|---|---|
+| **Simple** | Un cambio acotado: una errata, un estilo, un renombre, un arreglo chico en un lugar | un plan corto (1 a 3 tareas) → el test que falla (`qa red`) → el código → la suite en verde (`qa green`) → la revisión de backend |
+| **Sustancial** | Una funcionalidad, un endpoint, un refactor, varios archivos o repositorios: alta demanda cognitiva | criterios de aceptación → el diseño, con el trabajo dividido en tareas → por cada tarea: rojo → el código → verde → refactor → revisión → la suite completa → aceptación |
+| **Crítico** | Pagos, autenticación y permisos, datos personales, migraciones de datos, producción, seguridad | el flujo sustancial más un registro de la decisión (ADR), una revisión de seguridad antes y después, cómo se despliega y cómo se vuelve atrás, y las pruebas e2e. **Antes de escribir código el agente te muestra el diseño, los riesgos y las tareas, y espera tu visto bueno** (un ✋ en la oficina); una sesión a la que nadie puede contestar termina su turno con ese plan y no cambia nada |
+
+En todos los niveles el agente **divide el trabajo en tareas** y las lleva como su lista de tareas: **cada tarea es un post-it en la pizarra** (por hacer, haciendo, hecho), y trabaja con **TDD** (primero el test, que falla por la razón correcta; después el código; después el refactor con la suite en verde).
+
+**Quién elige el nivel:** la oficina lo sugiere por las palabras del pedido y cuántos repositorios toca, sin modelo (`public/flow.js`): «login», «pagos», «migración de datos», «producción» o «seguridad» lo hacen crítico; «funcionalidad», «endpoint», «refactor», «módulo», una lista de varias cosas o varios repositorios, sustancial; lo demás, simple. El diálogo del encargo lo muestra como *Automático: sustancial (por «endpoint»)*, y puedes elegir otro. La pizarra y 📋 Trabajo muestran el nivel con que salió (`🧭 sustancial`).
+
+**El trabajo que empiezas en el propio agente** (no desde la pizarra) sigue el mismo flujo: la skill `dev-team-office` le dice al agente que elija el nivel, lo reporte (`report_activity` con `level`, u `office-event.mjs task "…" --level substantial`), divida el trabajo en tareas y trabaje con TDD. La oficina muestra como post-its la lista de tareas de cada agente: el `TodoWrite` y `TaskCreate`/`TaskUpdate` de Claude Code, la lista de tareas de la app de escritorio de Claude, el `update_plan` de Codex, el `todo` de Pi y el `todowrite` de OpenCode.
+
 ## Autonomía: tú encargas, el equipo hace el resto
 
 La oficina busca que tú encargues y el equipo llegue solo al objetivo:
 
-- **Primero, el manager revisa el encargo.** Antes de que pase a trabajo, Marco se lo da a leer al agente del repositorio (en sólo lectura: no cambia nada ni empieza) con las indicaciones del repositorio y del departamento. Si se puede hacer bien con lo que hay, pasa directo a trabajo. Si falta algo que sólo tú sabes y que cambiaría el resultado (el alcance, los criterios de aceptación, una decisión de negocio), te trae **hasta 3 preguntas**: va a la pizarra con la mano en alto. Contestas lo que puedas (lo que dejes vacío lo decide el equipo), o **Que decida el equipo**; tus respuestas van con el encargo. Si la revisión falla o tarda demasiado, el encargo va tal cual.
+- **Primero, el manager revisa el encargo.** Antes de que pase a trabajo, Marco se lo da a leer al agente del repositorio (en sólo lectura: no cambia nada ni empieza) con las indicaciones del repositorio y del departamento. Si se puede hacer bien con lo que hay, pasa directo a trabajo. Si falta algo que sólo tú sabes y que cambiaría el resultado (el alcance, los criterios de aceptación, una decisión de negocio), te trae **hasta 3 preguntas**: va a la pizarra con la mano en alto. Contestas lo que puedas (lo que dejes vacío lo decide el equipo), o **Que decida el equipo**; tus respuestas van con el encargo. Si la revisión falla o tarda demasiado, el encargo va tal cual. Un encargo que marcaste como **simple** (su nivel) no se revisa: un cambio acotado no tiene nada que preguntar, y la revisión costaría una corrida entera del agente.
 - **Después, modo autónomo.** Cada encargo lleva una línea que le pide al agente trabajarlo hasta terminar por su cuenta (planificar, implementar, probar y verificar, con subagentes si conviene) y preguntar sólo lo que únicamente tú puedes responder, con su herramienta de preguntas; si no, tomar supuestos razonables y anotarlos. Los pipelines ya trabajan así.
 - Las dos se cambian en **⚙ › Autonomía**, y cada departamento puede tener su propio nivel (⚙ › Departamentos).
 

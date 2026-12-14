@@ -28,7 +28,7 @@ const fold = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0
 // ---------------------------------------------------------------- a project's stack
 
 // a dependency → [kind, technology]
-const DEP_TECH = {
+export const DEP_TECH = {
   amqplib: ['queue', 'RabbitMQ'], 'amqp-connection-manager': ['queue', 'RabbitMQ'], '@aws-sdk/client-sqs': ['queue', 'SQS'], 'sqs-consumer': ['queue', 'SQS'], 'sqs-producer': ['queue', 'SQS'],
   bullmq: ['queue', 'BullMQ'], bull: ['queue', 'Bull'], 'bee-queue': ['queue', 'Bee-Queue'], '@azure/service-bus': ['queue', 'Azure Service Bus'],
   kafkajs: ['topic', 'Kafka'], 'node-rdkafka': ['topic', 'Kafka'], '@confluentinc/kafka-javascript': ['topic', 'Kafka'], '@aws-sdk/client-sns': ['topic', 'SNS'],

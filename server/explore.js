@@ -8,14 +8,18 @@
 //   explainInfra(dir, tech)    what a repository does with a technology it uses (Redis, PostgreSQL, Kafka…):
 //                              where it is (the variable or address it is configured with), how (the library,
 //                              and the file and line that use it) and what for (cache, sessions, a queue…).
+//   codeFootprint(text, repos) where an order lands in the code of each repository: the files whose path
+//                              and identifiers carry its words (in Spanish or English: «cupón» is coupon),
+//                              the components that hold them and the infrastructure those files use.
 //
 // Only reads: text files inside each folder, skipping dependencies, builds and anything big.
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { DEP_TECH } from './resources.js';
 
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', 'out', '.next', '.nuxt', 'coverage', 'vendor', 'target', '.venv', 'venv', '__pycache__', '.turbo', '.cache', 'tmp', '.idea', '.vscode']);
-const TEXT = /\.(m?[jt]sx?|cjs|py|go|java|kt|rb|php|cs|rs|json|ya?ml|toml|ini|properties|env|conf|tf|sh|sql|prisma)$|^\.env(\..+)?$|^Dockerfile$|^docker-compose\.ya?ml$|^compose\.ya?ml$/i;
+const TEXT = /\.(m?[jt]sx?|cjs|py|go|java|kt|rb|php|cs|rs|json|ya?ml|toml|ini|properties|env|conf|tf|sh|sql|prisma|vue|svelte|astro|html|css|scss)$|^\.env(\..+)?$|^Dockerfile$|^docker-compose\.ya?ml$|^compose\.ya?ml$/i;
 const FILES_MAX = 1500;
 const SIZE_MAX = 200 * 1024;
 
@@ -217,4 +221,134 @@ export function explainInfra(dir, tech) {
   }
   const uniq = (list) => list.filter((x, i) => list.findIndex((y) => y.evidence === x.evidence) === i).slice(0, 8);
   return { ...out, how: uniq(out.how), where: uniq(out.where) };
+}
+
+// ---------------------------------------------------------------- where an order lands in the code
+
+// words of an order that say nothing about where (verbs, fillers, and what every codebase has)
+const FILLER = new Set(`agrega agregar agregue anade anadir crea crear cree cambia cambiar cambie corrige corregir corrija arregla arreglar
+arregle quita quitar elimina eliminar borra borrar actualiza actualizar mejora mejorar haz hacer hace pon poner permite permitir permita
+debe deben deberia puede pueden pueda quiero queremos necesito necesitamos usar usa usando cuando donde como tambien ahora siempre nunca
+solo mas menos bien entre sobre desde hasta cada todo todos toda todas algo nada este esta estos estas esto aquel porque para pero sino
+seria tiene tienen tener haya sean estan sera nueva nuevo nuevas nuevos mismo misma otro otra otros otras parte forma manera cosa veces
+dato datos sistema codigo archivo archivos pantalla boton botones pagina error errores falla fallas problema problemas funcione funciona
+funcionar tarea cambio cambios favor porfa luego despues antes mientras mostrar muestra muestre ver vea salga aparezca aparece lado
+acepta acepte aceptar guarda guarde guardar lista listar listado calcula calcule calcular valida valide validar revisa revise revisar carga
+cargue cargar sube subir abre abrir cierra cerrar entra entrar llega llegar falta faltan sirve deja dejar quede quedar tenga vuelva sigue seguir
+add adds adding create creates change changes fix fixes remove removes delete update updates improve make makes allow allows should would
+could must need needs want wants when where while also then than with without from into onto about after before every each some many
+more less very just only this that these those there here have been being will shall page button screen error errors issue problem bug
+code file files data test tests work works working thing things task show shows display please let lets using use uses`.split(/\s+/));
+// Spanish domain words → the words their code would use
+const GLOSSARY = {
+  cupon: ['coupon', 'voucher'], carrito: ['cart', 'basket'], carro: ['cart'], cesta: ['basket', 'cart'], pedido: ['order'], orden: ['order'],
+  pago: ['payment', 'pay'], cobro: ['charge', 'payment', 'billing'], usuario: ['user'], factura: ['invoice', 'billing'], producto: ['product'],
+  cliente: ['customer', 'client'], envio: ['shipping', 'shipment'], entrega: ['delivery'], descuento: ['discount'], precio: ['price', 'pricing'],
+  tienda: ['store', 'shop'], cuenta: ['account'], inventario: ['inventory', 'stock'], categoria: ['category'], busqueda: ['search'],
+  buscador: ['search'], notificacion: ['notification', 'notify'], correo: ['email', 'mail'], reserva: ['booking', 'reservation'],
+  sesion: ['session'], contrasena: ['password'], perfil: ['profile'], catalogo: ['catalog'], compra: ['purchase', 'checkout'], venta: ['sale', 'sales'],
+  suscripcion: ['subscription'], reporte: ['report'], informe: ['report'], empleado: ['employee'], proveedor: ['supplier', 'provider', 'vendor'],
+  direccion: ['address'], mensaje: ['message'], comentario: ['comment'], imagen: ['image'], foto: ['photo', 'image'], evento: ['event'],
+  permiso: ['permission'], idioma: ['language', 'locale'], moneda: ['currency'], impuesto: ['tax'], almacen: ['warehouse'],
+  devolucion: ['return', 'refund'], reembolso: ['refund'], tarjeta: ['card'], registro: ['signup', 'register'], autenticacion: ['auth'],
+  ingreso: ['login'], favorito: ['favorite', 'wishlist'], resena: ['review'], calificacion: ['rating'], valoracion: ['rating'],
+  horario: ['schedule'], cita: ['appointment'], agenda: ['calendar', 'schedule'], equipo: ['team'], empresa: ['company'], miembro: ['member'],
+  pregunta: ['question'], respuesta: ['answer'], encuesta: ['survey'], plantilla: ['template'], documento: ['document'], firma: ['signature'],
+  pizarra: ['board', 'whiteboard'], tablero: ['board', 'dashboard'], nivel: ['level'], flujo: ['flow'], ajuste: ['setting'], configuracion: ['config', 'setting'],
+  formulario: ['form'], tabla: ['table'], grafico: ['chart'], mapa: ['map'], historial: ['history'], bitacora: ['log'], tema: ['theme'], vista: ['view'],
+  ventana: ['window'], filtro: ['filter'], boleta: ['receipt', 'invoice'], sucursal: ['branch', 'store'], bodega: ['warehouse'], despacho: ['dispatch', 'shipping'],
+};
+const foldW = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+/** A word as code and orders both say it: singular (orders → order, categories → category, cupones → cupon). */
+const stem = (w) => (w.length > 4 && w.endsWith('ies') ? `${w.slice(0, -3)}y` : w.length > 5 && /[^aeiou]es$/.test(w) && !w.endsWith('ses') ? w.slice(0, -2) : w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w);
+/** The words of an identifier or a path: createCouponCode, coupon_codes, cart-items.ts → create coupon code… */
+const idWords = (s) => String(s).replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2).map(stem);
+
+/** The words of an order that could be in code: [{ word (as written, folded), alts: the forms code uses }]. */
+export function orderTerms(text) {
+  const out = new Map();
+  for (const raw of String(text ?? '').match(/[\p{L}][\p{L}\p{N}_-]*/gu) || []) {
+    for (const piece of raw.split(/[-_]/)) {
+      const w = foldW(piece);
+      if (w.length < 4 || FILLER.has(w) || FILLER.has(stem(w))) continue;
+      const s = stem(w);
+      if (out.has(s)) continue;
+      const alts = new Set([s, ...idWords(piece), ...(GLOSSARY[s] || GLOSSARY[w] || []).map(stem)]);
+      out.set(s, { word: s, alts: [...alts] });
+    }
+  }
+  return [...out.values()].slice(0, 12);
+}
+
+// the libraries that use each technology (an import of one says the file talks to it)
+const LIB_TECH = new Map([
+  ...Object.entries(DEP_TECH).map(([lib, [, tech]]) => [lib, tech]),
+  ...Object.entries(TECH).flatMap(([tech, spec]) => spec.libs.filter((l) => !DEP_TECH[l]).map((l) => [l, tech])),
+]);
+const LIB_RE = [...LIB_TECH].map(([lib, tech]) => [new RegExp(`(?:from\\s+|require\\(\\s*|import\\s+)['"]?${lib.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}(?:['"/]|\\s|;|$)`, 'm'), tech]);
+const techsOf = (text) => [...new Set(LIB_RE.filter(([re]) => re.test(text)).map(([, tech]) => tech))];
+
+// what carries an order's words without being where it is done: translations, lockfiles, generated maps
+const NOT_CODE = /(^|\/)(locales?|i18n|translations?|lang)\/|(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|.*\.min\.(js|css)|.*\.map)$/i;
+// each file's words, kept with the file (filesOf caches the files for a minute)
+const fileWords = new WeakMap();
+function wordsOfFile(f) {
+  let w = fileWords.get(f);
+  if (!w) {
+    const parts = f.rel.split(/[\\/]/);
+    w = { base: new Set(idWords(parts.at(-1).replace(/\.[^.]+$/, ''))), dirs: new Set(parts.slice(0, -1).flatMap(idWords)), body: new Set(idWords(f.text.slice(0, 60_000))) };
+    fileWords.set(f, w);
+  }
+  return w;
+}
+
+/**
+ * Where an order lands in the code of each repository, by its words (no model): for each repo
+ * { id, files: [{ rel, terms, techs }], terms (the order's words found), components (their names), techs,
+ * strong (a file that carries the order: two of its words, one in its name or folder; or in its name, a word
+ * few repos have in their paths) }. `repos`: [{ id, path, components: [{ name, path }] }]. A repo where none of the words shows is left out.
+ */
+export function codeFootprint(text, repos = [], { maxFiles = 6 } = {}) {
+  const terms = orderTerms(text);
+  if (!terms.length) return [];
+  const need = Math.min(2, terms.length);
+  const filesBy = new Map(repos.map((r) => [r, r?.path ? filesOf(r.path).filter((f) => !NOT_CODE.test(f.rel)) : []]));
+  // a word in the paths of few repos says where it is (coupon: the one with CouponField.vue); one in the
+  // paths of most of them (user) says nothing by itself
+  const inPaths = (t) => repos.filter((r) => filesBy.get(r).some((f) => { const w = wordsOfFile(f); return t.alts.some((a) => w.base.has(a) || w.dirs.has(a)); })).length;
+  const rare = new Set(terms.filter((t) => inPaths(t) <= Math.max(1, Math.floor(repos.length / 2))).map((t) => t.word));
+  const out = [];
+  for (const repo of repos) {
+    const files = filesBy.get(repo);
+    if (!files.length) continue;
+    // a word in the body of most files says nothing there (the repo is about it): only its paths count
+    const common = new Set(terms.filter((t) => files.filter((f) => t.alts.some((a) => wordsOfFile(f).body.has(a))).length > Math.max(8, files.length * 0.4)).map((t) => t.word));
+    const hits = [];
+    for (const f of files) {
+      const w = wordsOfFile(f);
+      let score = 0;
+      const found = [];
+      let inPath = false, named = false;
+      for (const t of terms) {
+        const has = (set) => t.alts.some((a) => set.has(a));
+        if (has(w.base)) { score += 3; inPath = true; if (rare.has(t.word)) named = true; } else if (has(w.dirs)) { score += 2; inPath = true; } else if (!common.has(t.word) && has(w.body)) score += 1; else continue;
+        found.push(t.word);
+      }
+      if (found.length && (inPath || found.length >= need)) hits.push({ f, score, found, inPath, named });
+    }
+    if (!hits.length) continue;
+    // the code before its tests (they come with it), then the shorter path
+    const isTest = (rel) => /(^|\/)(tests?|__tests__|spec)\/|\.(test|spec)\.[^.]+$/.test(rel);
+    hits.sort((a, b) => b.score - a.score || isTest(a.f.rel) - isTest(b.f.rel) || a.f.rel.length - b.f.rel.length);
+    const top = hits.slice(0, maxFiles).map((h) => ({ rel: h.f.rel, terms: h.found, techs: techsOf(h.f.text) }));
+    const inside = (rel, dir) => dir && (rel === dir || rel.startsWith(`${dir.replace(/\/$/, '')}/`));
+    const components = (repo.components || []).filter((c) => top.some((h) => inside(h.rel, c.path))).map((c) => c.name);
+    out.push({
+      id: repo.id, files: top, components,
+      terms: [...new Set(hits.flatMap((h) => h.found))],
+      techs: [...new Set(top.flatMap((h) => h.techs))],
+      strong: hits.some((h) => (h.inPath && h.found.length >= need) || h.named),
+    });
+  }
+  return out;
 }

@@ -74,8 +74,9 @@ export function briefProblem(opts, text) {
 }
 
 /** The WebSocket message that fires the brief. */
-export function briefMessage(opts, text, from) {
-  return { type: 'run', target: opts.target.id, entry: opts.entry?.id || 'prompt', session: opts.session?.session ?? null, text: String(text).trim(), from, profile: opts.profile?.id || 'none' };
+export function briefMessage(opts, text, from, level = null) {
+  // level: the flow's level you picked (flow.js); without it, the server takes the one its words suggest
+  return { type: 'run', target: opts.target.id, entry: opts.entry?.id || 'prompt', session: opts.session?.session ?? null, text: String(text).trim(), from, profile: opts.profile?.id || 'none', ...(level ? { level } : {}) };
 }
 
 export const targetLabel = (t) => (t?.system ? `🧩 ${t.name} · ${t.order.join(' → ')}` : t

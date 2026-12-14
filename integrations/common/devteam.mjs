@@ -564,10 +564,11 @@ export function agentCommand(harness, inv, { bin, args } = {}) {
  *   pi       -p --fork <session> --no-session --tools read,grep,find,ls …
  *   codex    exec --sandbox read-only --skip-git-repo-check …   (no fork: the context goes in the text)
  */
-export function askCommand(harness, { question, session, bin, model } = {}) {
+export function askCommand(harness, { question, session, bin, model, exe: found } = {}) {
   const h = harnessId(harness);
   if (!h) return { error: `no sé preguntarle a "${harness}"`, code: 'unknown', bin: harness };
-  const exe = which(expandHome(bin || (h === 'claude-code' ? process.env.DEV_TEAM_OFFICE_CLAUDE_BIN : '') || HARNESSES[h].bin));
+  // `found`: the executable the caller already resolved (Launchers looks it up once, with its own `find`)
+  const exe = found || which(expandHome(bin || (h === 'claude-code' ? process.env.DEV_TEAM_OFFICE_CLAUDE_BIN : '') || HARNESSES[h].bin));
   if (!exe) return { error: `no encuentro "${bin || HARNESSES[h].bin}" en el PATH`, code: 'missing', bin: bin || HARNESSES[h].bin };
   const q = String(question || '');
   const sid = session && /^[\w.:-]{4,200}$/.test(String(session)) ? String(session) : null;

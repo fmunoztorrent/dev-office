@@ -9,7 +9,7 @@ const COLS = ['pending', 'in_progress', 'completed'];
 const TILT = [-2.2, 1.4, -0.8, 2, -1.6, 0.6, 1.8, -2.6]; // each post-it a little crooked, always the same
 
 /**
- * @param getBoard   () => { title, todos: [{ content, status, activeForm? }] } (the simulation's board)
+ * @param getBoard   () => { title, level?, todos: [{ content, status, activeForm? }] } (the simulation's board)
  * @param boardRect  () => the whiteboard's rectangle on the page (DOMRect-like) or null: it grows from there
  * @param onBrief    () => opens the new brief dialog
  */
@@ -52,10 +52,13 @@ export function createBoardView({ getBoard = () => ({ todos: [] }), boardRect = 
   function render() {
     const board = getBoard() || { todos: [] };
     const todos = board.todos || [];
-    const key = JSON.stringify([board.title, todos]);
+    const key = JSON.stringify([board.title, board.level, todos]);
     if (key === shown) return;
     shown = key;
     $('bv-title').textContent = board.title ? t('scene.taskTitle', { title: board.title }) : t('board.untitled');
+    $('bv-level').hidden = !board.level;
+    $('bv-level').className = `flow-chip ${board.level || ''}`;
+    $('bv-level').textContent = board.level ? t('flow.chip', { level: t(`flow.level.${board.level}`) }) : '';
     const done = todos.filter((x) => x.status === 'completed').length;
     $('bv-progress').textContent = todos.length ? t('board.progress', { done, total: todos.length }) : '';
     $('bv-empty').hidden = todos.length > 0;

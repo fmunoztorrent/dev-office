@@ -2233,7 +2233,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     get fatigue() { return fatigue; },
     setBoard(session) {
       if (session && 'turn' in session) { turn = session.turn; turnPhase = session.phase; } // the server rules
-      board = session ? { title: session.title, todos: session.todos || [], status: session.status, source: session.source } : { title: '', todos: [] };
+      board = session ? { title: session.title, todos: session.todos || [], status: session.status, source: session.source, level: session.level || null } : { title: '', todos: [] };
       if (board.title) memory.task = board.title;
     },
     reset() {

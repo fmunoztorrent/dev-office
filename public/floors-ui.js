@@ -10,6 +10,7 @@
 // back over WebSocket and they redraw.
 
 import { t } from './i18n.js';
+import { netError } from './net.js';
 import { renderMarkdown } from './markdown.js';
 import { renderImpact, impactQuestions } from './impact-ui.js';
 
@@ -28,7 +29,7 @@ function el(tag, attrs = {}, ...children) {
 }
 const api = (path, body, method = body === undefined ? 'GET' : 'POST') =>
   fetch(path, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
-    .then((r) => r.json()).catch((err) => ({ ok: false, error: err.message }));
+    .then((r) => r.json()).catch((err) => ({ ok: false, error: netError(err) }));
 /** The registered agents of every office (the projects), grouped by office. */
 async function projectsByOffice(offices) {
   const all = ((await api('/v1/agents')).agents || []).filter((a) => a.registered);

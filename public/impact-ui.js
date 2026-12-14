@@ -86,6 +86,7 @@ function describe(n, map, { title }) {
       d.location ? row(`${U('where')}:`, d.location) : null,
       users ? row(`${U('usedBy')}:`, users) : null,
       d.how ? row(`🧠 ${U('how')}:`, d.how) : null,
+      d.impacted === 'code' && d.via ? row(`🔎 ${U('files')}:`, d.via) : null,
       d.said ? row('«', d.said, '»') : null,
     ].filter(Boolean);
   }
@@ -97,6 +98,7 @@ function describe(n, map, { title }) {
   if (p.how) out.push(row(`🧠 ${U('how')}:`, p.how));
   const comps = (p.components || []).filter((c) => c.impacted).map((c) => c.name);
   if (comps.length) out.push(row(`🧩 ${U('components')}:`, comps.join(', ')));
+  if (p.code?.files?.length) out.push(row(`🔎 ${U('files')}:`, p.code.files.slice(0, 5).map((f) => f.rel).join(', ')));
   const res = (map.resources || []).filter((r) => !r.techOnly && r.projects?.some((x) => x.id === p.id));
   if (res.length) out.push(row(`🗄 ${U('infra')}:`, res.map((r) => `${RESOURCE_ICON[r.kind] || ''} ${r.name} (${t(`infra.how.${r.projects.find((x) => x.id === p.id)?.how || 'uses'}`)})${r.state === 'planned' ? ` · ${t('infra.planned')}` : ''}`).join(', ')));
   const stack = (p.infra || []).filter((x) => !x.name).map((x) => x.tech);

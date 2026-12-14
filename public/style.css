@@ -1218,6 +1218,22 @@ ol.arch-list { list-style: decimal; padding-left: 20px; }
   .e2e-mini-screen, .e2e-mini-now { display: none; }
 }
 
+/* a skill's instructions: a modal */
+.skill-modal { width: min(720px, calc(100vw - 32px)); }
+.skill-body { display: grid; gap: 8px; max-height: 70vh; overflow: auto; }
+.skill-where { color: #6b4d00; word-break: break-all; }
+.skill-read { font: 14px/1.55 "Space Grotesk", sans-serif; background: #fff; padding: 10px 16px; box-shadow: 0 0 0 1px #d6cdb4; }
+.skill-read h1, .skill-read h2, .skill-read h3 { margin: 12px 0 4px; font: 600 15px "Space Grotesk", sans-serif; text-transform: none; letter-spacing: 0; }
+.skill-read p { margin: 0 0 8px; }
+.skill-read ul, .skill-read ol { margin: 0 0 8px; padding-left: 20px; }
+.skill-read code { font: 12px ui-monospace, monospace; background: #ece7da; padding: 1px 4px; }
+.skill-read pre { background: #2b2d42; color: #e8e9f1; padding: 8px; overflow: auto; }
+.skill-read table { border-collapse: collapse; margin: 0 0 8px; }
+.skill-read th, .skill-read td { border: 1px solid #d6cdb4; padding: 3px 8px; text-align: left; }
+.skill-body .quiet { margin: 0; color: #5c4630; }
+.skill-body .bad { color: #b3261e; }
+.sheet-skill { padding: 0 12px 8px; }
+.phone-skill { justify-self: start; }
 /* the expert phone: a card per expert with their quick actions and a free request */
 .phone { width: min(560px, calc(100vw - 32px)); }
 .phone-list { display: grid; gap: 12px; max-height: 62vh; overflow: auto; }
@@ -1855,3 +1871,11 @@ canvas#office.hot, .screen :is(.hud-btn, .office-pick, .svc-chip, .ask-chip, .ct
 .dock-tip:not([hidden]) { animation: g-tip-in .12s steps(3); }
 @keyframes g-tip-in { from { opacity: 0; transform: translateX(-50%) translateY(4px); } }
 @media (prefers-reduced-motion: reduce) { .dock-tip:not([hidden]) { animation: none; } }
+
+/* ---------- 🧭 the development flow's level (flow.js): on the whiteboard and in the brief ---------- */
+.flow-chip { display: inline-block; margin-left: 8px; padding: 1px 8px; font: 16px/1.3 var(--font-pixel, "VT323", monospace); color: var(--g-ink, #1b1c2a); background: #cfe8d0; box-shadow: 0 0 0 2px var(--g-ink, #1b1c2a); vertical-align: middle; }
+.flow-chip.substantial { background: #ffe08a; }
+.flow-chip.critical { background: #ffb3b3; }
+.flow-note { padding-left: 8px; box-shadow: inset 3px 0 0 #7cc47f; }
+.flow-note.substantial { box-shadow: inset 3px 0 0 #e9c46a; }
+.flow-note.critical { box-shadow: inset 3px 0 0 #e76f51; }

@@ -25,6 +25,7 @@ import { parsePlace } from './sky.js';
 import { MODEL_ROLES, PROFILE_HARNESSES } from './models.js';
 import { tildeHome as tilde, artifactFolder } from './targets.js';
 import { createArchitecture } from './architecture-ui.js';
+import { openSkill } from './skill-ui.js';
 import { SETTINGS_GROUPS, SETTINGS_SECTIONS } from './settings-sections.js';
 import { RESOURCE_ICON as RICON, RESOURCE_KINDS as RKINDS, RESOURCE_LINKS as RHOWS, KIND_ICON } from './impact.js';
 
@@ -1021,8 +1022,50 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
       el('div', { class: 's-row' },
         el('button', { type: 'button', class: 'btn', onclick: () => newRepo() }, `＋ ${A('addOne')}`),
         el('button', { type: 'button', class: 'btn ghost', onclick: () => openRepoPicker() }, A('addExisting'))),
+      el('div', { id: 's-launchers', class: 's-launchers' }),
       el('div', { id: 's-agent-list', class: 's-repos' }));
     renderList();
+    loadLaunchers();
+  }
+
+  // The agents this machine can run (installed CLIs and their models), and a box to relay an instruction to
+  // the one you pick, with the model you pick (POST /v1/instructions).
+  async function loadLaunchers() {
+    const r = await api('GET', '/v1/launchers');
+    if (r.ok) { st.launchers = r.launchers; renderLaunchers(); }
+  }
+
+  function renderLaunchers() {
+    const box = $('s-launchers');
+    if (!box) return;
+    const all = st.launchers || [];
+    const ready = all.filter((a) => a.available);
+    const L = st.relay ||= { agent: '', model: '', text: '' };
+    if (!ready.some((a) => a.id === L.agent)) L.agent = ready[0]?.id || '';
+    const me = ready.find((a) => a.id === L.agent);
+    const model = el('input', { type: 'text', class: 's-input', list: 's-relay-models', placeholder: A('relayModelOwn'), value: L.model, 'aria-label': A('relayModel'), oninput: (e) => { L.model = e.target.value; } });
+    const text = el('textarea', { class: 's-input', rows: 3, placeholder: A('relayText'), 'aria-label': A('relayText'), oninput: (e) => { L.text = e.target.value; } }, L.text);
+    const send = async () => {
+      if (!L.text.trim()) return msg(A('relayEmpty'));
+      const r = await api('POST', '/v1/instructions', { text: L.text, agent: L.agent, ...(L.model.trim() ? { model: L.model.trim() } : {}) });
+      if (!r.ok) return msg(r.error);
+      L.text = '';
+      msg(A('relaySent', { agent: HARNESS_NAME[r.agent] || r.agent }), true);
+      renderLaunchers();
+    };
+    put(box,
+      el('h3', { class: 'cfg-sub' }, A('agentsTitle')),
+      el('p', { class: 'hint' }, A('agentsHint')),
+      el('div', { class: 's-row' }, all.map((a) => el('span', { class: a.available ? 's-ok' : 's-bad', title: a.available ? a.path : A('cliMissing', { agent: a.name }) },
+        `${a.available ? '●' : '○'} ${a.name}${a.available && a.models.length ? ` · ${A('modelsN', { n: a.models.length })}` : ''}`))),
+      ready.length ? [
+        el('div', { class: 's-row' },
+          el('select', { class: 's-input', 'aria-label': A('relayAgent'), onchange: (e) => { L.agent = e.target.value; L.model = ''; renderLaunchers(); } },
+            ready.map((a) => el('option', { value: a.id, selected: a.id === L.agent }, a.name))),
+          model,
+          el('datalist', { id: 's-relay-models' }, (me?.models || []).map((m) => el('option', { value: m.id })))),
+        text,
+        el('div', { class: 's-row' }, el('button', { type: 'button', class: 'btn', onclick: send }, `✉ ${A('relaySend')}`))] : el('p', { class: 'cfg-empty' }, A('noAgents')));
   }
 
   function renderList() {
@@ -1434,6 +1477,7 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
         el('div', { class: 's-actions' },
           el('div', { class: 's-row' },
             el('span', { class: 'hint' }, XK('actionsHint')),
+            el('button', { type: 'button', class: 's-mini', onclick: () => (String(x.skill || '').trim() ? openSkill(String(x.skill).trim()) : msg(XK('skillFirst'))) }, XK('skillView')),
             el('button', { type: 'button', class: 's-mini', onclick: suggest }, XK('actionSuggest')),
             el('button', { type: 'button', class: 's-mini', onclick: () => { x.actions.push({ label: '', prompt: '' }); x.dirty = true; renderExperts(); } }, XK('actionAdd'))),
           x.actions.map((a) => el('div', { class: 's-action' },
