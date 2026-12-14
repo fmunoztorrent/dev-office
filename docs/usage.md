@@ -173,6 +173,9 @@ It is Claude Code's `/btw` brought to every harness: the session that worked mos
 | `dev-team-office join [path] [--agent <cli>] [--office <office>] [--team <pack>\|--no-team] [--open]` | Adds a project to the game and completes its team with the office's (see above) |
 | `dev-team-office agents` · `agents add` · `agents set` · `agents rm` | The repositories: each with its agent, its department and its instructions |
 | `dev-team-office offices` · `offices add` · `offices set` · `offices rm` | The departments (also `departments`); `--kind research \| marketing` gives one its kit ([R&D and marketing](company.md#departments-that-are-not-software-rd-and-marketing)) |
+| `dev-team-office youtube [login \| logout \| playlists \| videos <playlist> \| import <url>]` | YouTube for the archive: your account (`login` opens Google's sign-in), your playlists, a playlist's videos with their captions, and their transcripts into the archive ([more](company.md#youtube-transcripts-into-the-archive-and-the-articles-rd-writes-from-them)) |
+| `dev-team-office archive import <file or URL>` · `archive article <playlist URL> ["<direction>"]` | A document into the archive (a YouTube URL: its transcripts) · asks R&D for an article from a playlist's transcripts |
+| `dev-team-office spend [--days 30]` | What the paid tools spent, by kind, tool and department |
 | `dev-team-office architecture [--json]` | The company's architecture as an outline (also `map`): departments, repositories, projects, infrastructure and the review. The same one agents read with `get_architecture` |
 | `dev-team-office task` · `tasks` · `prompt` | Send work and see how it is going |
 | `dev-team-office pane … -- <command>` | Inside herdr: an activity in another pane |

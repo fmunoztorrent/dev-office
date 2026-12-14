@@ -21,8 +21,11 @@ export function toolAllows(tools) {
   for (const tool of Object.values(tools || {})) {
     if (!tool) continue;
     if (tool.via === 'cli') {
-      const exe = tool.command.trim().split(/\s+/)[0];
-      if (exe && /^[\w./~-]+$/.test(exe)) out.add(`Bash(${exe}:*)`);
+      // every program of the command (a chain like `yt-dlp … && whisper …` needs each one)
+      for (const part of tool.command.split(/&&|\|\||[;|]/)) {
+        const exe = part.trim().split(/\s+/)[0];
+        if (exe && /^[\w./~-]+$/.test(exe)) out.add(`Bash(${exe}:*)`);
+      }
     } else if (tool.via === 'http') ['Bash(curl:*)', 'Bash(base64:*)', 'Bash(jq:*)'].forEach((x) => out.add(x));
     else out.add(`mcp__${tool.name}`);
   }
@@ -67,7 +70,7 @@ export function applyTools({ store, office = null }) {
     if (office && o.id !== (office.id || office)) continue;
     if (!kinds.has(o.kind)) continue;
     const mine = Object.fromEntries(Object.entries(tools).filter(([cap]) => CAPABILITIES[cap].kinds.includes(o.kind)));
-    const text = toolsFile(o.kind, mine);
+    const text = toolsFile(o.kind, mine, { ask: store.getPrefs().spend?.ask !== false });
     for (const a of store.listAgents().filter((x) => x.office === o.id)) {
       if (!a.path || !fs.existsSync(a.path)) continue;
       const file = path.join(a.path, 'TOOLS.md');

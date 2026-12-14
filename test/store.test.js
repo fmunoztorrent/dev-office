@@ -77,7 +77,7 @@ test('en disco: permisos 0600, migraciones y lo que había en config.json', () =
     assert.equal(store.listAgents().length, 1);
     store.close();
     const db = new DatabaseSync(file);
-    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 17);
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 18);
     db.close();
     assert.ok(fs.existsSync(legacy)); // the old config.json is not deleted
   } finally {
@@ -113,7 +113,7 @@ test('migración 3: una base de la versión 2 conserva sus agentes, admite Codex
     assert.deepEqual(store.listAsks({ office: 'main' }), []);
   } finally { store.close(); }
   const db = new DatabaseSync(file);
-  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 17);
+  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 18);
   db.close();
 });
 
@@ -153,4 +153,32 @@ test('los personajes retirados (PO, analista, tech lead, diseñadora) no pisan a
   assert.equal(again.getExpert('x').look.personality, undefined);
   again.db.close();
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('una base que migró otra rama: se niega al abrirla si le falta algo, y la migración de spend se puede repetir', () => {
+  const dir = tmp();
+  const file = path.join(dir, 'office.db');
+  openStore(file).close();
+  const at = (sql) => { const db = new DatabaseSync(file); db.exec(sql); db.close(); };
+  const version = () => { const db = new DatabaseSync(file); const v = db.prepare('PRAGMA user_version').get().user_version; db.close(); return v; };
+  const top = version();
+
+  // another branch's migration N already made `spend` (here: the counter one behind): it runs again untouched
+  at(`INSERT INTO spend (at, kind) VALUES (1, 'image'); PRAGMA user_version = ${top - 1}`);
+  let store = openStore(file);
+  assert.equal(store.listSpend({ since: 0 }).entries.length, 1, 'spend kept what it had');
+  store.close();
+  assert.equal(version(), top);
+
+  // a newer or other branch's database with all this code needs (and more): it opens
+  at(`CREATE TABLE from_the_future (id TEXT); PRAGMA user_version = ${top + 1}`);
+  openStore(file).close();
+
+  // the counter says up to date, but its migration N was another one's: a table is missing → a clear error
+  at('DROP TABLE spend');
+  assert.throws(() => openStore(file), (err) => /spend/.test(err.message) && err.message.includes(file) && /DEV_TEAM_OFFICE_DB/.test(err.message));
+  // …and a missing column too
+  at(`CREATE TABLE spend (id INTEGER PRIMARY KEY, at INTEGER, kind TEXT)`);
+  assert.throws(() => openStore(file), /spend\.tool/);
+  assert.equal(version(), top + 1, 'refusing it changes nothing in the database');
 });

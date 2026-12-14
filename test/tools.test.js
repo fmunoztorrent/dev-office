@@ -18,7 +18,7 @@ const tmp = () => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir
 after(() => { for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }); });
 
 test('una herramienta es un preset, ninguna, o la tuya por CLI, REST o MCP; las claves sólo como variables de entorno', () => {
-  assert.deepEqual(CAPABILITY_IDS, ['image', 'publish']);
+  assert.deepEqual(CAPABILITY_IDS, ['image', 'publish', 'transcribe']);
   for (const [cap, presets] of Object.entries(PRESETS)) {
     for (const id of Object.keys(presets)) {
       const r = cleanTool(cap, id);
@@ -66,7 +66,9 @@ test('lo que lee el agente (TOOLS.md): cómo llamar cada una, o que no hay y se 
   assert.ok(file.startsWith(TOOLS_MARK));
   assert.match(file, /## Image[\s\S]*## Publish/);
   assert.equal(toolsFile('dev', {}), null, 'software no usa estas herramientas');
-  assert.equal(toolsFile('research', {}), null);
+  // R&D has one: transcribing the videos without captions
+  assert.match(toolsFile('research', {}), /## Transcribe[\s\S]*Not configured/);
+  assert.doesNotMatch(toolsFile('research', {}), /## Image/);
   assert.deepEqual(toolConnector(cleanTool('publish', 'buffer').tool), { kind: 'connector', name: 'buffer', config: { url: BUFFER_MCP } });
   assert.equal(toolConnector(cleanTool('image', 'antigravity').tool), null);
   assert.deepEqual(toolAllows({ image: cleanTool('image', 'antigravity').tool, publish: cleanTool('publish', 'buffer').tool }).slice(0, 2), ['Bash(agy:*)', 'mcp__buffer']);
@@ -132,4 +134,52 @@ test('la CLI: config tools.image con un preset, con su JSON, o off; y escribe la
   assert.equal(cli('config', 'tools.image', 'nada').status, 1);
   assert.equal(cli('config', 'tools.image', 'off').stdout.trim(), 'tools.image = off');
   assert.match(fs.readFileSync(path.join(dept, 'TOOLS.md'), 'utf8'), /## Image[^\n]*\n\nNot configured/);
+});
+
+test('transcribir (I+D): sus presets, lo que cuesta, y preguntar antes de gastar mientras ⚙ › Gastos lo pida', () => {
+  const whisper = cleanTool('transcribe', 'whisper').tool;
+  const openai = cleanTool('transcribe', 'openai').tool;
+  assert.deepEqual([whisper.via, whisper.paid, openai.via, openai.paid], ['cli', false, 'cli', true]);
+  assert.match(openai.cost, /USD per minute/);
+  // one written by hand costs money unless you say not, and keeps what it costs in words
+  const mine = cleanTool('transcribe', { via: 'cli', command: 'my-stt {url}', cost: '1 USD per hour' }).tool;
+  assert.deepEqual([mine.paid, mine.cost], [true, '1 USD per hour']);
+  assert.equal(cleanTool('transcribe', { via: 'cli', command: 'x', paid: false }).tool.paid, false);
+  // TOOLS.md: its command, where the text goes (the archive), and the go-ahead before spending
+  const asked = howTo('transcribe', openai, { ask: true });
+  assert.match(asked, /yt-dlp[\s\S]*api\.openai\.com\/v1\/audio\/transcriptions/);
+  assert.match(asked, /save_knowledge`: kind `doc`[\s\S]*`origin` its URL/);
+  assert.match(asked, /It costs money: 0\.003 USD per minute/);
+  assert.match(asked, /Before using it, ask the user[\s\S]*wait for their go-ahead/);
+  assert.match(asked, /report_spend/);
+  const free = howTo('transcribe', cleanTool('transcribe', { via: 'cli', command: 'x', paid: false }).tool, { ask: true });
+  assert.doesNotMatch(free, /ask the user|report_spend/, 'una gratis no pregunta');
+  const noAsk = howTo('transcribe', openai, { ask: false });
+  assert.doesNotMatch(noAsk, /Before using it, ask/);
+  assert.match(noAsk, /does not want to be asked/);
+  // the image presets say whether they cost too
+  assert.equal(cleanTool('image', 'antigravity').tool.paid, false);
+  assert.equal(cleanTool('image', 'openai').tool.paid, true);
+  // a chained command needs each of its programs
+  assert.deepEqual(toolAllows({ transcribe: whisper }).slice(0, 3), ['Bash(mkdir:*)', 'Bash(yt-dlp:*)', 'Bash(whisper:*)']);
+  assert.ok(toolAllows({ transcribe: openai }).includes('Bash(curl:*)'));
+});
+
+test('en la carpeta de I+D: TOOLS.md con la de transcribir, y se reescribe al apagar «preguntar antes de gastar»', () => {
+  const store = openStore(':memory:');
+  const dir = tmp();
+  try {
+    store.createOffice({ name: 'I+D', kind: 'research' });
+    const archive = new Archive({ store, registry: { agents: () => store.listAgents() } });
+    assert.ok(setupDepartment({ store, archive, office: 'i-d', dir, bin: path.join(dir, 'no-claude') }).ok);
+    assert.ok(store.setPrefs({ tools: { transcribe: 'openai' } }).ok);
+    applyTools({ store });
+    const file = () => fs.readFileSync(path.join(dir, 'TOOLS.md'), 'utf8');
+    assert.match(file(), /Before using it, ask the user/);
+    assert.ok(JSON.parse(fs.readFileSync(path.join(dir, '.claude', 'settings.json'), 'utf8')).permissions.allow.includes('Bash(yt-dlp:*)'));
+    assert.ok(store.setPrefs({ spend: { ask: false } }).ok);
+    applyTools({ store });
+    assert.match(file(), /does not want to be asked/);
+    assert.equal(store.setPrefs({ spend: { ask: 'maybe' } }).ok, false);
+  } finally { store.close(); }
 });

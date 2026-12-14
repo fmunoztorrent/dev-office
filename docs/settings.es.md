@@ -21,7 +21,9 @@ Todo lo que configuras en la oficina vive en un solo lugar: el **área de ajuste
 | | **Repositorios** | Una fila liviana por repositorio, agrupados por área y proyecto, con ✉ prompt, 🗺 mapa, ✎ editar y 🗑. Agregar o editar uno abre su ventana: su ruta completa (el harness que trae se detecta mientras escribes), su nombre, **su proyecto (siempre se pregunta)**, su agente, su tipo, sus indicaciones, qué usa de otros repositorios y, en Avanzado, su ejecutable y argumentos. ⌕ **Elegir uno conocido** lista las sesiones abiertas que nadie registró |
 | | **Mapa** | El [mapa de la arquitectura](company.es.md#el-mapa-de-la-arquitectura): áreas, proyectos, repositorios e infraestructura; relacionar repositorios (🔗), 🔍 explorar sus relaciones en el código, y su revisión |
 | | **Infraestructura** | Los recursos declarados con quién usa cada uno y cómo (vincular y desvincular ahí mismo), lo que nombran los repositorios y nadie declaró todavía (**Declarar**), el stack de cada repositorio (haz clic en uno: para qué, dónde y cómo, desde el código), y el formulario |
-| | **Herramientas** | Con qué hace marketing sus imágenes y con qué publica: para **🎨 Imágenes** y **📣 Publicar**, un preset (Antigravity · Nano Banana, ComfyUI, OpenAI Images, Gemini, Buffer), ninguna, o una tuya: un comando (CLI), una llamada REST (las claves como `${VARIABLE}`) o un servidor MCP. Muestra lo que va a leer el agente. La oficina lo escribe en la carpeta de cada departamento de marketing (`TOOLS.md`, el servidor MCP y los permisos) y nunca lo corre. [Más](company.es.md#las-herramientas-un-comando-una-api-rest-o-un-servidor-mcp) |
+| | **Herramientas** | Con qué hace marketing sus imágenes y con qué publica, y con qué transcribe I+D los videos sin subtítulos (**🎙 Transcribir**: Whisper u OpenAI): para **🎨 Imágenes** y **📣 Publicar**, un preset (Antigravity · Nano Banana, ComfyUI, OpenAI Images, Gemini, Buffer), ninguna, o una tuya: un comando (CLI), una llamada REST (las claves como `${VARIABLE}`) o un servidor MCP. Muestra lo que va a leer el agente. La oficina lo escribe en la carpeta de cada departamento de marketing (`TOOLS.md`, el servidor MCP y los permisos) y nunca lo corre. [Más](company.es.md#las-herramientas-un-comando-una-api-rest-o-un-servidor-mcp) |
+| | **Gastos** | Lo que costaron las herramientas pagadas: el total de un período (7, 30 o 90 días), por tipo, por herramienta y por departamento, y los últimos usos, como los informan los agentes (y el modelo de la propia oficina, en tokens). Y **Preguntarme antes de gastar** (marcado por defecto): los agentes te preguntan, con el precio, antes de una herramienta pagada. [Más](company.es.md#gastos-lo-que-cuestan-las-herramientas-pagadas-y-preguntar-antes-de-gastar) |
+| | **YouTube** | Tu cuenta de YouTube (🔑 iniciar sesión con Google, desconectar), la app OAuth (la ruta del JSON de Google, o el entorno) y la dirección a la que Google te devuelve. [Más](company.es.md#youtube-las-transcripciones-al-archivo-y-los-artículos-que-escribe-id-con-ellas) |
 | Los agentes | **Autonomía** | Si el manager revisa cada encargo antes de que pase a trabajo, y si los agentes trabajan hasta el final sin detenerse a preguntar. Cada proyecto puede tener su propio nivel (⚙ › Empresa) |
 | | **Contexto** | La autocompactación: encendida o apagada, y el tope (en miles de tokens, o una parte de la ventana; 400k tokens por defecto) |
 | | **Modelos** | Los perfiles de modelos: qué modelo usa cada rol, para qué harnesses, y el perfil por defecto |
@@ -57,7 +59,9 @@ Todo lo que configuras en la oficina vive en un solo lugar: el **área de ajuste
 | `narrator.provider` · `.harness` · `.model` · `.url` · `.timeout` | lo mismo, para el narrador (el modelo rápido de las frases cortas; `claude-haiku-5-5` por defecto con `anthropic`) |
 | `curation.enabled` · `curation.interval` · `curation.useModel` · `curation.minGaps` | `on`\|`off`: el loop de conocimiento · minutos entre miradas (5–1440; 30 por defecto) · el modelo también propone (`on`\|`off`) · un vacío debe repetirse estas veces antes de proponerlo (1–100; 2 por defecto) |
 | `herdr.launch` · `herdr.subagents` · `herdr.direction` · `herdr.startAgent` | `on`\|`off` · `on`\|`off` · `right`\|`down` · `auto`\|`none`\|el id de un repositorio |
-| `tools.image` · `tools.publish` | un preset (`antigravity`\|`comfyui`\|`openai`\|`gemini` · `buffer`), `off`, o la herramienta como JSON (`{"via":"http","url":…}`) |
+| `tools.image` · `tools.publish` · `tools.transcribe` | un preset (`antigravity`\|`comfyui`\|`openai`\|`gemini` · `buffer` · `whisper`\|`openai`), `off`, o la herramienta como JSON (`{"via":"http","url":…}`) |
+| `spend.ask` | `on`\|`off`: los agentes preguntan antes de usar una herramienta pagada |
+| `youtube.clientFile` | la ruta del JSON del cliente OAuth de Google (`-` la vacía) |
 
 `dev-team-office departments`, `agents`, `character`, `architecture` y `settings export|import` cubren el resto. Todos los comandos: [la CLI completa](usage.es.md#la-cli-completa).
 
@@ -74,6 +78,8 @@ Todo lo de arriba se guarda en la base. Estas se leen del entorno, al partir la 
 | `DEV_TEAM_OFFICE_WEATHER=off` · `DEV_TEAM_OFFICE_LOCATION` | Sin clima real (ni la búsqueda de ciudades) · la ciudad o `lat,lon` del clima cuando ⚙ no pone una (si no, la ciudad de la zona) |
 | `DEV_TEAM_OFFICE_MODEL_KEY` | La clave del modelo de ⚙ › Inteligencia (o `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`) |
 | `DEV_TEAM_OFFICE_EMBED_KEY` | La clave de la búsqueda por significado con OpenAI (o `OPENAI_API_KEY`) |
+| `DEV_TEAM_OFFICE_GOOGLE_CLIENT_FILE` · `DEV_TEAM_OFFICE_GOOGLE_CLIENT_ID` · `_SECRET` | La app OAuth de tu cuenta de YouTube (el JSON de Google, o su id y su secreto; también `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`) |
+| `DEV_TEAM_OFFICE_YOUTUBE_KEY` | Una API key para leer playlists públicas sin iniciar sesión (o `YOUTUBE_API_KEY`) |
 | `DEV_TEAM_OFFICE_CLAUDE_BIN` | Qué `claude` lanza la oficina |
 | `DEV_TEAM_OFFICE_URL` · `DEV_TEAM_OFFICE_OFFICE` | Para una integración o un comando: la dirección de la oficina, y el departamento al que van sus eventos |
 | `DEV_TEAM_OFFICE_AUTOSTART=0` | La extensión de Pi no levanta la oficina al abrir una sesión (sólo `/office`) |
@@ -94,6 +100,7 @@ Todo se guarda en una base **SQLite** (también desde la CLI: `dev-team-office c
 - `projects`: las indicaciones de la carpeta de cada proyecto;
 - `components`: los componentes declarados de cada repositorio;
 - `settings`: los ajustes generales (`prefs`: idioma, estilo, zona horaria y ciudad, clima, vista, perfiles de modelos, autonomía, estándares, capacidad, archivo, autocompactación, inteligencia, narrador y herdr) y los personajes de cada proyecto;
+- `spend`: cada uso de una herramienta pagada (tipo, herramienta, para qué, cantidad, precio, departamento), para ⚙ › Gastos;
 - `prompts`: el historial de lo que les mandaste y cómo terminó;
 - `asks`: las preguntas al paso (btw) y sus respuestas;
 - `directives`: las órdenes del piso de la dirección y cómo fue cada parte;

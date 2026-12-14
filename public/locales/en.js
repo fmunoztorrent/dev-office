@@ -438,7 +438,7 @@ export default {
     source: 'the company',
     err: { noFolder: 'tell it where its agent works (path)' },
     instructions: {
-      research: 'We are R&D. Our work is papers: each one answers a question the company has, with evidence (the archive, the map, the repositories we may read and the web, citing each source), and proposes concrete instructions to work better. Use the "paper" skill and save each paper in the archive (save_knowledge, kind "paper", with its proposals). We do not change code or other projects\' files.',
+      research: 'We are R&D. Our work is papers and articles. Each paper answers a question the company has, with evidence (the archive, the map, the repositories we may read and the web, citing each source), and proposes concrete instructions to work better. Use the "paper" skill and save each paper in the archive (save_knowledge, kind "paper", with its proposals). An article is for readers outside the company, written from sources in the archive (the transcripts of a YouTube playlist: import_youtube loads them): the same skill, action "Article" (save_knowledge, kind "article"). We do not change code or other projects\' files.',
       marketing: 'We are marketing and social media. We write for each network in its tone and length, and publish with the company\'s publishing tool (the "social-media" skill; TOOLS.md says which and how): to each channel\'s queue by default, right away only when the brief says so, and as a draft when it does not ask to publish. The graphic designer makes the images (the "graphic-design" skill, with the company\'s image tool) and they go to assets/images. If a tool is not configured or does not answer, we say so: we never publish or make up anything some other way.',
     },
     titles: {
@@ -464,12 +464,13 @@ export default {
         title: 'Researcher', topic: 'R&D papers',
         actions: {
           paper: { label: 'Paper on…', prompt: 'Use the paper skill ("Paper" action): a paper on ' },
+          article: { label: 'Article from a playlist…', prompt: 'Use the paper skill ("Article" action): an article from the transcripts of this YouTube playlist (load the missing ones with import_youtube): ' },
           gaps: { label: 'Paper on the gaps', prompt: 'Use the paper skill ("Gaps" action): a paper on what the agents searched in the archive and did not find (search it with search_knowledge and the minutes).' },
         },
       },
     },
   },
-  knowledgeKind: { note: 'note', decision: 'decision', doc: 'doc', term: 'term', minute: 'minutes', skill: 'skill', connector: 'connector', paper: 'paper' },
+  knowledgeKind: { note: 'note', decision: 'decision', doc: 'doc', term: 'term', minute: 'minutes', skill: 'skill', connector: 'connector', paper: 'paper', article: 'article' },
   // what the knowledge loop proposes (server/curation.js): knowledge entries, and a guideline
   suggestionKind: { note: 'note', decision: 'decision', doc: 'doc', term: 'term', guideline: 'guideline' },
   suggestionStatus: { pending: 'proposed', approved: 'saved', discarded: 'discarded' },
@@ -531,6 +532,7 @@ export default {
         saved: 'Filed: {kind} "{title}"', read: '📖 An agent looks up: "{title}"', search: '🔎 An agent searches: "{title}"',
         installed: '"{name}" installed in {n} repo(s)', generate: 'Asking an agent for a {kind}: "{text}"', removed: 'Taking "{title}" out of the archive',
         incorporated: '{n} proposal(s) of the paper "{title}" are in the instructions now',
+        youtube: '🎞 {n} transcript(s) of "{title}" filed',
       },
       who: {
         archivist: 'Archivist: I keep what the company knows and find it for the agents', skills: 'Skills: I prepare them and install them in each repository',
@@ -576,17 +578,21 @@ export default {
       paper: 'R&D: the company asks you for a paper on: {text}\n\nUse the "paper" skill if you have it. Turn it into concrete questions, answer them with evidence (the archive with search_knowledge, the map with get_architecture, the folders you may read and the web if you can, citing each source) and write the paper in Markdown: abstract, questions with what was found, recommendations and sources. Save it with the dev-team-office MCP tool save_knowledge (kind "paper", title, body, tags and proposals: the instructions you propose, each one { target: "company" | a department\'s name | a project\'s folder, text }). Do not change any file.',
       gapsTopic: 'what the agents searched in the archive and did not find',
       gapsList: 'The archive\'s gaps (the most repeated first):',
+      article: 'R&D: the company asks you for an article: {text}\n\nUse the «paper» skill, action «Article». Read each source whole (get_knowledge), merge them into ONE article organised by theme (not one video after another), cite each non-obvious claim with a link to its video and end with a «## Sources» section; do not invent anything. Save it with the dev-team-office MCP tool save_knowledge (kind "article", title, body, tags, excerpt, imagePrompt in English, and proposals: its key conclusions as instructions). Do not change files.',
+      playlist: 'The playlist: {url}. Its transcripts in the archive have the tag {tag}; load the ones missing with the MCP tool import_youtube (videos without captions: TOOLS.md › Transcribe).',
+      sources: 'The sources (in the archive):',
       doc: 'The company archive asks you for a document: {text}\n\nWrite it and save it with the dev-team-office MCP tool save_knowledge (kind "doc", title and a Markdown body). Do not change the project\'s files.',
     },
     log: {
       saved: '📚 {who} saved to the archive: {kind} "{title}"', updated: '📚 {who} updated in the archive: {kind} "{title}"',
       incorporated: '🔬 {n} proposal(s) of the paper "{title}" went into the instructions',
+      youtube: '🎞 {n} transcript(s) of "{title}" into the archive',
       installed: '📚 {kind} "{name}" installed in: {projects}', generate: '📚 The archive asked an agent for: {kind} "{text}"',
     },
     reason: { exists: 'it has its own one with that name', manual: 'it has opencode.jsonc: add it by hand', invalid: 'its config file is not valid JSON', harness: 'its agent does not support it', unknown: 'it is not registered', error: 'it could not be written' },
     action: { created: 'installed', updated: 'added', same: 'already had it' },
     ui: {
-      title: '📚 Archive', search: 'Search the archive…', all: 'All', kinds: { note: 'Notes', decision: 'Decisions', doc: 'Docs', term: 'Glossary', minute: 'Minutes', skill: 'Skills', connector: 'Connectors', paper: 'Papers' },
+      title: '📚 Archive', search: 'Search the archive…', all: 'All', kinds: { note: 'Notes', decision: 'Decisions', doc: 'Docs', term: 'Glossary', minute: 'Minutes', skill: 'Skills', connector: 'Connectors', paper: 'Papers', article: 'Articles' },
       empty: 'The archive is empty. Save what the company knows, or ask an agent for it.', none: 'Nothing matches "{q}".', pickOne: 'Pick an entry to read it.',
       new: '✚ New', ask: '✨ Ask an agent', edit: '✎ Edit', remove: '🗑 Delete', removeAsk: 'Delete "{title}" from the archive?', save: 'Save', back: '← Back',
       kind: 'Kind', name: 'Name', titleField: 'Title', descField: 'Description (what it does and when to use it)', infoField: 'What information it gives', body: 'Text (Markdown)', instructions: 'Instructions (Markdown)', setup: 'How to set it up (no secrets)',
@@ -602,6 +608,20 @@ export default {
       gapsPaper: 'R&D paper on these gaps', gapsPaperSent: 'You asked R&D: the paper reaches the archive when it is done',
       proposals: 'Proposals', proposalsHint: 'The instructions the paper proposes. Tick the ones you want and they are added to the company\'s, the department\'s or the project\'s (the paper is already in the archive: the agents find it).',
       noProposals: 'This paper proposes no instructions.', incorporate: '✔ Incorporate', pickProposals: 'Tick at least one proposal', incorporated: 'Done: {n} proposal(s) incorporated', applied: 'incorporated', toCompany: 'Company standards',
+      imagePrompt: 'Cover image', conclusions: 'Key conclusions', noConclusions: 'This article has no key conclusions.',
+      conclusionsHint: 'The lessons a reader could reuse, as instructions. Tick the ones you want and they are added to the company\'s, the department\'s or the project\'s.',
+      youtube: '🎬 YouTube',
+      yt: {
+        title: '🎬 YouTube', hint: 'The transcripts of a playlist or a video, into the archive (one document each, from its captions: free). With them, R&D writes an article.',
+        connected: 'Your YouTube account: {channel}. Your playlists are here, and any public one by its URL.', notConnected: 'Without your YouTube account, a playlist is read only with an API key; a video, always.', notConfigured: 'YouTube is not set up: a video works by its URL; for playlists, connect your account.', toSettings: '⚙ › YouTube',
+        mine: 'My playlists', pick: '— pick one —', url: 'Playlist or video (URL)', load: '▶ See videos', needUrl: 'Paste a playlist\'s or a video\'s URL',
+        all: 'All', video: 'Video', cc: 'CC', captions: 'Has captions', noCaptions: 'No captions: it needs the transcription tool (⚙ › Tools)', inArchive: 'in the archive',
+        count: '{n} video(s) · {inArchive} in the archive', noCaptionsNote: '{n} video(s) without captions ({min} min): R&D transcribes them with its tool, asking you first if it costs money.',
+        import: '📥 Load transcripts', importing: 'Loading {n} transcript(s)…', there: 'already in the archive', missing: '{title}: no captions ({min} min)',
+        imported: 'Loaded: {n} transcript(s) · {missing} without captions', pickVideos: 'Tick at least one video',
+        direction: 'Direction for the article (optional)', directionPh: 'Tone, audience, length… «For product managers, 1,500 words»',
+        article: '📰 Ask R&D for an article', asked: 'Asked of R&D: the article reaches the archive when it is done',
+      },
       gapTimes: '{n} time(s)', gapAnswer: '✍ Answer it', gapDismiss: 'Dismiss',
     },
   },
@@ -621,6 +641,7 @@ export default {
     waiting: '{agent} is asking you: {summary}', answered: '✋ answered “{answer}” in pane {pane}', cancelled: '✋ question cancelled in pane {pane}',
   },
   err: {
+    dbSchema: 'the database {file} is not from this version of the office: it lacks {missing} (the database says version {version}; this code has {code} migrations). It usually happens after switching branches or versions: use the office that made it, or open another database with DEV_TEAM_OFFICE_DB',
     toolField: 'the tool needs a valid {key}', toolCapability: 'unknown tool "{cap}": use {caps}', toolPreset: 'unknown preset "{preset}": use {presets}, off, or its definition', toolVia: 'a tool is reached by {vias}', toolSecret: 'the header {header} carries a key: write it as ${…} with an environment variable inside, never its value', toolMcp: 'an MCP server needs its URL or its command',
     skillsNoRepos: 'no registered repository was chosen to install them in',
     skillInstall: { exists: 'there is already a different skill with that name: it was left as it was', invalid: 'the skill in the file is not valid' },
@@ -647,7 +668,8 @@ export default {
     promptGone: 'that question is no longer there', promptChanged: 'the question changed on the agent’s screen: this is the one it shows now', promptOption: 'that option does not exist',
     knowledgeKind: 'unknown kind: use {kinds}', knowledgeTitle: 'give it a title (for a skill: what it does and when to use it)', knowledgeTooLong: 'the text is over {n} KB',
     deptKind: 'unknown kind of department: use {kinds}', proposals: 'each proposal needs { target, text }', proposalsMax: 'a paper proposes {n} instructions at most',
-    notPaper: 'only a paper is incorporated', incorporateFailed: 'no proposal was incorporated', noGaps: 'the archive has no open gaps', noResearch: 'there is no R&D department with its agent: create one in ⚙ › Company (kind R&D)',
+    noSources: 'the article needs its sources: a playlist (its transcripts in the archive) or some entries',
+    notPaper: 'only a paper or an article is incorporated', incorporateFailed: 'no proposal was incorporated', noGaps: 'the archive has no open gaps', noResearch: 'there is no R&D department with its agent: create one in ⚙ › Company (kind R&D)',
     knowledgeName: 'give it a name (letters, digits and dashes)', knowledgeExists: 'there is another one named "{name}"', knowledgeMax: 'the archive keeps at most {n} entries',
     connectorUrl: "the connector's URL must start with http:// or https://", connectorHow: 'a connector needs a command (a local MCP server) or a URL (a remote one)',
     unknownKnowledge: 'no such entry in the archive', unknownWork: 'no such conclusion', unknownSuggestion: 'no such proposal', notPending: 'that proposal is already decided', notInstallable: 'only skills and connectors are installed in a repository', installFailed: 'it was not installed in any repository',
@@ -776,7 +798,7 @@ export default {
     groups: { office: 'The office', company: 'The company', architecture: 'Architecture', agents: 'The agents', people: 'The people', yours: 'Yours', system: 'System' },
     nav: {
       general: 'General', game: 'The game', company: 'Company', repos: 'Repositories', architecture: 'Map', infra: 'Infrastructure',
-      tools: 'Tools', autonomy: 'Autonomy', context: 'Context', models: 'Models', intelligence: 'Intelligence', archive: 'Archive', terminal: 'Terminal', look: 'Characters', experts: 'Experts', mine: 'Mine', backup: 'Backup', about: 'About',
+      tools: 'Tools', spend: 'Spend', youtube: 'YouTube', autonomy: 'Autonomy', context: 'Context', models: 'Models', intelligence: 'Intelligence', archive: 'Archive', terminal: 'Terminal', look: 'Characters', experts: 'Experts', mine: 'Mine', backup: 'Backup', about: 'About',
     },
     desc: {
       general: 'The language, and where the company is: its time zone, its city and the weather outside.',
@@ -786,6 +808,8 @@ export default {
       architecture: 'How everything relates, from a repository up to the whole company: who uses whom and how, on what infrastructure; and an explorer that infers it from the code.',
       infra: 'What the code runs on or talks to and is not a repository: queues, topics, databases, third-party APIs… who uses each one, where and what for.',
       tools: 'What marketing makes its images and publishes with: a command, a REST API or an MCP server, the one you use (Antigravity, ComfyUI, OpenAI, Gemini, Buffer… or any other).',
+      spend: 'What the paid tools cost (transcribing, images, the model\'s API), by tool and by department; and whether the agents ask you before spending.',
+      youtube: 'Your YouTube account, so the archive reads your playlists and R&D writes articles from their transcripts.',
       autonomy: 'How much the team does on its own: whether the manager reviews each brief first, and whether the agents work to the end without asking.',
       context: 'When an agent’s context is compacted on its own.',
       models: 'Which model each role uses: the profiles a new session or a pipeline stage starts with.',
@@ -807,6 +831,8 @@ export default {
       architecture: 'architecture map diagram graph dependencies relations uses review findings explore infer connect bff core',
       infra: 'infrastructure queue topic database cache bucket storage api scheduler cron kafka sqs postgres redis stripe resource',
       tools: 'tools image images publish social networks buffer antigravity nano banana comfyui higgsfield openai gemini replicate fal cli command rest api http curl mcp server marketing designer community',
+      spend: 'spend spending cost costs money budget usd price paid ask consent ledger expenses billing tokens',
+      youtube: 'youtube google account sign in login oauth playlist video transcript captions subtitles article client secret',
       autonomy: 'autonomy manager clarify questions review autonomous',
       context: 'context compact compaction tokens limit window',
       models: 'model profile role anthropic opencode provider',
@@ -821,13 +847,37 @@ export default {
     },
     tools: {
       hint: 'The departments\' skills say what to do; these tools, with what. Each one is a command (CLI), a REST call or an MCP server. The office writes how to use them in each department\'s folder (TOOLS.md), with the MCP server and the permissions they need; it never runs them itself.',
-      caps: { image: '🎨 Images', publish: '📣 Publish' },
-      capHints: { image: 'The graphic designer\'s (the graphic-design skill). Placeholders: {prompt}, {out} (the PNG to write), {ratio}.', publish: 'The community manager\'s (the social-media skill). Placeholders: {text}, {image}, {channels}, {when}.' },
+      caps: { image: '🎨 Images', publish: '📣 Publish', transcribe: '🎞 Transcribe' },
+      capHints: { image: 'The graphic designer\'s (the graphic-design skill). Placeholders: {prompt}, {out} (the PNG to write), {ratio}.', publish: 'The community manager\'s (the social-media skill). Placeholders: {text}, {image}, {channels}, {when}.', transcribe: 'R&D\'s, for the videos without captions (the captions the office reads itself, for free). Placeholders: {url}, {id}, {lang}; it writes transcripts/{id}.txt.' },
       preset: 'Tool', off: 'None (its skill says so and stops)', custom: 'My own…',
-      presets: { antigravity: 'Antigravity · Nano Banana (CLI)', comfyui: 'ComfyUI on this machine (REST)', openai: 'OpenAI Images (REST)', gemini: 'Gemini · Nano Banana (REST)', buffer: 'Buffer (MCP)' },
+      presets: {
+        image: { antigravity: 'Antigravity · Nano Banana (CLI)', comfyui: 'ComfyUI on this machine (REST)', openai: 'OpenAI Images (REST)', gemini: 'Gemini · Nano Banana (REST)' },
+        publish: { buffer: 'Buffer (MCP)' },
+        transcribe: { whisper: 'Whisper on this machine (yt-dlp + whisper, free)', openai: 'OpenAI (yt-dlp + its API, paid)' },
+      },
+      paid: 'It costs money (the agent asks first: ⚙ › Spend)', cost: 'What it costs', costPh: '0.006 USD per minute of audio',
       via: 'How', vias: { cli: 'A command (CLI)', http: 'A REST call', mcp: 'An MCP server' },
       name: 'Name', command: 'Command', method: 'Method', url: 'URL', headers: 'Headers (one per line: Name: value)', headersHint: 'Keys go as ${VARIABLE} (an environment variable of the agent), never their value.', body: 'Body', result: 'Where the result is', mcpUrl: 'Server URL', mcpCommand: 'Or its command', mcpArgs: 'Arguments', tool: 'Its tools', notes: 'Notes for the agent',
-      preview: 'What the agent reads (TOOLS.md)', applied: 'Written in {n} folder(s).', noDept: 'No department uses it yet: create a marketing one in ⚙ › Company.',
+      preview: 'What the agent reads (TOOLS.md)', applied: 'Written in {n} folder(s).', noDept: 'No department uses it yet: create one (marketing for images and posts, R&D for transcribing) in ⚙ › Company.',
+    },
+    spend: {
+      hint: 'What the tools that cost money spent: each use as the agent that made it reports it (MCP report_spend), and the office\'s own calls to a model\'s API. A price that is not known is counted as a use.',
+      askCard: 'Before spending', ask: 'Ask me before spending', askOn: 'The agents tell you what a paid tool will cost (the videos, their minutes, the price) and wait for your go-ahead.', askOff: 'The agents use the paid tools when the work needs it, without asking.',
+      total: 'Spent in the last {days} days', period: 'Period', days: '{n} days', unknown: '+{n} use(s) without a price', empty: 'Nothing spent in this period.',
+      byKind: 'By kind', byTool: 'By tool', byOffice: 'By department', latest: 'The latest uses',
+      kind: 'Kind', tool: 'Tool', office: 'Department', uses: 'Uses', amount: 'Amount', cost: 'Cost', when: 'When', what: 'What for', who: 'Who', company: 'the company',
+      kinds: { transcribe: '🎞 Transcribing', image: '🎨 Images', publish: '📣 Publishing', model: '🧠 Model', other: 'Other' },
+      units: { minute: 'min', image: 'image(s)', post: 'post(s)', token: 'tokens', call: 'call(s)' },
+    },
+    youtube: {
+      hint: 'Your YouTube account, so the archive reads your playlists (also the private ones) and R&D writes articles from their transcripts. The office only reads (youtube.readonly); your access is kept in a file of its own next to the database, never in it.',
+      account: 'Your account', connected: 'Connected: {channel}', notConnected: 'Not connected.', needClient: 'First the OAuth app (below): YouTube asks for one to sign in.',
+      connect: '🔓 Sign in to YouTube', disconnect: 'Disconnect', disconnected: 'Disconnected from YouTube.', connectedNow: 'Connected: {channel}',
+      keyOn: 'There is also an API key (DEV_TEAM_OFFICE_YOUTUBE_KEY): public playlists are read without signing in.',
+      client: 'The OAuth app', fromEnv: 'From the environment (DEV_TEAM_OFFICE_GOOGLE_CLIENT_ID and _SECRET).', fromFile: 'From the JSON file ({type} app).', noClient: 'None yet.',
+      file: 'Google\'s JSON file (its path)', fileBad: 'That file cannot be read or is not Google\'s client JSON.',
+      redirect: 'The address Google sends you back to (a Desktop app accepts it as it is; a Web app needs it in its «Authorized redirect URIs»):',
+      howTo: 'Google Cloud Console › APIs & Services: enable «YouTube Data API v3», create an OAuth client ID (type Desktop app) and download its JSON. Its path goes here: the secret stays in that file.',
     },
     about: {
       version: 'Version', address: 'Address', data: 'Database', installed: 'Installed in', terminal: 'herdr', herdrOn: 'connected', herdrOff: 'not in use',
@@ -1009,6 +1059,24 @@ export default {
     startAgentOpen: '🪟 {agent} was already open in pane {pane} ({office}): the office follows it instead of opening another', startAgent: '🪟 {agent} opened in pane {pane} ({office}): it orchestrates its work from there (and can open more panes)', startFailed: 'Could not open the agent in herdr: {error}',
     attached: 'An office was already running: opening its game', 
   },
+  // YouTube for the archive (server/youtube.js): its errors in words, and the page of the sign-in's way back
+  youtube: {
+    err: {
+      noClient: 'there is no OAuth app for YouTube: put the JSON that Google Cloud gives you in ⚙ › YouTube (or DEV_TEAM_OFFICE_GOOGLE_CLIENT_FILE)',
+      network: 'could not reach YouTube: {error}', timeout: 'it did not answer in {s} s',
+      denied: 'you did not give access to your YouTube account', google: 'Google answered: {error}', state: 'that sign-in expired or is not this office\'s: start it again',
+      noRefresh: 'Google gave no lasting access: remove the app\'s access in your Google account and sign in again',
+      reauth: 'your YouTube access is no longer valid: sign in again in ⚙ › YouTube',
+      signIn: 'sign in to YouTube first (⚙ › YouTube)', signInOrKey: 'to read a playlist, sign in to YouTube (⚙ › YouTube) or set an API key (DEV_TEAM_OFFICE_YOUTUBE_KEY)',
+      notFound: 'YouTube did not find it (it is private, deleted or the URL is wrong): {error}', quota: 'the YouTube API quota is used up for today: {error}',
+      notPlaylist: '«{ref}» is not a playlist', notVideo: '«{ref}» is not a YouTube video',
+      blocked: 'YouTube asks this machine for a captcha (too many requests): try again later', unavailable: 'the video {id} is not available (private, deleted or region-locked)',
+      none: '«{title}» has no captions', captions: 'could not read its captions: {error}', emptyTrack: 'the track came empty',
+      nothing: 'pass a video\'s or a playlist\'s URL, or the videos', tooMany: 'at most {n} videos at once',
+    },
+    page: { title: 'Dev Team Office · YouTube', done: 'Done: your YouTube account ({channel}) is connected to the office.', close: 'You can close this tab.' },
+  },
+  spend: { office: 'the office' },
   cli: {
     // `dev-team-office join`: the same as the MCP's join_office, said in the user's language
     join: {
@@ -1057,7 +1125,9 @@ Usage:
                                   compact.auto on|off, compact.at 400k|80%, archive.push on|off, archive.embeddings off|ollama|openai,
                                   archive.model|archive.url <value>, intelligence.provider off|agent|anthropic|openai|ollama,
                                   intelligence.harness|intelligence.model|intelligence.url <value>, intelligence.timeout 10-600,
-                                  herdr.launch|herdr.subagents on|off, herdr.direction right|down, herdr.startAgent auto|none|<id>.
+                                  herdr.launch|herdr.subagents on|off, herdr.direction right|down, herdr.startAgent auto|none|<id>,
+                                  tools.image|tools.publish|tools.transcribe <preset>|off|<JSON>, spend.ask on|off,
+                                  youtube.clientFile <Google's client_secret JSON>|-.
   dev-team-office agents          The agent maintainer: the registered ones and what their harness brings.
   dev-team-office agents add <full path> --agent claude|opencode|pi|codex [--name <name>] [--office <id>] [--instructions "<how to work with it>"]
   dev-team-office agents set <id> [--name …] [--office <id>] [--instructions …]
@@ -1100,6 +1170,15 @@ Usage:
                                   The company's architecture as an outline (also: map): each area with its projects, their
                                   repositories and how they relate, the infrastructure, the order a change goes, and the review.
                                   The same one the agents read with the MCP tool get_architecture. --json: the whole graph.
+  dev-team-office youtube [login | logout | playlists | videos <playlist> | import <url> [--office <id>]]
+                                  YouTube for the archive: your account (login opens Google's sign-in), your playlists,
+                                  a playlist's videos (with their captions) and their transcripts into the archive.
+  dev-team-office archive import <file or URL> [--office <id>] [--tags a,b]
+                                  A document into the archive (a YouTube video's or playlist's URL: its transcripts).
+  dev-team-office archive article <playlist URL> ["<direction>"]
+                                  Asks R&D for an article from a playlist's transcripts (it lands in the archive).
+  dev-team-office spend [--days 30]
+                                  What the paid tools spent: by kind, tool and department, and the latest uses.
   dev-team-office e2e -- <command>
                                   Runs your end-to-end tests (Playwright) with the office watching: each test and each
                                   step live, and when it ends its movie (the trace, on when the command is
@@ -1149,6 +1228,13 @@ API: docs/api.md (POST /v1/events/<source>, GET /v1/state, WS /v1/ws)`,
     paneUsage: 'Usage: dev-team-office pane [--role qa] [--title "tests"] [--agent pi|claude|opencode|codex] -- <command or prompt>',
     teams: 'Teams:', teamNone: '(no team packs shipped)',
     teamUsage: 'Usage: dev-team-office team [list] | dev-team-office team install <team> --agent <pi|claude|opencode|codex> [--project <dir>] [--from <packsRoot>]',
+    youtubeUsage: 'Usage: dev-team-office youtube [login | logout | playlists | videos <playlist> | import <url> [--office <id>]]',
+    youtubeStatus: 'YouTube: {state}', youtubeConnected: 'signed in as {channel}', youtubeNot: 'not signed in', youtubeNoClient: 'no OAuth app: set DEV_TEAM_OFFICE_GOOGLE_CLIENT_FILE (or dev-team-office config youtube.clientFile <file>)', youtubeKey: 'an API key for public playlists',
+    youtubeLogin: 'Sign in to Google in your browser: {url}', youtubeWaiting: 'Waiting for the sign-in (Ctrl+C to stop)…', youtubeOut: 'Signed out of YouTube.',
+    youtubeImported: '{n} transcript(s) into the archive · {there} already there · {missing} without captions', youtubeMissing: '  ✖ {title} ({min} min): no captions — R&D transcribes it with ⚙ › Tools › Transcribe',
+    archiveUsage: 'Usage: dev-team-office archive import <file or URL> [--office <id>] [--tags a,b]  ·  archive article <playlist URL> ["<direction>"]',
+    archiveImported: 'Into the archive: {id} {title}', articleAsked: 'Asked of R&D: the article reaches the archive when it is done.',
+    spendTitle: 'Spend, last {days} days: {total}{unknown}', spendUnknown: ' (+{n} without a price)', spendNone: 'Nothing spent in the last {days} days.',
     settingsUsage: 'Usage: dev-team-office settings export [--out <file>] [--no-skills]  ·  settings import <file.json> [--skills global|repos|none] [--repos <repo>,…]', skillInstalled: 'skill {name} in {dir}', settingsExported: 'Settings exported to {file}', btwUsage: 'Usage: dev-team-office btw "<question>" [--office <id>]', 
     updateGit: 'Updating the git clone at {dir} (git pull --ff-only)…',
     updateGitFailed: 'Could not update {dir} with git pull --ff-only (local changes, or another branch?): update it by hand, then dev-team-office restart',

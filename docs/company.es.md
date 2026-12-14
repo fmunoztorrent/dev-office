@@ -84,7 +84,7 @@ Un proyecto tiene un **tipo** (⚙ › Empresa › su formulario, *Tipo*): **sof
 
 ### Las herramientas: un comando, una API REST o un servidor MCP
 
-A cada herramienta (**🎨 Imágenes** y **📣 Publicar**) se llega por una de las tres formas estándar de la industria, así que cabe cualquier servicio:
+A cada herramienta (**🎨 Imágenes** y **📣 Publicar** de marketing, **🎙 Transcribir** de I+D) se llega por una de las tres formas estándar de la industria, así que cabe cualquier servicio:
 
 | Cómo | Qué le das | Ejemplos |
 |---|---|---|
@@ -92,7 +92,7 @@ A cada herramienta (**🎨 Imágenes** y **📣 Publicar**) se llega por una de 
 | **Una llamada REST** | Método, URL, cabeceras, cuerpo y dónde está el resultado. Una clave va como `${VARIABLE}`, una variable de entorno del agente: una escrita tal cual se rechaza | ComfyUI en tu máquina, OpenAI Images, Gemini, Higgsfield, Replicate, fal… |
 | **Un servidor MCP** | Su URL (o su comando y argumentos) y sus herramientas | Buffer (`https://mcp.buffer.com/mcp`), cualquier otro |
 
-**Los presets** llenan una: **Antigravity · Nano Banana** (CLI), **ComfyUI** (REST, en `127.0.0.1:8188`, con tu workflow exportado en formato API como `workflow.json` en la carpeta), **OpenAI Images** y **Gemini · Nano Banana** (REST) y **Buffer** (MCP). Cualquier otra (Higgsfield, Replicate…) es *Una mía…*, escrita con la documentación de su API. Se eligen en **⚙ › Herramientas** (muestra lo que va a leer el agente), con `dev-team-office config tools.image <preset|off|JSON>` y `tools.publish`, o con `PUT /v1/settings` (`prefs.tools`).
+**Los presets** llenan una: **Antigravity · Nano Banana** (CLI), **ComfyUI** (REST, en `127.0.0.1:8188`, con tu workflow exportado en formato API como `workflow.json` en la carpeta), **OpenAI Images** y **Gemini · Nano Banana** (REST) y **Buffer** (MCP); para transcribir, **Whisper en esta máquina** (`yt-dlp` + `whisper`, gratis) y **OpenAI** (`yt-dlp` + su API, pagado), con `{url}`, `{id}` y `{lang}` y el texto en `transcripts/{id}.txt`, que I+D guarda en el archivo. Cualquier otra (Higgsfield, Replicate…) es *Una mía…*, escrita con la documentación de su API. Se eligen en **⚙ › Herramientas** (muestra lo que va a leer el agente), con `dev-team-office config tools.image <preset|off|JSON>`, `tools.publish` y `tools.transcribe`, o con `PUT /v1/settings` (`prefs.tools`).
 
 La oficina **nunca las corre**. Escribe en la carpeta de cada departamento que las usa:
 
@@ -101,6 +101,21 @@ La oficina **nunca las corre**. Escribe en la carpeta de cada departamento que l
 - **Con Claude Code**, los permisos que la herramienta necesita en `.claude/settings.json` (su comando; `curl` y `base64` para una REST; su servidor MCP), porque en una sesión que lanza la oficina nadie aprueba un permiso. Los que ya estaban se quedan.
 
 **La dirección les manda su trabajo sin nombrarlos**: una orden que habla de redes sociales, un post, una campaña, LinkedIn, Instagram… va a marketing; una que pide un paper, un estudio o el estado del arte, a I+D (en el mapa de impacto: *es su trabajo*). Las palabras que también son código («un endpoint POST», «publica el paquete», «investiga el bug») no cuentan.
+
+### YouTube: las transcripciones al archivo, y los artículos que escribe I+D con ellas
+
+**Una playlist (o un video) de YouTube entra al archivo como sus transcripciones:** un documento por video (tipo *doc*) con su URL como origen y las etiquetas `youtube`, `transcript` y `playlist-<id>`, indexado como cualquier documento, para que todos los agentes encuentren lo que se dijo. El texto sale de los propios subtítulos del video (primero los manuales, después los automáticos; en el idioma del pedido, español o inglés), con su minuto en cada párrafo (`[12:30]`), y no cuesta nada. Se cargan en el piso del archivo (**🎬 YouTube**: tus playlists, o una URL; cada video con su duración, si tiene subtítulos y si ya está en el archivo), con `dev-team-office youtube import <url>` (o `archive import <url>`), con `POST /v1/knowledge/import` y con la herramienta MCP `import_youtube`.
+
+- **Tu cuenta de YouTube** (⚙ › YouTube) muestra tus playlists, también las privadas. Es el inicio de sesión de Google con una app OAuth tuya: en Google Cloud Console habilita *YouTube Data API v3*, crea un ID de cliente OAuth de tipo *App de escritorio*, descarga su JSON y da su ruta en ⚙ › YouTube (o `dev-team-office config youtube.clientFile <archivo>`, o `DEV_TEAM_OFFICE_GOOGLE_CLIENT_FILE`; también `DEV_TEAM_OFFICE_GOOGLE_CLIENT_ID` y `_SECRET`). El secreto queda en ese archivo; la oficina sólo lee (`youtube.readonly`) y guarda tu acceso en `youtube.json` junto a la base (`0600`), nunca en ella. Sin iniciar sesión, una playlist pública se lee con una API key (`DEV_TEAM_OFFICE_YOUTUBE_KEY`), y un video solo funciona siempre.
+- **Un video sin subtítulos** aparece con sus minutos: lo transcribe I+D con la **🎙 herramienta de transcripción** de la empresa (⚙ › Herramientas, abajo), nunca la oficina.
+
+**I+D escribe artículos** (tipo *article*) con las fuentes del archivo: un artículo para lectores de fuera de la empresa, ordenado por tema y no video por video, que cita cada afirmación con un link al minuto de su video, con una sección final de **Fuentes**, en el idioma del pedido. Lleva su **bajada** (excerpt), un **prompt de imagen de portada** (para la diseñadora gráfica de marketing) y sus **conclusiones clave**: lecciones que la empresa podría reutilizar, que, como las propuestas de un paper, marcas y **✔ Incorporas** a las indicaciones. Se pide en el piso del archivo (**📰 Pedirle un artículo a I+D** bajo los videos de una playlist, con tus indicaciones), desde el 📞 teléfono del investigador (**Artículo de una playlist…**), con una directiva («un artículo sobre la playlist …») o `dev-team-office archive article <URL de la playlist> "<indicaciones>"`. Su encargo lista las transcripciones que ya están en el archivo; las que faltan las carga I+D.
+
+*Por qué un artículo no es un paper:* un paper contesta una pregunta de la empresa y propone cambios a sus indicaciones; un artículo es para gente de fuera, marketing lo puede publicar, y tiene su bajada y su portada. Lo que comparten (propuestas que se incorporan) funciona igual en los dos.
+
+### Gastos: lo que cuestan las herramientas pagadas, y preguntar antes de gastar
+
+Algunas herramientas cuestan dinero (la transcripción y las imágenes de OpenAI, Gemini; cada preset dice si es pagado y cuánto). **Mientras ⚙ › Gastos › Preguntarme antes de gastar esté marcado** (`spend.ask`, marcado por defecto), los agentes te dicen cuánto costará una herramienta pagada (qué videos, cuántos minutos, el precio) y esperan tu visto bueno: `TOOLS.md` lo dice en cada herramienta pagada. Desmárcalo y las usan cuando el trabajo lo necesita. En los dos casos cada uso se informa (la herramienta MCP `report_spend`, `POST /v1/spend`) y **⚙ › Gastos** lo suma por tipo, herramienta y departamento, con los últimos usos; ahí van también las llamadas de la oficina a la API de un modelo (⚙ › Inteligencia y el narrador), en tokens. `dev-team-office spend [--days 30]` muestra lo mismo.
 
 Desde la CLI: `dev-team-office departments add "Marketing" --kind marketing [--harness claude-code]`; por MCP, `create_office` con `kind`.
 

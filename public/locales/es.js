@@ -438,7 +438,7 @@ export default {
     source: 'la empresa',
     err: { noFolder: 'dile dónde trabaja su agente (path)' },
     instructions: {
-      research: 'Somos I+D. Nuestro trabajo son papers: cada uno contesta una pregunta de la empresa con evidencia (el archivo, el mapa, los repositorios que podemos leer y la web, citando cada fuente) y propone indicaciones concretas para trabajar mejor. Usa la skill «paper» y guarda cada paper en el archivo (save_knowledge, kind "paper", con sus proposals). No cambiamos código ni archivos de otros proyectos.',
+      research: 'Somos I+D. Nuestro trabajo son papers y artículos. Cada paper contesta una pregunta de la empresa con evidencia (el archivo, el mapa, los repositorios que podemos leer y la web, citando cada fuente) y propone indicaciones concretas para trabajar mejor. Usa la skill «paper» y guarda cada paper en el archivo (save_knowledge, kind "paper", con sus proposals). Un artículo es para lectores de fuera de la empresa y se escribe con fuentes del archivo (las transcripciones de una playlist de YouTube: import_youtube las carga): la misma skill, acción «Article» (save_knowledge, kind "article"). No cambiamos código ni archivos de otros proyectos.',
       marketing: 'Somos marketing y redes sociales. Escribimos para cada red en su tono y largo, y publicamos con la herramienta de publicación de la empresa (la skill «social-media»; TOOLS.md dice cuál y cómo): a la cola de cada canal por defecto, de inmediato sólo si el encargo lo dice, y como borrador si no pide publicar. La diseñadora gráfica hace las imágenes (la skill «graphic-design», con la herramienta de imágenes de la empresa) y van a assets/images. Si una herramienta no está configurada o no contesta, lo decimos: nunca publicamos ni inventamos nada por otro lado.',
     },
     titles: {
@@ -464,12 +464,13 @@ export default {
         title: 'Investigadora', topic: 'Papers de I+D',
         actions: {
           paper: { label: 'Paper sobre…', prompt: 'Usa la skill paper (acción «Paper»): un paper sobre ' },
+          article: { label: 'Artículo de una playlist…', prompt: 'Usa la skill paper (acción «Article»): un artículo con las transcripciones de esta playlist de YouTube (carga las que falten con import_youtube): ' },
           gaps: { label: 'Paper de los vacíos', prompt: 'Usa la skill paper (acción «Gaps»): un paper sobre lo que los agentes buscaron en el archivo y no encontraron (búscalo con search_knowledge y las actas).' },
         },
       },
     },
   },
-  knowledgeKind: { note: 'nota', decision: 'decisión', doc: 'documento', term: 'término', minute: 'acta', skill: 'skill', connector: 'conector', paper: 'paper' },
+  knowledgeKind: { note: 'nota', decision: 'decisión', doc: 'documento', term: 'término', minute: 'acta', skill: 'skill', connector: 'conector', paper: 'paper', article: 'artículo' },
   // lo que propone el loop de conocimiento (server/curation.js): entradas de conocimiento, y una directriz
   suggestionKind: { note: 'nota', decision: 'decisión', doc: 'documento', term: 'término', guideline: 'directriz' },
   suggestionStatus: { pending: 'propuesta', approved: 'guardada', discarded: 'descartada' },
@@ -531,6 +532,7 @@ export default {
         saved: 'Archivado: {kind} «{title}»', read: '📖 Un agente consulta: «{title}»', search: '🔎 Un agente busca: «{title}»',
         installed: '«{name}» instalada en {n} repositorio(s)', generate: 'Le pido a un agente un(a) {kind}: «{text}»', removed: 'Retiro «{title}» del archivo',
         incorporated: '{n} propuesta(s) del paper «{title}» ya están en las indicaciones',
+        youtube: '🎞 Archivé {n} transcripción(es) de «{title}»',
       },
       who: {
         archivist: 'Archivista: guardo lo que la empresa sabe y se lo busco a los agentes', skills: 'Skills: las preparo y las instalo en cada repositorio',
@@ -576,17 +578,21 @@ export default {
       paper: 'I+D: la empresa te pide un paper sobre: {text}\n\nUsa la skill «paper» si la tienes. Conviértelo en preguntas concretas, contéstalas con evidencia (el archivo con search_knowledge, el mapa con get_architecture, las carpetas que puedes leer y la web si puedes, citando cada fuente) y escribe el paper en Markdown: resumen, preguntas con lo encontrado, recomendaciones y fuentes. Guárdalo con la herramienta MCP save_knowledge de dev-team-office (kind "paper", title, body, tags y proposals: las indicaciones que propones, cada una { target: "company" | el nombre de un departamento | la carpeta de un proyecto, text }). No cambies archivos.',
       gapsTopic: 'lo que los agentes buscaron en el archivo y no encontraron',
       gapsList: 'Los vacíos del archivo (lo más repetido primero):',
+      article: 'I+D: la empresa te pide un artículo: {text}\n\nUsa la skill «paper», acción «Article». Lee cada fuente entera (get_knowledge), júntalas en UN artículo ordenado por tema (no un video tras otro), cita cada afirmación no obvia con un link a su video y termina con una sección «## Sources» (o «## Fuentes»); no inventes nada. Guárdalo con la herramienta MCP save_knowledge de dev-team-office (kind "article", title, body, tags, excerpt, imagePrompt en inglés y proposals: sus conclusiones clave como indicaciones). No cambies archivos.',
+      playlist: 'La playlist: {url}. Sus transcripciones en el archivo llevan la etiqueta {tag}; carga las que falten con la herramienta MCP import_youtube (los videos sin subtítulos: TOOLS.md › Transcribe).',
+      sources: 'Las fuentes (en el archivo):',
       doc: 'El archivo de la empresa te pide un documento: {text}\n\nEscríbelo y guárdalo con la herramienta MCP save_knowledge de dev-team-office (kind "doc", title y body en Markdown). No cambies archivos del proyecto.',
     },
     log: {
       saved: '📚 {who} guardó en el archivo: {kind} «{title}»', updated: '📚 {who} actualizó en el archivo: {kind} «{title}»',
       incorporated: '🔬 Se incorporaron {n} propuesta(s) del paper «{title}» a las indicaciones',
+      youtube: '🎞 {n} transcripción(es) de «{title}» al archivo',
       installed: '📚 {kind} «{name}» instalada en: {projects}', generate: '📚 El archivo le pidió a un agente: {kind} «{text}»',
     },
     reason: { exists: 'ya tiene uno propio con ese nombre', manual: 'tiene opencode.jsonc: agrégalo a mano', invalid: 'su archivo de configuración no es JSON válido', harness: 'su agente no lo admite', unknown: 'no está registrado', error: 'no se pudo escribir' },
     action: { created: 'instalada', updated: 'agregada', same: 'ya la tenía' },
     ui: {
-      title: '📚 Archivo', search: 'Buscar en el archivo…', all: 'Todo', kinds: { note: 'Notas', decision: 'Decisiones', doc: 'Docs', term: 'Glosario', minute: 'Actas', skill: 'Skills', connector: 'Conectores', paper: 'Papers' },
+      title: '📚 Archivo', search: 'Buscar en el archivo…', all: 'Todo', kinds: { note: 'Notas', decision: 'Decisiones', doc: 'Docs', term: 'Glosario', minute: 'Actas', skill: 'Skills', connector: 'Conectores', paper: 'Papers', article: 'Artículos' },
       empty: 'El archivo está vacío. Guarda lo que la empresa sabe, o pídeselo a un agente.', none: 'Nada coincide con «{q}».', pickOne: 'Elige una entrada para leerla.',
       new: '✚ Nueva', ask: '✨ Pedírsela a un agente', edit: '✎ Editar', remove: '🗑 Eliminar', removeAsk: '¿Eliminar «{title}» del archivo?', save: 'Guardar', back: '← Volver',
       kind: 'Tipo', name: 'Nombre', titleField: 'Título', descField: 'Descripción (qué hace y cuándo usarla)', infoField: 'Qué información da', body: 'Texto (Markdown)', instructions: 'Instrucciones (Markdown)', setup: 'Cómo se configura (sin secretos)',
@@ -602,6 +608,20 @@ export default {
       gapsPaper: 'Paper de I+D sobre estos vacíos', gapsPaperSent: 'Se lo pediste a I+D: el paper llega al archivo cuando termine',
       proposals: 'Propuestas', proposalsHint: 'Las indicaciones que propone el paper. Marca las que quieres y se suman a las de la empresa, del departamento o del proyecto (el paper ya está en el archivo: los agentes lo encuentran).',
       noProposals: 'Este paper no propone indicaciones.', incorporate: '✔ Incorporar', pickProposals: 'Marca al menos una propuesta', incorporated: 'Listo: {n} propuesta(s) incorporada(s)', applied: 'incorporada', toCompany: 'Estándares de la empresa',
+      imagePrompt: 'Imagen de portada', conclusions: 'Conclusiones clave', noConclusions: 'Este artículo no tiene conclusiones clave.',
+      conclusionsHint: 'Las lecciones que un lector podría reutilizar, como indicaciones. Marca las que quieres y se suman a las de la empresa, del departamento o del proyecto.',
+      youtube: '🎬 YouTube',
+      yt: {
+        title: '🎬 YouTube', hint: 'Las transcripciones de una playlist o de un video, al archivo (un documento cada una, de sus subtítulos: gratis). Con ellas, I+D escribe un artículo.',
+        connected: 'Tu cuenta de YouTube: {channel}. Aquí están tus playlists, y cualquiera pública por su URL.', notConnected: 'Sin tu cuenta de YouTube, una playlist se lee sólo con una API key; un video, siempre.', notConfigured: 'YouTube no está configurado: un video funciona por su URL; para las playlists, conecta tu cuenta.', toSettings: '⚙ › YouTube',
+        mine: 'Mis playlists', pick: '— elige una —', url: 'Playlist o video (URL)', load: '▶ Ver videos', needUrl: 'Pega la URL de una playlist o de un video',
+        all: 'Todos', video: 'Video', cc: 'CC', captions: 'Tiene subtítulos', noCaptions: 'Sin subtítulos: necesita la herramienta de transcripción (⚙ › Herramientas)', inArchive: 'en el archivo',
+        count: '{n} video(s) · {inArchive} en el archivo', noCaptionsNote: '{n} video(s) sin subtítulos ({min} min): I+D los transcribe con su herramienta, preguntándote antes si cuesta dinero.',
+        import: '📥 Cargar transcripciones', importing: 'Cargando {n} transcripción(es)…', there: 'ya estaba en el archivo', missing: '{title}: sin subtítulos ({min} min)',
+        imported: 'Cargadas: {n} transcripción(es) · {missing} sin subtítulos', pickVideos: 'Marca al menos un video',
+        direction: 'Indicaciones para el artículo (opcional)', directionPh: 'Tono, público, largo… «Para gerentes de producto, 1.500 palabras»',
+        article: '📰 Pedirle un artículo a I+D', asked: 'Se lo pediste a I+D: el artículo llega al archivo cuando termine',
+      },
       gapTimes: '{n} vez/veces', gapAnswer: '✍ Contestarlo', gapDismiss: 'Descartar',
     },
   },
@@ -621,6 +641,7 @@ export default {
     waiting: '{agent} te pregunta: {summary}', answered: '✋ respondiste «{answer}» en el pane {pane}', cancelled: '✋ cancelaste la pregunta del pane {pane}',
   },
   err: {
+    dbSchema: 'la base {file} no es de esta versión de la oficina: le falta {missing} (la base dice versión {version}; este código tiene {code} migraciones). Suele pasar al cambiar de rama o de versión: usa la oficina que la creó, o abre otra base con DEV_TEAM_OFFICE_DB',
     toolField: 'a la herramienta le falta un {key} válido', toolCapability: 'herramienta desconocida «{cap}»: usa {caps}', toolPreset: 'preset desconocido «{preset}»: usa {presets}, off, o su definición', toolVia: 'a una herramienta se llega por {vias}', toolSecret: 'la cabecera {header} lleva una clave: escríbela como ${…} con una variable de entorno adentro, nunca su valor', toolMcp: 'un servidor MCP necesita su URL o su comando',
     skillsNoRepos: 'no elegiste ningún repositorio registrado donde instalarlas',
     skillInstall: { exists: 'ya hay otra skill distinta con ese nombre: quedó como estaba', invalid: 'la skill del archivo no es válida' },
@@ -647,7 +668,8 @@ export default {
     promptGone: 'esa pregunta ya no está', promptChanged: 'la pregunta cambió en la pantalla del agente: ésta es la que muestra ahora', promptOption: 'esa opción no existe',
     knowledgeKind: 'tipo desconocido: usa {kinds}', knowledgeTitle: 'ponle un título (en una skill: qué hace y cuándo usarla)', knowledgeTooLong: 'el texto supera {n} KB',
     deptKind: 'tipo de departamento desconocido: usa {kinds}', proposals: 'cada propuesta necesita { target, text }', proposalsMax: 'un paper propone como máximo {n} indicaciones',
-    notPaper: 'sólo se incorpora un paper', incorporateFailed: 'no se incorporó ninguna propuesta', noGaps: 'el archivo no tiene vacíos abiertos', noResearch: 'no hay un departamento de I+D con su agente: créalo en ⚙ › Empresa (tipo I+D)',
+    noSources: 'el artículo necesita sus fuentes: una playlist (sus transcripciones en el archivo) o algunas entradas',
+    notPaper: 'sólo se incorpora un paper o un artículo', incorporateFailed: 'no se incorporó ninguna propuesta', noGaps: 'el archivo no tiene vacíos abiertos', noResearch: 'no hay un departamento de I+D con su agente: créalo en ⚙ › Empresa (tipo I+D)',
     knowledgeName: 'ponle un nombre (letras, números y guiones)', knowledgeExists: 'ya hay otra con el nombre «{name}»', knowledgeMax: 'el archivo guarda como máximo {n} entradas',
     connectorUrl: 'la URL del conector debe empezar con http:// o https://', connectorHow: 'un conector necesita un comando (servidor MCP local) o una URL (remoto)',
     unknownKnowledge: 'no existe esa entrada del archivo', unknownWork: 'no existe esa conclusión', unknownSuggestion: 'no existe esa propuesta', notPending: 'esa propuesta ya está decidida', notInstallable: 'sólo las skills y los conectores se instalan en un repositorio', installFailed: 'no se instaló en ningún repositorio',
@@ -776,7 +798,7 @@ export default {
     groups: { office: 'La oficina', company: 'La empresa', architecture: 'Arquitectura', agents: 'Los agentes', people: 'La gente', yours: 'Lo tuyo', system: 'Sistema' },
     nav: {
       general: 'General', game: 'El juego', company: 'Empresa', repos: 'Repositorios', architecture: 'Mapa', infra: 'Infraestructura',
-      tools: 'Herramientas', autonomy: 'Autonomía', context: 'Contexto', models: 'Modelos', intelligence: 'Inteligencia', archive: 'Archivo', terminal: 'Terminal', look: 'Personajes', experts: 'Expertos', mine: 'Mío', backup: 'Respaldo', about: 'Acerca de',
+      tools: 'Herramientas', spend: 'Gastos', youtube: 'YouTube', autonomy: 'Autonomía', context: 'Contexto', models: 'Modelos', intelligence: 'Inteligencia', archive: 'Archivo', terminal: 'Terminal', look: 'Personajes', experts: 'Expertos', mine: 'Mío', backup: 'Respaldo', about: 'Acerca de',
     },
     desc: {
       general: 'El idioma, y dónde está la empresa: su zona horaria, su ciudad y el clima de afuera.',
@@ -786,6 +808,8 @@ export default {
       architecture: 'Cómo se relaciona todo, desde un repositorio hasta la empresa entera: quién usa a quién y cómo, sobre qué infraestructura; y un explorador que lo deduce del código.',
       infra: 'Lo que el código usa y no es un repositorio: colas, tópicos, bases de datos, APIs de terceros… quién usa cada cosa, dónde y para qué.',
       tools: 'Con qué hace marketing sus imágenes y con qué publica: un comando, una API REST o un servidor MCP, el que uses (Antigravity, ComfyUI, OpenAI, Gemini, Buffer… o cualquier otro).',
+      spend: 'Lo que costaron las herramientas pagadas (transcribir, imágenes, la API del modelo), por herramienta y por departamento; y si los agentes te preguntan antes de gastar.',
+      youtube: 'Tu cuenta de YouTube, para que el archivo lea tus playlists e I+D escriba artículos con sus transcripciones.',
       autonomy: 'Cuánto hace el equipo por su cuenta: si el manager revisa antes cada encargo y si los agentes trabajan hasta el final sin preguntar.',
       context: 'Cuándo se compacta solo el contexto de un agente.',
       models: 'Qué modelo usa cada rol: los perfiles con que parte una sesión nueva o la etapa de un pipeline.',
@@ -807,6 +831,8 @@ export default {
       architecture: 'arquitectura mapa diagrama grafo dependencias relaciones usa revisión hallazgos explorar deducir conectar bff core',
       infra: 'infraestructura cola tópico base de datos caché bucket almacenamiento api scheduler cron kafka sqs postgres redis stripe recurso',
       tools: 'herramientas imagen imágenes publicar redes sociales buffer antigravity nano banana comfyui higgsfield openai gemini replicate fal cli comando rest api http curl mcp servidor marketing diseñadora community',
+      spend: 'gastos gasto costo costos dinero presupuesto usd precio pagado preguntar consentimiento cuenta facturación tokens',
+      youtube: 'youtube google cuenta iniciar sesión login oauth playlist lista video transcripción subtítulos artículo cliente secreto',
       autonomy: 'autonomía manager aclarar preguntas revisión autónomo',
       context: 'contexto compactar compactación tokens tope límite ventana',
       models: 'modelo perfil rol anthropic opencode proveedor',
@@ -821,13 +847,37 @@ export default {
     },
     tools: {
       hint: 'Las skills de los departamentos dicen qué hacer; estas herramientas, con qué. Cada una es un comando (CLI), una llamada REST o un servidor MCP. La oficina escribe cómo usarlas en la carpeta de cada departamento (TOOLS.md), con el servidor MCP y los permisos que necesitan; nunca las corre ella.',
-      caps: { image: '🎨 Imágenes', publish: '📣 Publicar' },
-      capHints: { image: 'La de la diseñadora gráfica (la skill graphic-design). Marcadores: {prompt}, {out} (el PNG a escribir), {ratio}.', publish: 'La del community manager (la skill social-media). Marcadores: {text}, {image}, {channels}, {when}.' },
+      caps: { image: '🎨 Imágenes', publish: '📣 Publicar', transcribe: '🎞 Transcribir' },
+      capHints: { image: 'La de la diseñadora gráfica (la skill graphic-design). Marcadores: {prompt}, {out} (el PNG a escribir), {ratio}.', publish: 'La del community manager (la skill social-media). Marcadores: {text}, {image}, {channels}, {when}.', transcribe: 'La de I+D, para los videos sin subtítulos (los subtítulos los lee la oficina sola, gratis). Marcadores: {url}, {id}, {lang}; escribe transcripts/{id}.txt.' },
       preset: 'Herramienta', off: 'Ninguna (su skill lo dice y se detiene)', custom: 'Una mía…',
-      presets: { antigravity: 'Antigravity · Nano Banana (CLI)', comfyui: 'ComfyUI en esta máquina (REST)', openai: 'OpenAI Images (REST)', gemini: 'Gemini · Nano Banana (REST)', buffer: 'Buffer (MCP)' },
+      presets: {
+        image: { antigravity: 'Antigravity · Nano Banana (CLI)', comfyui: 'ComfyUI en esta máquina (REST)', openai: 'OpenAI Images (REST)', gemini: 'Gemini · Nano Banana (REST)' },
+        publish: { buffer: 'Buffer (MCP)' },
+        transcribe: { whisper: 'Whisper en esta máquina (yt-dlp + whisper, gratis)', openai: 'OpenAI (yt-dlp + su API, pagado)' },
+      },
+      paid: 'Cuesta dinero (el agente pregunta antes: ⚙ › Gastos)', cost: 'Cuánto cuesta', costPh: '0,006 USD por minuto de audio',
       via: 'Cómo', vias: { cli: 'Un comando (CLI)', http: 'Una llamada REST', mcp: 'Un servidor MCP' },
       name: 'Nombre', command: 'Comando', method: 'Método', url: 'URL', headers: 'Cabeceras (una por línea: Nombre: valor)', headersHint: 'Las claves van como ${VARIABLE} (una variable de entorno del agente), nunca su valor.', body: 'Cuerpo', result: 'Dónde está el resultado', mcpUrl: 'URL del servidor', mcpCommand: 'O su comando', mcpArgs: 'Argumentos', tool: 'Sus herramientas', notes: 'Notas para el agente',
-      preview: 'Lo que lee el agente (TOOLS.md)', applied: 'Escrita en {n} carpeta(s).', noDept: 'Todavía no la usa ningún departamento: crea uno de marketing en ⚙ › Empresa.',
+      preview: 'Lo que lee el agente (TOOLS.md)', applied: 'Escrita en {n} carpeta(s).', noDept: 'Todavía no la usa ningún departamento: crea uno (marketing para imágenes y posts, I+D para transcribir) en ⚙ › Empresa.',
+    },
+    spend: {
+      hint: 'Lo que gastaron las herramientas que cuestan dinero: cada uso como lo informa el agente que lo hizo (MCP report_spend), y las llamadas de la oficina a la API de un modelo. Un precio que no se conoce se cuenta como uso.',
+      askCard: 'Antes de gastar', ask: 'Preguntarme antes de gastar', askOn: 'Los agentes te dicen cuánto costará una herramienta pagada (los videos, sus minutos, el precio) y esperan tu visto bueno.', askOff: 'Los agentes usan las herramientas pagadas cuando el trabajo lo necesita, sin preguntar.',
+      total: 'Gastado en los últimos {days} días', period: 'Período', days: '{n} días', unknown: '+{n} uso(s) sin precio', empty: 'Nada gastado en este período.',
+      byKind: 'Por tipo', byTool: 'Por herramienta', byOffice: 'Por departamento', latest: 'Los últimos usos',
+      kind: 'Tipo', tool: 'Herramienta', office: 'Departamento', uses: 'Usos', amount: 'Cantidad', cost: 'Costo', when: 'Cuándo', what: 'Para qué', who: 'Quién', company: 'la empresa',
+      kinds: { transcribe: '🎞 Transcribir', image: '🎨 Imágenes', publish: '📣 Publicar', model: '🧠 Modelo', other: 'Otro' },
+      units: { minute: 'min', image: 'imagen(es)', post: 'post(s)', token: 'tokens', call: 'llamada(s)' },
+    },
+    youtube: {
+      hint: 'Tu cuenta de YouTube, para que el archivo lea tus playlists (también las privadas) e I+D escriba artículos con sus transcripciones. La oficina sólo lee (youtube.readonly); tu acceso se guarda en un archivo propio junto a la base, nunca en ella.',
+      account: 'Tu cuenta', connected: 'Conectada: {channel}', notConnected: 'Sin conectar.', needClient: 'Primero la app OAuth (abajo): YouTube la pide para iniciar sesión.',
+      connect: '🔓 Iniciar sesión en YouTube', disconnect: 'Desconectar', disconnected: 'Desconectada de YouTube.', connectedNow: 'Conectada: {channel}',
+      keyOn: 'También hay una API key (DEV_TEAM_OFFICE_YOUTUBE_KEY): las playlists públicas se leen sin iniciar sesión.',
+      client: 'La app OAuth', fromEnv: 'Del entorno (DEV_TEAM_OFFICE_GOOGLE_CLIENT_ID y _SECRET).', fromFile: 'Del archivo JSON (app {type}).', noClient: 'Ninguna todavía.',
+      file: 'El archivo JSON de Google (su ruta)', fileBad: 'Ese archivo no se puede leer o no es el JSON del cliente de Google.',
+      redirect: 'La dirección a la que Google te devuelve (una app de escritorio la acepta tal cual; una app web la necesita en sus «URI de redireccionamiento autorizados»):',
+      howTo: 'Google Cloud Console › APIs y servicios: habilita «YouTube Data API v3», crea un ID de cliente OAuth (tipo App de escritorio) y descarga su JSON. Su ruta va aquí: el secreto queda en ese archivo.',
     },
     about: {
       version: 'Versión', address: 'Dirección', data: 'Base de datos', installed: 'Instalada en', terminal: 'herdr', herdrOn: 'conectado', herdrOff: 'sin usar',
@@ -1009,6 +1059,24 @@ export default {
     startAgentOpen: '🪟 {agent} ya estaba abierto en el pane {pane} ({office}): la oficina lo sigue, sin abrir otro', startAgent: '🪟 {agent} se abrió en el pane {pane} ({office}): desde ahí orquesta su trabajo (y puede abrir más panes)', startFailed: 'No se pudo abrir el agente en herdr: {error}',
     attached: 'Ya había una oficina corriendo: abro su juego', 
   },
+  // YouTube para el archivo (server/youtube.js): sus errores en palabras, y la página de la vuelta del inicio de sesión
+  youtube: {
+    err: {
+      noClient: 'no hay una app OAuth para YouTube: pon en ⚙ › YouTube el JSON que te da Google Cloud (o DEV_TEAM_OFFICE_GOOGLE_CLIENT_FILE)',
+      network: 'no se pudo llegar a YouTube: {error}', timeout: 'no contestó en {s} s',
+      denied: 'no diste acceso a tu cuenta de YouTube', google: 'Google contestó: {error}', state: 'ese inicio de sesión venció o no es de esta oficina: empiézalo de nuevo',
+      noRefresh: 'Google no dio un acceso duradero: quita el acceso de la app en tu cuenta de Google y vuelve a iniciar sesión',
+      reauth: 'tu acceso a YouTube ya no vale: vuelve a iniciar sesión en ⚙ › YouTube',
+      signIn: 'primero inicia sesión en YouTube (⚙ › YouTube)', signInOrKey: 'para leer una playlist, inicia sesión en YouTube (⚙ › YouTube) o define una API key (DEV_TEAM_OFFICE_YOUTUBE_KEY)',
+      notFound: 'YouTube no lo encontró (es privado, se borró o la URL está mal): {error}', quota: 'se acabó la cuota de la API de YouTube por hoy: {error}',
+      notPlaylist: '«{ref}» no es una playlist', notVideo: '«{ref}» no es un video de YouTube',
+      blocked: 'YouTube le pide un captcha a esta máquina (demasiadas peticiones): prueba más tarde', unavailable: 'el video {id} no está disponible (privado, borrado o bloqueado en tu región)',
+      none: '«{title}» no tiene subtítulos', captions: 'no se pudieron leer sus subtítulos: {error}', emptyTrack: 'la pista llegó vacía',
+      nothing: 'pasa la URL de un video o de una playlist, o los videos', tooMany: 'como máximo {n} videos a la vez',
+    },
+    page: { title: 'Dev Team Office · YouTube', done: 'Listo: tu cuenta de YouTube ({channel}) quedó conectada a la oficina.', close: 'Puedes cerrar esta pestaña.' },
+  },
+  spend: { office: 'la oficina' },
   cli: {
     // `dev-team-office join`: lo mismo que join_office del MCP, dicho en el idioma del usuario
     join: {
@@ -1057,7 +1125,9 @@ Uso:
                                   compact.auto on|off, compact.at 400k|80%, archive.push on|off, archive.embeddings off|ollama|openai,
                                   archive.model|archive.url <valor>, intelligence.provider off|agent|anthropic|openai|ollama,
                                   intelligence.harness|intelligence.model|intelligence.url <valor>, intelligence.timeout 10-600,
-                                  herdr.launch|herdr.subagents on|off, herdr.direction right|down, herdr.startAgent auto|none|<id>.
+                                  herdr.launch|herdr.subagents on|off, herdr.direction right|down, herdr.startAgent auto|none|<id>,
+                                  tools.image|tools.publish|tools.transcribe <preset>|off|<JSON>, spend.ask on|off,
+                                  youtube.clientFile <el JSON client_secret de Google>|-.
   dev-team-office agents          El mantenedor de agentes: los registrados y lo que trae su harness.
   dev-team-office agents add <ruta completa> --agent claude|opencode|pi|codex [--name <nombre>] [--office <id>] [--instructions "<cómo trabajar con él>"]
   dev-team-office agents set <id> [--name …] [--office <id>] [--instructions …]
@@ -1100,6 +1170,15 @@ Uso:
                                   La arquitectura de la empresa como esquema (también: map): cada área con sus proyectos,
                                   sus repositorios y cómo se relacionan, la infraestructura, el orden en que va un cambio,
                                   y la revisión. El mismo que leen los agentes con la herramienta MCP get_architecture. --json: el grafo.
+  dev-team-office youtube [login | logout | playlists | videos <playlist> | import <url> [--office <id>]]
+                                  YouTube para el archivo: tu cuenta (login abre el inicio de sesión de Google), tus playlists,
+                                  los videos de una playlist (con sus subtítulos) y sus transcripciones al archivo.
+  dev-team-office archive import <archivo o URL> [--office <id>] [--tags a,b]
+                                  Un documento al archivo (la URL de un video o una playlist de YouTube: sus transcripciones).
+  dev-team-office archive article <URL de la playlist> ["<indicaciones>"]
+                                  Le pide a I+D un artículo con las transcripciones de una playlist (llega al archivo).
+  dev-team-office spend [--days 30]
+                                  Lo que gastaron las herramientas pagadas: por tipo, herramienta y departamento, y los últimos usos.
   dev-team-office e2e -- <comando>
                                   Corre tus pruebas end-to-end (Playwright) con la oficina mirando: cada prueba y cada
                                   paso en vivo, y al terminar su película (la traza, encendida si el comando es
@@ -1149,6 +1228,13 @@ API: docs/api.es.md (POST /v1/events/<source>, GET /v1/state, WS /v1/ws)`,
     paneUsage: 'Uso: dev-team-office pane [--role qa] [--title "tests"] [--agent pi|claude|opencode|codex] -- <comando o prompt>',
     teams: 'Equipos:', teamNone: '(sin equipos empaquetados)',
     teamUsage: 'Uso: dev-team-office team [list] | dev-team-office team install <team> --agent <pi|claude|opencode|codex> [--project <dir>] [--from <packsRoot>]',
+    youtubeUsage: 'Uso: dev-team-office youtube [login | logout | playlists | videos <playlist> | import <url> [--office <id>]]',
+    youtubeStatus: 'YouTube: {state}', youtubeConnected: 'conectado como {channel}', youtubeNot: 'sin conectar', youtubeNoClient: 'sin app OAuth: define DEV_TEAM_OFFICE_GOOGLE_CLIENT_FILE (o dev-team-office config youtube.clientFile <archivo>)', youtubeKey: 'una API key para las playlists públicas',
+    youtubeLogin: 'Inicia sesión en Google en tu navegador: {url}', youtubeWaiting: 'Esperando el inicio de sesión (Ctrl+C para cortar)…', youtubeOut: 'Desconectado de YouTube.',
+    youtubeImported: '{n} transcripción(es) al archivo · {there} ya estaban · {missing} sin subtítulos', youtubeMissing: '  ✖ {title} ({min} min): sin subtítulos — I+D lo transcribe con ⚙ › Herramientas › Transcribir',
+    archiveUsage: 'Uso: dev-team-office archive import <archivo o URL> [--office <id>] [--tags a,b]  ·  archive article <URL de la playlist> ["<indicaciones>"]',
+    archiveImported: 'Al archivo: {id} {title}', articleAsked: 'Se lo pediste a I+D: el artículo llega al archivo cuando termine.',
+    spendTitle: 'Gastos, últimos {days} días: {total}{unknown}', spendUnknown: ' (+{n} sin precio)', spendNone: 'Nada gastado en los últimos {days} días.',
     settingsUsage: 'Uso: dev-team-office settings export [--out <archivo>] [--no-skills]  ·  settings import <archivo.json> [--skills global|repos|none] [--repos <repo>,…]', skillInstalled: 'skill {name} en {dir}', settingsExported: 'Ajustes exportados a {file}', btwUsage: 'Uso: dev-team-office btw "<pregunta>" [--office <id>]', 
     updateGit: 'Actualizando el clon de git en {dir} (git pull --ff-only)…',
     updateGitFailed: 'No se pudo actualizar {dir} con git pull --ff-only (¿cambios locales u otra rama?): actualízalo a mano y luego dev-team-office restart',
