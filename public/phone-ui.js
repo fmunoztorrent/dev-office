@@ -42,6 +42,7 @@ export function createPhone({ getExperts, personOf }) {
   function card(x) {
     const cfg = personOf(x) || {};
     const box = el('section', 'phone-card');
+    box.dataset.expert = x.id;
     const portrait = el('canvas', 'phone-portrait');
     try { drawSprite(portrait, cfg, { P: 3, bg: '#c7d6e6', id: x.id }); } catch { /* no canvas: the name is enough */ }
     const who = el('div', 'phone-who');
@@ -79,17 +80,18 @@ export function createPhone({ getExperts, personOf }) {
 
   /** The button only shows when there is someone to call. */
   function refresh() {
-    $('open-phone').hidden = !getExperts().length;
+    // (the roster calls them now: its experts' rows)
     if (dlg.open) render();
   }
 
-  function open() {
+  /** Opens the phone (with `id`, scrolled to that expert). */
+  function open(id = null) {
     if (!getExperts().length) return;
     render();
     if (!dlg.open) dlg.showModal();
+    if (id) list.querySelector(`[data-expert="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'start' });
   }
 
-  $('open-phone').onclick = open;
   $('phone-close').onclick = () => dlg.close();
   return { open, refresh };
 }

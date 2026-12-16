@@ -66,6 +66,9 @@ test('lo que lee el agente (tools/<plugin>.md): cómo llamarla, o que no hay y s
   assert.equal(toolAllows(toolOf('antigravity', IMAGE))[0], 'Bash(agy:*)');
   assert.ok(toolAllows(toolOf('buffer', PUBLISH)).includes('mcp__buffer'));
   assert.ok(toolAllows(toolOf('gemini', IMAGE)).includes('Bash(curl:*)'));
+  // an MCP server that answers with a link (Higgsfield) may download it; one that does not (Buffer), not
+  assert.ok(toolAllows({ via: 'mcp', name: 'higgsfield', url: 'https://mcp.higgsfield.ai/mcp', download: true }).includes('Bash(curl:*)'));
+  assert.ok(!toolAllows(toolOf('buffer', PUBLISH)).includes('Bash(curl:*)'));
   assert.deepEqual(toolAllows(null), []);
 });
 

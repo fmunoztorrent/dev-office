@@ -20,7 +20,7 @@ import { profilesFor, profileModel } from '../public/models.js';
 import { insideDir as inside } from './paths.js';
 
 const DETECT_TTL = 4000;
-const AGENT_NAME = { 'claude-code': 'Claude Code', opencode: 'OpenCode', pi: 'Pi', codex: 'Codex' };
+const AGENT_NAME = { 'claude-code': 'Claude Code', opencode: 'OpenCode', pi: 'Pi', codex: 'Codex', antigravity: 'Antigravity' };
 
 export class AgentRegistry extends EventEmitter {
   /**

@@ -14,8 +14,8 @@ import { impactTree, impactGraph, layoutGraph, RESOURCE_ICON, RESOURCE_KINDS, RE
 
 const SVG = 'http://www.w3.org/2000/svg';
 const U = (k, v) => t(`impact.ui.${k}`, v);
-const HARNESSES = ['claude-code', 'opencode', 'pi', 'codex'];
-const AGENT_NAME = { 'claude-code': 'Claude Code', opencode: 'OpenCode', pi: 'Pi', codex: 'Codex' };
+const HARNESSES = ['claude-code', 'opencode', 'pi', 'codex', 'antigravity'];
+const AGENT_NAME = { 'claude-code': 'Claude Code', opencode: 'OpenCode', pi: 'Pi', codex: 'Codex', antigravity: 'Antigravity' };
 
 function el(tag, attrs = {}, ...children) {
   const e = document.createElement(tag);

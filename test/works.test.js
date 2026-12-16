@@ -16,6 +16,7 @@ import { pathsIn } from '../server/works.js';
 import { startServer } from '../server/server.js';
 import { createMcp } from '../server/mcp.js';
 import { channelsOf } from '../plugins/social-media/server/index.js';
+import { balanceOf } from '../plugins/graphic-design/server/index.js';
 
 const dirs = [];
 const tmp = () => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dto-works-'))); dirs.push(d); return d; };
@@ -180,6 +181,33 @@ test('una corrida que no entregó: lo que imprimió es su resultado (y sus imág
   } finally { c.store.close(); }
 });
 
+test('la diseñadora: el saldo de su herramienta lo lee su agente (no gasta nada), y una imagen que lo dice lo mantiene al día', async () => {
+  const c = company();
+  const host = await hostOf(c);
+  const api = (method, p, body) => host.route('graphic-design', { method, path: p, query: new URLSearchParams(), body: async () => body || {} });
+  try {
+    assert.ok(c.store.createAgent({ path: c.dept, harness: 'claude-code', office: 'main', bin: path.join(c.dept, 'no-claude') }).ok);
+    assert.equal((await api('GET', '/balance')).json.tool, false);
+    assert.equal((await api('POST', '/balance')).status, 409, 'sin herramienta');
+    assert.equal((await api('PUT', '', { tool: 'higgsfield-claude' })).json.ok, true);
+    let r = await api('POST', '/balance');
+    assert.equal(r.status, 202, r.json.error);
+    assert.equal(r.json.work.kind, 'balance');
+    assert.match(c.runs.at(-1).text, /sin generar ninguna imagen ni gastar nada/);
+    assert.equal((await api('POST', '/balance')).json.already, true, 'una lectura a la vez');
+    assert.equal((await api('GET', '/balance')).json.checking, true);
+    host.works.deliver(r.json.work.id, { text: 'Te quedan 108 créditos.', data: { credits: 108, plan: 'Lite' } });
+    const bal = (await api('GET', '/balance')).json;
+    assert.deepEqual([bal.credits, bal.plan, bal.checking], [108, 'Lite', false]);
+    // an image whose delivery told the balance keeps it current
+    const img = host.brief('graphic-design', { action: 'image', text: 'un logo' });
+    host.works.deliver(img.work.id, { text: 'listo', data: { credits: 106 } });
+    assert.equal((await api('GET', '/balance')).json.credits, 106);
+    assert.equal(balanceOf({ text: 'Saldo: 1.250 créditos (plan Pro)' }).credits, 1250);
+    assert.equal(balanceOf({ text: 'sin datos' }).credits, null);
+  } finally { await host.stop(); c.store.close(); }
+});
+
 test('el community manager: tus redes las lee su agente con Buffer (tu conector de Claude), y un post sale sólo a las que marcas, cuando dices, con sus imágenes', async () => {
   const c = company();
   const host = await hostOf(c);
@@ -234,6 +262,15 @@ test('el community manager: tus redes las lee su agente con Buffer (tu conector 
     assert.match(brief, /│ ## Instagram/, 'el texto de cada red va con él');
     assert.deepEqual([r.json.work.kind, r.json.work.parent, r.json.work.data.when, r.json.work.title], ['publication', post.work.id, 'now', 'Publicar ahora en Fabián']);
     assert.deepEqual(host.works.get(post.work.id).children.map((k) => k.kind), ['image', 'publication']);
+    // scheduled: at a future time you pick, which his tool schedules (never the queue); a past one is refused
+    assert.equal((await pub({ channels: ['ch-ig'], when: 'schedule', at: new Date(Date.now() - 60_000).toISOString() })).status, 400);
+    assert.equal((await pub({ channels: ['ch-ig'], when: 'schedule' })).status, 400, 'sin hora');
+    const due = new Date(Date.now() + 86_400_000);
+    r = await pub({ channels: ['ch-ig'], when: 'schedule', at: due.toISOString() });
+    assert.equal(r.status, 202, r.json.error);
+    assert.match(c.runs.at(-1).text, new RegExp(`programado para ${due.toISOString().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\(UTC`));
+    assert.deepEqual([r.json.work.data.when, r.json.work.data.at], ['schedule', due.toISOString()]);
+    assert.match(r.json.work.title, /^Programado en fabian\.dev para \d{4}-\d\d-\d\d \d\d:\d\d UTC$/);
   } finally { await host.stop(); c.store.close(); }
 });
 

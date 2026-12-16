@@ -1,11 +1,23 @@
 // The graphic designer's tool: what she makes images with. Its presets and what its placeholders mean, shared by
 // her settings page (./index.js) and her server part (../server/index.js). Their notes are for the agent (English).
 
+const HIGGSFIELD_NOTES = 'Each image spends credits of its plan: make only the images the brief asks for. In a session without a terminal (claude -p) its tools come deferred: find them first (ToolSearch, "higgsfield") before saying it is not there. Make each image with generate_image: model "nano_banana_pro" (Nano Banana Pro: the best with text and diagrams) unless the brief names another, params.resolution "2k", params.use_case "info_ui" for an infographic or a diagram ("illustration" for a drawn scene), params.aspect_ratio from {ratio}, count 1 (about 2 credits). If it answers unlim_choice, repeat it with use_unlim: true (the free allowance); never pay with credits for what the free allowance covers. Wait for its job (jobs_wait with its job id) until it is completed and gives the result URL, then download it to {out} with curl. If it fails, is rejected or has no credits, say so with its words and stop.';
+
 export const PRESETS = {
   antigravity: {
     via: 'cli', name: 'antigravity', paid: false,
     command: 'agy -p "Generate an image with your image generation tool (Nano Banana). Brief: {prompt}. Aspect ratio: {ratio}. Save it as a PNG at {out}. Reply only with the file\'s path."',
-    notes: 'Antigravity\'s CLI (`agy`), which makes the image with Nano Banana. Check it first: `command -v agy` (`agy --help` lists the flags of the installed version). If it stops to ask for a permission, run it again adding `--dangerously-skip-permissions`: the prompt only lets it write that file.',
+    notes: 'Antigravity\'s CLI (`agy`), which makes the image with Nano Banana. If you are Antigravity yourself, do not run `agy`: make the image with your own image generation tool and save it at {out}. Otherwise check it first: `command -v agy` (`agy --help` lists the flags of the installed version). If it stops to ask for a permission, run it again adding `--dangerously-skip-permissions`: the prompt only lets it write that file.',
+  },
+  // Higgsfield: the connector of your Claude account (claude.ai › Connectors › higgsfield), or its MCP server signed
+  // in from the agent with your Higgsfield account (Claude Code: /mcp → higgsfield)
+  'higgsfield-claude': {
+    via: 'mcp', name: 'higgsfield', server: 'claude_ai_higgsfield', paid: true, cost: 'the credits of your Higgsfield plan', download: true,
+    notes: `Higgsfield, the connector of your Claude account (claude.ai higgsfield): it is already signed in. Only Claude Code signed in with that account has it. ${HIGGSFIELD_NOTES}`,
+  },
+  higgsfield: {
+    via: 'mcp', name: 'higgsfield', url: 'https://mcp.higgsfield.ai/mcp', paid: true, cost: 'the credits of your Higgsfield plan', download: true,
+    notes: `Higgsfield, its MCP server with your Higgsfield account. ${HIGGSFIELD_NOTES} If it asks to sign in, say so and stop (you sign in once from the agent: Claude Code \`/mcp\` → higgsfield).`,
   },
   comfyui: {
     via: 'http', name: 'comfyui', paid: false, method: 'POST', url: 'http://127.0.0.1:8188/prompt', headers: {},

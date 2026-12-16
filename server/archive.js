@@ -19,7 +19,7 @@ import { departmentAgent } from './departments.js';
 const SKILL_MARK = 'dev-team-office archive';
 const EXCERPT = 240;
 /** Where each agent reads a project's skills. */
-export const SKILL_DIR = { 'claude-code': '.claude/skills', opencode: '.agents/skills', pi: '.agents/skills', codex: '.agents/skills' };
+export const SKILL_DIR = { 'claude-code': '.claude/skills', opencode: '.agents/skills', pi: '.agents/skills', codex: '.agents/skills', antigravity: '.agents/skills' };
 /** Where each agent reads a project's MCP servers. */
 export const MCP_FILE = { 'claude-code': '.mcp.json', pi: '.pi/mcp.json', opencode: 'opencode.json', codex: '.codex/config.toml' };
 

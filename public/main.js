@@ -10,6 +10,7 @@ import { createPlugins } from './plugins.js';
 import { createLoops } from './loops-ui.js';
 import { createCuration } from './curation-ui.js';
 import { createPhone } from './phone-ui.js';
+import { createPrompt } from './prompt-ui.js';
 import { skillButton } from './skill-ui.js';
 import { createPulse } from './pulse-ui.js';
 import { createE2E } from './e2e-ui.js';
@@ -240,7 +241,8 @@ const activity = createActivity();
 const plugins = createPlugins({
   getOffices: () => offices,
   hhmm: (ts) => `${new Date(ts).toLocaleDateString(getLanguage())} ${hhmm(ts)}`,
-  onChange: () => { setExperts([...experts, ...plugins.list.filter((p) => p.running && p.persona).map((p) => p.persona)]); syncResidents(); },
+  // ⚙ › Plugins too: its buttons («Configure», a persona's own page) are there once its browser part loaded
+  onChange: () => { setExperts([...experts, ...plugins.allPersonas()]); syncResidents(); settings?.pluginsChanged?.(); },
   onError: (text) => sysLine(text),
 });
 /** The plugin whose persona a character of the game is (at their desk), or null. */
@@ -248,13 +250,17 @@ function personaAt(id) {
   const g = game.sim.ghosts.find((x) => x.id === id);
   return g?.resident ? plugins.pluginOf(g.expert) : null;
 }
-function openPersona(id) { plugins.open(personaAt(id), { office: office?.id || null }); }
+/** Her dialog: which of its personas she is goes with it (her work goes to her agent). */
+function openPersona(id) {
+  const g = game.sim.ghosts.find((x) => x.id === id);
+  plugins.open(personaAt(id), { office: office?.id || null, persona: plugins.slugOf(g?.expert) });
+}
 /** The personas who work every day in the office you watch, at their desks. */
 function syncResidents() { game.sim.setResidents(plugins.personasFor(office?.id)); }
 /** Something a plugin said: its persona says it on this floor, if she works here. */
 function onPluginEvent(id, ev = {}) {
   const out = plugins.event(id, ev);
-  const r = out?.say && game.sim.resident(`plugin:${id}`);
+  const r = out?.say && game.sim.resident(`plugin:${id}${out.persona ? `:${out.persona}` : ''}`);
   if (!r) return;
   r.say(out.say, out.ms || 5000);
   if (out.working) r.setState('working', out.working);
@@ -296,7 +302,9 @@ function renderLoopChip() {
   chip.setAttribute('aria-label', chip.title);
 }
 $('loop-chip').onclick = () => loopsUi.open();
-$('open-loops').onclick = () => { $('work').close(); loopsUi.open(); };
+$('open-loops-dock').onclick = () => loopsUi.open();
+// a prompt straight to an agent (⌨, `k`): it continues that agent's context there, or starts one
+const promptUi = createPrompt({ getSessions: () => sessions, getLive: () => tasks.agents || [], defaultCwd: () => tasks.defaultCwd || '', hhmm });
 
 // ---------------------------------------------------------------- what the agents ask you
 
@@ -932,7 +940,7 @@ function renderContext() {
   game.sim.setContext(c.compacted ? null : left); // running out tires the team (sim.js)
   $('ctx-fill').style.width = `${left * 100}%`;
   $('ctx-trail').style.width = `${left * 100}%`;
-  $('ctx-who').textContent = '';
+  $('ctx-who').textContent = AGENT_NAME[s.source] || s.source || ''; // whose context it is
   $('ctx-pct').textContent = c.compacted ? '🗜' : `${pct}%`;
   // the tokens used (a 1M window barely moves the %) and where it compacts by itself
   $('ctx-used').textContent = c.compacted ? '' : kTokens(c.used);
@@ -1300,21 +1308,81 @@ function moodOf(a) {
   return t(`state.${a.state}`, { g: a.cfg.sex });
 }
 
+/** The context left of a session (0–1), or null when its agent does not report it. */
+const ctxLeft = (session) => { const c = session && sessions.get(session)?.context; return c?.max > 0 && !c.compacted ? Math.max(0, Math.min(1, 1 - c.used / c.max)) : null; };
+/** A person's session now: the turn they are on, their badge's, or their own (a newcomer's). */
+const sessionOfActor = (a) => a?.session || a?.openTurn?.session || a?.tag?.session || null;
+/** "with Claude · ▮▮▮▯ 62%": which agent a session is and how much context it has left. */
+function agentLine(session, harness = null) {
+  const box = el('span', 'r-agent');
+  const s = session && sessions.get(session);
+  // no session now: the agent they work with (a persona's), or none
+  if (!s) { box.textContent = harness ? t('ui.roster.agent', { agent: AGENT_NAME[harness] || harness }) : t('ui.roster.noAgent'); return box; }
+  box.append(t('ui.roster.agent', { agent: AGENT_NAME[s.source] || s.source || '?' }));
+  const left = ctxLeft(session);
+  if (left !== null) {
+    const pct = Math.round(left * 100);
+    const meter = el('span', `ctx-mini${pct <= 25 ? ' low' : pct <= 50 ? ' mid' : ''}`);
+    meter.title = t('ui.roster.ctx', { pct });
+    const fill = el('i'); fill.style.width = `${pct}%`;
+    meter.append(fill);
+    box.append(' ', meter, ` ${pct}%`);
+  }
+  return box;
+}
+
+/**
+ * The roster (👥 in the dock, `w`): everyone in the company with what they are on, the agent doing it and how much
+ * context it has left: the team, whoever came up now (newcomers, a second agent's character, specialists), the
+ * departments' personas and the experts (a call away).
+ */
 function renderTeam() {
   const ul = $('team');
   ul.innerHTML = '';
-  for (const [id, cfg] of Object.entries(TEAM)) {
-    const a = game.agents[id];
+  const row = (cfg, { actor = null, what, session, harness = null, onclick, sel = false, action = null }) => {
     const li = document.createElement('li');
-    li.className = selected === id ? 'sel' : '';
-    li.onclick = () => { $('work').close(); select(id); };
+    li.className = sel ? 'sel' : '';
+    if (onclick) li.onclick = onclick;
     const dot = el('span', 'dot'); dot.style.background = cfg.shirt; dot.style.color = cfg.shirt;
     const who = el('div');
-    const name = el('span', 'who', `${cfg.name} · ${cfg.title}`);
+    const name = el('span', 'who', `${cfg.name} · ${cfg.title || ''}`.replace(/ · $/, ''));
     name.style.color = cfg.shirt;
-    who.append(name, el('span', 'what', a.text || t('ui.noActivity')));
-    li.append(dot, who, el('span', `pill ${a.state}`, moodOf(a)));
-    ul.append(li);
+    who.append(name, el('span', 'what', what || t('ui.noActivity')), agentLine(session, harness));
+    li.append(dot, who, action || el('span', `pill ${actor?.state || 'idle'}`, actor ? moodOf(actor) : t('ui.roster.idle')));
+    return li;
+  };
+  const head = (key) => { const h = el('li', 'r-head', t(`ui.roster.${key}`)); h.setAttribute('role', 'presentation'); return h; };
+  ul.append(head('team'));
+  for (const [id, cfg] of Object.entries(TEAM)) {
+    const a = game.agents[id];
+    ul.append(row(cfg, { actor: a, what: a.text, session: sessionOfActor(a), sel: selected === id, onclick: () => { $('work').close(); select(id); } }));
+  }
+  const guests = (game.sim?.ghosts || []).filter((g) => !g.leaving && !g.gone && !g.resident);
+  if (guests.length) {
+    ul.append(head('guests'));
+    for (const g of guests) ul.append(row(g.cfg, { actor: g, what: g.text, session: g.session, sel: selected === g.id, onclick: () => { $('work').close(); select(g.id); } }));
+  }
+  const personas = plugins.personasFor(office?.id || 'main');
+  // which agent each persona works with (her plugin's worker, a registered agent)
+  const workerOf = (p) => plugins.list.find((x) => x.id === plugins.pluginOf(p.id))?.personas?.find((x) => x.id === p.id)?.worker;
+  const harnessOf = (id) => targets.find((x) => x.id === id)?.harness || null;
+  if (personas.length) {
+    ul.append(head('personas'));
+    for (const p of personas) {
+      const g = (game.sim?.ghosts || []).find((x) => x.resident && x.expert === p.id);
+      const cfg = { ...(p.look || {}), title: p.title || p.look?.title || '' };
+      ul.append(row(cfg, { actor: g || null, what: g?.text || p.topic || '', session: sessionOfActor(g), harness: harnessOf(workerOf(p)), onclick: () => { $('work').close(); plugins.open(plugins.pluginOf(p.id), { office: office?.id || null, persona: plugins.slugOf(p.id) }); } }));
+    }
+  }
+  if (experts.length) {
+    ul.append(head('experts'));
+    for (const x of experts) {
+      const cfg = expertPerson(x) || { name: x.skill, title: '' };
+      const call = el('button', 's-mini', t('ui.roster.call'));
+      call.type = 'button';
+      call.onclick = (e) => { e.stopPropagation(); $('work').close(); phone.open(x.id); };
+      ul.append(row(cfg, { what: x.topic || x.skill, session: null, action: call }));
+    }
   }
 }
 
@@ -1441,14 +1509,21 @@ function deskTip(id, at) {
   const cfg = a.cfg;
   const busy = ['working', 'thinking', 'red', 'blocked', 'waiting'].includes(a.state);
   const now = busy ? `${moodOf(a)}${a.text ? `: ${a.text}` : ''}` : a.tag?.text ? `${moodOf(a)} · ${a.tag.text}` : moodOf(a);
-  const role = a.ghost ? t(a.specialist ? 'ui.visitorOf' : 'ui.newcomerOf', { role: personOf(a.role)?.title || a.role, project: a.project || '' }).replace(/ · $/, '') : cfg.title;
+  // someone who works here every day (a department's persona) is not a visitor
+  const role = a.ghost && !a.resident ? t(a.specialist ? 'ui.visitorOf' : 'ui.newcomerOf', { role: (a.expert && cfg.title) || personOf(a.role)?.title || a.role, project: a.project || '' }).replace(/ · $/, '') : cfg.title;
   const acts = id === 'manager' && asking.length ? [t('ui.tip.answer')] : [];
   acts.push(t('ui.tip.card'), t('ui.tip.talk', { name: cfg.name }), t('ui.tip.poke'));
   if (a.badges?.size) acts.push(t('ui.subagents', { n: a.badges.size }));
-  tip.replaceChildren(
+  // a plugin's persona: what her plugin adds (the community manager: his networks)
+  const extra = a.expert ? plugins.tip(a.expert) : [];
+  // the agent doing their work now, and how much context it has left
+  const doing = sessionOfActor(a) && sessions.get(sessionOfActor(a)) ? agentLine(sessionOfActor(a)) : null;
+  tip.replaceChildren(...[
     el('b', '', cfg.name), el('span', 'tip-role', ` · ${role}`),
     el('div', `tip-now${busy ? ' busy' : ''}`, `${busy ? '●' : '○'} ${now}`),
-    (() => { const ul = el('ul', 'tip-acts'); ul.append(...acts.map((x) => el('li', '', x))); return ul; })());
+    doing,
+    extra.length ? (() => { const ul = el('ul', 'tip-plugin'); ul.append(...extra.map((x) => el('li', '', x))); return ul; })() : null,
+    (() => { const ul = el('ul', 'tip-acts'); ul.append(...acts.map((x) => el('li', '', x))); return ul; })()].filter(Boolean));
   tip.style.color = '';
   tip.style.setProperty('--c', cfg.shirt);
   tip.hidden = false;
@@ -1649,7 +1724,8 @@ document.addEventListener('keydown', (e) => {
   if (k === 'a') { e.preventDefault(); toggleFeed(); }
   else if (k === 'w') { e.preventDefault(); openWork(); }
   else if (k === 'd') { e.preventDefault(); openDaily(); }
-  else if (k === 'p') { e.preventDefault(); phone.open(); }
+  else if (k === 'p') { e.preventDefault(); openWork(); }
+  else if (k === 'k') { e.preventDefault(); promptUi.open(); }
   else if (k === 't') { e.preventDefault(); if (game.floor === 'exec') orderUi.open(); else if (game.floor === 'archive') archiveUi.open({ create: true }); else openBrief(); }
   else if (e.key === 'PageUp' || e.key === 'PageDown') { e.preventDefault(); moveFloor(e.key === 'PageUp' ? -1 : 1); }
   else if (k === 'c') { e.preventDefault(); settings.open(); }

@@ -65,10 +65,13 @@ Dos plugins de expertos para marketing (`plugins/graphic-design/`, `plugins/soci
 
 **Tus redes y publicar.** Debajo de cada post que terminó:
 
+- **Al pasar el puntero sobre él en la oficina** muestra las redes que administra (una vez que las leyó).
 - **🔎 Ver mis redes** le pide a su agente leer los canales conectados a tu herramienta (`list_channels` de Buffer); la oficina nunca habla con Buffer. Aparecen como casillas (*LinkedIn · tu nombre*, *Instagram · …*), con cuándo se leyeron y **🔄 Volver a leerlas**.
-- Marca las que quieras, elige **Cuándo** (*A la cola*, por defecto; *Como borrador*: una idea de Buffer; *Ahora*, que te pregunta antes) y **📣 Publicar**: un encargo a su agente con el texto del post para cada red, sus imágenes (las que hizo la diseñadora desde él) y sólo los canales que marcaste. Aparece debajo del post (*Tomás · A la cola en …*) con lo que reporta el agente.
+- Marca las que quieras, elige **Cuándo** (*A la cola*, por defecto; *Programar*: la fecha y hora que elijas, que su herramienta programa con su propia programación, también la de Buffer; *Como borrador*: una idea de Buffer; *Ahora*, que te pregunta antes) y **📣 Publicar**: un encargo a su agente con el texto del post para cada red, sus imágenes (las que hizo la diseñadora desde él) y sólo los canales que marcaste. Aparece debajo del post (*Tomás · A la cola en …*) con lo que reporta el agente.
 
-Sus rutas, bajo `/v1/plugins/<id>/api` mientras está encendido: `GET` → `{ tool, departments }`, `PUT { tool }` (el id de un preset, `off`, o la herramienta como objeto) → `{ tool, written }`. El community manager además tiene `GET /channels` → `{ list: [{ id, service, name }], at, error, reading }`, `POST /channels` (`202 { work }`: volver a leerlas) y `POST /posts/<trabajo>/publish` `{ channels: [id], when: queue | draft | now }` → `202 { work }` (`409` sin herramienta o antes de leer los canales; `400` con un canal que no es tuyo).
+Sus rutas, bajo `/v1/plugins/<id>/api` mientras está encendido: `GET` → `{ tool, departments }`, `PUT { tool }` (el id de un preset, `off`, o la herramienta como objeto) → `{ tool, written }`. El community manager además tiene `GET /channels` → `{ list: [{ id, service, name }], at, error, reading }`, `POST /channels` (`202 { work }`: volver a leerlas) y `POST /posts/<trabajo>/publish` `{ channels: [id], when: queue | schedule | draft | now, at? }` → `202 { work }` (`at`: una fecha ISO para `schedule`, al menos 2 minutos adelante y antes de un año; `409` sin herramienta o antes de leer los canales; `400` con un canal que no es tuyo o un `at` malo). La diseñadora tiene `GET /balance` → `{ credits, plan, note, at, checking }` y `POST /balance` (`202 { work }`: su agente lee el saldo de su herramienta, sin gastar nada): lo muestran su página de ajustes y su tarjeta al pasar el puntero, y una imagen cuya entrega dice el saldo lo mantiene al día.
+
+**La galería de prompts de la diseñadora** (su página de ajustes, ⚙ › Plugins › Diseñadora gráfica): los prompts que guardas para un tipo de imagen, por ejemplo una infografía isométrica para un artículo técnico. Van después de su herramienta en `tools/graphic-design.md`: cuando un encargo nombra uno («su nombre») o pide ese tipo de imagen, parte de él, rellena sus partes `[ENTRE CORCHETES]` con el post y dice cuál usó. Cada imagen que entrega lleva el prompt exacto que mandó, que lees en la galería de trabajos. Rutas: `GET /prompts` → `{ prompts: [{ id, name, text, at }] }`, `PUT /prompts` `{ name, text, id? }` (`id`: el que editas; `409` por un nombre que ya está), `DELETE /prompts/<id>`.
 
 ## El trabajo de un plugin es la entrada del siguiente
 
@@ -116,6 +119,33 @@ Bajo `/v1/plugins/youtube/api` mientras el plugin está encendido (`409` si est�
 | `POST` | `/v1/plugins/youtube/api/articles/<id>/skill` | `{ prompt? }` | `202`: el agente de su departamento hace una skill con ese artículo |
 | `GET` · `PUT` | `/v1/plugins/youtube/api/settings` | `{ clientFile }` | `{ ok, clientFile }`: la ruta del JSON del cliente OAuth de Google (su contenido, nunca) |
 
+## Un plugin, varios personajes
+
+Un plugin puede trabajar con **más de un personaje**, y lo que hace a un personaje es **su agente**. Cada uno de tus agentes (Claude Code, OpenCode, Pi, Antigravity…) ya tiene sus conexiones MCP, con sus propias cuentas: un personaje manda su trabajo a su agente, que usa lo que ya tiene. Dos community managers, por ejemplo, uno cuyo agente es un Claude Code con el Buffer de una cuenta y otro cuyo agente es Antigravity (`agy`) con el Buffer de otra, para aprovechar dos capas gratuitas. **La oficina no guarda credenciales:** se quedan en cada agente.
+
+El trabajo de Antigravity la oficina lo lanza en segundo plano (`agy -p`, en su carpeta), y sus hooks (`setup`) lo muestran en vivo: registra su carpeta con el CLI `antigravity`. Al lanzar un agente, la oficina le da las reglas de permisos que necesitan las herramientas de su carpeta (`--allowedTools` en Claude Code, `--settings` en Antigravity), para que las use en `-p` sin que nadie las apruebe; y el encargo dice dónde está su archivo de herramientas, con su ruta completa.
+
+Además del personaje propio del plugin, cada uno tiene:
+
+- **Su nombre y su aspecto**, y un identificador sacado de su nombre (`clara`): en el juego es `plugin:<id>:<slug>`.
+- **Su agente**, que eliges y que no puede ser el de otro personaje del mismo plugin (dos agentes de una carpeta, un Claude Code y un OpenCode, pueden ser uno cada uno). Su skill va a la carpeta de su agente.
+- **La herramienta del plugin, o una suya** (opcional): por defecto usa la del plugin; dale otra sólo cuando su agente la llama distinto (su servidor MCP de Buffer es `buffer`, no `claude_ai_Buffer`). Cómo usarla va a `tools/<id>.<slug>.md` en la carpeta de su agente, y el encargo le dice cuál es la suya.
+- **Lo suyo en el plugin**: el community manager guarda aparte las redes de cada personaje (las que lee su agente). Las rutas del plugin toman `?persona=<slug>`.
+
+Al quitar un personaje se van su configuración y sus archivos; sus trabajos quedan.
+
+**En ⚙ › Plugins**, la tarjeta de cada plugin lista sus personajes: agrega uno con su nombre y su agente, cámbiale el agente o quítalo. Debajo de cada uno, **sus conexiones MCP**: los servidores que su agente ya tiene, leídos de su propia configuración (sólo los nombres: nunca una URL ni una clave). **⚙ Lo suyo** abre la página del plugin para ella: su herramienta empieza como «La del plugin», y la página te avisa cuando su agente no tiene un servidor MCP con ese nombre y te ofrece los que tiene. **En el juego** cada personaje tiene su escritorio y su aspecto; un clic en ella abre su diálogo, y lo que pidas ahí va a su agente. Debajo de un trabajo, «Siguiente:» tiene un botón por personaje (*Tomás · Post para redes*, *Clara · Post para redes*).
+
+| Método | Ruta | Cuerpo | Respuesta |
+|---|---|---|---|
+| `GET` | `/v1/plugins/<id>/personas` | | `{ ok, personas: [{ slug, id, name, look, agent, worker, departments }] }`: el propio primero (`slug: ""`) |
+| `POST` | `/v1/plugins/<id>/personas` | `{ name, agent, slug?, look?, departments? }` | `201 { ok, persona }`. `409` si el agente es de otro personaje |
+| `PUT` · `DELETE` | `/v1/plugins/<id>/personas/<slug>` | `{ name?, look?, agent?, departments? }` | `{ ok, persona }` · `{ ok }` |
+| `GET` | `/v1/agents/<agente>/mcp` | | `{ ok, servers: [{ name, from }] }`: las conexiones MCP que su agente ya tiene ([API](api.es.md)) |
+| `GET` · `PUT` | `/v1/plugins/<id>/api?persona=<slug>` | `{ tool }` (`null`: de nuevo la del plugin; `off`: ninguna) | `{ ok, tool, inherited }` (la diseñadora y el community manager) |
+
+Un trabajo, un encargo y `POST /v1/works` toman `persona`; `GET /v1/works?persona=` lista los de un personaje (vacío: los del propio).
+
 ## Escribir el tuyo
 
 Un plugin es una carpeta cuyo nombre es su id (`a-z`, `0-9` y `-`):
@@ -144,6 +174,7 @@ Cada parte es opcional. Del lado de la oficina, `setup(ctx)` recibe lo que la of
 | `db` | La base, para tablas propias: siempre con nombre `plugin_<id>_…` (borrar sus datos las elimina) |
 | `dataDir` | Su carpeta para archivos (`plugin-data/<id>/` junto a la base) |
 | `departments()`, `agentOf(oficina)`, `persona()` | Dónde trabaja, el agente que hace su trabajo en un departamento y su persona |
+| `personas()`, `as(slug)` | Sus personajes, y uno de ellos: `{ slug, persona(), state, agentOf(oficina), departments() }` (`as('')`: el propio). `folder(agente, personaje)` y sus rutas (`?persona=`) usan los de ella; un ajuste que ella no tiene puede caer en el del propio |
 | `works.create({ action?, kind?, title?, text?, brief?, from?: { work \| knowledge }, data?, office? })`, `works.get(id)`, `works.list(filtro)` | Sus trabajos: un encargo a su agente que vuelve entregado ([más arriba](#el-trabajo-de-un-plugin-es-la-entrada-del-siguiente)) |
 | `store`, `archive`, `registry`, `hub`, `company` | La base, el archivo, los agentes, las tareas y las oficinas, para leer y para mandar trabajo |
 | `kit` (`cleanTool`, `toolOf`, `howTo`), `resync()` | El kit de herramientas (un preset, ninguna, o una por CLI, REST o MCP; y cómo usarla, para el agente), y volver a escribir sus carpetas después de un cambio |

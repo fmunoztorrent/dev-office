@@ -79,7 +79,7 @@ Un departamento tiene un **tipo** (⚙ › Empresa › su formulario, *Tipo*): *
 **Marketing escribe y publica en tus redes sociales** y tiene una **diseñadora gráfica**. Los dos son **plugins de expertos** que trabajan en marketing mientras están encendidos (⚙ › Plugins), cada uno con todo lo que necesita adentro: su persona, su skill, sus acciones rápidas y **la herramienta con que trabaja, que eliges en su propia página de ajustes** (⚙ › Plugins › *Configurar*):
 
 - **📣 Community manager** (Tomás, `plugins/social-media`): un texto para cada red, publicado con su **herramienta de publicación** (Buffer, o la tuya). Por defecto un post va a la cola de cada canal; al instante sólo si el encargo lo dice; como borrador si no pide publicar.
-- **🎨 Diseñadora gráfica** (Valentina, `plugins/graphic-design`): escribe el brief de arte y se lo pasa a su **herramienta de imágenes** (Antigravity · Nano Banana, ComfyUI, OpenAI Images, Gemini, o la tuya); la imagen queda en `assets/images/` de la carpeta del departamento.
+- **🎨 Diseñadora gráfica** (Valentina, `plugins/graphic-design`): escribe el brief de arte y se lo pasa a su **herramienta de imágenes** (Antigravity · Nano Banana, Higgsfield, ComfyUI, OpenAI Images, Gemini, o la tuya); la imagen queda en `assets/images/` de la carpeta del departamento.
 - Si una herramienta no está configurada, o falla, lo dicen y se detienen: nunca inventan una imagen ni publican por otro lado.
 
 Apaga uno y se va: su skill y su `tools/<plugin>.md` salen de la carpeta del departamento, y el juego sigue sin él. [Cómo se hace un plugin](plugins.es.md)

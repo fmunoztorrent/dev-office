@@ -1323,7 +1323,17 @@ ol.arch-list { list-style: decimal; padding-left: 20px; }
 .s-project.viewing { box-shadow: 0 0 0 2px var(--ink), inset 4px 0 0 #2a9d8f; }
 .s-chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .s-chip { font: 12.5px "Space Grotesk", sans-serif; border: 0; background: #f1ead4; box-shadow: 0 0 0 1px #c8b98a; padding: 2px 8px; cursor: pointer; color: var(--ink); }
-.s-chip:hover { background: #ffd166; }
+.s-chip:hover, .s-chip[aria-selected="true"] { background: #ffd166; }
+.s-chip[aria-selected="true"] { font-weight: 600; box-shadow: 0 0 0 2px #c8a03a; }
+.s-conns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0 10px; }
+.s-persona { margin: 8px 0; }
+/* a plugin's prompt gallery (the graphic designer's): each prompt folds open to its whole text */
+.s-gallery { display: grid; gap: 6px; margin: 6px 0 10px; }
+.s-prompt { border: 1px solid var(--rule-2); border-radius: 6px; padding: 6px 10px; background: var(--surface); }
+.s-prompt summary { cursor: pointer; font-weight: 700; }
+.s-prompt pre { white-space: pre-wrap; max-height: 22em; overflow: auto; font-size: 12px; margin: 8px 0; }
+.s-prompt-form { display: grid; gap: 6px; }
+.s-prompt-form textarea { width: 100%; font: inherit; font-size: 12px; }
 .s-chip.add { background: none; box-shadow: none; color: #6c757d; outline: 1px dashed #c8b98a; outline-offset: -1px; }
 .s-card-acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .s-card-acts .s-mini { padding: 3px 8px; font-size: 12.5px; }
@@ -1397,6 +1407,7 @@ ol.arch-list { list-style: decimal; padding-left: 20px; }
 .desk-tip .tip-role { color: #aab3c8; font-size: 12px; }
 .desk-tip .tip-now { margin: 4px 0 5px; color: #cfd6e6; }
 .desk-tip .tip-now.busy { color: #8ef0c0; }
+.desk-tip .tip-plugin { margin: 4px 0 0; padding: 4px 0 0; list-style: none; border-top: 1px dashed #ffffff26; display: grid; gap: 1px; font-size: 12px; color: #e8ecf5; }
 .desk-tip .tip-acts { margin: 0; padding: 4px 0 0; list-style: none; border-top: 1px dashed #ffffff26; display: grid; gap: 1px; font-size: 12px; color: #ffd166; }
 .desk-tip .tip-acts li::before { content: "› "; color: #aab3c8; }
 .rug-menu { position: absolute; z-index: 31; display: grid; gap: 4px; padding: 8px; background: rgba(18, 20, 33, .95); box-shadow: 0 0 0 2px #0b0c14, 4px 4px 0 #0006; }
@@ -1808,6 +1819,27 @@ ol.arch-list { list-style: decimal; padding-left: 20px; }
 }
 :where(body:not(.in-settings)) .brief:not(.settings) :is(input, select, textarea):disabled { background-color: var(--g-paper-2); box-shadow: 0 0 0 2px #b9b4a6; }
 :where(body:not(.in-settings)) .brief:not(.settings) input:is([type="checkbox"], [type="radio"]) { accent-color: var(--g-line); }
+/* one height for every control of a game dialog's body (buttons, selects, dates), rows that wrap instead of
+   squeezing, and labels that keep their control on their line; the footer's main button stays the tallest */
+:where(body:not(.in-settings)) .brief:not(.settings) :is(.btn, .s-mini, .fl-mini, select, input[type="datetime-local"], input[type="date"], input[type="time"]) {
+  height: 34px; min-height: 34px; box-sizing: border-box; white-space: nowrap; vertical-align: middle;
+}
+:where(body:not(.in-settings)) .brief:not(.settings) .btn { font-size: 20px; padding: 1px 14px 0; }
+:where(body:not(.in-settings)) .brief:not(.settings) .brief-foot .btn { height: 38px; font-size: 22px; padding: 1px 16px 0; }
+:where(body:not(.in-settings)) .brief:not(.settings) :is(.s-mini, .fl-mini) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+:where(body:not(.in-settings)) .brief:not(.settings) :is(input[type="datetime-local"], input[type="date"], input[type="time"]) {
+  border: 0; border-radius: 0; padding: 0 8px; background: #fff; box-shadow: 0 0 0 2px var(--g-line); font: 15px/1 var(--font-ui);
+}
+:where(body:not(.in-settings)) .brief:not(.settings) .s-row { flex-wrap: wrap; gap: 10px; }
+:where(body:not(.in-settings)) .brief:not(.settings) .s-row > label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+:where(body:not(.in-settings)) .brief:not(.settings) .s-row > label > select { flex: none; min-width: 9em; }
+:where(body:not(.in-settings)) .brief:not(.settings) .s-row > input:is([type="datetime-local"], [type="date"], [type="time"]) { flex: none; }
+:where(body:not(.in-settings)) .brief:not(.settings) button.link {
+  justify-self: start; height: 28px; padding: 1px 10px 0; border: 0; border-radius: 0; cursor: pointer; white-space: nowrap;
+  font: 18px/1 var(--font-pixel); color: var(--g-line); background: #fff; box-shadow: 0 0 0 2px var(--g-line), 2px 2px 0 1px rgb(0 0 0 / .14);
+}
+:where(body:not(.in-settings)) .brief:not(.settings) button.link:hover { background: #fffbe8; }
+:where(body:not(.in-settings)) .brief:not(.settings) .pw-next { align-items: center; }
 :where(body:not(.in-settings)) .brief:not(.settings) .note textarea { background: #ffe08a; box-shadow: 0 0 0 2px var(--g-line), 4px 4px 0 2px rgb(0 0 0 / .16); }
 :where(body:not(.in-settings)) .brief:not(.settings) .note textarea:hover { background: #ffe597; }
 :where(body:not(.in-settings)) .brief:not(.settings) details summary { font: 20px/1.2 var(--font-pixel); letter-spacing: .3px; color: var(--g-muted); }
@@ -1972,3 +2004,19 @@ span.purpose-off { display: inline; }
 .dv-n { font: 600 12px "Space Grotesk", sans-serif; color: #9c2c3f; min-width: 1.2em; }
 /* your order: the planning at work */
 .or-planning { display: flex; gap: 10px; align-items: center; margin: 8px 0 0; padding: 8px 10px; background: #fff8e1; border: 2px solid #1b1f33; border-radius: 6px; font-weight: 600; }
+
+/* the roster (👥): each person's agent and the context it has left; section heads; the same meter on hover */
+.ctx-mini { display: inline-block; width: 44px; height: 7px; vertical-align: middle; background: rgb(0 0 0 / .18); box-shadow: 0 0 0 1px currentColor; }
+.ctx-mini i { display: block; height: 100%; background: #57cc99; }
+.ctx-mini.mid i { background: #ffd166; }
+.ctx-mini.low i { background: #ef476f; }
+.team .r-agent { display: block; font-size: 12px; color: #6c757d; margin-top: 2px; }
+.work .team li.r-head { display: block; cursor: default; padding: 10px 0 2px; font: 18px/1 var(--font-pixel); color: #6c757d; background: none; border: 0; box-shadow: none; }
+.work .team li.r-head:hover { background: none; }
+.team li > .s-mini { flex: none; }
+.desk-tip .r-agent { display: block; margin-top: 3px; font-size: 12px; color: #aab3c8; }
+#ctx-who:not(:empty)::after { content: " · "; }
+.prompt-dlg .s-row > label { min-width: 0; max-width: 100%; }
+.prompt-dlg .s-row select { max-width: min(22em, 60vw); text-overflow: ellipsis; }
+.prompt-dlg .b-problem:empty { display: none; }
+.prompt-dlg select { padding-right: 30px; }

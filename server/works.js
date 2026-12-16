@@ -59,9 +59,11 @@ export class Works extends EventEmitter {
    * and how many (`count`, for an action that takes one). It goes to the agent that does her work.
    * { ok, work, task, agent, office } or { ok: false, status, error }.
    */
-  create({ plugin, action = '', text = '', from = null, count = null, office = null, by, kind = null, title = null, brief = null, parent = null, data = null } = {}) {
+  create({ plugin, persona = '', action = '', text = '', from = null, count = null, office = null, by, kind = null, title = null, brief = null, parent = null, data = null } = {}) {
     const host = this.host;
     if (!host.live.has(plugin)) return fail(host.found.has(plugin) ? 409 : 404, t(host.found.has(plugin) ? 'plugin.err.off' : 'plugin.err.unknown', { id: plugin }));
+    persona = String(persona || '');
+    if (persona && !host.persona(plugin, persona)) return fail(404, t('plugin.err.personaUnknown', { slug: persona }));
     const act = action ? host.actions(plugin).find((a) => a.id === action) : null;
     if (action && !act) return fail(400, t('plugin.err.action', { action }));
     if (!act && !(kind && WORK_KIND.test(kind) && String(brief ?? '').trim())) return fail(400, t('plugin.err.empty'));
@@ -72,7 +74,7 @@ export class Works extends EventEmitter {
       const w = this.store.getWork(from.work);
       if (!w) return fail(404, t('works.err.unknown', { id: from.work }));
       if (w.status !== 'done') return fail(409, t('works.err.notDone', { title: w.title }));
-      src = { kind: w.kind, title: w.title, id: w.id, who: host.persona(w.plugin)?.look?.name || w.plugin, text: w.text, files: w.files, work: w };
+      src = { kind: w.kind, title: w.title, id: w.id, who: host.persona(w.plugin, w.persona || '')?.look?.name || w.plugin, text: w.text, files: w.files, work: w };
     } else if (from?.knowledge) {
       const e = this.store.getKnowledge(from.knowledge);
       if (!e) return fail(404, t('err.unknownKnowledge'));
@@ -84,23 +86,27 @@ export class Works extends EventEmitter {
     if (act && !words && !src && !act.prompt) return fail(400, t('plugin.err.empty'));
     if (act && !words && !src && /\s$/.test(act.prompt)) return fail(400, t('plugin.err.empty')); // "…a post about " needs its subject
 
-    const worker = host.workerOf(plugin, office);
+    const worker = host.workerOf(plugin, office, persona);
     if (worker.error) return fail(worker.status || 400, worker.error);
-    if (!worker.agent) return fail(409, t('works.err.noWorker', { name: host.persona(plugin)?.look?.name || plugin }));
+    if (!worker.agent) return fail(409, t('works.err.noWorker', { name: host.persona(plugin, persona)?.look?.name || plugin }));
     if (!host.services.registry?.run) return fail(503, t('plugin.err.noAgent', { office: worker.office?.name || '' }));
 
     const id = `w-${randomUUID().slice(0, 8)}`;
     const n = act?.count && Number(count) ? Math.max(1, Math.min(act.count.max, Math.round(Number(count)))) : 0;
     const subject = words || (src ? `«${src.title}»` : '');
     const head = act ? (act.prompt ? `${act.prompt}${/\s$/.test(act.prompt) ? '' : '\n\n'}${subject}` : subject) : String(brief).trim();
-    const rest = [head, n ? act.count.prompt.replace(/\{n\}/g, String(n)) : '', t('works.brief.deliver', { id })].filter(Boolean);
+    // where her tools file is, whole (a skill's "tools/…" could be read as its own folder); another persona's is her
+    // own file (her agent's MCP server may have another name)
+    const toolsAt = path.join(worker.agent.path, 'tools', `${plugin}${persona ? `.${persona}` : ''}.md`);
+    const tool = fs.existsSync(toolsAt) ? t(persona ? 'works.brief.tool' : 'works.brief.toolOwn', { file: toolsAt, own: `tools/${plugin}.md` }) : '';
+    const rest = [head, n ? act.count.prompt.replace(/\{n\}/g, String(n)) : '', tool, t('works.brief.deliver', { id })].filter(Boolean);
     const room = BRIEF_MAX - rest.join('\n\n').length - 2;
     if (room < (src ? SOURCE_MIN : 0)) return fail(400, t('err.taskTooLong', { n: BRIEF_MAX }));
     const lines = [...rest.slice(0, -1), src ? this.#sourceBlock(src, room) : '', rest.at(-1)].filter(Boolean);
-    const name = host.persona(plugin)?.look?.name || '';
+    const name = host.persona(plugin, persona)?.look?.name || '';
     const label = title || `${act?.label || t(`works.kind.${kind}`)}${src ? ` · ${src.title}` : words ? ` · ${words}` : ''}`;
     const work = this.store.createWork({
-      id, plugin, action: act?.id || null, kind: act?.makes || kind || 'work', title: clip(label.replace(/\s+/g, ' ').trim(), 200),
+      id, plugin, persona: persona || null, action: act?.id || null, kind: act?.makes || kind || 'work', title: clip(label.replace(/\s+/g, ' ').trim(), 200),
       status: 'working', office: worker.office?.id || null, agent: worker.agent.id, parent: src?.work ? src.work.id : parent || null,
       source: src?.knowledge ? { knowledge: src.knowledge.id } : null, data,
     });
@@ -185,7 +191,7 @@ export class Works extends EventEmitter {
   /** A work as the clients see it: its files with their address, its children and who can go on from it. */
   view(w, { children = true } = {}) {
     if (!w) return null;
-    const persona = this.host.persona(w.plugin);
+    const persona = this.host.persona(w.plugin, w.persona || '') || this.host.persona(w.plugin);
     return {
       ...w,
       who: persona?.look?.name || w.plugin, icon: this.host.found.get(w.plugin)?.manifest?.icon || '🧩',
@@ -198,7 +204,7 @@ export class Works extends EventEmitter {
   get(id) { return this.view(this.store.getWork(id)); }
 
   /** A plugin's works (or a work's children), newest first. */
-  list({ plugin = null, parent = null, limit = 20 } = {}) { return this.store.listWorks({ plugin, parent, limit }).map((w) => this.view(w)); }
+  list({ plugin = null, persona, parent = null, limit = 20 } = {}) { return this.store.listWorks({ plugin, persona, parent, limit }).map((w) => this.view(w)); }
 
   /** A work and what was made from it go (their files stay where the agent left them). */
   remove(id) {

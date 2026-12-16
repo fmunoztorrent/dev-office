@@ -18,7 +18,7 @@ import { tildeHome } from './targets.js';
 const SVG = 'http://www.w3.org/2000/svg';
 const A = (k, v) => t(`arch.${k}`, v);
 const TYPE_ICON = { area: '🏛', project: '🧩', repo: '📦', resource: '🗄' };
-const HARNESS = { pi: 'Pi', 'claude-code': 'Claude Code', opencode: 'OpenCode', codex: 'Codex' };
+const HARNESS = { pi: 'Pi', 'claude-code': 'Claude Code', opencode: 'OpenCode', codex: 'Codex', antigravity: 'Antigravity' };
 const LANE_ICON = { area: '🏛', project: '🧩', infra: '🗄', self: '📦' };
 const HOWS = ['calls', 'uses', 'consumes', 'reads'];
 

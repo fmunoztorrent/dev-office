@@ -472,7 +472,11 @@ export class Office extends EventEmitter {
     if ((ev.kind === 'tool_end' && !ev.ok && ev.phase !== 'red') || ev.kind === 'error') s.errors++;
     // an agent that asks you something with its question tool is waiting for you too
     const asksYou = ev.kind === 'tool_start' && ASK_TOOL.test(ev.tool || '');
-    if (!['chat', 'poke', 'dispatch', 'btw', 'clarify', 'standup', 'retro', 'narrate', 'autocompact', 'loop', 'e2e'].includes(ev.kind)) s.status = asksYou ? 'waiting' : SESSION_STATUS[ev.kind] || 'active';
+    if (!['chat', 'poke', 'dispatch', 'btw', 'clarify', 'standup', 'retro', 'narrate', 'autocompact', 'loop', 'e2e'].includes(ev.kind)) {
+      s.status = asksYou ? 'waiting' : SESSION_STATUS[ev.kind] || 'active';
+      // mid-turn: its agent is answering right now (a new prompt would collide with it)
+      s.inTurn = !TURN_MARKS.has(ev.kind) && ev.kind !== 'session_start';
+    }
     // what it is waiting for, and since when: the screen's "they are waiting for you" signal
     // (a question keeps its words and options: the notice the agent gives while it asks, «needs your permission to
     // use AskUserQuestion», is the same wait, not another one)

@@ -163,7 +163,7 @@ function command(seg) {
 const TEST_RUNNERS = new Set(['vitest', 'jest', 'mocha', 'pytest', 'py.test', 'tox', 'rspec', 'phpunit', 'ava', 'tap', 'karma', 'playwright', 'cypress']);
 const PKG_MANAGERS = new Set(['npm', 'pnpm', 'yarn', 'bun']);
 const RUNTIMES = new Set(['node', 'python', 'python3', 'ruby', 'tsx', 'ts-node', 'deno', 'bash', 'sh', 'zsh', 'perl', 'php']);
-const AGENT_CLIS = { claude: 'Claude Code', pi: 'Pi', opencode: 'OpenCode', codex: 'Codex', gemini: 'Gemini' };
+const AGENT_CLIS = { claude: 'Claude Code', pi: 'Pi', opencode: 'OpenCode', codex: 'Codex', gemini: 'Gemini', agy: 'Antigravity' };
 const LINTERS = new Set(['eslint', 'biome', 'ruff', 'flake8', 'pylint', 'rubocop', 'golangci-lint', 'shellcheck']);
 const FORMATTERS = new Set(['prettier', 'black', 'gofmt', 'rustfmt']);
 const SEARCHERS = new Set(['grep', 'rg', 'ag', 'ack', 'egrep']);

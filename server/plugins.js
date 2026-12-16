@@ -26,6 +26,14 @@
 //
 // Its persona's work passes to the next one (server/works.js): an action of plugin.json says what it `takes` (the
 // kinds of work it can start from: article, post, image…), what it `makes`, and `count` if you say how many.
+//
+// One plugin, several personas: besides its own (slug ''), a plugin can have others (table plugin_personas). What
+// makes a persona is her agent: her work goes to it, and it uses the connections it already has (its MCP servers,
+// signed in with its own accounts: one community manager's Claude Code with one Buffer account, another's OpenCode
+// with another). The office keeps no credentials of its own. Each persona has her name and look, her agent (never
+// shared with another persona of the same plugin), her departments (null: the plugin's) and, only if she needs it,
+// settings of her own (the plugin's state under her slug: ctx.as(slug).state; a plugin's tool falls back to its
+// own persona's). Her tools file is tools/<id>.<slug>.md (her own's, tools/<id>.md).
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -33,10 +41,12 @@ import { EventEmitter } from 'node:events';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { t, addLocales, getLanguage } from '../public/i18n.js';
 import { SKILL_DIR, installConnector } from './archive.js';
-import { toolConnector, toolAllows, cleanTool, toolOf, howTo } from '../public/tool-kit.js';
+import { toolConnector, toolAllows, agyAllows, cleanTool, toolOf, howTo } from '../public/tool-kit.js';
 import { Works, WORK_KIND } from './works.js';
 import { departmentsDir } from './departments.js';
 import { insideDir } from './paths.js';
+import { LOOK_PALETTES } from '../public/sim.js';
+import { ANTIGRAVITY_ALLOW_FILE } from '../integrations/common/devteam.mjs';
 
 export const BUILTIN_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'plugins');
 export const PLUGIN_ID = /^[a-z][a-z0-9-]{1,39}$/;
@@ -47,6 +57,17 @@ const SERVED = /^(client|locales|assets)\/[\w./-]+\.(js|css|png|svg|jpg|webp|jso
 
 /** The mark of a skill a plugin installed: its folder can be taken away (and only then). */
 export const skillMark = (id) => `<!-- dev-team-office plugin: ${id} -->`;
+/** A persona's slug (the plugin's own is ''). */
+export const PERSONA_SLUG = /^[a-z0-9][a-z0-9-]{0,23}$/;
+/** Another persona's own look, the same every time for her slug (her shirt, hair, skin and glasses). */
+function variantOf(slug) {
+  let h = 2166136261;
+  for (const c of String(slug)) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+  const pick = (list, k) => list[(h >>> k) % list.length];
+  return { shirt: pick(LOOK_PALETTES.shirt, 0), hair: pick(LOOK_PALETTES.hair, 5), skin: pick(LOOK_PALETTES.skin, 10), glasses: ((h >>> 15) & 3) === 0 };
+}
+/** Where a persona's tools file goes, in her agent's folder. */
+export const toolsFile = (id, slug = '') => `${id}${slug ? `.${slug}` : ''}.md`;
 const ARCHIVE_MARK = 'dev-team-office archive';
 
 /** A SKILL.md with the plugin's mark after its front matter (so we know it is ours to update or take away). */
@@ -141,23 +162,47 @@ export class PluginHost extends EventEmitter {
   }
 
   /** The departments it works in: the ones you chose, or (null) every department of its kinds. */
-  departmentsOf(id) {
+  departmentsOf(id, slug = '') {
     const offices = this.store.listOffices();
+    const mine = slug ? this.store.getPluginPersona(id, slug) : null;
+    if (Array.isArray(mine?.departments)) return offices.filter((o) => mine.departments.includes(o.id));
     const st = this.state(id);
     if (Array.isArray(st.departments)) return offices.filter((o) => st.departments.includes(o.id));
     const kinds = this.found.get(id)?.manifest?.departments?.kinds || [];
     return offices.filter((o) => kinds.includes(o.kind || 'dev'));
   }
 
-  /** Its persona as the game draws it: { id: 'plugin:<id>', plugin, skill, topic, look }. */
-  persona(id) {
+  /**
+   * A persona as the game draws it: { id: 'plugin:<id>' (another one: 'plugin:<id>:<slug>'), plugin, slug, skill,
+   * topic, look }. The plugin's own by default; null for a slug it does not have.
+   */
+  persona(id, slug = '') {
     const p = this.found.get(id);
     const P = p?.manifest?.persona;
     if (!P) return null;
-    const own = this.state(id).persona || {};
+    const other = slug ? this.store.getPluginPersona(id, slug) : null;
+    if (slug && !other) return null;
+    const own = (other ? other.look : this.state(id).persona) || {};
     const T = (k) => t(`plugins.${id}.persona.${k}`);
-    const look = { ...(P.look || {}), title: T('title') === `plugins.${id}.persona.title` ? '' : T('title'), ...own };
-    return { id: `plugin:${id}`, plugin: id, skill: P.skill || null, topic: T('topic') === `plugins.${id}.persona.topic` ? '' : T('topic'), look, actions: this.actions(id) };
+    // another persona is someone else at her own desk: unless you gave her a look, hers comes from her slug
+    const look = { ...(P.look || {}), ...(other ? variantOf(slug) : {}), title: T('title') === `plugins.${id}.persona.title` ? '' : T('title'), ...own };
+    return { id: slug ? `plugin:${id}:${slug}` : `plugin:${id}`, plugin: id, slug, skill: P.skill || null, topic: T('topic') === `plugins.${id}.persona.topic` ? '' : T('topic'), look, actions: this.actions(id) };
+  }
+
+  /**
+   * All its personas: its own (slug '') first, then the others. Each: { slug, id, name, look, agent (the one you
+   * chose, or null), worker (who does her work now, or null), departments }.
+   */
+  personasOf(id) {
+    if (!this.found.has(id)) return [];
+    return ['', ...this.store.listPluginPersonas(id).map((x) => x.slug)].map((slug) => {
+      const x = this.persona(id, slug);
+      const chosen = slug ? this.store.getPluginPersona(id, slug).agent : this.state(id).agent;
+      return {
+        slug, id: x?.id || (slug ? `plugin:${id}:${slug}` : `plugin:${id}`), name: x?.look?.name || '', look: x?.look || {}, agent: chosen || null,
+        worker: this.workerOf(id, null, slug).agent?.id || null, departments: this.departmentsOf(id, slug).map((o) => o.id),
+      };
+    });
   }
 
   /**
@@ -180,7 +225,9 @@ export class PluginHost extends EventEmitter {
     for (const id of this.live.keys()) {
       for (const a of this.actions(id)) {
         if (!a.takes.includes(kind)) continue;
-        out.push({ plugin: id, action: a.id, label: a.label, icon: this.found.get(id)?.manifest?.icon || '🧩', name: this.persona(id)?.look?.name || '', count: a.count?.max || 0 });
+        for (const slug of ['', ...this.store.listPluginPersonas(id).map((x) => x.slug)]) {
+          out.push({ plugin: id, persona: slug, action: a.id, label: a.label, icon: this.found.get(id)?.manifest?.icon || '🧩', name: this.persona(id, slug)?.look?.name || '', count: a.count?.max || 0 });
+        }
       }
     }
     return out;
@@ -194,13 +241,16 @@ export class PluginHost extends EventEmitter {
    * Never a code repository by itself: a plugin in Development with only repos has none until you choose one.
    * { office, agent } (agent null: nobody yet) or { error, status }.
    */
-  workerOf(id, office = null) {
-    const mine = this.departmentsOf(id);
+  workerOf(id, office = null, slug = '') {
+    const mine = this.departmentsOf(id, slug);
     const dept = office ? mine.find((o) => o.id === office) : null;
     if (office && !dept) return { error: t('plugin.err.department', { id }), status: mine.length ? 400 : 409 };
     const agents = this.store.listAgents();
-    const chosen = this.state(id).agent && agents.find((a) => a.id === this.state(id).agent);
+    const want = slug ? this.store.getPluginPersona(id, slug)?.agent : this.state(id).agent;
+    const chosen = want && agents.find((a) => a.id === want);
     if (chosen) return { office: dept || mine.find((o) => o.id === chosen.office) || mine[0] || null, agent: chosen };
+    // another persona works only with the agent you gave her (the department's would be her own persona's)
+    if (slug) return { office: dept || mine[0] || null, agent: null };
     const home = departmentsDir(this.store);
     for (const o of dept ? [dept] : mine) {
       const here = agents.filter((a) => a.office === o.id);
@@ -210,11 +260,28 @@ export class PluginHost extends EventEmitter {
     return { office: dept || mine[0] || null, agent: null };
   }
 
-  /** The agents that do its work (one per department, without repeating): where its skills and tools go. */
-  workers(id) {
-    const out = new Map();
-    for (const o of this.departmentsOf(id)) { const w = this.workerOf(id, o.id); if (w.agent) out.set(w.agent.id, w.agent); }
-    return [...out.values()];
+  /** The agents that do its work (every persona's, one per department, without repeating): where its skills go. */
+  workers(id) { return [...new Map(this.seats(id).map((x) => [x.agent.id, x.agent])).values()]; }
+
+  /** Who does each persona's work: [{ slug, agent }] (an agent does only one persona's work of a plugin). */
+  seats(id) {
+    const out = [], taken = new Set();
+    for (const slug of ['', ...this.store.listPluginPersonas(id).map((x) => x.slug)]) {
+      for (const o of this.departmentsOf(id, slug)) {
+        const w = this.workerOf(id, o.id, slug);
+        if (!w.agent || taken.has(w.agent.id)) continue;
+        taken.add(w.agent.id);
+        out.push({ slug, agent: w.agent });
+      }
+    }
+    return out;
+  }
+
+  /** The agent is already another persona's (of this plugin): her name, or null. */
+  #agentTaken(id, agentId, slug) {
+    if (!agentId) return null;
+    for (const x of this.personasOf(id)) if (x.slug !== slug && (x.agent === agentId || x.worker === agentId)) return x.name || x.slug || id;
+    return null;
   }
 
   /** The agent that does its work (null: the department's own). Its skills move to it. */
@@ -222,10 +289,84 @@ export class PluginHost extends EventEmitter {
     if (!this.found.has(id)) return { ok: false, status: 404, error: t('plugin.err.unknown', { id }) };
     const agent = agentId ? this.store.listAgents().find((a) => a.id === String(agentId)) : null;
     if (agentId && !agent) return { ok: false, status: 400, error: t('err.unknownAgent', { agent: agentId }) };
+    const taken = this.#agentTaken(id, agent?.id, '');
+    if (taken) return { ok: false, status: 409, error: t('plugin.err.agentTaken', { name: taken }) };
     this.store.savePlugin(id, { agent: agent?.id || null });
     if (this.live.has(id)) this.syncSkills(id);
     this.emit('change', id);
     return { ok: true, plugin: this.list().find((x) => x.id === id) };
+  }
+
+  // ---------------------------------------------------------------- its other personas
+
+  /**
+   * Another persona of the plugin: { slug?, name, look?, agent, departments? }. Her slug comes from her name if you
+   * do not give it; her agent is required and cannot be another persona's of this plugin.
+   * { ok, persona } or { ok: false, status, error }.
+   */
+  addPersona(id, b = {}) {
+    if (!this.found.has(id)) return { ok: false, status: 404, error: t('plugin.err.unknown', { id }) };
+    if (!this.found.get(id).manifest?.persona) return { ok: false, status: 400, error: t('plugin.err.noPersona', { id }) };
+    const name = String(b.name ?? b.look?.name ?? '').trim().slice(0, 40);
+    if (!name) return { ok: false, status: 400, error: t('plugin.err.personaName') };
+    const slug = String(b.slug || name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24) || 'persona');
+    if (!PERSONA_SLUG.test(slug)) return { ok: false, status: 400, error: t('plugin.err.personaSlug', { slug }) };
+    if (this.store.getPluginPersona(id, slug)) return { ok: false, status: 409, error: t('plugin.err.personaExists', { slug }) };
+    if (this.store.listPluginPersonas(id).length >= 12) return { ok: false, status: 400, error: t('plugin.err.personaMax', { n: 12 }) };
+    const checked = this.#personaPatch(id, slug, { ...b, look: { ...(b.look || {}), name } });
+    if (!checked.ok) return checked;
+    if (!checked.patch.agent) return { ok: false, status: 400, error: t('plugin.err.personaAgent') };
+    this.store.savePluginPersona(id, slug, checked.patch);
+    if (this.live.has(id)) this.syncSkills(id);
+    this.emit('change', id);
+    return { ok: true, persona: this.personasOf(id).find((x) => x.slug === slug) };
+  }
+
+  /** Changes another persona: { name?, look?, agent?, departments? }. */
+  updatePersona(id, slug, b = {}) {
+    if (!slug) return { ok: false, status: 400, error: t('plugin.err.personaOwn') };
+    if (!this.store.getPluginPersona(id, slug)) return { ok: false, status: 404, error: t('plugin.err.personaUnknown', { slug }) };
+    const cur = this.store.getPluginPersona(id, slug);
+    const checked = this.#personaPatch(id, slug, { ...b, look: b.look || b.name !== undefined ? { ...cur.look, ...(b.look || {}), ...(b.name !== undefined ? { name: String(b.name).trim().slice(0, 40) } : {}) } : undefined });
+    if (!checked.ok) return checked;
+    if (checked.patch.look && !checked.patch.look.name) return { ok: false, status: 400, error: t('plugin.err.personaName') };
+    if ('agent' in checked.patch && !checked.patch.agent) return { ok: false, status: 400, error: t('plugin.err.personaAgent') };
+    this.store.savePluginPersona(id, slug, checked.patch);
+    if (this.live.has(id)) this.syncSkills(id);
+    this.emit('change', id);
+    return { ok: true, persona: this.personasOf(id).find((x) => x.slug === slug) };
+  }
+
+  /** Removes another persona: her settings go with her; her works stay. */
+  removePersona(id, slug) {
+    if (!slug) return { ok: false, status: 400, error: t('plugin.err.personaOwn') };
+    if (!this.store.deletePluginPersona(id, slug)) return { ok: false, status: 404, error: t('plugin.err.personaUnknown', { slug }) };
+    const table = `plugin_${id.replace(/-/g, '_')}_state`;
+    if (this.tables(id).includes(table)) this.store.db.prepare(`DELETE FROM "${table}" WHERE key LIKE ?`).run(`%@${slug}`);
+    if (this.live.has(id)) this.syncSkills(id);
+    this.emit('change', id);
+    return { ok: true };
+  }
+
+  #personaPatch(id, slug, b) {
+    const patch = {};
+    if (b.look !== undefined) patch.look = Object.fromEntries(Object.entries(b.look || {}).filter(([k, v]) => PERSONA_KEYS.includes(k) && v !== undefined && v !== null && v !== '').map(([k, v]) => [k, typeof v === 'string' ? v.slice(0, 80) : v]));
+    if (b.agent !== undefined) {
+      const agent = b.agent ? this.store.listAgents().find((a) => a.id === String(b.agent)) : null;
+      if (b.agent && !agent) return { ok: false, status: 400, error: t('err.unknownAgent', { agent: b.agent }) };
+      const taken = this.#agentTaken(id, agent?.id, slug);
+      if (taken) return { ok: false, status: 409, error: t('plugin.err.agentTaken', { name: taken }) };
+      patch.agent = agent?.id || null;
+    }
+    if (b.departments !== undefined) {
+      if (b.departments !== null && !Array.isArray(b.departments)) return { ok: false, status: 400, error: t('err.unknownOffice', { office: String(b.departments) }) };
+      const known = new Set(this.store.listOffices().map((o) => o.id));
+      const list = b.departments === null ? null : [...new Set(b.departments.map(String))];
+      const bad = list?.find((x) => !known.has(x));
+      if (bad) return { ok: false, status: 400, error: t('err.unknownOffice', { office: bad }) };
+      patch.departments = list;
+    }
+    return { ok: true, patch };
   }
 
   /**
@@ -233,8 +374,8 @@ export class PluginHost extends EventEmitter {
    * does her work (`workerOf`), with her skill. It is a work (server/works.js): what the agent delivers can go on to
    * another persona. { ok, work, task, agent, office } or { ok: false, status, error }.
    */
-  brief(id, { action = '', text = '', office = null, from, source = null, count = null } = {}) {
-    return this.works.create({ plugin: id, action, text, office, by: from, from: source, count });
+  brief(id, { action = '', text = '', office = null, from, source = null, count = null, persona = '' } = {}) {
+    return this.works.create({ plugin: id, persona, action, text, office, by: from, from: source, count });
   }
 
   /** A work changed: its plugin hears it (`onWork`) and the browsers get it. */
@@ -255,8 +396,12 @@ export class PluginHost extends EventEmitter {
         id: p.id, version: m.version || '0.0.0', icon: m.icon || '🧩', name: localized(m.name) || p.id, description: localized(m.description),
         builtin: p.builtin, enabled: !!st.enabled, running: on, error: p.error || null,
         departments: this.departmentsOf(p.id).map((o) => o.id), chosen: Array.isArray(st.departments), kinds: m.departments?.kinds || [],
-        agent: st.agent || null, workers: p.error ? [] : this.workers(p.id).map((a) => a.id),
-        persona: this.persona(p.id), client: fs.existsSync(path.join(p.dir, 'client', 'index.js')),
+        // workers: who does its own persona's work (each other persona's is in `personas`)
+        agent: st.agent || null, workers: p.error ? [] : this.seats(p.id).filter((x) => !x.slug).map((x) => x.agent.id),
+        persona: this.persona(p.id), personas: p.error ? [] : this.personasOf(p.id),
+        // the other personas as the game draws them, each with the departments she works in (her desk is there)
+        others: p.error ? [] : this.store.listPluginPersonas(p.id).map((x) => ({ ...this.persona(p.id, x.slug), offices: this.departmentsOf(p.id, x.slug).map((o) => o.id) })).filter((x) => x.id),
+        client: fs.existsSync(path.join(p.dir, 'client', 'index.js')),
         skills: this.#skills(p).map((s) => s.name), tables: this.tables(p.id),
         state: on ? this.#safe(p.id, () => this.live.get(p.id).snapshot?.()) ?? null : null,
       };
@@ -329,6 +474,7 @@ export class PluginHost extends EventEmitter {
     const dir = this.dataDir && path.join(this.dataDir, id);
     if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
     this.store.savePlugin(id, { enabled: false, departments: null, persona: null });
+    for (const x of this.store.listPluginPersonas(id)) this.store.deletePluginPersona(id, x.slug);
     this.emit('change', id);
     return { ok: true, dropped: tables };
   }
@@ -376,16 +522,32 @@ export class PluginHost extends EventEmitter {
     let made = false;
     const kv = () => { if (!made) { this.store.db.exec(`CREATE TABLE IF NOT EXISTS "${table}" (key TEXT PRIMARY KEY, value TEXT NOT NULL)`); made = true; } };
     const host = this;
+    // a persona's settings are her own keys in its table (`key@slug`); its own persona's, the plain keys
+    const stateOf = (slug) => {
+      const k = (key) => (slug ? `${key}@${slug}` : String(key));
+      return {
+        get(key, fallback = null) { kv(); const r = host.store.db.prepare(`SELECT value FROM "${table}" WHERE key = ?`).get(k(key)); if (!r) return fallback; try { return JSON.parse(r.value); } catch { return fallback; } },
+        set(key, value) { kv(); host.store.db.prepare(`INSERT INTO "${table}" (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`).run(k(key), JSON.stringify(value)); return value; },
+      };
+    };
     return {
       id, dir: p.dir, manifest: p.manifest, options: { ...(p.manifest.options || {}), ...(this.options[id] || {}) },
       /** Its texts (plugins.<id>.…) and the office's. */
       t: (key, vars) => t(`plugins.${id}.${key}`, vars), tr: t,
       /** The database: its own tables are plugin_<id>_… (purge drops them). */
       db: this.store.db,
-      /** A key → JSON value table of its own (plugin_<id>_state). */
-      state: {
-        get(key, fallback = null) { kv(); const r = host.store.db.prepare(`SELECT value FROM "${table}" WHERE key = ?`).get(String(key)); if (!r) return fallback; try { return JSON.parse(r.value); } catch { return fallback; } },
-        set(key, value) { kv(); host.store.db.prepare(`INSERT INTO "${table}" (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`).run(String(key), JSON.stringify(value)); return value; },
+      /** A key → JSON value table of its own (plugin_<id>_state). Its own persona's settings. */
+      state: stateOf(''),
+      /** Its personas: [{ slug, id, name, look, agent, worker, departments }] (its own first, slug ''). */
+      personas: () => this.personasOf(id),
+      /**
+       * One persona (null: a slug it does not have): { slug, persona(), state (her settings: her own keys in its
+       * table), agentOf(office), departments() }. Its own is as('').
+       */
+      as: (slug = '') => {
+        slug = String(slug || '');
+        if (slug && !this.store.getPluginPersona(id, slug)) return null;
+        return { slug, persona: () => this.persona(id, slug), state: stateOf(slug), agentOf: (office) => this.workerOf(id, office?.id || office || null, slug).agent || null, departments: () => this.departmentsOf(id, slug) };
       },
       /** Its folder for files (null with a database in memory). */
       dataDir: this.dataDir ? path.join(this.dataDir, id) : null,
@@ -394,7 +556,7 @@ export class PluginHost extends EventEmitter {
       departments: () => this.departmentsOf(id),
       /** The agent that does its work in a department (`workerOf`), or null. */
       agentOf: (office) => this.workerOf(id, office?.id || office || null).agent || null,
-      /** Its persona's work (server/works.js): a brief of its own as a work, and the ones it has. */
+      /** Its personas' work (server/works.js): a brief of its own as a work (`persona`: whose), and the ones it has. */
       works: {
         create: (o = {}) => this.works.create({ ...o, plugin: id }),
         // any work (a post's images are the designer's): the works pass from one persona to the next
@@ -437,14 +599,19 @@ export class PluginHost extends EventEmitter {
   syncSkills(id) {
     const p = this.found.get(id);
     if (!p) return [];
-    const want = new Set(this.live.has(id) ? this.workers(id).map((a) => a.id) : []);
-    const out = [];
+    const seats = this.live.has(id) ? this.seats(id) : [];
+    // by folder: two agents of one folder (one Claude Code, one OpenCode) share what is in it
+    const skillDirs = new Set(seats.flatMap(({ agent: a }) => (SKILL_DIR[a.harness] ? this.#skills(p).map((s) => path.join(a.path, SKILL_DIR[a.harness], s.name)) : [])));
+    const files = new Map(seats.map(({ agent: a, slug }) => [path.join(a.path, 'tools', toolsFile(id, slug)), { a, slug }]));
+    const out = [], done = new Set();
     for (const a of this.store.listAgents()) {
       const base = SKILL_DIR[a.harness];
       if (!base) continue;
-      const on = want.has(a.id);
       for (const s of this.#skills(p)) {
         const to = path.join(a.path, base, s.name);
+        if (done.has(to)) continue;
+        done.add(to);
+        const on = skillDirs.has(to);
         const file = path.join(to, 'SKILL.md');
         const cur = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
         const ours = cur !== null && (cur.includes(skillMark(id)) || cur.includes(ARCHIVE_MARK));
@@ -459,8 +626,22 @@ export class PluginHost extends EventEmitter {
           }
         } catch (err) { out.push({ agent: a.id, skill: s.name, ok: false, reason: 'error', error: err.message }); }
       }
-      const f = this.#syncFolder(id, a, on);
-      if (f) out.push(f);
+    }
+    // each persona's tools file in her agent's folder; a marked one nobody wants any more goes
+    for (const { agent: a, slug } of seats) { const f = this.#syncFolder(id, a, slug); if (f) out.push(f); }
+    const dirs = new Set(this.store.listAgents().map((a) => path.join(a.path, 'tools')));
+    const mine = new RegExp(`^${id.replace(/[-]/g, '\\-')}(\\.[a-z0-9-]+)?\\.md$`);
+    for (const dir of dirs) {
+      for (const name of ls(dir).filter((d) => d.isFile() && mine.test(d.name)).map((d) => d.name)) {
+        const file = path.join(dir, name);
+        if (files.has(file)) continue;
+        try {
+          if (!fs.readFileSync(file, 'utf8').startsWith(skillMark(id))) continue;
+          fs.rmSync(file, { force: true });
+          if (!fs.readdirSync(dir).length) fs.rmdirSync(dir);
+          out.push({ file, ok: true, action: 'removed' });
+        } catch (err) { out.push({ file, ok: false, reason: 'error', error: err.message }); }
+      }
     }
     return out;
   }
@@ -471,19 +652,14 @@ export class PluginHost extends EventEmitter {
    * folder's MCP config, and the permissions they need in Claude Code. Off (or a department it left): its
    * tools/<id>.md goes away; an MCP server or a permission stays (they may be yours too).
    */
-  #syncFolder(id, a, on) {
-    const file = path.join(a.path, 'tools', `${id}.md`);
+  #syncFolder(id, a, slug = '') {
+    const file = path.join(a.path, 'tools', toolsFile(id, slug));
     const cur = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
     const ours = cur !== null && cur.startsWith(skillMark(id));
     try {
-      if (!on) {
-        if (!ours) return null;
-        fs.rmSync(file, { force: true });
-        if (!fs.readdirSync(path.dirname(file)).length) fs.rmdirSync(path.dirname(file));
-        return { agent: a.id, file, ok: true, action: 'removed' };
-      }
       const live = this.live.get(id);
-      const want = typeof live?.folder === 'function' ? this.#safe(id, () => live.folder(a)) : null;
+      // her persona: the plugin uses her settings (`as(slug)`); one that knows no personas, its own
+      const want = typeof live?.folder === 'function' ? this.#safe(id, () => live.folder(a, this.context(id).as(slug))) : null;
       if (!want?.doc) return null;
       if (cur !== null && !ours) return { agent: a.id, file, ok: false, reason: 'exists' };
       const text = `${skillMark(id)}\n${want.doc}\n`;
@@ -491,11 +667,35 @@ export class PluginHost extends EventEmitter {
       const tools = (Array.isArray(want.tools) ? want.tools : []).filter(Boolean);
       for (const tool of tools) { const c = toolConnector(tool); if (c) installConnector(c, { dir: a.path, harness: a.harness }); }
       if (a.harness === 'claude-code') allowIn(a.path, [...new Set(tools.flatMap(toolAllows))]);
+      // Antigravity: in its folder's allow file, which the office gives it when it launches it (--settings)
+      if (a.harness === 'antigravity') allowAgy(a.path, [...new Set(tools.flatMap(agyAllows))]);
       return { agent: a.id, file, ok: true, action: cur === text ? 'same' : cur === null ? 'created' : 'updated' };
     } catch (err) { return { agent: a.id, file, ok: false, reason: 'error', error: err.message }; }
   }
 
   // ---------------------------------------------------------------- what the office asks of the plugins that are on
+
+  /**
+   * What the tools of the plugins that are on need in a folder, for the agent of that harness who works there (one
+   * of their personas' workers): Claude Code's or Antigravity's permission rules. The office passes them when it
+   * launches that agent (Claude Code ignores a folder's own settings until you trust it; agy has none per folder).
+   */
+  allowsFor(dir, harness) {
+    const out = new Set();
+    if (!dir) return [];
+    for (const id of this.live.keys()) {
+      const live = this.live.get(id);
+      if (typeof live?.folder !== 'function') continue;
+      for (const { slug, agent } of this.seats(id)) {
+        if (agent.harness !== harness || !insideDir(dir, agent.path) || !insideDir(agent.path, dir)) continue;
+        const want = this.#safe(id, () => live.folder(agent, this.context(id).as(slug)));
+        for (const tool of (Array.isArray(want?.tools) ? want.tools : []).filter(Boolean)) {
+          (harness === 'antigravity' ? agyAllows(tool) : harness === 'claude-code' ? toolAllows(tool) : []).forEach((x) => out.add(x));
+        }
+      }
+    }
+    return [...out];
+  }
 
   /** The personas of the plugins that are on, with the departments they work in. */
   personas() {
@@ -565,6 +765,19 @@ export class PluginHost extends EventEmitter {
 }
 
 /** Adds permissions to a folder's .claude/settings.json (never removes one, never breaks a file it cannot read). */
+/** An Antigravity agent's permissions (ANTIGRAVITY_ALLOW_FILE in its folder: the office's own file), added to what is there. */
+function allowAgy(dir, allow) {
+  if (!allow.length) return 'none';
+  const file = path.join(dir, ANTIGRAVITY_ALLOW_FILE);
+  let have = [];
+  try { have = JSON.parse(fs.readFileSync(file, 'utf8')).allow || []; } catch { /* none yet */ }
+  const missing = allow.filter((x) => !have.includes(x));
+  if (!missing.length) return 'same';
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, `${JSON.stringify({ about: 'Written by Dev Team Office: what the tools of its plugins need when it launches Antigravity here.', allow: [...have, ...missing] }, null, 2)}\n`);
+  return 'updated';
+}
+
 function allowIn(dir, allow) {
   if (!allow.length) return 'none';
   const file = path.join(dir, '.claude', 'settings.json');

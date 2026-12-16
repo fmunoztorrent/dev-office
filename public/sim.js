@@ -840,7 +840,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
   function handle(ev) {
     const ghost = ev.subId ? ghosts.get(ev.subId) || lent.get(ev.subId) || null : null; // a subagent's events are its newcomer's (or its role's character's, if it took it)
     // DevOps and security have no desk: they come up; so does the expert of a skill the agent uses
-    const a = ghost || (ev.role === EXPERT_ROLE ? expert(ev) : agents[ev.role] || specialist(ev));
+    const a = ghost || (ev.role === EXPERT_ROLE ? expert(ev) : twin(ev) || agents[ev.role] || specialist(ev));
     // a subagent that uses a skill with its expert: the subagent works, and the expert comes to help
     if (ghost && ev.expert && !ghost.specialist) expert({ ...ev, subId: null });
     // work for a worker who is not in the office: they come up by the elevator
@@ -1432,6 +1432,25 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
   const ARRIVE_KINDS = new Set(['tool_start', 'tool_end', 'thinking', 'phase', 'pane_open', 'pane_state', 'subagent_start', 'error', 'stage_start']);
   // What brings a visiting specialist up (the rest of their events find them already here, or not).
   const CALLS = new Set(['tool_start', 'thinking', 'phase', 'pane_open', 'pane_state']);
+  /** Is the role's own character on another session's turn right now (another agent is using them)? */
+  const onOtherTurn = (a, session) => !!(a?.openTurn?.session && session && a.openTurn.session !== session && simNow - a.openTurn.at < OPEN_TURN_MS);
+  /**
+   * Two agents doing the same role's work at once (two sessions with backend work): the role's character keeps
+   * the first, and the other session's work brings another one of that role by the elevator, who stays for it and
+   * leaves when its turn ends. Null when the role's own character is free for it.
+   */
+  function twin(ev) {
+    const own = agents[ev.role];
+    if (!own || ev.subId || !ev.session || ev.role === 'manager') return null;
+    const key = `twin:${ev.session}:${ev.role}`;
+    const g = ghosts.get(key);
+    if (g && !g.leaving) return g;
+    if (!CALLS.has(ev.kind) || !onOtherTurn(own, ev.session)) return null;
+    const t = hire(ev, key);
+    if (t) note('newcomer', ev.role, { name: t.cfg.name, text: ev.text });
+    return t;
+  }
+
   /**
    * The visiting specialist doing this work of their main session (a subagent's comes with its
    * subagent_start): already here, on their way out (they come back) or called now by the elevator.

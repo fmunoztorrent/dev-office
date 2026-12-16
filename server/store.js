@@ -35,7 +35,7 @@ import { THEMES } from '../public/themes.js';
 import { DEPT_KINDS, deptKind } from './departments.js';
 import { silencesOffice } from '../public/purpose.js';
 
-const HARNESS_IDS = ['claude-code', 'opencode', 'pi', 'codex'];
+const HARNESS_IDS = ['claude-code', 'opencode', 'pi', 'codex', 'antigravity'];
 const ASKS_KEEP = 500;
 const AGENTS_MAX = 100;
 const OFFICES_MAX = 30;
@@ -457,6 +457,35 @@ const MIGRATIONS = [
    );
    CREATE INDEX IF NOT EXISTS works_by_plugin ON works (plugin, created_at DESC);
    CREATE INDEX IF NOT EXISTS works_by_parent ON works (parent);`);
+  },
+  // 22 → 23: one plugin, several personas (server/plugins.js): the plugin's own persona stays in `plugins`; each
+  // other one is a row here, with its name and look, its agent and its departments (null: the plugin's). Its
+  // settings live in the plugin's state under its slug; the office keeps no credentials (her agent has them). A work says which persona made it (`persona`: its slug; null, the plugin's own).
+  (db) => {
+    if (!db.prepare('PRAGMA table_info(works)').all().some((c) => c.name === 'persona')) db.exec('ALTER TABLE works ADD COLUMN persona TEXT');
+    db.exec(`CREATE TABLE IF NOT EXISTS plugin_personas (
+       plugin      TEXT NOT NULL,
+       slug        TEXT NOT NULL,
+       look        TEXT,
+       agent       TEXT,
+       departments TEXT,
+       created_at  INTEGER NOT NULL,
+       updated_at  INTEGER NOT NULL,
+       PRIMARY KEY (plugin, slug)
+     );`);
+  },
+  // 23 → 24: Antigravity (agy) as an agent (SQLite cannot change a CHECK: the table is rebuilt, with all its columns
+  // and indexes as they are)
+  (db) => {
+    const row = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'agents'").get();
+    if (!row || row.sql.includes("'antigravity'")) return;
+    const indexes = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'agents' AND sql IS NOT NULL").all();
+    const cols = db.prepare('PRAGMA table_info(agents)').all().map((c) => `"${c.name}"`).join(', ');
+    const sql = row.sql.replace(/^CREATE TABLE\s+("?)agents\1/i, 'CREATE TABLE agents_v24').replace(/'codex'\s*\)/, "'codex', 'antigravity')");
+    if (!sql.includes("'antigravity'")) throw new Error('agents: unexpected schema');
+    db.exec(sql);
+    db.exec(`INSERT INTO agents_v24 (${cols}) SELECT ${cols} FROM agents; DROP TABLE agents; ALTER TABLE agents_v24 RENAME TO agents;`);
+    for (const i of indexes) db.exec(i.sql);
   },
 ];
 /** Runs one migration: its SQL, or what its function does. */
@@ -1521,20 +1550,40 @@ export class Store {
     return this.getPlugin(id);
   }
 
+  /** A plugin's other personas (its own is in `plugins`): [{ plugin, slug, look, agent, departments }], oldest first. */
+  listPluginPersonas(plugin) {
+    return this.db.prepare('SELECT * FROM plugin_personas WHERE plugin = ? ORDER BY created_at, slug').all(String(plugin)).map((r) => this.#persona(r));
+  }
+  getPluginPersona(plugin, slug) { return this.#persona(this.db.prepare('SELECT * FROM plugin_personas WHERE plugin = ? AND slug = ?').get(String(plugin), String(slug))); }
+  #persona(r) { return r ? { plugin: r.plugin, slug: r.slug, look: json(r.look, {}), agent: r.agent || null, departments: json(r.departments, null), createdAt: r.created_at } : null; }
+  /** Creates or changes one (the rest stays). */
+  savePluginPersona(plugin, slug, patch = {}) {
+    const cur = this.getPluginPersona(plugin, slug) || { look: {}, agent: null, departments: null };
+    const next = { ...cur, ...patch };
+    const now = Date.now();
+    this.db.prepare(`INSERT INTO plugin_personas (plugin, slug, look, agent, departments, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (plugin, slug) DO UPDATE SET look = excluded.look, agent = excluded.agent, departments = excluded.departments, updated_at = excluded.updated_at`)
+      .run(String(plugin), String(slug), JSON.stringify(next.look || {}), next.agent || null, next.departments == null ? null : JSON.stringify(next.departments), now, now);
+    return this.getPluginPersona(plugin, slug);
+  }
+  deletePluginPersona(plugin, slug) { return this.db.prepare('DELETE FROM plugin_personas WHERE plugin = ? AND slug = ?').run(String(plugin), String(slug)).changes > 0; }
+
   // ---------------------------------------------------------------- the plugins' work (server/works.js)
 
   #work(r) {
     return r ? {
       id: r.id, plugin: r.plugin, action: r.action || null, kind: r.kind, title: r.title, status: r.status, office: r.office_id || null,
-      agent: r.agent_id || null, taskId: r.task_id || null, parent: r.parent || null, source: json(r.source, null), text: r.text,
+      agent: r.agent_id || null, persona: r.persona || null, taskId: r.task_id || null, parent: r.parent || null, source: json(r.source, null), text: r.text,
       files: json(r.files, []), data: json(r.data, null), error: r.error, createdAt: r.created_at, updatedAt: r.updated_at,
     } : null;
   }
   getWork(id) { return this.#work(this.db.prepare('SELECT * FROM works WHERE id = ?').get(String(id))); }
   /** Newest first: a plugin's, a work's children, or any (`limit`, 50 by default). */
-  listWorks({ plugin = null, parent = null, status = null, limit = 50 } = {}) {
+  listWorks({ plugin = null, persona, parent = null, status = null, limit = 50 } = {}) {
     const where = [], args = [];
     if (plugin) { where.push('plugin = ?'); args.push(String(plugin)); }
+    // a persona's (its slug; '' or null: the plugin's own); undefined: all of them
+    if (persona !== undefined) { if (persona) { where.push('persona = ?'); args.push(String(persona)); } else where.push('persona IS NULL'); }
     if (parent) { where.push('parent = ?'); args.push(String(parent)); }
     if (status) { where.push('status = ?'); args.push(String(status)); }
     const sql = `SELECT * FROM works${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY created_at DESC, rowid DESC LIMIT ?`;
@@ -1542,9 +1591,9 @@ export class Store {
   }
   createWork(w) {
     const now = Date.now();
-    this.db.prepare(`INSERT INTO works (id, plugin, action, kind, title, status, office_id, agent_id, task_id, parent, source, text, files, data, error, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(w.id, w.plugin, w.action || null, w.kind, w.title || '', w.status || 'working', w.office || null, w.agent || null, w.taskId || null, w.parent || null,
+    this.db.prepare(`INSERT INTO works (id, plugin, persona, action, kind, title, status, office_id, agent_id, task_id, parent, source, text, files, data, error, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(w.id, w.plugin, w.persona || null, w.action || null, w.kind, w.title || '', w.status || 'working', w.office || null, w.agent || null, w.taskId || null, w.parent || null,
         w.source ? JSON.stringify(w.source) : null, w.text || '', JSON.stringify(w.files || []), w.data ? JSON.stringify(w.data) : null, w.error || '', now, now);
     return this.getWork(w.id);
   }

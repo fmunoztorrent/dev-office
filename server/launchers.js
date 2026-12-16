@@ -8,7 +8,8 @@ import { spawn as spawnChild } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { HARNESSES, HARNESS_IDS, harnessId, askCommand, which as whichBin } from '../integrations/common/devteam.mjs';
+import { HARNESSES, HARNESS_IDS, harnessId, askCommand, RESUMABLE, which as whichBin } from '../integrations/common/devteam.mjs';
+import { realDir } from './paths.js';
 import { profilesFor, MODEL_ROLES } from '../public/models.js';
 import { t as tr } from '../public/i18n.js';
 import { MAIN_OFFICE } from './store.js';
@@ -123,6 +124,40 @@ export class Launchers {
     const office = this.company?.officeForPath?.(path.resolve(String(dir).replace(/^~(?=$|\/)/, os.homedir()))) || MAIN_OFFICE;
     const out = this.hub.submit({ text, title, agent: h, mode: 'launch', cwd: dir, model: m || null, from: from || 'API', office, level });
     return out.ok ? { ...out, agent: h, model: m || null, office } : { ...out, status: 400 };
+  }
+
+  /**
+   * A prompt you type straight to an agent (the dock's ⌨): it goes as you wrote it, to the agent you pick (the
+   * first one installed by default), in its folder (a registered project's, or the office's). The office decides whether it continues
+   * a context: the session of that agent open there (its extension takes it), or its last one there if it was
+   * recent and not mid-turn (resumed by its id); otherwise a new session.
+   */
+  async prompt({ text, agent, model, cwd, project, from, agents = [], fresh = false } = {}) {
+    const all = await this.list();
+    const h = harnessId(agent) || all.find((x) => x.available)?.id;
+    if (!h) return { ok: false, status: 409, error: tr('err.noAgentInstalled') };
+    const picked = await this.#pick({ agent: h, model });
+    if (!picked.ok) return picked;
+    const dir = this.#cwd({ project, cwd, agents });
+    const real = realDir(path.resolve(String(dir).replace(/^~(?=$|\/)/, os.homedir())));
+    const office = this.company?.officeForPath?.(real) || MAIN_OFFICE;
+    const base = { text, agent: h, from: from || 'API', office, model: picked.m || null };
+    if (!fresh) {
+      // open there: its extension takes the prompt in that same session (Pi, OpenCode)
+      const live = this.hub.liveAgents?.().find((c) => c.agent === h && c.session && c.cwd && realDir(c.cwd) === real);
+      if (live) {
+        const out = this.hub.submit({ ...base, session: live.session, mode: 'session' });
+        if (out.ok) return { ...out, agent: h, office, continued: 'live', session: live.session };
+      }
+      // its last session there, if recent: resumed with its context
+      const last = RESUMABLE.has(h) ? this.company?.recentSession?.(h, real) : null;
+      if (last) {
+        const out = this.hub.submit({ ...base, mode: 'launch', cwd: dir, raw: true, resume: last.id });
+        return out.ok ? { ...out, agent: h, office, continued: 'resumed', session: last.id } : { ...out, status: 400 };
+      }
+    }
+    const out = this.hub.submit({ ...base, mode: 'launch', cwd: dir, raw: true });
+    return out.ok ? { ...out, agent: h, office, continued: null } : { ...out, status: 400 };
   }
 
   /** The agent must be a known one, installed here, and the model one its CLI takes. */

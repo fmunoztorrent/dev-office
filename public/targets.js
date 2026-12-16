@@ -2,7 +2,7 @@
 // taskStatus.<status>). Shared by the terminal and the web view.
 // Also how a folder is written for the user, and where an artifact of a system lives.
 
-export const AGENT_NAME = { 'claude-code': 'Claude', opencode: 'OpenCode', pi: 'Pi' };
+export const AGENT_NAME = { 'claude-code': 'Claude', opencode: 'OpenCode', pi: 'Pi', codex: 'Codex', antigravity: 'Antigravity' };
 
 /** A folder as the settings show it: the home with `~` (`/Users/ana/x` → `~/x`). */
 export const tildeHome = (p) => String(p ?? '').replace(/^\/Users\/[^/]+/, '~');

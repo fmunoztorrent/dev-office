@@ -114,16 +114,22 @@
           <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><g fill="currentColor"><path fill-rule="evenodd" d="M2 1h12v14H2zM3 2v12h10V2z"/><rect x="5" y="4" width="6" height="1"/><rect x="5" y="6" width="6" height="1"/><rect x="5" y="8" width="4" height="1"/><rect x="5" y="10" width="6" height="1"/><rect x="5" y="12" width="3" height="1"/></g></svg>
           <span id="feed-badge" class="badge" hidden></span>
         </button>
+        <!-- the roster: everyone in the company (the team, the newcomers, the plugins' personas and the experts), with
+             their agent, what they are on and its context; the work's details (sessions, tasks, demos) below -->
         <button id="open-work" class="hud-btn" type="button" data-i18n-title="ui.workKey" data-i18n-aria="ui.work" aria-controls="work">
-          <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><g fill="currentColor"><path fill-rule="evenodd" d="M1 4h14v10H1zM2 7v6h12V7z"/><path fill-rule="evenodd" d="M5 1h6v3H9.5V2.5h-3V4H5z"/><rect x="7" y="8" width="2" height="2"/></g></svg>
+          <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><g fill="currentColor"><rect x="3" y="1" width="4" height="4"/><rect x="1" y="6" width="8" height="5"/><rect x="10" y="3" width="3" height="3"/><rect x="9" y="7" width="6" height="4"/><rect x="2" y="12" width="2" height="3"/><rect x="6" y="12" width="2" height="3"/><rect x="10" y="12" width="2" height="3"/><rect x="13" y="12" width="2" height="3"/></g></svg>
+        </button>
+        <!-- a prompt straight to an agent (yours by default, or the one you pick); it continues its context there -->
+        <button id="open-prompt" class="hud-btn" type="button" data-i18n-title="ui.prompt.key" data-i18n-aria="ui.prompt.title" aria-controls="prompt">
+          <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><g fill="currentColor"><path fill-rule="evenodd" d="M0 2h16v12H0zM1 4v9h14V4z"/><rect x="3" y="6" width="1" height="1"/><rect x="4" y="7" width="1" height="1"/><rect x="5" y="8" width="1" height="1"/><rect x="4" y="9" width="1" height="1"/><rect x="3" y="10" width="1" height="1"/><rect x="7" y="10" width="4" height="1"/></g></svg>
+        </button>
+        <!-- the projects' loops (loops-ui.js) -->
+        <button id="open-loops-dock" class="hud-btn" type="button" data-i18n-title="loop.ui.key" data-i18n-aria="loop.ui.button" aria-controls="loops">
+          <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><g fill="currentColor"><rect x="4" y="2" width="8" height="2"/><rect x="2" y="4" width="2" height="5"/><rect x="12" y="4" width="2" height="2"/><rect x="10" y="6" width="6" height="1"/><rect x="11" y="7" width="4" height="1"/><rect x="12" y="8" width="2" height="1"/><rect x="12" y="7" width="2" height="5"/><rect x="4" y="12" width="8" height="2"/><rect x="2" y="10" width="2" height="2"/><rect x="0" y="9" width="6" height="1"/><rect x="1" y="8" width="4" height="1"/><rect x="2" y="7" width="2" height="1"/></g></svg>
         </button>
         <!-- the daily on demand: what happened since the last one (on the executive floor, the company's) -->
         <button id="open-daily" class="hud-btn" type="button" data-i18n-title="ui.dailyKey" data-i18n-aria="ui.daily" aria-controls="daily">
           <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><g fill="currentColor"><path fill-rule="evenodd" d="M1 2h10v7H5l-3 3V9H1zM2 3v5h1v1.6L4.6 8H10V3z"/><path d="M12 5h3v7h-1v3l-3-3H6v-2h1v1h4.4L13 12.6V11h1V6h-2z"/><rect x="4" y="5" width="4" height="1"/></g></svg>
-        </button>
-        <!-- the expert phone: call an expert of the company when you need them (only when there are experts) -->
-        <button id="open-phone" class="hud-btn" type="button" hidden data-i18n-title="ui.phone.key" data-i18n-aria="ui.phone.title" aria-controls="phone">
-          <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><g fill="currentColor"><path d="M1 5h2v-2h10v2h2v3h-3v-1h-2v-1h-4v1h-2v1h-3z"/><path d="M5 9h6v2h-1v1h2v-1h1v3h-1v1h-8v-1h-1v-3h1v1h2v-1h-1z"/><rect x="7" y="12" width="2" height="1" fill="#0b0c14"/></g></svg>
         </button>
         <button id="open-settings" class="hud-btn" type="button" data-i18n-title="ui.settingsKey" data-i18n-aria="ui.settings">
           <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><g fill="currentColor"><rect x="7" y="0" width="2" height="3"/><rect x="7" y="13" width="2" height="3"/><rect x="0" y="7" width="3" height="2"/><rect x="13" y="7" width="3" height="2"/><rect x="2" y="2" width="3" height="3"/><rect x="11" y="2" width="3" height="3"/><rect x="2" y="11" width="3" height="3"/><rect x="11" y="11" width="3" height="3"/><path fill-rule="evenodd" d="M5 3h6v2h2v6h-2v2H5v-2H3V5h2zM6 6v4h4V6z"/></g></svg>
@@ -383,6 +389,8 @@
         <button type="button" class="brief-x" id="work-close" data-i18n-aria="settings.close">✕</button>
       </header>
       <div class="brief-body">
+        <ul id="team" class="team roster"></ul>
+        <h3 class="w-h" data-i18n="ui.workDetails">The work</h3>
         <div class="w-row"><span class="w-k" data-i18n="ui.session">session</span><select id="session" data-i18n-aria="ui.sessionLabel"></select><span id="agents-count" class="muted"></span></div>
         <p id="task-title" class="task-title" data-i18n="ui.waitingAgent">Waiting for events from an agent…</p>
         <div class="progress"><div id="progress-bar"></div></div>
@@ -395,7 +403,6 @@
         </dl>
         <div class="w-actions">
           <button id="new-brief" class="btn" type="button" data-i18n="ui.newBrief">📋 New brief</button>
-          <button id="open-loops" class="btn ghost" type="button" data-i18n="loop.ui.button" data-i18n-title="loop.ui.key">🔁 Loops</button>
           <button id="standup" class="btn ghost" type="button" data-i18n="ui.standupBtn" data-i18n-title="ui.standupTip">🗣 Daily</button>
           <button id="demo" class="btn ghost" type="button" data-i18n="ui.demo">▶ Demo</button>
           <button id="demo-pi" class="btn ghost" type="button" data-i18n="ui.demoTdd">▶ TDD demo</button>
@@ -403,8 +410,6 @@
         </div>
         <ul id="runs" class="runs"></ul>
         <ul id="tasks" class="tasks"></ul>
-        <h3 class="w-h" data-i18n="ui.team">The team</h3>
-        <ul id="team" class="team"></ul>
       </div>
     </div>
   </dialog>
@@ -441,6 +446,31 @@
       <div id="phone-list" class="phone-list"></div>
       <p class="muted" id="phone-note" aria-live="polite"></p>
     </div>
+  </dialog>
+
+  <!-- A prompt straight to an agent (⌨ in the dock): to the one you pick, in a project's folder; the office
+       continues that agent's session there (open, or recent) unless you ask for a new one (prompt-ui.js). -->
+  <dialog id="prompt" class="brief prompt-dlg" aria-labelledby="dp-title">
+    <form id="dp-form" method="dialog" class="work-card">
+      <header class="brief-head">
+        <span class="pin" aria-hidden="true"></span>
+        <h2 id="dp-title" data-i18n="ui.prompt.title">Prompt to an agent</h2>
+        <button type="button" class="brief-x" id="dp-close" data-i18n-aria="settings.close">✕</button>
+      </header>
+      <div class="brief-body">
+        <div class="s-row">
+          <label><span data-i18n="ui.prompt.agent">Agent</span> <select id="dp-agent"></select></label>
+          <label><span data-i18n="ui.prompt.where">In</span> <select id="dp-where"></select></label>
+        </div>
+        <p id="dp-context" class="hint"></p>
+        <label class="note"><textarea id="dp-text" rows="6" data-i18n-placeholder="ui.prompt.placeholder"></textarea></label>
+        <label class="s-check"><input type="checkbox" id="dp-fresh"> <span data-i18n="ui.prompt.fresh">Start a new session</span></label>
+        <p id="dp-note" class="b-problem" role="status"></p>
+      </div>
+      <footer class="brief-foot">
+        <button type="submit" class="btn" id="dp-send" data-i18n="ui.prompt.send">Send</button>
+      </footer>
+    </form>
   </dialog>
 
   <!-- The daily on demand: what each one did since the last daily and what they are on (the company's: every department). -->

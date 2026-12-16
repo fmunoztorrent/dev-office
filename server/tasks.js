@@ -19,7 +19,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { clip } from './roles.js';
 import { sanitizeProject } from './pipeline.js';
-import { agentCommand, officeSettings, modelArgs, HARNESSES, which, e2eEnv } from '../integrations/common/devteam.mjs';
+import { agentCommand, officeSettings, modelArgs, HARNESSES, which, e2eEnv, resumeArgs } from '../integrations/common/devteam.mjs';
 import { guideFor, guideText, autonomyOf, GUIDE_MARK } from './guides.js';
 import { flowLines, levelOf, isLevel } from '../public/flow.js';
 import { contextBlock } from './rag.js';
@@ -31,7 +31,7 @@ import { agentFailure } from './humanize.js';
 // The end of what a session printed that says why it failed (not a warning of one of its extensions).
 const lastWords = (output) => { const why = agentFailure(output.slice(-20).join('\n')); return why ? `: ${clip(why, 200)}` : ''; };
 
-export const AGENT_LABEL = { 'claude-code': 'Claude Code', opencode: 'OpenCode', pi: 'Pi' };
+export const AGENT_LABEL = { 'claude-code': 'Claude Code', opencode: 'OpenCode', pi: 'Pi', codex: 'Codex', antigravity: 'Antigravity' };
 /**
  * The environment of an agent the office launches: its own, plus the Node the office runs with on the
  * PATH (a CLI written in Node, like pi, starts even if the office was opened without Node on the PATH),
@@ -48,7 +48,7 @@ export function childEnv(extra = {}) {
   return env;
 }
 
-const HARNESS_IDS = ['claude-code', 'opencode', 'pi', 'codex'];
+const HARNESS_IDS = ['claude-code', 'opencode', 'pi', 'codex', 'antigravity'];
 const TASKS_MAX = 50;
 const TEXT_MAX = 4000;
 const OUTPUT_LINES = 40;
@@ -178,7 +178,7 @@ export class TaskHub extends EventEmitter {
    * @param meta    { agentId, entry } for the history: which registered agent and through which entry
    * @param reads   folders it may read without changing them (the artifacts its artifact uses)
    */
-  submit({ text, title, agent, session, mode, cwd, from, command, args, launch, meta, office, model, reads, level } = {}) {
+  submit({ text, title, agent, session, mode, cwd, from, command, args, launch, meta, office, model, reads, level, resume, raw } = {}) {
     text = String(text ?? '').trim();
     if (!text) return { ok: false, error: tr('err.taskEmpty') };
     if (text.length > TEXT_MAX) return { ok: false, error: tr('err.taskTooLong', { n: TEXT_MAX }) };
@@ -202,13 +202,18 @@ export class TaskHub extends EventEmitter {
       task.cwd = path.resolve(String(cwd || this.defaultCwd).replace(/^~(?=$|\/)/, os.homedir()));
       if (!fs.statSync(task.cwd, { throwIfNoEntry: false })?.isDirectory()) return { ok: false, error: tr('err.noDir', { dir: task.cwd }) };
       // the agent works in its project's folder, and only on what is asked (a harness command goes as is)
-      task.prompt = task.command ? text : this.brief(text, task.cwd, { office: task.office, reads: task.reads, level: task.level });
+      // a prompt you type straight to an agent (raw) goes as you wrote it; a brief carries its scope and flow
+      task.prompt = task.command || raw ? text : this.brief(text, task.cwd, { office: task.office, reads: task.reads, level: task.level });
+      task.resume = resume ? clip(String(resume), 200) : null; // the session it continues (its context), if any
       task.model = model ? clip(model, 80) : null; // the model profile's (null: the agent's own)
-      const cmd = agentCommand(agent, { text: task.prompt, command: task.command, args: task.args, model: task.model, reads: task.reads }, launch || {});
+      // what the tools you set up for that folder need (server/plugins.js, allowsFor)
+      task.allow = this.allowsFor?.(task.cwd, agent) || [];
+      const cmd = agentCommand(agent, { text: task.prompt, command: task.command, args: task.args, model: task.model, reads: task.reads, cwd: task.cwd, allow: task.allow, resume: task.resume }, launch || {});
       if (cmd.error) return { ok: false, error: cmd.code === 'missing' ? tr('err.notInstalled', { bin: cmd.bin }) : tr('err.cantLaunch', { agent }) };
       this.#add(task);
       this.#dispatchEvent(task);
-      if (this.inPanes) this.#launchInPane(task, launch || {});
+      // Antigravity: always in the background (its pane launch is not mapped yet: HARNESSES.antigravity)
+      if (this.inPanes && !HARNESSES[agent]?.background) this.#launchInPane(task, launch || {});
       else this.#launch(task, cmd);
       return { ok: true, task: this.#public(task) };
     }
@@ -241,7 +246,7 @@ export class TaskHub extends EventEmitter {
     try {
       const prefs = this.prefs() || {};
       const { pane } = await this.herdr.launchAgent({
-        harness: task.agent, cwd: task.cwd, prompt: task.prompt || task.text, bin, args: [...withModel(task.agent, Array.isArray(args) ? args : [], task.model), ...officeSettings(task.agent, task.reads)], env: fenced(task.agent, env),
+        harness: task.agent, cwd: task.cwd, prompt: task.prompt || task.text, bin, args: [...resumeArgs(task.agent, task.resume), ...withModel(task.agent, Array.isArray(args) ? args : [], task.model), ...officeSettings(task.agent, task.reads, undefined, task.allow)], env: fenced(task.agent, env),
         direction: prefs.herdr?.direction, office: task.office, officeName: this.officeName?.(task.office) || '',
         role: 'manager', title: task.title, taskId: task.id, label: `${label} · ${path.basename(task.cwd)}`,
       });

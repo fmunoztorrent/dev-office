@@ -6,6 +6,7 @@
 // one is saved in the settings. The settings (language, time zone, weather, herdr…) and each
 // office's appearance are saved in the SQLite database.
 
+import { agentConnections } from './connections.js';
 import http from 'node:http';
 import { EventEmitter } from 'node:events';
 import net from 'node:net';
@@ -100,7 +101,7 @@ class HttpError extends Error {
  *                 says it, so `update` knows whether it can bring the office back by itself
  * @returns {Promise<{company, office, url, socket, command, handleMessage, close, …}>}
  */
-export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, socket = defaultSocketPath(), log = () => {}, db, weather: weatherOpt, places: placesOpt, services: servicesOpt, herdr: herdrOpt, asks: asksOpt = {}, clarify: clarifyOpt = {}, launchers: launchersOpt = {}, rag: ragOpt = {}, standup: standupOpt = {}, mine: mineOpt = {}, loops: loopsOpt = {}, curation: curationOpt = {}, plugins: pluginsOpt = {}, claudeSettings = null, integrations = null, intelligence: intelOpt = {}, e2e: e2eOpt = {}, departments: deptOpt = {}, mode = 'terminal', outdatedAfter = 3000 } = {}) {
+export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, socket = defaultSocketPath(), log = () => {}, db, weather: weatherOpt, places: placesOpt, services: servicesOpt, herdr: herdrOpt, asks: asksOpt = {}, clarify: clarifyOpt = {}, launchers: launchersOpt = {}, rag: ragOpt = {}, standup: standupOpt = {}, mine: mineOpt = {}, loops: loopsOpt = {}, curation: curationOpt = {}, plugins: pluginsOpt = {}, claudeSettings = null, integrations = null, intelligence: intelOpt = {}, e2e: e2eOpt = {}, departments: deptOpt = {}, connections: connOpt = {}, mode = 'terminal', outdatedAfter = 3000 } = {}) {
   const ownStore = !db || typeof db === 'string';
   const store = ownStore ? openStore(db || dbFile()) : db; // oficinas, agentes, ajustes e historial
   setLanguage(store.getPrefs().lang);
@@ -164,6 +165,8 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
       base: () => `http://127.0.0.1:${port}`,
     },
   });
+  // the tools you set up for a folder (its plugins' personas): what the agent launched there may use
+  hub.allowsFor = (dir, harness) => plugins.allowsFor(dir, harness);
   await plugins.start();
   // the daily standup, each morning in each office (and on demand)
   // how the daily's text names each one: "Diego (Backend)", with the office's names
@@ -958,6 +961,12 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
         return json(res, 200, { ok: true, exists: d.exists, name: d.name, kind: d.exists ? detectKind(dir) : null, harnesses: d.harnesses, kinds: d.kinds, entries: d.entries.map((e) => ({ id: e.id, label: e.label, harnesses: e.harnesses })) });
       }
       // The office team for the roles an agent lacks (`join` asks for it): { team?: pack }
+      // the MCP connections an agent already has (its own configuration, read-only: names only), for a plugin's persona
+      if (req.method === 'GET' && (m = p.match(/^\/v1\/agents\/([^/]+)\/mcp$/))) {
+        const agent = store.listAgents().find((a) => a.id === decodeURIComponent(m[1]));
+        if (!agent) return json(res, 404, { ok: false, error: t('err.unknownAgent', { agent: m[1] }) });
+        return json(res, 200, { ok: true, agent: agent.id, harness: agent.harness, servers: agentConnections(agent, { home: connOpt.home || os.homedir() }) });
+      }
       if (req.method === 'POST' && (m = p.match(/^\/v1\/agents\/([^/]+)\/team$/))) {
         const id = decodeURIComponent(m[1]);
         const a = store.getAgent(id);
@@ -992,6 +1001,12 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
         const b = await body(req);
         // mode "answer": the agent's answer as text, waiting for it; otherwise the agent goes to work (a task)
         const out = b.mode === 'answer' ? await launchers.answer(b) : await launchers.relay({ ...b, agents: store.listAgents() });
+        return json(res, out.ok ? 200 : out.status || 400, out);
+      }
+      // A prompt straight to an agent: { text, agent?, model?, project?|cwd?, fresh? }; it continues that agent's
+      // session there (open, or recent) unless `fresh`: the answer says which (continued: live | resumed | null)
+      if (req.method === 'POST' && p === '/v1/prompt') {
+        const out = await launchers.prompt({ ...(await body(req)), from: 'you', agents: store.listAgents() });
         return json(res, out.ok ? 200 : out.status || 400, out);
       }
       // Send it a prompt: { text, entry?: the entry of its harness, session?: id | null (new session) }
@@ -1465,6 +1480,16 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
           return json(res, out.ok ? 200 : out.status || 400, out.ok ? { ok: true, plugin: plugins.list().find((x) => x.id === id) } : out);
         }
       }
+      // a plugin's personas: its own ("-") and the others, each one with the agent her work goes to
+      if ((m = p.match(/^\/v1\/plugins\/([a-z][a-z0-9-]+)\/personas$/))) {
+        if (req.method === 'GET') return plugins.found.has(m[1]) ? json(res, 200, { ok: true, personas: plugins.personasOf(m[1]) }) : json(res, 404, { ok: false, error: t('plugin.err.unknown', { id: m[1] }) });
+        if (req.method === 'POST') { const out = plugins.addPersona(m[1], await body(req)); return json(res, out.ok ? 201 : out.status || 400, out); }
+      }
+      if ((m = p.match(/^\/v1\/plugins\/([a-z][a-z0-9-]+)\/personas\/(-|[a-z0-9][a-z0-9-]*)$/))) {
+        const slug = m[2] === '-' ? '' : m[2]; // "-": the plugin's own persona
+        if (req.method === 'PUT') { const out = plugins.updatePersona(m[1], slug, await body(req)); return json(res, out.ok ? 200 : out.status || 400, out); }
+        if (req.method === 'DELETE') { const out = plugins.removePersona(m[1], slug); return json(res, out.ok ? 200 : out.status || 400, out); }
+      }
       // the activity log: its report (GET ?days=30) and what you used of the office (POST { what } or { list: [what] })
       if (p === '/v1/activity' && req.method === 'GET') {
         const r = activity.report({ days: q('days') });
@@ -1479,15 +1504,15 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
       // a brief to a plugin's persona, from her floor (one of her actions and what you wrote)
       if ((m = p.match(/^\/v1\/plugins\/([a-z][a-z0-9-]+)\/brief$/)) && req.method === 'POST') {
         const b = await body(req);
-        const out = plugins.brief(m[1], { action: b.action, text: b.text, office: b.office || null, from: b.from, source: b.source || null, count: b.count });
+        const out = plugins.brief(m[1], { action: b.action, text: b.text, office: b.office || null, from: b.from, source: b.source || null, count: b.count, persona: b.persona || '' });
         return json(res, out.ok ? 200 : out.status || 400, out);
       }
       // the personas' work (server/works.js): what each one delivered, and passing it on to the next one
       if (p === '/v1/works/next' && req.method === 'GET') return json(res, 200, { ok: true, next: plugins.nextFor(String(q('kind') || '')) });
-      if (p === '/v1/works' && req.method === 'GET') return json(res, 200, { ok: true, works: plugins.works.list({ plugin: q('plugin') || null, parent: q('parent') || null, limit: q('limit') || 20 }) });
+      if (p === '/v1/works' && req.method === 'GET') return json(res, 200, { ok: true, works: plugins.works.list({ plugin: q('plugin') || null, persona: url.searchParams.has('persona') ? url.searchParams.get('persona') : undefined, parent: q('parent') || null, limit: q('limit') || 20 }) });
       if (p === '/v1/works' && req.method === 'POST') {
         const b = await body(req);
-        const out = plugins.brief(String(b.plugin || ''), { action: b.action, text: b.text, office: b.office || null, from: b.from, source: b.source || null, count: b.count });
+        const out = plugins.brief(String(b.plugin || ''), { action: b.action, text: b.text, office: b.office || null, from: b.from, source: b.source || null, count: b.count, persona: b.persona || '' });
         return json(res, out.ok ? 201 : out.status || 400, out);
       }
       if ((m = p.match(/^\/v1\/works\/(w-[\w-]+)$/))) {

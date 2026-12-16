@@ -187,3 +187,27 @@ test('la terminal los dibuja con sus colores (no deslavados como un recién lleg
   const out = frame([{ ts: Date.now(), kind: 'tool_start', role: 'security', text: 'Revisando las dependencias' }]);
   assert.match(out.replace(/\x1b\[[0-9;]*m/g, ''), /Inés Revisando las dependencias/);
 });
+
+test('dos agentes con trabajo de backend a la vez: el backend toma la primera sesión y otro de backend sube para la segunda; se va al terminar su turno', () => {
+  const { sim, run } = office();
+  sim.handle({ kind: 'tool_start', role: 'backend', session: 'a', tool: 'Edit', text: 'Editando la API' });
+  assert.equal(sim.agents.backend.state, 'working');
+  assert.equal(sim.ghosts.length, 0, 'el suyo, sin nadie más');
+  // the same session again: still the role's character
+  sim.handle({ kind: 'tool_start', role: 'backend', session: 'a', tool: 'Edit', text: 'Más API' });
+  assert.equal(sim.ghosts.length, 0);
+  // another agent's session, backend work while the first one's turn is open: another backend comes up
+  sim.handle({ kind: 'tool_start', role: 'backend', session: 'b', tool: 'Edit', text: 'Editando el worker' });
+  const [twin] = sim.ghosts;
+  assert.ok(twin && twin.role === 'backend' && twin.session === 'b', 'otro de backend, para esa sesión');
+  assert.deepEqual([twin.x, twin.y], [ELEVATOR.spot.x, ELEVATOR.spot.y], 'por el ascensor');
+  sim.handle({ kind: 'tool_start', role: 'backend', session: 'b', tool: 'Edit', text: 'Sigue el worker' });
+  assert.equal(sim.ghosts.length, 1, 'la misma persona para esa sesión');
+  // the manager is never doubled
+  sim.handle({ kind: 'tool_start', role: 'manager', session: 'b', tool: 'TodoWrite', text: 'Planeando' });
+  assert.equal(sim.ghosts.length, 1);
+  run(5);
+  sim.handle({ kind: 'turn_end', session: 'b', role: 'backend' });
+  assert.ok(twin.leaving, 'se va al terminar el turno de su sesión');
+  assert.equal(sim.agents.backend.state, 'working', 'el de la primera sigue');
+});

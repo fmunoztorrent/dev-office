@@ -31,7 +31,7 @@ import { SETTINGS_GROUPS, SETTINGS_SECTIONS, SETTINGS_MOVED, partsOf } from './s
 import { RESOURCE_ICON as RICON, RESOURCE_KINDS as RKINDS, RESOURCE_LINKS as RHOWS, KIND_ICON } from './impact.js';
 
 const ROLE_ORDER = ['manager', 'backend', 'frontend', 'qa', 'devops', 'security']; // the last two: the visiting specialists
-const HARNESS_NAME = { pi: 'Pi', 'claude-code': 'Claude Code', opencode: 'OpenCode', codex: 'Codex' };
+const HARNESS_NAME = { pi: 'Pi', 'claude-code': 'Claude Code', opencode: 'OpenCode', codex: 'Codex', antigravity: 'Antigravity' };
 
 const $ = (id) => document.getElementById(id);
 function el(tag, attrs = {}, ...children) {
@@ -69,7 +69,7 @@ const emptyOffice = () => ({ id: null, name: '', kind: 'dev', harness: 'claude-c
 // the kinds of department (server/departments.js): software, R&D and marketing
 const DEPT_KINDS = ['dev', 'research', 'marketing'];
 const DEPT_ICON = { dev: '💻', research: '🔬', marketing: '📣' };
-const DEPT_HARNESSES = ['claude-code', 'opencode', 'pi', 'codex'];
+const DEPT_HARNESSES = ['claude-code', 'opencode', 'pi', 'codex', 'antigravity'];
 const AUTONOMY = ['guided', 'balanced', 'autonomous'];
 
 /** A time zone field: type to search (city, region or country) among all zones. */
@@ -749,11 +749,12 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
    */
   async function renderPlugins() {
     const panel = panelOf('plugins');
+    connCache.clear();
     const P = (k, v) => t(`settings.plugins.${k}`, v);
     const [out, ag] = await Promise.all([api('GET', '/v1/plugins'), api('GET', '/v1/agents')]);
     if (!out.ok) { put(panel, el('p', { class: 'hint' }, out.error)); return; }
     const agents = ag.ok ? ag.agents.filter((a) => a.registered) : [];
-    const agentName = (id) => { const a = agents.find((x) => x.id === id); return a ? `${a.name} (${a.harness})` : id; };
+    const agentName = (id) => { const a = agents.find((x) => x.id === id); return a ? `${a.name} (${HARNESS_NAME[a.harness] || a.harness})` : id; };
     const offices = getOffices();
     const name = (id) => offices.find((o) => o.id === id)?.name || id;
     const save = async (id, patch, said) => {
@@ -775,7 +776,38 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
         el('option', { value: '' }, P('workerAuto')),
         agents.map((a) => el('option', { value: a.id, selected: x.agent === a.id }, `${a.name} · ${a.harness} · ${a.path}`)));
       // its own settings are a page of their own (#settings/plugins/<id>), drawn by the plugin
-      const page = x.running && plugins?.hasSettings?.(x.id) ? el('a', { class: 'btn ghost', href: hashOf('plugins', x.id), onclick: (e) => { e.preventDefault(); go('plugins', x.id); } }, `⚙ ${P('configure')}`) : null;
+      const settable = x.running && plugins?.hasSettings?.(x.id);
+      const page = settable ? el('a', { class: 'btn ghost', href: hashOf('plugins', x.id), onclick: (e) => { e.preventDefault(); pluginPersona = ''; go('plugins', x.id); } }, `⚙ ${P('configure')}`) : null;
+      // its other personas: each one is her agent (it uses the MCP connections it already has)
+      const others = (x.personas || []).filter((y) => y.slug);
+      const addName = el('input', { type: 'text', maxlength: 40, placeholder: P('personaNamePh'), 'aria-label': P('personaName') });
+      const addAgent = el('select', { 'aria-label': P('worker') }, el('option', { value: '' }, P('personaPickAgent')),
+        agents.map((a) => el('option', { value: a.id }, `${a.name} · ${HARNESS_NAME[a.harness] || a.harness} · ${a.path}`)));
+      const addPersona = async () => {
+        if (!addName.value.trim() || !addAgent.value) { msg(!addAgent.value ? t('plugin.err.personaAgent') : t('plugin.err.personaName')); return; }
+        const r = await api('POST', `/v1/plugins/${encodeURIComponent(x.id)}/personas`, { name: addName.value.trim(), agent: addAgent.value });
+        if (!r.ok) { msg(r.error); return; }
+        msg(P('personaAdded', { name: r.persona.name, agent: agentName(r.persona.agent) }), true);
+        renderPlugins();
+      };
+      const personaRow = (y) => {
+        const setAgent = el('select', { 'aria-label': P('worker'), onchange: async (e) => {
+          const r = await api('PUT', `/v1/plugins/${encodeURIComponent(x.id)}/personas/${y.slug}`, { agent: e.target.value });
+          msg(r.ok ? t('settings.saved') : r.error, !!r.ok);
+          renderPlugins();
+        } }, agents.map((a) => el('option', { value: a.id, selected: y.agent === a.id }, `${a.name} · ${HARNESS_NAME[a.harness] || a.harness}`)));
+        return el('div', { class: 's-persona' },
+          el('div', { class: 's-row' },
+            el('b', {}, `${x.icon} ${y.name}`), setAgent,
+            settable ? el('a', { class: 's-mini', href: hashOf('plugins', x.id), onclick: (e) => { e.preventDefault(); pluginPersona = y.slug; go('plugins', x.id); } }, P('personaSettings')) : null,
+            el('button', { type: 'button', class: 's-mini danger', onclick: async () => {
+              if (!confirm(P('personaRemoveAsk', { name: y.name }))) return;
+              const r = await api('DELETE', `/v1/plugins/${encodeURIComponent(x.id)}/personas/${y.slug}`);
+              msg(r.ok ? P('personaRemoved', { name: y.name }) : r.error, !!r.ok);
+              renderPlugins();
+            } }, P('personaRemove'))),
+          connections(y.agent));
+      };
       return card(`${x.icon} ${x.name}`,
         el('p', { class: 'hint' }, x.description),
         el('div', { class: 's-row' },
@@ -786,8 +818,12 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
         el('label', { class: 's-check' }, auto, ` ${P('auto', { kinds: x.kinds.map((k) => t(`settings.offices.kinds.${k}`)).join(', ') || '—' })}`),
         x.chosen ? el('div', { class: 's-checks' }, picks) : el('p', { class: 'hint' }, x.departments.length ? x.departments.map(name).join(', ') : P('nowhere')),
         x.persona ? [el('h4', {}, P('worker')), el('div', { class: 's-row' }, worker),
-          x.running ? el('p', { class: `hint${x.workers.length ? '' : ' bad'}` }, x.workers.length ? P('workerNow', { list: x.workers.map(agentName).join(', ') }) : P('workerNone')) : null] : null,
+          x.running ? el('p', { class: `hint${x.workers.length ? '' : ' bad'}` }, x.workers.length ? P('workerNow', { list: x.workers.map(agentName).join(', ') }) : P('workerNone')) : null,
+          x.running && x.workers.length === 1 ? connections(x.workers[0]) : null] : null,
         persona ? [el('h4', {}, P('persona')), el('div', { class: 's-row' }, persona, el('button', { type: 'button', class: 'btn ghost', onclick: () => save(x.id, { persona: { ...(x.persona.look || {}), name: persona.value.trim() || undefined } }) }, t('settings.save')))] : null,
+        x.persona && x.running ? [el('h4', {}, P('personas')), el('p', { class: 'hint' }, P('personasHint')),
+          others.map(personaRow),
+          el('div', { class: 's-row' }, addName, addAgent, el('button', { type: 'button', class: 'btn ghost', onclick: addPersona }, P('personaAdd')))] : null,
         x.skills.length ? el('p', { class: 'hint' }, P('skills', { list: x.skills.join(', ') })) : null,
         el('p', { class: 'hint' }, x.tables.length ? P('data', { tables: x.tables.join(', ') }) : P('noData')),
         !x.enabled && x.tables.length ? el('div', { class: 's-row' }, el('button', { type: 'button', class: 'btn ghost danger', onclick: async () => {
@@ -800,20 +836,55 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
     put(panel, el('p', { class: 'hint' }, P('hint')), out.plugins.length ? out.plugins.map(cardOf) : el('p', { class: 'hint' }, P('none')));
   }
 
-  /** A plugin's own settings page (#settings/plugins/<id>): drawn by the plugin itself, while it is on. */
+  /**
+   * The MCP connections an agent already has (GET /v1/agents/<id>/mcp: names only, read from its configuration):
+   * what one of a plugin's personas can use through it. Drawn when they come.
+   */
+  const connCache = new Map(); // agent id → its promise (one read per drawing of ⚙ › Plugins)
+  const mcpOf = (agentId) => {
+    if (!connCache.has(agentId)) connCache.set(agentId, api('GET', `/v1/agents/${encodeURIComponent(agentId)}/mcp`));
+    return connCache.get(agentId);
+  };
+  function connections(agentId) {
+    const P = (k, v) => t(`settings.plugins.${k}`, v);
+    const box = el('div', { class: 's-conns' }, el('span', { class: 'hint' }, P('connsLoading')));
+    if (!agentId) return null;
+    mcpOf(agentId).then((r) => {
+      const list = r.ok ? r.servers.filter((x) => !x.disabled) : [];
+      put(box, el('span', { class: 'hint' }, `${P('conns')}:`),
+        list.length ? list.map((c) => el('span', { class: 's-tag', title: P(`connFrom.${c.from}`) }, `🔌 ${c.label || c.name}`)) : el('span', { class: 'hint' }, r.ok ? P('connsNone') : r.error));
+    });
+    return box;
+  }
+  let pluginPersona = ''; // which of its personas its settings page shows ('' its own)
+
+  /** A plugin's own settings page (#settings/plugins/<id>): drawn by the plugin itself, while it is on; for each persona. */
   async function renderPluginPage(id) {
     const panel = panelOf('plugins');
     const P = (k, v) => t(`settings.plugins.${k}`, v);
     const x = plugins?.list?.find((p) => p.id === id);
     const box = el('div', { class: 's-plugin-own' });
-    put(panel, x ? el('p', { class: 'hint' }, x.description) : null, box);
+    const who = (x?.personas || []).find((y) => y.slug === pluginPersona) || x?.personas?.[0] || null;
+    const slug = who?.slug || '';
+    // more than one persona: which one you configure (her agent, the MCP connections it has, her tool)
+    const tabs = x?.personas?.length > 1 ? el('div', { class: 's-row', role: 'tablist', 'aria-label': P('pagePersona') },
+      x.personas.map((y) => el('button', { type: 'button', role: 'tab', class: 's-chip', 'aria-selected': String(y.slug === slug), onclick: () => { pluginPersona = y.slug; renderPluginPage(id); } },
+        `${x.icon} ${y.name}${y.slug ? '' : ` (${P('own')})`}`))) : null;
+    const worker = who?.worker || who?.agent || null;
+    const ag = tabs && worker ? (await api('GET', '/v1/agents')).agents?.find((a) => a.id === worker) : null;
+    put(panel, x ? el('p', { class: 'hint' }, x.description) : null, tabs,
+      tabs && worker ? el('p', { class: 'hint' }, P('pageAgent', { agent: ag ? `${ag.name} (${HARNESS_NAME[ag.harness] || ag.harness})` : worker })) : null, tabs && worker ? connections(worker) : null, box);
     if (!x) { put(box, el('p', { class: 'hint' }, t('plugin.err.unknown', { id }))); return; }
     if (!x.running) { put(box, el('p', { class: 'hint' }, t('plugin.err.off', { id: x.name }))); return; }
-    if (!(await plugins?.settings?.(id, box, { card, msg }))) put(box, el('p', { class: 'hint' }, P('noSettings')));
+    const servers = worker ? await mcpOf(worker).then((r) => (r.ok ? r.servers.filter((c) => !c.disabled) : [])) : [];
+    if (!(await plugins?.settings?.(id, box, { card, msg, persona: slug, servers }))) { box.dataset.empty = '1'; put(box, el('p', { class: 'hint' }, P('noSettings'))); }
   }
   /** The plugins changed (turned on or off somewhere else): ⚙ › Plugins is drawn again, unless you are typing in it. */
   function pluginsChanged() {
-    if (showing('plugins') && !document.activeElement?.closest?.('[data-panel="plugins"] input[type="text"]')) renderPlugins();
+    const typing = document.activeElement?.closest?.('[data-panel="plugins"] input[type="text"]');
+    if (showing('plugins') && !typing) renderPlugins();
+    // its own page, drawn before its browser part loaded (a link opened as the page loads): drawn again
+    else if (showing('plugin') && document.querySelector('.s-plugin-own[data-empty]')) renderPluginPage(st.sub);
   }
 
   // ------------------------------------------------------------ The company: its areas and their projects

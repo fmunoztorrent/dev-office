@@ -18,7 +18,7 @@ const fakeHub = () => ({ defaultCwd: '/work', calls: [], submit(x) { this.calls.
 test('list: detecta los agentes instalados y los modelos de cada uno', async () => {
   const l = new Launchers({ hub: fakeHub(), prefs: () => ({}), env: {}, find, run });
   const all = await l.list();
-  assert.deepEqual(all.map((a) => [a.id, a.available]), [['pi', true], ['claude-code', true], ['opencode', true], ['codex', false]]);
+  assert.deepEqual(all.map((a) => [a.id, a.available]), [['pi', true], ['claude-code', true], ['opencode', true], ['codex', false], ['antigravity', false]]);
   const oc = all.find((a) => a.id === 'opencode');
   assert.equal(oc.modelsExact, true, 'el listado es el de su CLI');
   assert.deepEqual(oc.models.map((m) => m.id), ['opencode/big-pickle', 'anthropic/claude-sonnet-5-5']);
@@ -143,4 +143,41 @@ test('answer: un agente que falla, que no contesta o que tarda devuelve un error
   assert.equal(out.status, 413);
   out = await mk({}).answer({ text: 'x', agent: 'codex' });
   assert.equal(out.status, 409, 'un agente que no está instalado no se lanza');
+});
+
+test('prompt directo: va tal cual al agente elegido; continúa su sesión abierta ahí, o la última reciente (no a mitad de turno), o empieza una', async () => {
+  const { Company } = await import('../server/company.js');
+  const { openStore } = await import('../server/store.js');
+  const { agentCommand, resumeArgs } = await import('../integrations/common/devteam.mjs');
+  const store = openStore(':memory:');
+  const company = new Company({ store });
+  const hub = Object.assign(fakeHub(), { live: [], liveAgents() { return this.live; } });
+  const l = new Launchers({ hub, company, prefs: () => ({}), env: {}, find, run });
+  // nothing before: a new session, the text as you wrote it (raw), the first agent installed by default
+  let out = await l.prompt({ text: 'hola', cwd: '/tmp' });
+  assert.equal(out.ok, true, out.error);
+  assert.deepEqual([out.agent, out.continued, hub.calls.at(-1).mode, hub.calls.at(-1).raw, hub.calls.at(-1).resume], [(await l.list()).find((x) => x.available).id, null, 'launch', true, undefined]);
+  // its last session in that folder, an hour ago and with its turn ended: resumed by its id
+  const now = Date.now();
+  company.ingest('generic', { source: 'claude-code', session: 'ses-1', cwd: '/tmp', kind: 'tool_start', tool: 'Read', ts: now - 3600_000 });
+  company.ingest('generic', { source: 'claude-code', session: 'ses-1', cwd: '/tmp', kind: 'turn_end', ts: now - 3600_000 });
+  out = await l.prompt({ text: 'sigue', agent: 'claude', cwd: '/tmp' });
+  assert.deepEqual([out.continued, out.session, hub.calls.at(-1).resume], ['resumed', 'ses-1', 'ses-1']);
+  // `fresh`: a new one anyway; another agent: nothing of its own to continue
+  assert.equal((await l.prompt({ text: 'x', agent: 'claude', cwd: '/tmp', fresh: true })).continued, null);
+  assert.equal((await l.prompt({ text: 'x', agent: 'opencode', cwd: '/tmp' })).continued, null);
+  // mid-turn: not resumed (two at once)
+  company.ingest('generic', { source: 'claude-code', session: 'ses-1', cwd: '/tmp', kind: 'tool_start', tool: 'Read', ts: Date.now() });
+  assert.equal((await l.prompt({ text: 'x', agent: 'claude', cwd: '/tmp' })).continued, null);
+  // open there with its extension: the prompt goes to that very session
+  hub.live.push({ agent: 'pi', session: 'pi-9', cwd: '/tmp' });
+  out = await l.prompt({ text: 'y', agent: 'pi', cwd: '/tmp' });
+  assert.deepEqual([out.continued, hub.calls.at(-1).mode, hub.calls.at(-1).session], ['live', 'session', 'pi-9']);
+  // how each CLI continues a session
+  assert.deepEqual(agentCommand('claude-code', { text: 'q', resume: 'ses-1' }, { bin: '/bin/sh' }).argv.slice(0, 4), ['-p', 'q', '--resume', 'ses-1']);
+  assert.deepEqual(agentCommand('opencode', { text: 'q', resume: 'ses_2' }, { bin: '/bin/sh' }).argv.slice(0, 3), ['run', '--session', 'ses_2']);
+  assert.deepEqual(agentCommand('pi', { text: 'q', resume: 'abc1' }, { bin: '/bin/sh' }).argv.slice(0, 3), ['-p', '--session', 'abc1']);
+  assert.deepEqual(resumeArgs('codex', 'abc1'), [], 'Codex: una nueva');
+  assert.deepEqual(resumeArgs('claude', 'x; rm -rf /'), [], 'sólo un id');
+  store.close();
 });

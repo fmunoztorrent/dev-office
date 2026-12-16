@@ -79,7 +79,7 @@ A department has a **kind** (⚙ › Company › its form, *Kind*): **software**
 **Marketing writes and publishes on your social networks** and has a **graphic designer**. Both are **expert plugins** that work in marketing while they are on (⚙ › Plugins), each one with everything it needs inside: its persona, its skill, its quick actions and **the tool it works with, which you pick on its own settings page** (⚙ › Plugins › *Configure*):
 
 - **📣 Community manager** (Tomás, `plugins/social-media`): one copy per network, published with his **publishing tool** (Buffer, or yours). By default a post goes to each channel's queue; right away only when the brief says so; as a draft when it does not ask to publish.
-- **🎨 Graphic designer** (Valentina, `plugins/graphic-design`): she writes the art brief and hands it to her **image tool** (Antigravity · Nano Banana, ComfyUI, OpenAI Images, Gemini, or yours); the image is saved in `assets/images/` of the department's folder.
+- **🎨 Graphic designer** (Valentina, `plugins/graphic-design`): she writes the art brief and hands it to her **image tool** (Antigravity · Nano Banana, Higgsfield, ComfyUI, OpenAI Images, Gemini, or yours); the image is saved in `assets/images/` of the department's folder.
 - If a tool is not configured, or fails, they say so and stop: they never fake an image or publish some other way.
 
 Turn one off and it leaves: its skill and its `tools/<plugin>.md` go away from the department's folder, and the game goes on without it. [How a plugin is made](plugins.md)

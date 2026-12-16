@@ -10,6 +10,9 @@ import { t } from './i18n.js';
 import { netError } from './net.js';
 import { renderMarkdown } from './markdown.js';
 
+/** The works a plugin asks itself (reading your networks, its tool's balance): not shown as something she made. */
+export const HOUSEKEEPING = new Set(['channels', 'balance']);
+
 const W = (k, v) => t(`works.ui.${k}`, v);
 const kindName = (k) => { const s = t(`works.kind.${k}`); return s === `works.kind.${k}` ? k : s; };
 
@@ -50,7 +53,7 @@ export async function nextSteps(box, { kind, source, office = null, next = null,
     const go = el('button', { type: 'button', class: 'btn', text: W('go') });
     go.onclick = async () => {
       go.disabled = true;
-      const out = await call('POST', '/v1/works', { plugin: step.plugin, action: step.action, source, text: more.value, count: count ? Number(count.value) : undefined, office });
+      const out = await call('POST', '/v1/works', { plugin: step.plugin, persona: step.persona || '', action: step.action, source, text: more.value, count: count ? Number(count.value) : undefined, office });
       go.disabled = false;
       if (!out.ok) { msg.textContent = out.error || '?'; return; }
       form.hidden = true;
@@ -114,7 +117,7 @@ export function workCard(w, { office = null, extra = null, hhmm = (ts) => new Da
  * A plugin's works, newest first (GET /v1/works?plugin=). `extra(w)` gives the part a work's plugin adds to it (or
  * null). Returns { refresh } so the dialog redraws them when one changes.
  */
-export function worksList(box, { plugin, office = null, extra = () => null, hhmm, onSent = () => {}, limit = 8 } = {}) {
+export function worksList(box, { plugin, persona, office = null, extra = () => null, hhmm, onSent = () => {}, limit = 8 } = {}) {
   const list = el('ul', { class: 'pw-list' });
   box.replaceChildren(el('h3', { class: 'pw-h', text: W('title') }), list);
   let later = null;
@@ -123,11 +126,12 @@ export function worksList(box, { plugin, office = null, extra = () => null, hhmm
   async function refresh() {
     clearTimeout(later);
     if (busy()) { later = setTimeout(refresh, 3000); return; }
-    const out = await call('GET', `/v1/works?plugin=${encodeURIComponent(plugin)}&limit=${limit}`);
+    // one persona's (its own: ''), or all of the plugin's
+    const out = await call('GET', `/v1/works?plugin=${encodeURIComponent(plugin)}${persona === undefined ? '' : `&persona=${encodeURIComponent(persona)}`}&limit=${limit}`);
     if (!box.isConnected) return;
     if (!out.ok) { list.replaceChildren(el('li', { class: 'hint bad', text: out.error || '?' })); return; }
-    // reading your channels is the publisher's business, not something she made
-    const shown = out.works.filter((w) => w.kind !== 'channels');
+    // reading your channels or her tool's balance is the plugin's business, not something she made
+    const shown = out.works.filter((w) => !HOUSEKEEPING.has(w.kind));
     list.replaceChildren(...(shown.length
       ? shown.map((w) => workCard(w, { office, extra: extra(w), hhmm, onChange: refresh, onSent: (r, step) => { onSent(r, step); refresh(); } }))
       : [el('li', { class: 'hint', text: W('none') })]));

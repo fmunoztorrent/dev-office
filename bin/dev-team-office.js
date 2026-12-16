@@ -269,7 +269,7 @@ async function cmdTask() {
   const snap = await api('/v1/tasks');
   if (!snap) fail(t('cli.noOfficeOpen', { base }));
   if (!text || !args.agent) {
-    const name = { 'claude-code': 'claude', opencode: 'opencode', pi: 'pi', codex: 'codex' };
+    const name = { 'claude-code': 'claude', opencode: 'opencode', pi: 'pi', codex: 'codex', antigravity: 'agy' };
     console.log(t('cli.sessions'));
     for (const a of snap.agents) console.log(`  --agent ${name[a.agent] || a.agent} --session ${a.session}   (${tilde(a.cwd)})`);
     if (!snap.agents.length) console.log(t('cli.none'));

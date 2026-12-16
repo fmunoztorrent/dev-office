@@ -338,7 +338,7 @@ const TOOLS = [
               project: { type: 'string', description: 'For exists or create: the registered project (id or path)' },
               path: { type: 'string', description: 'Its folder inside the project (optional)' },
               where: { type: 'string', description: 'For repo or newRepo: the folder (full path) or the repository URL; for infrastructure: where it lives' },
-              harness: { type: 'string', enum: ['claude-code', 'opencode', 'pi', 'codex'], description: 'For repo or newRepo: the agent that works in it' },
+              harness: { type: 'string', enum: ['claude-code', 'opencode', 'pi', 'codex', 'antigravity'], description: 'For repo or newRepo: the agent that works in it' },
               office: { type: 'string', description: 'For repo or newRepo: its department (id or name)' },
               kind: { type: 'string', enum: RESOURCE_KINDS, description: 'For resource: what it is' },
               how: { type: 'string', enum: RESOURCE_LINKS, description: 'For infrastructure that exists: how `project` uses it' },

@@ -19,7 +19,7 @@ const FPS = 20;
  */
 export function runTui({ feed, endpoints = [], colorMode = detectColorMode(), notice, stdin = process.stdin, stdout = process.stdout, quitKey = 'quit' }) {
   return new Promise((resolve) => {
-    const sim = createSim();
+    const sim = createSim({ present: true, linger: Infinity }); // the team lives in the office, as in the browser
     let lastScene = null; // the last frame's scene: what is on screen (clicks pick from it)
     const scr = new Screen({ colorMode });
     const sessions = new Map();

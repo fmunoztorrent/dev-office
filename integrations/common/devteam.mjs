@@ -59,6 +59,11 @@ export const HARNESSES = {
   opencode: { id: 'opencode', label: 'OpenCode', bin: 'opencode', dirs: (p) => [[path.join(p, '.opencode', 'agents'), 'project'], [path.join(os.homedir(), '.config', 'opencode', 'agents'), 'user']] },
   // Codex defines its agents in TOML (name, description, developer_instructions; `role` optional)
   codex: { id: 'codex', label: 'Codex', bin: 'codex', ext: '.toml', dirs: (p) => [[path.join(p, '.codex', 'agents'), 'project'], [path.join(os.homedir(), '.codex', 'agents'), 'user']] },
+  // Antigravity's CLI (agy). Its hooks (integrations/antigravity, installed by setup) show what it does live, like
+  // any agent's. The office launches it only in the background (`agy -p`), not in a herdr pane: herdr knows it
+  // (`--kind agy`), but the office's pane launch does not map it yet, nor give it its permissions there (`--settings`).
+  // It has no subagent files.
+  antigravity: { id: 'antigravity', label: 'Antigravity', bin: 'agy', background: true, dirs: () => [] },
 };
 export const HARNESS_IDS = Object.keys(HARNESSES);
 
@@ -68,7 +73,7 @@ export const HARNESS_IDS = Object.keys(HARNESSES);
 // character of that work. TEAM_SKILLS: each team skill's character; SKILL_DIRS: where each harness
 // reads a project's skills (<project>/<dir>/<name>/SKILL.md).
 export const TEAM_SKILLS = { 'team-plan': 'manager', 'team-backend': 'backend', 'team-frontend': 'frontend', 'team-qa': 'qa', 'team-devops': 'devops', 'team-security': 'security' };
-export const SKILL_DIRS = { pi: ['.pi', 'skills'], 'claude-code': ['.claude', 'skills'], opencode: ['.opencode', 'skills'], codex: ['.agents', 'skills'] };
+export const SKILL_DIRS = { pi: ['.pi', 'skills'], 'claude-code': ['.claude', 'skills'], opencode: ['.opencode', 'skills'], codex: ['.agents', 'skills'], antigravity: ['.agents', 'skills'] };
 const SKILL_TOOL = new Set(['skill', 'skills', 'use_skill', 'load_skill', 'read_skill']);
 const TEAM_SKILL_PATH = /[/\\]skills[/\\](team-[a-z]+)[/\\]/i;
 /** The character of the office team's skill a tool uses (its skill tool, or reading its SKILL.md), or null. */
@@ -79,7 +84,7 @@ export function teamSkillRole(tool = '', input = {}) {
     : (String(input?.file_path || input?.filePath || input?.path || '').match(TEAM_SKILL_PATH)?.[1] || '').toLowerCase();
   return TEAM_SKILLS[name] || null;
 }
-export const harnessId = (h) => ({ claude: 'claude-code', 'claude-code': 'claude-code', pi: 'pi', opencode: 'opencode', codex: 'codex' }[String(h || '').toLowerCase()] || null);
+export const harnessId = (h) => ({ claude: 'claude-code', 'claude-code': 'claude-code', pi: 'pi', opencode: 'opencode', codex: 'codex', antigravity: 'antigravity', agy: 'antigravity' }[String(h || '').toLowerCase()] || null);
 
 const clip = (s, n) => { s = String(s ?? '').trim(); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
 // A retired role, by its name or an alias ('po', 'analista', 'designer', 'tech-lead'…): an agent's report of it
@@ -526,12 +531,35 @@ export const OFFICE_MCP_TOOLS = ['report_activity', 'handoff', 'deliver_work', '
  * setup, or by the plugin) and reading the folders its brief may read (the artifacts its own uses,
  * server/systems.js), outside its working folder. Reading only: it never writes there.
  */
-export function officeAllows(harness, reads = []) {
+export function officeAllows(harness, reads = [], cwd = null, allow = []) {
+  // `allow`: what the tools you set up for its folder need (a plugin's: Buffer, agy…), given by the office itself.
+  // Claude Code ignores a folder's own .claude/settings.json until you trust that folder: these go anyway.
+  const own = (Array.isArray(allow) ? allow : []).map(String).filter((x) => x.length <= 200);
+  if (harnessId(harness) === 'antigravity') return antigravityAllows(cwd, own);
   if (harnessId(harness) !== 'claude-code') return [];
   const real = (d) => { try { return fs.realpathSync(d); } catch { return d; } };
   const dirs = [...new Set((Array.isArray(reads) ? reads : []).flatMap((d) => { const abs = path.resolve(expandHome(String(d))); return [abs, real(abs)]; }))];
   const tools = OFFICE_MCP_TOOLS.flatMap((x) => [`mcp__dev-team-office__${x}`, `mcp__plugin_dev-team-office_dev-team-office__${x}`]);
-  return ['--allowedTools', ...tools, ...dirs.map((d) => `Read(/${d}/**)`)];
+  return ['--allowedTools', ...tools, ...own.filter((x) => /^(Bash\([^()]+\)|mcp__[\w-]+(__[\w-]+)?)$/.test(x)), ...dirs.map((d) => `Read(/${d}/**)`)];
+}
+
+/** Where the office keeps, in an Antigravity agent's folder, what its tools need (agy has no permissions file per folder). */
+export const ANTIGRAVITY_ALLOW_FILE = path.join('.agents', 'dev-team-office.allow.json');
+/**
+ * Antigravity's permissions for a session the office launches (`--settings`, for that session only): the office's MCP
+ * tools and what its folder's tools need (ANTIGRAVITY_ALLOW_FILE, written by the plugins). In `-p` a tool without an
+ * allow rule is denied: without this, it could not deliver its work.
+ */
+export function antigravityAllows(cwd, extra = []) {
+  const allow = OFFICE_MCP_TOOLS.map((x) => `mcp(dev-team-office/${x})`);
+  allow.push(...extra.filter((x) => /^(mcp|command)\([^()]{1,200}\)$/.test(x)));
+  if (cwd) {
+    try {
+      const own = JSON.parse(fs.readFileSync(path.join(cwd, ANTIGRAVITY_ALLOW_FILE), 'utf8')).allow;
+      if (Array.isArray(own)) allow.push(...own.filter((x) => typeof x === 'string' && /^(mcp|command)\([^()]{1,200}\)$/.test(x)));
+    } catch { /* none */ }
+  }
+  return ['--settings', JSON.stringify({ permissions: { allow: [...new Set(allow)] } })];
 }
 
 /**
@@ -540,8 +568,8 @@ export function officeAllows(harness, reads = []) {
  * takes as one typed line on macOS, and the rest is lost (the agent never starts). The file is named by
  * its content, so the same permissions reuse it. `dir`: where it goes (the temporary folder).
  */
-export function officeSettings(harness, reads = [], dir = path.join(os.tmpdir(), 'dev-team-office')) {
-  const args = officeAllows(harness, reads);
+export function officeSettings(harness, reads = [], dir = path.join(os.tmpdir(), 'dev-team-office'), allow = []) {
+  const args = officeAllows(harness, reads, null, allow);
   if (!args.length) return [];
   const json = JSON.stringify({ permissions: { allow: args.slice(1) } });
   let h = 0;
@@ -561,6 +589,12 @@ export function officeSettings(harness, reads = [], dir = path.join(os.tmpdir(),
  * argument). opts: { bin, args } of the registered agent; inv.model, the model profile's (if any);
  * inv.reads, the folders the brief may read besides its own.
  */
+/** The agents whose CLI continues a session by its id (`inv.resume` in agentCommand): the same context, a new prompt. */
+export const RESUMABLE = new Set(['claude-code', 'opencode', 'pi']);
+const SESSION_ID = /^[\w.:-]{4,200}$/;
+/** The flags that continue a session in that agent's CLI (interactive too: a herdr pane), or none. */
+export const resumeArgs = (harness, sid) => (sid && RESUMABLE.has(harnessId(harness)) && SESSION_ID.test(String(sid)) ? [harnessId(harness) === 'claude-code' ? '--resume' : '--session', String(sid)] : []);
+
 export function agentCommand(harness, inv, { bin, args } = {}) {
   const h = harnessId(harness);
   if (!h) return { error: `no sé lanzar "${harness}"`, code: 'unknown', bin: harness };
@@ -568,10 +602,13 @@ export function agentCommand(harness, inv, { bin, args } = {}) {
   if (!exe) return { error: `no encuentro "${bin || HARNESSES[h].bin}" en el PATH`, code: 'missing', bin: bin || HARNESSES[h].bin };
   const extra = Array.isArray(args) ? args.map(String) : null;
   const model = modelArgs(h, inv.model);
-  if (h === 'claude-code') return { exe, argv: ['-p', inv.text, ...model, ...(extra ?? ['--permission-mode', 'acceptEdits']), ...officeAllows(h, inv.reads)] };
-  if (h === 'opencode') return { exe, argv: inv.command ? ['run', '--command', inv.command, ...model, ...(extra ?? []), inv.args] : ['run', ...model, ...(extra ?? []), inv.text] };
+  // a session to continue (its id, as the agent reported it): only the CLIs that take one
+  const sid = inv.resume && RESUMABLE.has(h) && SESSION_ID.test(String(inv.resume)) ? String(inv.resume) : null;
+  if (h === 'claude-code') return { exe, argv: ['-p', inv.text, ...(sid ? ['--resume', sid] : []), ...model, ...(extra ?? ['--permission-mode', 'acceptEdits']), ...officeAllows(h, inv.reads, null, inv.allow)] };
+  if (h === 'opencode') return { exe, argv: inv.command ? ['run', '--command', inv.command, ...model, ...(extra ?? []), inv.args] : ['run', ...(sid ? ['--session', sid] : []), ...model, ...(extra ?? []), inv.text] };
   if (h === 'codex') return { exe, argv: ['exec', ...model, ...(extra ?? ['--sandbox', 'workspace-write']), inv.text] };
-  return { exe, argv: ['-p', ...model, ...(extra ?? []), inv.text] };
+  if (h === 'antigravity') return { exe, argv: ['-p', inv.text, ...model, ...(extra ?? ['--mode', 'accept-edits']), ...officeAllows(h, inv.reads, inv.cwd, inv.allow)] };
+  return { exe, argv: ['-p', ...(sid ? ['--session', sid] : []), ...model, ...(extra ?? []), inv.text] };
 }
 
 /**
@@ -595,6 +632,7 @@ export function askCommand(harness, { question, session, bin, model, exe: found 
   if (h === 'claude-code') return { exe, forked: !!sid, argv: ['-p', q, ...(sid ? ['--resume', sid, '--fork-session'] : []), '--no-session-persistence', '--permission-mode', 'plan', ...(m ? ['--model', m] : [])] };
   if (h === 'opencode') return { exe, forked: !!sid, argv: ['run', ...(sid ? ['--session', sid, '--fork'] : []), '--agent', 'plan', ...(m ? ['--model', m] : []), q] };
   if (h === 'pi') return { exe, forked: !!sid, argv: ['-p', ...(sid ? ['--fork', sid] : []), '--no-session', '--tools', 'read,grep,find,ls', ...(m ? ['--model', m] : []), q] };
+  if (h === 'antigravity') return { exe, forked: false, argv: ['-p', q, '--mode', 'plan', ...(m ? ['--model', m] : [])] };
   return { exe, forked: false, argv: ['exec', '--sandbox', 'read-only', '--skip-git-repo-check', ...(m ? ['-m', m] : []), q] };
 }
 

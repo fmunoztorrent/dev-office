@@ -65,10 +65,13 @@ Two expert plugins for marketing (`plugins/graphic-design/`, `plugins/social-med
 
 **Your networks and publishing.** Under each post she finished:
 
+- **Hovering him in the office** shows the networks he manages (once he has read them).
 - **🔎 See my networks** asks her agent to read the channels connected to your tool (Buffer's `list_channels`); the office never talks to Buffer. They show as checkboxes (*LinkedIn · your name*, *Instagram · …*), with when they were read and **🔄 Read them again**.
-- Tick the ones you want, pick **When** (*To the queue*, the default; *As a draft*: a Buffer idea; *Now*, which asks you first) and **📣 Publish**: one brief to her agent with the post's text for each network, its images (the ones the designer made from it) and only the channels you ticked. It shows under the post (*Tomás · To the queue on …*) with what the agent reports.
+- Tick the ones you want, pick **When** (*To the queue*, the default; *Schedule*: the date and time you pick, which his tool schedules with its own scheduling, Buffer's included; *As a draft*: a Buffer idea; *Now*, which asks you first) and **📣 Publish**: one brief to her agent with the post's text for each network, its images (the ones the designer made from it) and only the channels you ticked. It shows under the post (*Tomás · To the queue on …*) with what the agent reports.
 
-Their routes, under `/v1/plugins/<id>/api` while on: `GET` → `{ tool, departments }`, `PUT { tool }` (a preset's id, `off`, or the tool as an object) → `{ tool, written }`. The community manager also has `GET /channels` → `{ list: [{ id, service, name }], at, error, reading }`, `POST /channels` (`202 { work }`: read them again) and `POST /posts/<work>/publish` `{ channels: [id], when: queue | draft | now }` → `202 { work }` (`409` without a tool or before reading the channels; `400` for a channel that is not yours).
+Their routes, under `/v1/plugins/<id>/api` while on: `GET` → `{ tool, departments }`, `PUT { tool }` (a preset's id, `off`, or the tool as an object) → `{ tool, written }`. The community manager also has `GET /channels` → `{ list: [{ id, service, name }], at, error, reading }`, `POST /channels` (`202 { work }`: read them again) and `POST /posts/<work>/publish` `{ channels: [id], when: queue | schedule | draft | now, at? }` → `202 { work }` (`at`: an ISO date for `schedule`, at least 2 minutes ahead and within a year; `409` without a tool or before reading the channels; `400` for a channel that is not yours or a bad `at`). The designer has `GET /balance` → `{ credits, plan, note, at, checking }` and `POST /balance` (`202 { work }`: her agent reads her tool's balance, spending nothing): her settings page and her card when you hover her show it, and an image whose delivery says the balance keeps it current.
+
+**The designer's prompt gallery** (her settings page, ⚙ › Plugins › Graphic designer): the prompts you keep for a kind of image, say an isometric infographic for a technical article. They go after her tool in `tools/graphic-design.md`: when a brief names one («its name») or asks for that kind of image, she starts from it, fills its `[BRACKETED]` parts from the post and says which one she used. Each image she delivers carries the exact prompt she sent, which you read in the gallery of works. Routes: `GET /prompts` → `{ prompts: [{ id, name, text, at }] }`, `PUT /prompts` `{ name, text, id? }` (`id`: the one you edit; `409` for a name already there), `DELETE /prompts/<id>`.
 
 ## One plugin's work is the next one's input
 
@@ -116,6 +119,33 @@ Under `/v1/plugins/youtube/api` while the plugin is on (`409` when it is off):
 | `POST` | `/v1/plugins/youtube/api/articles/<id>/skill` | `{ prompt? }` | `202`: her department's agent makes a skill from that article |
 | `GET` · `PUT` | `/v1/plugins/youtube/api/settings` | `{ clientFile }` | `{ ok, clientFile }`: the path of Google's OAuth client JSON (its content, never) |
 
+## One plugin, several personas
+
+A plugin can work through **more than one persona**, and what makes a persona is **her agent**. Each of your agents (Claude Code, OpenCode, Pi, Antigravity…) already has its MCP connections, signed in with its own accounts: a persona sends her work to her agent, which uses what it already has. Two community managers, say, one whose agent is a Claude Code with the Buffer of one account and another whose agent is Antigravity (`agy`) with the Buffer of another, to use two free tiers. **The office keeps no credentials:** they stay in each agent.
+
+Antigravity's work is launched by the office in the background (`agy -p`, in its folder), and its hooks (`setup`) show it live: register its folder with the `antigravity` CLI. When it launches an agent, the office gives it the permission rules its folder's tools need (Claude Code's `--allowedTools`, Antigravity's `--settings`), so it can use them in `-p` with nobody to approve them; and the brief says where its tools file is, whole.
+
+Besides the plugin's own persona, each other one has:
+
+- **Her name and look**, and a slug from her name (`clara`): in the game she is `plugin:<id>:<slug>`.
+- **Her agent**, which you pick and which cannot be another persona's of the same plugin (two agents of one folder, a Claude Code and an OpenCode, can each be one). Her skill goes to her agent's folder.
+- **The plugin's tool, or one of her own** (optional): by default she uses the plugin's; give her another only when her agent calls it differently (its Buffer MCP server is `buffer`, not `claude_ai_Buffer`). How to use it goes to `tools/<id>.<slug>.md` in her agent's folder, and the brief says which file is hers.
+- **What is hers in the plugin**: the community manager keeps each persona's networks apart (the ones her agent reads). The plugin's routes take `?persona=<slug>`.
+
+Removing a persona takes her settings and files away; her works stay.
+
+**In ⚙ › Plugins**, each plugin's card lists its personas: add one with her name and her agent, change her agent or remove her. Under each one, **its MCP connections**: the servers her agent already has, read from its own configuration (names only: never a URL or a key). **⚙ Hers** opens the plugin's page for her: her tool starts as «The plugin's», and the page warns you when her agent has no MCP server with that name and offers the ones it has. **In the game** each persona has her own desk and her own look; a click on her opens her dialog, and what you ask there goes to her agent. Under a work, «Next:» has a button per persona (*Tomás · Social post*, *Clara · Social post*).
+
+| Method | Path | Body | Answer |
+|---|---|---|---|
+| `GET` | `/v1/plugins/<id>/personas` | | `{ ok, personas: [{ slug, id, name, look, agent, worker, departments }] }`: its own first (`slug: ""`) |
+| `POST` | `/v1/plugins/<id>/personas` | `{ name, agent, slug?, look?, departments? }` | `201 { ok, persona }`. `409` if the agent is another persona's |
+| `PUT` · `DELETE` | `/v1/plugins/<id>/personas/<slug>` | `{ name?, look?, agent?, departments? }` | `{ ok, persona }` · `{ ok }` |
+| `GET` | `/v1/agents/<agent>/mcp` | | `{ ok, servers: [{ name, from }] }`: the MCP connections her agent already has ([API](api.md)) |
+| `GET` · `PUT` | `/v1/plugins/<id>/api?persona=<slug>` | `{ tool }` (`null`: the plugin's again; `off`: none) | `{ ok, tool, inherited }` (the designer and the community manager) |
+
+A work, a brief and `POST /v1/works` take `persona`; `GET /v1/works?persona=` lists one persona's (empty: the plugin's own).
+
 ## Writing your own
 
 A plugin is a folder whose name is its id (`a-z`, `0-9` and `-`):
@@ -144,6 +174,7 @@ Every part is optional. On the office's side, `setup(ctx)` receives what the off
 | `db` | The database, for tables of its own: always named `plugin_<id>_…` (purge drops them) |
 | `dataDir` | Its folder for files (`plugin-data/<id>/` next to the database) |
 | `departments()`, `agentOf(office)`, `persona()` | Where it works, the agent that does its work in a department, and its persona |
+| `personas()`, `as(slug)` | Its personas, and one of them: `{ slug, persona(), state, agentOf(office), departments() }` (`as('')`: its own). `folder(agent, persona)` and its routes (`?persona=`) use hers; a setting she does not have can fall back to its own persona's |
 | `works.create({ action?, kind?, title?, text?, brief?, from?: { work \| knowledge }, data?, office? })`, `works.get(id)`, `works.list(filter)` | Its works: a brief to its agent that comes back delivered ([above](#one-plugins-work-is-the-next-ones-input)) |
 | `store`, `archive`, `registry`, `hub`, `company` | The office's database, archive, agents, tasks and offices, to read and to send work through |
 | `kit` (`cleanTool`, `toolOf`, `howTo`), `resync()` | The tool kit (a preset, none, or one by CLI, REST or MCP; and how to use it, for the agent), and writing its folders again after a change |

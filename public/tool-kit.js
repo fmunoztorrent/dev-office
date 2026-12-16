@@ -106,7 +106,28 @@ export function toolAllows(tool) {
     }
   } else if (tool.via === 'http') ['Bash(curl:*)', 'Bash(base64:*)', 'Bash(jq:*)'].forEach((x) => out.add(x));
   else out.add(`mcp__${tool.server || tool.name}`);
+  // a preset whose MCP server answers with a link to what it made (an image): the agent downloads it to its file
+  if (tool.via === 'mcp' && tool.download) out.add('Bash(curl:*)');
   BASE_ALLOW.forEach((x) => out.add(x));
+  return [...out];
+}
+
+/**
+ * The same permissions in Antigravity's words (agy, `permissions.allow`): `command(<program>)` for a program and
+ * `mcp(<server>/<tool>)` for each tool an MCP server's definition names (the whole server when it names none).
+ */
+export function agyAllows(tool) {
+  if (!tool) return [];
+  const out = new Set();
+  for (const x of toolAllows(tool)) {
+    const cmd = /^Bash\(([^:)]+)(?::\*)?\)$/.exec(x);
+    if (cmd) { out.add(`command(${cmd[1]})`); continue; }
+    if (!x.startsWith('mcp__')) continue;
+    const server = x.slice(5);
+    const names = String(tool.tool || '').split(/[\s,]+/).filter((n) => /^[\w.-]{1,80}$/.test(n));
+    if (names.length) names.forEach((n) => out.add(`mcp(${server}/${n})`));
+    else out.add(`mcp(${server})`);
+  }
   return [...out];
 }
 

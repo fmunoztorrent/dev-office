@@ -17,7 +17,7 @@ import { parsePlace } from '../public/sky.js';
 import { hex, fit, strWidth } from './screen.js';
 
 const ROLES = ['manager', 'backend', 'frontend', 'qa', 'devops', 'security']; // the last two: the visiting specialists
-const HARNESS_NAME = { pi: 'Pi', 'claude-code': 'Claude Code', opencode: 'OpenCode', codex: 'Codex' };
+const HARNESS_NAME = { pi: 'Pi', 'claude-code': 'Claude Code', opencode: 'OpenCode', codex: 'Codex', antigravity: 'Antigravity' };
 const TABS = ['general', 'offices', 'repos', 'look'];
 const C = Object.fromEntries(Object.entries({
   cork: '#b9895a', corkDot: '#8f6640', paper: '#fdfcf6', ink: '#2b2d42', soft: '#6c757d', pin: '#ef476f', shadow: '#0a0b14',

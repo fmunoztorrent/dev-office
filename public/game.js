@@ -2053,7 +2053,8 @@ const fitCanvas = (c, { width, height, pixelRatio }) => {
  * @param renderer  a registered renderer's id (public/sdk/index.js) to draw the office with; null: the canvas's own
  */
 export function createGame(canvas, { onSelect, onBoardClick, onRackClick, onRugClick, onHover, onFloorClick, now: clockNow = () => new Date(), zone = null, view = 'flat', renderer = null } = {}) {
-  const sim = createSim({ wall: () => clockNow().getTime(), zone });
+  // the whole team lives in the office even without work (their life goes on); a second agent's work brings another one
+  const sim = createSim({ wall: () => clockNow().getTime(), zone, present: true, linger: Infinity });
   const { agents } = sim;
   // the two shared floors (floors.js): they live on their own and the canvas's renderer draws them
   const floors = createFloors();

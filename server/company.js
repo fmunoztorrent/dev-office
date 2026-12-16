@@ -14,7 +14,7 @@ import path from 'node:path';
 import { Office } from './office.js';
 import { clip } from './roles.js';
 import { MAIN_OFFICE } from './store.js';
-import { insideDir } from './paths.js';
+import { insideDir, realDir } from './paths.js';
 import { t } from '../public/i18n.js';
 import { systemZone, zoneInfo } from '../public/clock.js';
 import { parsePlace } from '../public/sky.js';
@@ -158,6 +158,23 @@ export class Company extends EventEmitter {
     return s ? { ...s, office } : null;
   }
   sessionSource(id) { return this.session(id)?.source || null; }
+
+  /**
+   * The last session of an agent in a folder, in any office, if it moved within `within` ms (12 h by default):
+   * the one a new prompt there continues. Not one in the middle of a turn (it is working: a resume would collide).
+   */
+  recentSession(source, dir, { within = 12 * 3600_000, now = Date.now() } = {}) {
+    const real = realDir(dir);
+    let best = null;
+    for (const office of this.offices.values()) {
+      for (const s of office.sessions.values()) {
+        if (s.id === 'office' || s.source !== source || !s.cwd || now - s.lastAt > within || realDir(s.cwd) !== real) continue;
+        if (!best || s.lastAt > best.lastAt) best = s;
+      }
+    }
+    // mid-turn (heard from in the last half hour): resuming it now would run two at once
+    return best && !(best.inTurn && now - best.lastAt < 30 * 60_000) ? best : null;
+  }
 
   setAgentRoles(session, roles) {
     const office = this.officeOfSession(session) || MAIN_OFFICE;

@@ -91,6 +91,18 @@ test('crear un departamento de marketing: su carpeta y su agente; sus plugins le
     r = await call('PUT', '/v1/plugins/graphic-design/api', { tool: { via: 'cli', name: '' } });
     assert.equal(r.status, 400);
     assert.equal(typeof r.body.error, 'string');
+    // her prompt gallery: kept by name, in her folder's tools file for her to start from, and removed
+    r = await call('PUT', '/v1/plugins/graphic-design/api/prompts', { name: 'Infografía artículo técnico', text: 'Isometric editorial infographic. Title: "[TITLE]"' });
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body.prompts.map((p) => p.id), ['infografia-articulo-tecnico']);
+    assert.match(fs.readFileSync(path.join(dir, 'tools/graphic-design.md'), 'utf8'), /## When you deliver[\s\S]*exact prompt[\s\S]*## Prompt gallery[\s\S]*«Infografía artículo técnico»[\s\S]*Title: "\[TITLE\]"/);
+    assert.equal((await call('PUT', '/v1/plugins/graphic-design/api/prompts', { name: 'infografia articulo tecnico', text: 'x' })).status, 409, 'el mismo nombre');
+    assert.equal((await call('PUT', '/v1/plugins/graphic-design/api/prompts', { name: 'Vacío', text: '  ' })).status, 400);
+    r = await call('PUT', '/v1/plugins/graphic-design/api/prompts', { id: 'infografia-articulo-tecnico', name: 'Infografía artículo técnico', text: 'Otra versión' });
+    assert.deepEqual(r.body.prompts.map((p) => p.text), ['Otra versión']);
+    assert.equal((await call('DELETE', '/v1/plugins/graphic-design/api/prompts/infografia-articulo-tecnico')).status, 200);
+    assert.deepEqual((await call('GET', '/v1/plugins/graphic-design/api/prompts')).body.prompts, []);
+    assert.doesNotMatch(fs.readFileSync(path.join(dir, 'tools/graphic-design.md'), 'utf8'), /Prompt gallery/);
     // the personas are the plugins': no expert rows of the office
     assert.deepEqual(s.store.listExperts().map((x) => x.skill), []);
     const personas = s.plugins.personas().filter((p) => p.offices.includes('marketing')).map((p) => p.look.name).sort();

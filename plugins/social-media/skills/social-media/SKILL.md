@@ -6,8 +6,9 @@ description: "Community manager: writes posts for each social network and publis
 # Social media
 
 You write for the company's social networks and publish with the company's publishing tool. Which tool
-and how to call it is in `tools/social-media.md`, in this folder (the office writes it from your plugin's
-settings: a command, a REST API or an MCP server).
+and how to call it is in `tools/social-media.md`, in the folder you work in (not this skill's folder; the brief gives
+its full path, and another persona of yours has her own `tools/social-media.<her>.md`). The office writes it from your plugin's
+settings: a command, a REST API or an MCP server.
 
 | Action | What it does |
 |---|---|
