@@ -144,7 +144,7 @@ Lo que la oficina no puede responder por ti (un login que pide el agente, una pr
   - `--team <pack>` elige otro pack y `--no-team` no deja ninguno.
 - **⚙ › Repositorios** (o `dev-team-office agents add <ruta> --agent <cli>`) es el mantenedor: ruta completa, CLI y oficina.
 - **Una oficina, varios proyectos:** registra un agente por carpeta de proyecto (`api-pagos` con Claude Code, `bff-web` con Pi…). El encargo los agrupa por proyecto, cada uno trabaja sólo dentro de su carpeta, la lista de sesiones dice de qué proyecto es cada una y, cuando hay más de uno activo, cada línea de la bitácora lleva su proyecto.
-- **Oficinas:** una empresa puede tener varias (equipos o dominios), cada una con su zona horaria, su ciudad (su clima) y sus personajes. Se crean en ⚙ › Departamentos o con `dev-team-office offices add "Pagos" --timezone Europe/Madrid`.
+- **Oficinas:** una empresa puede tener varias (equipos o dominios), cada una con su zona horaria, su ciudad (su clima) y sus personajes. Se crean en ⚙ › Empresa o con `dev-team-office offices add "Pagos" --timezone Europe/Madrid`.
 - **Team packs:** `dev-team-office team skills --agent <pi|claude|opencode|codex> --project .` deja las skills del equipo (lo que hace `join`); `team remove` quita los subagentes por rol que la oficina dejó antes; `team install example` instala el equipo como subagentes, uno por rol, si los quieres.
 
 ## Con quién hablar

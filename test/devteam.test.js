@@ -365,6 +365,13 @@ test('en un pane (una terminal) los permisos de Claude van en un archivo: la lí
     assert.equal(fs.readdirSync(dir).length, 2);
     // the other harnesses: nothing
     assert.deepEqual(lib.officeSettings('pi', [reads], dir), []);
+    // without a folder given, it uses a private one (not a predictable shared path)
+    const own = lib.officeSettings('claude-code', [reads]);
+    assert.equal(own[0], '--settings');
+    const ownDir = path.dirname(own[1]);
+    assert.notEqual(ownDir, path.join(os.tmpdir(), 'dev-team-office'));
+    assert.equal(fs.statSync(ownDir).mode & 0o777, 0o700);
+    assert.equal(fs.statSync(own[1]).mode & 0o777, 0o600);
   } finally { for (const d of [dir, reads]) fs.rmSync(d, { recursive: true, force: true }); }
 });
 
@@ -373,6 +380,13 @@ test('perfiles de modelos: el agente arranca con el modelo del perfil y las etap
   assert.deepEqual(lib.modelArgs('opencode', 'opencode/big-pickle'), ['-m', 'opencode/big-pickle']);
   assert.deepEqual(lib.modelArgs('pi', 'anthropic/claude-sonnet-5-5'), ['--model', 'anthropic/claude-sonnet-5-5']);
   assert.deepEqual(lib.modelArgs('pi', null), []);
+  assert.deepEqual(lib.effortArgs('claude-code', 'high'), ['--effort', 'high']);
+  assert.deepEqual(lib.effortArgs('pi', 'xhigh'), ['--thinking', 'xhigh']);
+  assert.deepEqual(lib.effortArgs('opencode', 'medium'), ['--variant', 'medium']);
+  assert.deepEqual(lib.effortArgs('antigravity', 'max'), ['--effort', 'max']);
+  assert.deepEqual(lib.effortArgs('codex', 'low'), ['-c', 'model_reasoning_effort="low"']);
+  assert.deepEqual(lib.effortArgs('pi', 'nope'), []);
+  assert.deepEqual(lib.effortArgs('pi', null), []);
   const cmd = lib.agentCommand('pi', { text: 'hola', model: 'x/y' }, { bin: process.execPath });
   assert.ok(cmd.argv.join(' ').includes('--model x/y'), cmd.argv.join(' '));
   const pipeline = { stages: [{ id: 'a', role: 'qa', model: null }, { id: 'b', role: 'backend', model: null }, { id: 'c', role: 'tl', model: false }, { id: 'd', role: 'tl', model: 'mine' }].map((s) => ({ ...s, needs: [] })) };

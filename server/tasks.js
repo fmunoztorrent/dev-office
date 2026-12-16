@@ -19,7 +19,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { clip } from './roles.js';
 import { sanitizeProject } from './pipeline.js';
-import { agentCommand, officeSettings, modelArgs, HARNESSES, which, e2eEnv, resumeArgs } from '../integrations/common/devteam.mjs';
+import { agentCommand, officeSettings, modelArgs, effortArgs, EFFORTS, HARNESSES, which, e2eEnv, resumeArgs, piAgentDir } from '../integrations/common/devteam.mjs';
 import { guideFor, guideText, autonomyOf, GUIDE_MARK } from './guides.js';
 import { flowLines, levelOf, isLevel } from '../public/flow.js';
 import { contextBlock } from './rag.js';
@@ -44,11 +44,28 @@ export const AGENT_LABEL = { 'claude-code': 'Claude Code', opencode: 'OpenCode',
  */
 export const CLI_NOISE = /^Ignoring \d+ permissions\.allow entries? from /;
 
-export function childEnv(extra = {}) {
+// Pi marks its own session in the environment, and may leave the provider key of that session in it: a child
+// agent must not inherit either (a stale key would override the login the user renewed later).
+const PI_SESSION_ENV = ['PI_CODING_AGENT', 'PI_SESSION_ID', 'PI_SESSION_FILE', 'PI_PROVIDER', 'PI_MODEL', 'PI_REASONING_LEVEL'];
+const PI_PROVIDER_KEYS = {
+  'opencode-go': ['OPENCODE_API_KEY'], opencode: ['OPENCODE_API_KEY'],
+  anthropic: ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_OAUTH_TOKEN'],
+  openai: ['OPENAI_API_KEY'], google: ['GEMINI_API_KEY'], openrouter: ['OPENROUTER_API_KEY'], deepseek: ['DEEPSEEK_API_KEY'],
+};
+/** Removes the parent Pi session's markers (and, for a Pi agent with its own login, its provider key env). */
+export function scrubPiEnv(env, { agent = null, model = null, blank = false } = {}) {
+  const provider = String(model || process.env.PI_PROVIDER || '').split('/')[0].toLowerCase();
+  const keys = [...PI_SESSION_ENV];
+  if (agent === 'pi' && fs.existsSync(path.join(piAgentDir(), 'auth.json'))) keys.push(...(PI_PROVIDER_KEYS[provider] || []));
+  for (const k of keys) { if (blank) env[k] = ''; else delete env[k]; }
+  return env;
+}
+
+export function childEnv(extra = {}, opts = {}) {
   // its Playwright runs tell the office what they do (the e2e screen: server/e2e.js)
   const env = { ...process.env, ...e2eEnv(), ...extra };
   // the "Pi session with an owner" mark: if the office was opened from a Pi, what it launches is not its subagent
-  delete env.DEV_TEAM_OFFICE_PI_PID;
+  scrubPiEnv(env, opts);
   const dir = path.dirname(process.execPath);
   const parts = (env.PATH || '').split(path.delimiter).filter(Boolean);
   if (!parts.includes(dir)) env.PATH = [...parts, dir].join(path.delimiter);
@@ -77,6 +94,11 @@ export const scoped = (text, dir, guide = '', reads = []) => {
 /** OpenCode also gets the rule for real: reading or changing files outside the folder is denied. */
 /** The agent's arguments plus the profile's model (unless the registered agent already sets one). */
 const withModel = (agent, args, model) => (model && !args.some((a) => a === '--model' || a === '-m') ? [...args, ...modelArgs(agent, model)] : args);
+const withEffort = (agent, args, effort) => {
+  const extra = effortArgs(agent, effort);
+  const flag = extra[0] === '-c' ? '-c' : extra[0];
+  return (extra.length && !args.some((a) => a === flag) ? [...args, ...extra] : args);
+};
 
 export function fenced(agent, env = {}) {
   if (agent !== 'opencode') return env;
@@ -187,7 +209,7 @@ export class TaskHub extends EventEmitter {
    * @param meta    { agentId, entry } for the history: which registered agent and through which entry
    * @param reads   folders it may read without changing them (the artifacts its artifact uses)
    */
-  submit({ text, title, agent, session, mode, cwd, from, command, args, launch, meta, office, model, reads, level, resume, raw } = {}) {
+  submit({ text, title, agent, session, mode, cwd, from, command, args, launch, meta, office, model, effort, reads, level, resume, raw } = {}) {
     text = String(text ?? '').trim();
     if (!text) return { ok: false, error: tr('err.taskEmpty') };
     if (text.length > TEXT_MAX) return { ok: false, error: tr('err.taskTooLong', { n: TEXT_MAX }) };
@@ -215,9 +237,10 @@ export class TaskHub extends EventEmitter {
       task.prompt = task.command || raw ? text : this.brief(text, task.cwd, { office: task.office, reads: task.reads, level: task.level });
       task.resume = resume ? clip(String(resume), 200) : null; // the session it continues (its context), if any
       task.model = model ? clip(model, 80) : null; // the model profile's (null: the agent's own)
+      task.effort = EFFORTS.includes(String(effort || '').toLowerCase()) ? String(effort).toLowerCase() : null; // its reasoning effort (null: the agent's own)
       // what the tools you set up for that folder need (server/plugins.js, allowsFor)
       task.allow = this.allowsFor?.(task.cwd, agent) || [];
-      const cmd = agentCommand(agent, { text: task.prompt, command: task.command, args: task.args, model: task.model, reads: task.reads, cwd: task.cwd, allow: task.allow, resume: task.resume }, launch || {});
+      const cmd = agentCommand(agent, { text: task.prompt, command: task.command, args: task.args, model: task.model, effort: task.effort, reads: task.reads, cwd: task.cwd, allow: task.allow, resume: task.resume }, launch || {});
       if (cmd.error) return { ok: false, error: cmd.code === 'missing' ? tr('err.notInstalled', { bin: cmd.bin }) : tr('err.cantLaunch', { agent }) };
       this.#add(task);
       this.#dispatchEvent(task);
@@ -251,11 +274,13 @@ export class TaskHub extends EventEmitter {
     if (task.agent === 'pi') { env.DEV_TEAM_OFFICE_SESSION = `pi-${task.id}`; task.session = env.DEV_TEAM_OFFICE_SESSION; }
     // a Claude Code compacts by itself at your threshold (server/compact.js)
     if (task.agent === 'claude-code') Object.assign(env, claudeCompactEnv(this.prefs()));
+    // a pane inherits herdr's environment: blank out a stale parent Pi session/key rather than leaving it set
+    scrubPiEnv(env, { agent: task.agent, model: task.model, blank: true });
     this.#set(task, 'running', tr('task.inPane', { agent: label, pane: '…' }));
     try {
       const prefs = this.prefs() || {};
       const { pane } = await this.herdr.launchAgent({
-        harness: task.agent, cwd: task.cwd, prompt: task.prompt || task.text, bin, args: [...resumeArgs(task.agent, task.resume), ...withModel(task.agent, Array.isArray(args) ? args : [], task.model), ...officeSettings(task.agent, task.reads, undefined, task.allow)], env: fenced(task.agent, env),
+        harness: task.agent, cwd: task.cwd, prompt: task.prompt || task.text, bin, args: [...resumeArgs(task.agent, task.resume), ...withEffort(task.agent, withModel(task.agent, Array.isArray(args) ? args : [], task.model), task.effort), ...officeSettings(task.agent, task.reads, undefined, task.allow)], env: fenced(task.agent, env),
         direction: prefs.herdr?.direction, office: task.office, officeName: this.officeName?.(task.office) || '',
         role: 'manager', title: task.title, taskId: task.id, label: `${label} · ${path.basename(task.cwd)}`,
       });
@@ -328,7 +353,7 @@ export class TaskHub extends EventEmitter {
 
   // A new session of the agent, in its directory. The task goes as a single argument, without a shell.
   #launch(task, { exe, argv }) {
-    const env = childEnv({ DEV_TEAM_OFFICE_LAUNCHED: '1', ...(this.officeUrl ? { DEV_TEAM_OFFICE_URL: this.officeUrl } : {}) });
+    const env = childEnv({ DEV_TEAM_OFFICE_LAUNCHED: '1', ...(this.officeUrl ? { DEV_TEAM_OFFICE_URL: this.officeUrl } : {}) }, { agent: task.agent, model: task.model });
     delete env.DEV_TEAM_OFFICE_SESSION_ALIAS;
     // the Pi extension adopts this session id: so the task knows which session is doing it
     if (task.agent === 'pi') { env.DEV_TEAM_OFFICE_SESSION = `pi-${task.id}`; task.session = env.DEV_TEAM_OFFICE_SESSION; } else delete env.DEV_TEAM_OFFICE_SESSION;

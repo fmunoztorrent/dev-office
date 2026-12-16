@@ -66,7 +66,7 @@ link_login() {
     pi)
       mkdir -p "$H/.pi/agent"
       for f in auth.json npm; do [ -e "$REAL_HOME/.pi/agent/$f" ] && ln -s "$REAL_HOME/.pi/agent/$f" "$H/.pi/agent/$f"; done
-      for f in models-store.json settings.json; do [ -f "$REAL_HOME/.pi/agent/$f" ] && cp "$REAL_HOME/.pi/agent/$f" "$H/.pi/agent/$f"; done
+      for f in models.json models-store.json settings.json; do [ -f "$REAL_HOME/.pi/agent/$f" ] && cp "$REAL_HOME/.pi/agent/$f" "$H/.pi/agent/$f"; done
       ;;
     opencode)
       mkdir -p "$H/.local/share/opencode"

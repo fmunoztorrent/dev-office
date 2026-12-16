@@ -698,19 +698,43 @@ export class Store {
     });
   }
 
-  /** Deletes an office: its agents move to the main one (their folders are not touched). */
+  /**
+   * Deletes an office: its agents move to the main one (their folders are not touched), and every plugin (or
+   * plugin persona) explicitly associated with it loses that association. Returns the plugins that were
+   * detached (`detached: [{ id, personas: [slug] }]`) so the caller can tell the user.
+   */
   deleteOffice(id) {
     if (String(id) === MAIN_OFFICE) return { ok: false, error: t('err.mainOffice') };
     if (!this.getOffice(id)) return { ok: false, error: t('err.unknownOffice', { office: id }), status: 404 };
+    const sid = String(id);
+    const detached = [];
     this.db.exec('BEGIN');
     try {
-      this.db.prepare('UPDATE agents SET office_id = ? WHERE office_id = ?').run(MAIN_OFFICE, String(id));
+      this.db.prepare('UPDATE agents SET office_id = ? WHERE office_id = ?').run(MAIN_OFFICE, sid);
       this.db.prepare("DELETE FROM settings WHERE key = ? OR key LIKE ?").run(`appearance:${id}`, `appearance:${id}@%`);
-      this.db.prepare('DELETE FROM offices WHERE id = ?').run(String(id));
+      // a plugin can only be associated with departments that exist: remove this one from its lists
+      const now = Date.now();
+      for (const pl of this.listPlugins()) {
+        let hit = null;
+        if (Array.isArray(pl.departments) && pl.departments.includes(sid)) {
+          hit = { id: pl.id, personas: [] };
+          this.db.prepare('UPDATE plugins SET departments = ?, updated_at = ? WHERE id = ?')
+            .run(JSON.stringify(pl.departments.filter((x) => x !== sid)), now, pl.id);
+        }
+        for (const x of this.listPluginPersonas(pl.id)) {
+          if (!Array.isArray(x.departments) || !x.departments.includes(sid)) continue;
+          hit ||= { id: pl.id, personas: [] };
+          hit.personas.push(x.slug);
+          this.db.prepare('UPDATE plugin_personas SET departments = ?, updated_at = ? WHERE plugin = ? AND slug = ?')
+            .run(JSON.stringify(x.departments.filter((y) => y !== sid)), now, pl.id, x.slug);
+        }
+        if (hit) detached.push(hit);
+      }
+      this.db.prepare('DELETE FROM offices WHERE id = ?').run(sid);
       this.db.exec('COMMIT');
     } catch (err) { this.db.exec('ROLLBACK'); return { ok: false, error: t('err.saveFailed', { error: err.message }) }; }
-    if (this.getPrefs().view.office === String(id)) this.setPrefs({ view: { office: MAIN_OFFICE } });
-    return { ok: true };
+    if (this.getPrefs().view.office === sid) this.setPrefs({ view: { office: MAIN_OFFICE } });
+    return { ok: true, ...(detached.length ? { detached } : {}) };
   }
 
   // ---------------------------------------------------------------- starting over (⚙ › System)
@@ -1836,6 +1860,8 @@ export class Store {
       const text = String(x?.text ?? '').trim().slice(0, 1000);
       const raw = String(x?.ref ?? x?.target ?? 'company').trim();
       if (!text) fail(t('err.proposals'));
+      // an article "to nowhere" may still come with conclusions labelled none: they are not incorporated anywhere
+      if (['none', 'ninguna', 'ninguna parte', 'ninguno', 'nowhere'].includes(raw.toLowerCase())) return null;
       let target = 'company', ref = null;
       if (x?.target === 'office' || x?.target === 'project') { target = x.target; ref = raw; }
       else if (raw && !['company', 'empresa', 'standards', 'estandares', 'estándares'].includes(raw.toLowerCase())) {
@@ -1846,7 +1872,7 @@ export class Store {
       if (target === 'office' && !this.getOffice(ref)) fail(t('err.unknownOffice', { office: ref }));
       const was = before.find((b) => b.target === target && b.ref === ref && b.text === text);
       return { target, ref, text, applied: was?.applied || null };
-    });
+    }).filter(Boolean);
     return { proposals };
   }
 

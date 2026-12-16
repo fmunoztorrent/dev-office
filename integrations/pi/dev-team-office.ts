@@ -77,6 +77,16 @@ function launcher(): string | null {
   return null;
 }
 
+// Provider API-key environment variables Pi may have from the session that starts the office. A running office
+// outlives the Pi session, so an inherited key can be stale when the user signs in again later; the agents it
+// launches read their own login. (Only removed when Pi's own auth store is there to fall back on.)
+const PI_PROVIDER_KEYS: Record<string, string[]> = {
+  'opencode-go': ['OPENCODE_API_KEY'], opencode: ['OPENCODE_API_KEY'],
+  anthropic: ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_OAUTH_TOKEN'],
+  openai: ['OPENAI_API_KEY'], google: ['GEMINI_API_KEY'], openrouter: ['OPENROUTER_API_KEY'], deepseek: ['DEEPSEEK_API_KEY'],
+};
+const PI_SESSION_ENV = ['PI_CODING_AGENT', 'PI_SESSION_ID', 'PI_SESSION_FILE', 'PI_PROVIDER', 'PI_MODEL', 'PI_REASONING_LEVEL'];
+
 /** Starts it in the background (`dev-team-office serve`, without opening any agent) and waits for it to answer. */
 async function startOffice(): Promise<boolean> {
   let url: URL;
@@ -88,10 +98,13 @@ async function startOffice(): Promise<boolean> {
   const log = path.join(os.homedir(), '.dev-team-office', 'office.log');
   fs.mkdirSync(path.dirname(log), { recursive: true });
   const fd = fs.openSync(log, 'a');
-  // the office is not part of this session: it does not inherit its id or the owner mark
+  // the office is not part of this session: it does not inherit its id, owner mark, model markers or provider key
   const env: Record<string, string | undefined> = { ...process.env, DEV_TEAM_OFFICE_LAUNCHED: '1' };
   delete env.DEV_TEAM_OFFICE_SESSION;
   delete env.DEV_TEAM_OFFICE_PI_PID;
+  const provider = String(env.PI_PROVIDER || '').toLowerCase();
+  for (const k of PI_SESSION_ENV) delete env[k];
+  if (fs.existsSync(path.join(os.homedir(), '.pi', 'agent', 'auth.json'))) for (const k of PI_PROVIDER_KEYS[provider] || []) delete env[k];
   try {
     // double fork: an intermediate `sh` leaves it running and exits, so it does not die with Pi's process tree
     const child = spawn('/bin/sh', ['-c', '"$0" "$@" &', bin, 'serve', '--port', url.port || '4317'], { detached: true, stdio: ['ignore', fd, fd], env });

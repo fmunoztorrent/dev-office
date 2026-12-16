@@ -40,3 +40,35 @@ test('lo que lanza la oficina encuentra Node aunque no esté en su PATH', () => 
     assert.equal(childEnv().PATH, process.env.PATH, 'si ya está, no se repite');
   } finally { process.env.PATH = saved; }
 });
+
+test('un agente lanzado no hereda la sesión de Pi ni su clave de proveedor si Pi tiene su propio login', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dto-pi-env-'));
+  const saved = {};
+  for (const k of ['PI_CODING_AGENT', 'PI_SESSION_ID', 'PI_PROVIDER', 'PI_MODEL', 'PI_CODING_AGENT_DIR', 'OPENCODE_API_KEY']) saved[k] = process.env[k];
+  try {
+    process.env.PI_CODING_AGENT = 'true';
+    process.env.PI_SESSION_ID = 'pi-1';
+    process.env.PI_SESSION_FILE = '/tmp/x.jsonl';
+    process.env.PI_PROVIDER = 'opencode-go';
+    process.env.PI_MODEL = 'model-x';
+    process.env.PI_REASONING_LEVEL = 'high';
+    process.env.PI_CODING_AGENT_DIR = dir;
+    process.env.OPENCODE_API_KEY = 'stale-key';
+    // sin auth.json: la clave de entorno se conserva; los marcadores de sesión van fuera
+    let env = childEnv({}, { agent: 'pi', model: 'opencode-go/model-x' });
+    assert.equal(env.PI_PROVIDER, undefined);
+    assert.equal(env.PI_SESSION_FILE, undefined);
+    assert.equal(env.OPENCODE_API_KEY, 'stale-key');
+    // con el login de Pi: el agente Pi usa su auth y no la clave vieja heredada
+    fs.writeFileSync(path.join(dir, 'auth.json'), '{}');
+    env = childEnv({}, { agent: 'pi', model: 'opencode-go/model-x' });
+    assert.equal(env.OPENCODE_API_KEY, undefined);
+    assert.equal(env.PI_SESSION_ID, undefined);
+    // otro agente no usa el login de Pi: su clave de entorno no se toca
+    env = childEnv({}, { agent: 'claude-code' });
+    assert.equal(env.OPENCODE_API_KEY, 'stale-key');
+  } finally {
+    for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

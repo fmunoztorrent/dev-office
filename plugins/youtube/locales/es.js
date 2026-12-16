@@ -63,18 +63,21 @@ export default {
       "template": "esa plantilla no existe",
       "noVideos": "marca al menos un video de la playlist",
       "accept": "{n} video(s) no tienen subtítulos ({min} min): acepta transcribirlos o desmárcalos",
-      "noTranscripts": "ninguno de esos videos tiene transcripción: no se encarga un artículo sin fuentes"
+      "noTranscripts": "ninguno de esos videos tiene transcripción: no se encarga un artículo sin fuentes",
+      "request": "ese pedido no existe"
     },
     "brief": {
       "head": "🎬 I+D · YouTube: escribe UN artículo con {n} video(s) de la playlist «{playlist}» ({url}). Usa la skill «youtube-research», acción «Article».",
       "forCompany": "Sus conclusiones clave (proposals) son para los estándares de la empresa: cada una { target: \"company\", text }.",
       "forOffice": "Sus conclusiones clave (proposals) son para las indicaciones de «{name}»: cada una { target: \"{id}\", text }.",
       "forSkill": "Sus conclusiones clave (proposals) son la base de una skill para los agentes: escríbelas como reglas que una skill pueda llevar tal cual (target \"company\").",
+      "forNone": "Su artículo es sólo para leer, no para incorporar nada al juego: no escribas conclusiones clave (deja proposals vacío o sin proposals).",
       "direction": "Indicaciones del autor:",
       "sources": "Las fuentes, en orden:",
       "transcribe": "Sin subtítulos, AUTORIZADO a transcribir ({min} min): {title} ({url})",
       "titleOnly": "Sin transcripción (entra sólo con su título; no lo transcribas): {title} ({url})",
       "save": "Guárdalo con la herramienta MCP save_knowledge de dev-team-office: kind \"article\", con las etiquetas {tags} además de sus temas, excerpt, imagePrompt en inglés y proposals. No cambies archivos.",
+      "saveNone": "Guárdalo con la herramienta MCP save_knowledge de dev-team-office: kind \"article\", con las etiquetas {tags} además de sus temas, excerpt e imagePrompt en inglés, sin proposals. No cambies archivos.",
       "skill": "🎬 I+D · YouTube: haz una skill con el artículo «{title}» (id {id}): léelo con get_knowledge y usa la skill «youtube-research», acción «Skill». Guárdala con save_knowledge (kind \"skill\", con la etiqueta youtube)."
     },
     "log": {
@@ -99,6 +102,12 @@ export default {
       },
       "noDept": "La investigadora de YouTube todavía no tiene agente: elige uno de los que tienes instalados. Trabaja en una carpeta propia; no necesita un departamento.",
       "pickAgent": "Su agente",
+      "model": "Modelo",
+      "ownModel": "El modelo del agente",
+      "effort": "Esfuerzo de razonamiento",
+      "effortOwn": "El del agente",
+      "agentSave": "Guardar agente",
+      "agentSaved": "Listo: guardé su modelo y esfuerzo.",
       "loadingAgents": "Buscando agentes instalados…",
       "noAgents": "No hay agentes instalados",
       "useAgent": "Usar este agente",
@@ -125,6 +134,7 @@ export default {
       "none": "No hay playlists.",
       "videosN": "{n} videos",
       "back": "← Playlists",
+      "close": "Cerrar",
       "states": {
         "yes": "transcripción",
         "likely": "subtítulos",
@@ -148,11 +158,18 @@ export default {
       "presetsGroup": "De la galería",
       "customGroup": "Mías",
       "target": "Sus conclusiones clave van a",
+      "configureLink": "⚙ Configurar",
+      "retry": "Reintentar",
+      "discard": "Descartar",
       "targets": {
         "company": "🏛 Los estándares de la empresa (arriba de cada directiva)",
         "skill": "🧩 Una skill para los agentes",
-        "office": "📋 Las indicaciones de «{name}»"
+        "office": "📋 Las indicaciones de «{name}»",
+        "none": "🚫 A ninguna parte (sólo el artículo)"
       },
+      "mode": "Artículos a crear",
+      "modeAll": "Un artículo con los {n} videos",
+      "modeEach": "Un artículo por video ({n} artículos)",
       "prompt": "Tus indicaciones (opcional)",
       "promptPh": "Tono, público, largo, en qué fijarse… «Para gerentes de producto, 1.500 palabras»",
       "quote": "{n} video(s) sin subtítulos: {min} min de audio para transcribir con «{tool}».",
@@ -249,6 +266,10 @@ export default {
     }
   },
   "settings": {
+    "agent": "Su agente",
+    "agentHint": "Elige con qué agente escribe los artículos, su modelo y su esfuerzo de razonamiento. Se guarda una vez y todos los pedidos usan esto.",
+    "agentSave": "Guardar agente",
+    "agentSaved": "Guardado: así escribe los artículos.",
     "hint": "Tu cuenta de YouTube, para que la investigadora de YouTube de I+D lea tus playlists (también las privadas) y escriba artículos con sus transcripciones: clic en ella, en I+D. La oficina sólo lee (youtube.readonly); tu acceso se guarda en un archivo propio junto a la base, nunca en ella.",
     "account": "Tu cuenta",
     "connected": "Conectada: {channel}",

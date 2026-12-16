@@ -176,6 +176,53 @@ test('en la oficina: sus rutas, ⚙ › Plugins por la API, sus herramientas por
   } finally { await s.close(); }
 });
 
+test('al eliminar un departamento se desasocian los plugins y sus personajes que lo tenían, sin dejar ids muertos', async () => {
+  const root = tmp();
+  makePlugin(root);
+  const store = openStore(':memory:');
+  const host = new PluginHost({ store, dirs: [root] });
+  try {
+    store.createOffice({ name: 'Marketing', kind: 'marketing' });
+    await host.start();
+    assert.ok((await host.setEnabled('hello', true)).ok);
+    assert.ok(host.setDepartments('hello', ['marketing', 'main']).ok);
+    const agent = store.createAgent({ name: 'Otra', path: tmp(), harness: 'pi', bin: '/no/such/pi' }).agent;
+    assert.ok(host.addPersona('hello', { name: 'Otra', agent: agent.id, departments: ['marketing', 'main'] }).ok);
+    const out = store.deleteOffice('marketing');
+    assert.ok(out.ok, out.error);
+    assert.deepEqual(out.detached, [{ id: 'hello', personas: ['otra'] }]);
+    assert.deepEqual(store.getPlugin('hello').departments, ['main']);
+    assert.deepEqual(store.getPluginPersona('hello', 'otra').departments, ['main']);
+    assert.deepEqual(host.list()[0].departments, ['main']);
+    assert.deepEqual(host.list()[0].personas.find((x) => x.slug === 'otra').departments, ['main']);
+  } finally { await host.stop(); store.close(); }
+});
+
+test('por la API: al eliminar un departamento avisa qué plugins se desasociaron', async () => {
+  const root = tmp();
+  makePlugin(root);
+  const s = await startServer({ port: 0, socket: null, db: ':memory:', weather: false, places: false, standup: { every: 0 }, loops: { autostart: false }, plugins: { dirs: [root] } });
+  const call = (method, p, body) => fetch(`${s.url}${p}`, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) }).then(async (r) => ({ status: r.status, body: await r.json() }));
+  try {
+    assert.ok((await call('PUT', '/v1/plugins/hello', { enabled: true })).body.ok);
+    // automatic: the plugin matched the marketing department by its kind
+    const auto = s.store.createOffice({ name: 'Marketing', kind: 'marketing' });
+    assert.ok(auto.ok, auto.error);
+    let r = await call('DELETE', `/v1/offices/${auto.office.id}`);
+    assert.ok(r.body.ok, r.body.error);
+    assert.deepEqual(r.body.detached?.map((x) => x.name), ['Hola']);
+    assert.match(r.body.notice, /Hola/);
+    // explicit: it is removed from the stored list, and the warning names it
+    const mk = s.store.createOffice({ name: 'Marketing 2', kind: 'marketing' });
+    assert.ok((await call('PUT', '/v1/plugins/hello', { departments: [mk.office.id] })).body.ok);
+    r = await call('DELETE', `/v1/offices/${mk.office.id}`);
+    assert.ok(r.body.ok, r.body.error);
+    assert.deepEqual(r.body.detached?.map((x) => x.id), ['hello']);
+    assert.deepEqual(s.store.getPlugin('hello').departments, []);
+    assert.deepEqual((await call('GET', '/v1/plugins')).body.plugins[0].departments, []);
+  } finally { await s.close(); }
+});
+
 test('Desarrollo viene con la empresa: no se elimina y su tipo no cambia; los demás departamentos sí', () => {
   const store = openStore(':memory:');
   try {

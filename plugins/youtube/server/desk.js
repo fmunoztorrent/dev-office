@@ -39,6 +39,7 @@ export const BUILTIN = 'builtin:';
 export const LIMITS = { name: 80, description: 200, body: 4000, prompt: 2000 };
 const MAX_VIDEOS = 50;
 const MAX_REQUESTS = 60;
+export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 
 /** Words that make a template or a request one for social media (the image for it is then proposed). */
 const SOCIAL = /\b(redes(?: sociales)?|social(?: media)?|linkedin|twitter|instagram|tiktok|facebook|threads|hilo|thread|carrusel|carousel|posts?)\b/i;
@@ -79,13 +80,37 @@ export class YoutubeDesk extends EventEmitter {
 
   /**
    * The department she works for and its agent: the one asked for (where you clicked her), else the first of
-   * hers that has an agent. { office, agent } (null when she works in none, or it has no agent yet).
+   * hers that has an agent. { office, agent, config } (agent null when she has no agent yet). The configured
+   * agent is found even when she works without a department of her own (her own folder).
    */
   department(id = null) {
     const offices = this.ctx.departments();
-    const office = (id && offices.find((o) => o.id === id)) || offices.find((o) => this.ctx.agentOf(o)) || offices[0] || null;
-    const agent = office ? this.ctx.agentOf(office) : null;
-    return { office, agent: agent ? { id: agent.id, name: agent.name, harness: agent.harness, path: agent.path } : null };
+    const picked = id ? offices.find((o) => o.id === id) : null;
+    const office = picked || offices.find((o) => this.ctx.agentOf(o)) || offices[0] || this.ctx.offices?.()[0] || null;
+    const agent = this.ctx.agentOf(office || null) || this.ctx.agentOf(null);
+    const config = this.agentConfig();
+    return { office, agent: agent ? { id: agent.id, name: agent.name, harness: agent.harness, path: agent.path, ...config } : null, config };
+  }
+
+  /** The model and reasoning effort chosen for her agent ('' means its own). */
+  agentConfig() {
+    const v = this.ctx.state.get('agentConfig', {}) || {};
+    return {
+      model: typeof v.model === 'string' ? v.model : '',
+      effort: EFFORTS.includes(v.effort) ? v.effort : '',
+    };
+  }
+
+  /** Sets her agent's model and reasoning effort (validate and keep); { ok, config } or { ok: false, status, error }. */
+  setAgentConfig(input = {}) {
+    const model = String(input.model ?? '').trim();
+    if (model && !/^[\w.:@[\]/-]{1,80}$/.test(model)) return { ok: false, status: 400, error: tr('desk.err.model', { model }) };
+    const effort = String(input.effort ?? '').trim().toLowerCase();
+    if (effort && !EFFORTS.includes(effort)) return { ok: false, status: 400, error: tr('desk.err.effort', { effort }) };
+    const config = { model, effort };
+    this.ctx.state.set('agentConfig', config);
+    this.emit('change');
+    return { ok: true, config };
   }
 
   // ---------------------------------------------------------------- the gallery
@@ -189,10 +214,11 @@ export class YoutubeDesk extends EventEmitter {
   // ---------------------------------------------------------------- articles
 
   /**
-   * Asks her department's agent for ONE article from some videos of a playlist:
-   *   { playlist, videos: [id], template?, prompt?, for?: 'company' | office id | 'skill', transcribe?: true }
-   * Returns { ok, request, task } or { ok: false, status, error, quote? } (a selection that needs a
-   * transcription you did not accept comes back with its quote, so it can be shown and accepted).
+   * Asks her agent for articles from some videos of a playlist:
+   *   { playlist, videos: [id], template?, prompt?, for?: 'company' | office id | 'skill' | 'none', transcribe?: true, perVideo?: true }
+   * Without `perVideo` (or with only one video) it is ONE article with all of them; with it, one article per
+   * video. Returns { ok, request, task, requests, tasks } or { ok: false, status, error, quote? } (a selection
+   * that needs a transcription you did not accept comes back with its quote, so it can be shown and accepted).
    */
   async article(b = {}) {
     const dept = this.department(b.office || null);
@@ -206,10 +232,11 @@ export class YoutubeDesk extends EventEmitter {
     if (b.template && !tpl) return { ok: false, status: 400, error: tr('desk.err.template') };
     const prompt = String(b.prompt ?? '').trim();
     if (prompt.length > LIMITS.prompt) return { ok: false, status: 400, error: tr('desk.err.long', { field: tr('desk.field.prompt'), n: LIMITS.prompt }) };
-    // where the key conclusions go: the template says it (standards, a department's instructions, a skill), or you
+    // where the key conclusions go: the template says it (standards, a department's instructions, a skill), or you;
+    // 'none' is just the article, with no conclusions to incorporate anywhere
     const target = b.for || (tpl?.target === 'company' ? 'company' : tpl?.target === 'skill' ? 'skill' : null) || 'company';
     let forOffice = null;
-    if (target !== 'company' && target !== 'skill') {
+    if (target !== 'company' && target !== 'skill' && target !== 'none') {
       forOffice = this.ctx.office(target);
       if (!forOffice) return { ok: false, status: 400, error: tr('err.unknownOffice', { office: target }) };
     }
@@ -239,33 +266,74 @@ export class YoutubeDesk extends EventEmitter {
     const withText = chosen.filter((v) => v.state === 'yes');
     if (!withText.length && !authorized.size) return { ok: false, status: 400, error: tr('desk.err.noTranscripts') };
 
-    // the brief: what it is for, the author's direction (template + free text), the sources
+    const groups = b.perVideo && chosen.length > 1 ? chosen.map((v) => [v]) : [chosen];
     const direction = [tpl?.body, prompt].filter(Boolean).join('\n\n');
-    const lines = chosen.map((v) => {
-      if (v.state === 'yes') return `- [${v.entry}] ${v.title} (${v.url})`;
-      if (authorized.has(v.id)) return `- ${tr('desk.brief.transcribe', { title: v.title, url: v.url, min: Math.ceil((v.seconds || 0) / 60) })}`;
-      return `- ${tr('desk.brief.titleOnly', { title: v.title, url: v.url })}`;
-    });
     const tags = ['youtube', playlistTag(pl.playlist.id)];
-    const forLine = target === 'skill' ? tr('desk.brief.forSkill') : forOffice ? tr('desk.brief.forOffice', { name: forOffice.name, id: forOffice.id }) : tr('desk.brief.forCompany');
-    const text = [
-      tr('desk.brief.head', { playlist: pl.playlist.title, url: pl.playlist.url, n: chosen.length }),
-      forLine,
-      direction ? `${tr('desk.brief.direction')}\n${direction}` : '',
-      `${tr('desk.brief.sources')}\n${lines.join('\n')}`,
-      tr('desk.brief.save', { tags: tags.join(', ') }),
-    ].filter(Boolean).join('\n\n');
-    const title = `📰 ${tpl ? `${tpl.name} · ` : ''}${pl.playlist.title}`.slice(0, 300);
-    const out = this.ctx.agents.run({ target: dept.agent.id, entry: 'prompt', text, title, from: b.from || tr('events.you') });
-    if (!out.ok) return { ok: false, status: 400, error: out.error };
-    const request = {
-      id: `yt-${randomUUID().slice(0, 8)}`, at: Date.now(), playlist: { id: pl.playlist.id, title: pl.playlist.title, url: pl.playlist.url },
-      videos: chosen.map((v) => v.id), template: tpl ? { id: tpl.id, name: tpl.name } : null, prompt, for: target,
-      transcribe: [...authorized], taskId: out.task?.id || null, tag: playlistTag(pl.playlist.id), social: isSocial(tpl, prompt),
-    };
-    this.#save({ requests: [request, ...this.#state().requests].slice(0, MAX_REQUESTS) });
-    this.emit('request', request);
-    return { ok: true, request, task: out.task || null };
+    const forLine = target === 'none' ? tr('desk.brief.forNone') : target === 'skill' ? tr('desk.brief.forSkill') : forOffice ? tr('desk.brief.forOffice', { name: forOffice.name, id: forOffice.id }) : tr('desk.brief.forCompany');
+    const config = this.agentConfig();
+    const requests = [], tasks = [];
+    for (const group of groups) {
+      // the brief: what it is for, the author's direction (template + free text), the sources
+      const lines = group.map((v) => {
+        if (v.state === 'yes') return `- [${v.entry}] ${v.title} (${v.url})`;
+        if (authorized.has(v.id)) return `- ${tr('desk.brief.transcribe', { title: v.title, url: v.url, min: Math.ceil((v.seconds || 0) / 60) })}`;
+        return `- ${tr('desk.brief.titleOnly', { title: v.title, url: v.url })}`;
+      });
+      const text = [
+        tr('desk.brief.head', { playlist: pl.playlist.title, url: pl.playlist.url, n: group.length }),
+        forLine,
+        direction ? `${tr('desk.brief.direction')}\n${direction}` : '',
+        `${tr('desk.brief.sources')}\n${lines.join('\n')}`,
+        tr(target === 'none' ? 'desk.brief.saveNone' : 'desk.brief.save', { tags: tags.join(', ') }),
+      ].filter(Boolean).join('\n\n');
+      const label = groups.length > 1 ? group[0].title : pl.playlist.title;
+      const title = `📰 ${tpl ? `${tpl.name} · ` : ''}${label}`.slice(0, 300);
+      const out = this.ctx.agents.run({
+        target: dept.agent.id, entry: 'prompt', text, title, from: b.from || tr('events.you'),
+        ...(config.model ? { model: config.model } : {}), ...(config.effort ? { effort: config.effort } : {}),
+      });
+      if (!out.ok) return { ok: false, status: 400, error: out.error };
+      const request = {
+        id: `yt-${randomUUID().slice(0, 8)}`, at: Date.now(), playlist: { id: pl.playlist.id, title: pl.playlist.title, url: pl.playlist.url },
+        videos: group.map((v) => v.id), template: tpl ? { id: tpl.id, name: tpl.name } : null, prompt, for: target,
+        transcribe: [...authorized], taskId: out.task?.id || null, tag: playlistTag(pl.playlist.id), social: isSocial(tpl, prompt),
+        ...(b.perVideo ? { perVideo: true } : {}),
+      };
+      requests.push(request);
+      tasks.push(out.task || null);
+    }
+    this.#save({ requests: [...requests].reverse().concat(this.#state().requests).slice(0, MAX_REQUESTS) });
+    for (const request of requests) this.emit('request', request);
+    const task = tasks[0] || null;
+    return { ok: true, request: requests[0], task, requests, tasks };
+  }
+
+  /** Removes a request from the desk's list (a failed article you discard). */
+  discardArticle(id) {
+    const list = this.#state().requests;
+    if (!list.some((x) => x.id === id)) return { ok: false, status: 404, error: tr('desk.err.request') };
+    this.#save({ requests: list.filter((x) => x.id !== id) });
+    this.emit('change');
+    return { ok: true };
+  }
+
+  /** Retries a failed request with the same videos, template, direction and destination, then drops the old one. */
+  async retryArticle(id, b = {}) {
+    const r = this.#state().requests.find((x) => x.id === id);
+    if (!r) return { ok: false, status: 404, error: tr('desk.err.request') };
+    const tplId = r.template?.id && this.template(r.template.id) ? r.template.id : undefined;
+    const out = await this.article({
+      office: b.office || null,
+      playlist: r.playlist?.url || r.playlist?.id,
+      videos: r.videos || [],
+      template: tplId,
+      prompt: r.prompt || undefined,
+      for: r.for || undefined,
+      transcribe: r.transcribe?.length ? true : undefined,
+    });
+    if (!out.ok) return out;
+    this.discardArticle(id);
+    return out;
   }
 
   /** A skill from one of this desk's articles (its key conclusions), by her department's agent. */
@@ -275,7 +343,11 @@ export class YoutubeDesk extends EventEmitter {
     const e = this.ctx.knowledge.get(id);
     if (!e || e.kind !== 'article') return { ok: false, status: 404, error: tr('err.unknownKnowledge') };
     const text = [tr('desk.brief.skill', { title: e.title, id: e.id }), String(prompt).trim()].filter(Boolean).join('\n\n');
-    const out = this.ctx.agents.run({ target: dept.agent.id, entry: 'prompt', text, title: `🧩 ${e.title}`.slice(0, 300), from: from || tr('events.you') });
+    const config = this.agentConfig();
+    const out = this.ctx.agents.run({
+      target: dept.agent.id, entry: 'prompt', text, title: `🧩 ${e.title}`.slice(0, 300), from: from || tr('events.you'),
+      ...(config.model ? { model: config.model } : {}), ...(config.effort ? { effort: config.effort } : {}),
+    });
     if (out.ok) this.emit('skill', { title: e.title });
     return out.ok ? out : { ok: false, status: 400, error: out.error };
   }
@@ -288,11 +360,19 @@ export class YoutubeDesk extends EventEmitter {
     const articles = this.ctx.knowledge.list({ kind: 'article', limit: 300 }).filter((e) => e.tags.includes('youtube'))
       .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     const tasks = new Map(this.ctx.agents.tasks().map((x) => [x.id, x]));
-    const requests = this.#state().requests.map((r) => {
-      const task = r.taskId ? tasks.get(r.taskId) : null;
+    const savedReq = this.#state().requests;
+    // one article per request: each takes the oldest unused article of its playlist written after it
+    const matched = new Map();
+    const used = new Set();
+    for (const r of savedReq) {
       // the tag as the archive keeps it (a request saved before that fix carries the long one)
       const tag = r.playlist?.id ? playlistTag(r.playlist.id) : r.tag;
-      const article = articles.filter((a) => a.tags.includes(tag) && (a.createdAt || 0) >= r.at).at(-1) || null;
+      const hit = articles.filter((a) => !used.has(a.id) && a.tags.includes(tag) && (a.createdAt || 0) >= r.at).at(-1) || null;
+      if (hit) { used.add(hit.id); matched.set(r.id, hit); }
+    }
+    const requests = savedReq.map((r) => {
+      const task = r.taskId ? tasks.get(r.taskId) : null;
+      const article = matched.get(r.id) || null;
       const status = article ? 'done' : task ? (['failed', 'cancelled'].includes(task.status) ? task.status : task.status === 'done' ? 'answered' : 'working') : 'unknown';
       return { ...r, status, social: r.social ?? isSocial(r.template, r.prompt), article: article ? { id: article.id, title: article.title } : null, error: task?.status === 'failed' ? task.detail || '' : '' };
     });

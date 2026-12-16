@@ -520,6 +520,22 @@ export function modelArgs(harness, model) {
   return ['--model', m]; // pi: provider/model
 }
 
+/** The reasoning-effort levels the office offers (each CLI has its own flag for them). */
+export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+
+/** How each agent CLI is told how much reasoning effort to use (none when it does not ask for one). */
+export function effortArgs(harness, effort) {
+  const e = String(effort || '').trim().toLowerCase();
+  if (!EFFORTS.includes(e)) return [];
+  const h = harnessId(harness);
+  if (h === 'claude-code') return ['--effort', e];
+  if (h === 'pi') return ['--thinking', e];
+  if (h === 'opencode') return ['--variant', e];
+  if (h === 'antigravity') return ['--effort', e];
+  if (h === 'codex') return ['-c', `model_reasoning_effort="${e}"`];
+  return [];
+}
+
 // The office's own MCP tools a session it launches may use without asking: nobody is there to approve
 // them in a background session (`claude -p`), and the briefs ask for them (the handoff of a project's
 // artifact, a loop step's criteria, a resource it created, the archive). Never the ones that send work
@@ -568,15 +584,27 @@ export function antigravityAllows(cwd, extra = []) {
  * takes as one typed line on macOS, and the rest is lost (the agent never starts). The file is named by
  * its content, so the same permissions reuse it. `dir`: where it goes (the temporary folder).
  */
-export function officeSettings(harness, reads = [], dir = path.join(os.tmpdir(), 'dev-team-office'), allow = []) {
+// A private folder for the settings files the office hands Claude Code (one random per process, 0700): a
+// predictable folder under /tmp could be planted by another local user to change what the agent may do.
+let settingsDir = null;
+function privateSettingsDir() {
+  if (settingsDir) return settingsDir;
+  settingsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dev-team-office-settings-'));
+  fs.chmodSync(settingsDir, 0o700);
+  process.once('exit', () => { try { fs.rmSync(settingsDir, { recursive: true, force: true }); } catch { /* gone */ } });
+  return settingsDir;
+}
+
+export function officeSettings(harness, reads = [], dir = null, allow = []) {
   const args = officeAllows(harness, reads, null, allow);
   if (!args.length) return [];
   const json = JSON.stringify({ permissions: { allow: args.slice(1) } });
   let h = 0;
   for (const c of json) h = (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0;
-  const file = path.join(dir, `claude-allow-${h.toString(36)}.json`);
   try {
-    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const target = dir || privateSettingsDir();
+    const file = path.join(target, `claude-allow-${h.toString(36)}.json`);
+    fs.mkdirSync(target, { recursive: true, mode: 0o700 });
     if (!fs.existsSync(file)) fs.writeFileSync(file, json, { mode: 0o600 });
     return ['--settings', file];
   } catch {
@@ -602,13 +630,16 @@ export function agentCommand(harness, inv, { bin, args } = {}) {
   if (!exe) return { error: `no encuentro "${bin || HARNESSES[h].bin}" en el PATH`, code: 'missing', bin: bin || HARNESSES[h].bin };
   const extra = Array.isArray(args) ? args.map(String) : null;
   const model = modelArgs(h, inv.model);
+  const eff = effortArgs(h, inv.effort);
+  const flag = eff[0] === '-c' ? '-c' : eff[0];
+  const effort = eff.length && !(extra || []).some((a) => a === flag) ? eff : [];
   // a session to continue (its id, as the agent reported it): only the CLIs that take one
   const sid = inv.resume && RESUMABLE.has(h) && SESSION_ID.test(String(inv.resume)) ? String(inv.resume) : null;
-  if (h === 'claude-code') return { exe, argv: ['-p', inv.text, ...(sid ? ['--resume', sid] : []), ...model, ...(extra ?? ['--permission-mode', 'acceptEdits']), ...officeAllows(h, inv.reads, null, inv.allow)] };
-  if (h === 'opencode') return { exe, argv: inv.command ? ['run', '--command', inv.command, ...model, ...(extra ?? []), inv.args] : ['run', ...(sid ? ['--session', sid] : []), ...model, ...(extra ?? []), inv.text] };
-  if (h === 'codex') return { exe, argv: ['exec', ...model, ...(extra ?? ['--sandbox', 'workspace-write']), inv.text] };
-  if (h === 'antigravity') return { exe, argv: ['-p', inv.text, ...model, ...(extra ?? ['--mode', 'accept-edits']), ...officeAllows(h, inv.reads, inv.cwd, inv.allow)] };
-  return { exe, argv: ['-p', ...(sid ? ['--session', sid] : []), ...model, ...(extra ?? []), inv.text] };
+  if (h === 'claude-code') return { exe, argv: ['-p', inv.text, ...(sid ? ['--resume', sid] : []), ...model, ...effort, ...(extra ?? ['--permission-mode', 'acceptEdits']), ...officeAllows(h, inv.reads, null, inv.allow)] };
+  if (h === 'opencode') return { exe, argv: inv.command ? ['run', '--command', inv.command, ...model, ...effort, ...(extra ?? []), inv.args] : ['run', ...(sid ? ['--session', sid] : []), ...model, ...effort, ...(extra ?? []), inv.text] };
+  if (h === 'codex') return { exe, argv: ['exec', ...model, ...effort, ...(extra ?? ['--sandbox', 'workspace-write']), inv.text] };
+  if (h === 'antigravity') return { exe, argv: ['-p', inv.text, ...model, ...effort, ...(extra ?? ['--mode', 'accept-edits']), ...officeAllows(h, inv.reads, inv.cwd, inv.allow)] };
+  return { exe, argv: ['-p', ...(sid ? ['--session', sid] : []), ...model, ...effort, ...(extra ?? []), inv.text] };
 }
 
 /**

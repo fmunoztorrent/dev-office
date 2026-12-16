@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 
 const REAL = { HOME: process.env.HOME, PATH: process.env.PATH, BIN: process.env.DEV_TEAM_OFFICE_BIN_DIR };
 const HOME = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dto-setup-')));
@@ -57,6 +57,32 @@ test('la copia instalada nunca es temporal, aunque el HOME viva en la carpeta te
   const loose = fs.mkdtempSync(path.join(os.tmpdir(), 'dto-descarga-'));
   try { assert.equal(ephemeral(loose), true, 'una copia suelta en la carpeta temporal sí'); } finally { fs.rmSync(loose, { recursive: true, force: true }); }
   assert.equal(ephemeral('/home/yo/.npm/_npx/abc/node_modules/dev-team-office'), true, 'npx también');
+});
+
+test('setup desde npx o una copia temporal instala la app completa (plugins y SDK)', () => {
+  const REPO = path.join(import.meta.dirname, '..');
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dto-npx-')));
+  const home2 = path.join(tmp, 'home');
+  const npxRoot = path.join(tmp, '_npx', 'abc', 'node_modules', 'dev-team-office');
+  const skip = new Set(['.git', 'node_modules', '.claude', '.atl', 'odd', '_debug']);
+  const filter = (src) => {
+    const rel = path.relative(REPO, src);
+    if (!rel) return true;
+    return !rel.split(path.sep).some((f) => skip.has(f));
+  };
+  try {
+    fs.mkdirSync(home2, { recursive: true });
+    fs.cpSync(REPO, npxRoot, { recursive: true, filter });
+    const env = { ...process.env, HOME: home2, PATH: path.join(home2, 'nada'), DEV_TEAM_OFFICE_BIN_DIR: path.join(home2, '.local', 'bin'), DEV_TEAM_OFFICE_MODIFY_PATH: '0', DEV_TEAM_OFFICE_SETUP_CLI: '0' };
+    const run = spawnSync(process.execPath, [path.join(npxRoot, 'bin', 'dev-team-office.js'), 'setup'], { env, encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stdout + run.stderr);
+    const copy = path.join(home2, '.dev-team-office', 'app');
+    assert.ok(fs.existsSync(path.join(copy, 'plugin-sdk', 'index.js')), 'copia el SDK de plugins');
+    assert.ok(fs.existsSync(path.join(copy, 'plugins', 'youtube', 'plugin.json')), 'copia los plugins');
+    const version = spawnSync(path.join(home2, '.dev-team-office', 'bin', 'dev-team-office'), ['--version'], { env, encoding: 'utf8' });
+    assert.equal(version.status, 0, version.stderr);
+    assert.equal(version.stdout.trim(), JSON.parse(fs.readFileSync(path.join(REPO, 'package.json'), 'utf8')).version);
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 
 test('parseJsonc: comentarios y comas finales, sin tocar las barras dentro de los textos', () => {

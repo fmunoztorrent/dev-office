@@ -30,11 +30,46 @@ export default {
        */
       async settings(box, ui) {
         const S = (k, v) => ctx.t(`settings.${k}`, v);
+        const D = (k, v) => ctx.t(`desk.ui.${k}`, v);
         const draw = () => this.settings(box, ui);
-        const s = await ctx.api('');
+        const [s, cfg, deskSnap] = await Promise.all([ctx.api(''), ctx.api('/settings'), ctx.api('/desk')]);
         box.innerHTML = '';
         if (!s.ok) { box.append(el('p', { class: 'hint' }, s.error || '?')); return; }
-        const cfg = await ctx.api('/settings');
+        const lc = await fetch('/v1/launchers').then((r) => r.json()).catch(() => ({}));
+        const dep = deskSnap.ok ? deskSnap.department : null;
+        const curAgent = dep?.agent || null;
+        const curCfg = dep?.config || {};
+        const launchers = (lc.launchers || []).filter((x) => x.available && x.id !== 'antigravity');
+        const pick = el('select', { 'aria-label': D('pickAgent') }, el('option', { value: '' }, D('loadingAgents')));
+        const model = el('select', { 'aria-label': D('model') }, el('option', { value: '' }, D('ownModel')));
+        const effort = el('select', { 'aria-label': D('effort') }, el('option', { value: '' }, D('effortOwn')),
+          ['low', 'medium', 'high', 'xhigh', 'max'].map((x) => el('option', { value: x }, x)));
+        effort.value = curCfg.effort || '';
+        const fillModels = (keep) => {
+          const me = launchers.find((x) => x.id === pick.value);
+          const list = me?.models || [];
+          const opts = [el('option', { value: '' }, D('ownModel')), ...list.map((x) => el('option', { value: x.id }, x.id))];
+          if (keep && !list.some((x) => x.id === keep)) opts.push(el('option', { value: keep }, keep));
+          model.replaceChildren(...opts);
+          model.value = keep || '';
+        };
+        pick.replaceChildren(...(launchers.length ? launchers.map((x) => el('option', { value: x.id }, x.name || x.id)) : [el('option', { value: '' }, D('noAgents'))]));
+        if (curAgent?.harness && launchers.some((x) => x.id === curAgent.harness)) pick.value = curAgent.harness;
+        fillModels(curCfg.model || curAgent?.model || '');
+        pick.onchange = () => fillModels('');
+        const saveAgent = el('button', { type: 'button', class: 'btn', disabled: !launchers.length || !pick.value }, S('agentSave'));
+        saveAgent.onclick = async () => {
+          if (!pick.value) return;
+          saveAgent.disabled = true;
+          const out = await fetch(`/v1/plugins/${encodeURIComponent(ctx.id)}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agent: `cli:${pick.value}` }) }).then((r) => r.json()).catch((e) => ({ ok: false, error: e.message }));
+          if (!out.ok) { saveAgent.disabled = false; ui.msg(out.error || '?'); return; }
+          const saved = await ctx.api('/agent', { model: model.value, effort: effort.value }, 'PUT');
+          saveAgent.disabled = false;
+          if (!saved.ok) { ui.msg(saved.error || '?'); return; }
+          ui.msg(S('agentSaved'), true);
+          draw();
+        };
+        const field = (label, input) => el('label', { class: 'b-field' }, el('span', {}, label), input);
         const file = el('input', { type: 'text', value: cfg.clientFile || '', placeholder: '~/Downloads/client_secret_….json', spellcheck: 'false' });
         // after the sign-in in its own tab, the account shows up here
         const waitForIt = () => {
@@ -48,6 +83,10 @@ export default {
         const picker = el('div');
         box.append(
           el('p', { class: 'hint' }, S('hint')),
+          ui.card(S('agent'),
+            el('p', { class: 'hint' }, S('agentHint')),
+            field(D('pickAgent'), pick), field(D('model'), model), field(D('effort'), effort),
+            el('div', { class: 's-row' }, saveAgent)),
           ui.card(S('account'),
             s.connected
               ? [el('p', {}, '✔ ', S('connected', { channel: s.channel?.title || '—' })),

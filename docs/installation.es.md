@@ -70,7 +70,6 @@ Otras formas:
 
 El instalador acepta estas variables:
 
-- `DEV_TEAM_OFFICE_HOME`: dónde vive la oficina.
 - `DEV_TEAM_OFFICE_BIN_DIR`: dónde va el comando.
 - `DEV_TEAM_OFFICE_REF`: qué tag o rama instalar. Por defecto, la versión más nueva (el tag de versión más alto, o `main` si su versión es más nueva: una versión cuyo tag todavía no está); `main` es el código más nuevo: `curl -fsSL … | DEV_TEAM_OFFICE_REF=main sh`.
 - `DEV_TEAM_OFFICE_NO_SETUP=1`: sólo instala, sin conectar los agentes.

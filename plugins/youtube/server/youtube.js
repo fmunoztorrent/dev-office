@@ -35,6 +35,7 @@ const TIMEOUT = 20_000;          // each request
 const EXPIRY_SKEW = 5 * 60_000;  // refresh this long before the access token expires
 const STATE_TTL = 10 * 60_000;   // a sign-in started and not finished is forgotten
 const MAX_VIDEOS = 500;          // of a playlist (10 pages of the API)
+const PLAYLIST_TTL = 60 * 60_000; // a playlist's video listing stays cached this long
 const LANGS = ['es', 'en'];      // the captions preferred, in order (then whatever the video has)
 
 const fail = (code, vars) => ({ ok: false, code, error: t(`youtube.err.${code}`, vars) });
@@ -141,7 +142,11 @@ export class YouTube {
     this.memory = null;      // the tokens, when there is no file
     this.pending = new Map(); // state → { verifier, redirect, at }
     this.inFlight = null;     // a refresh under way (several calls at once refresh once)
+    this.playlistCache = new Map(); // playlist id → { at, playlist, videos } (listing cache, see playlist())
   }
+
+  /** Forgets the cached playlist listings (sign out, or the tests). */
+  clearCache() { this.playlistCache.clear(); }
 
   // ---------------------------------------------------------------- the app's credentials and your tokens
 
@@ -242,6 +247,7 @@ export class YouTube {
       try { await this.#fetch(REVOKE_URL, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ token: tok.refresh_token }) }); } catch { /* forgotten here anyway */ }
     }
     this.#save(null);
+    this.clearCache();
     return { ok: true, was: !!tok?.refresh_token };
   }
 
@@ -302,10 +308,16 @@ export class YouTube {
     return list;
   }
 
-  /** A playlist and its videos (yours with the sign-in; a public one also with an API key). */
+  /**
+   * A playlist and its videos (yours with the sign-in; a public one also with an API key). The listing is
+   * cached for an hour; past that it refreshes differentially: only the videos that are new to the playlist
+   * are looked up in videos.list (the ones already known keep their details).
+   */
   async playlist(ref) {
     const p = parseYouTube(ref);
     if (!p || p.kind !== 'playlist') throw Object.assign(new Error(t('youtube.err.notPlaylist', { ref })), { code: 'notPlaylist' });
+    const cached = this.playlistCache.get(p.id);
+    if (cached && this.now() - cached.at < PLAYLIST_TTL) return this.#copyPlaylist(cached);
     const meta = (await this.#api('playlists', { part: 'snippet', id: p.id })).items?.[0];
     if (!meta) throw Object.assign(new Error(t('youtube.err.notFound', { error: p.id })), { code: 'notFound' });
     const items = [];
@@ -316,13 +328,22 @@ export class YouTube {
       for (const it of r.items || []) if (it.contentDetails?.videoId) items.push({ id: it.contentDetails.videoId, addedAt: it.snippet?.publishedAt || null });
       pageToken = r.nextPageToken;
     } while (pageToken && items.length < MAX_VIDEOS);
-    const videos = await this.videos(items.map((x) => x.id));
+    // differential: keep what we already know of the videos that stay, look up only the new ones
+    const known = new Map((cached?.videos || []).map((v) => [v.id, v]));
+    const fresh = items.map((x) => x.id).filter((id) => !known.has(id));
+    if (fresh.length) for (const v of await this.videos(fresh)) known.set(v.id, v);
     const added = new Map(items.map((x) => [x.id, x.addedAt]));
-    return {
+    const out = {
       playlist: { id: p.id, title: meta.snippet?.title || '', channel: meta.snippet?.channelTitle || '', url: playlistUrl(p.id), count: items.length, truncated: !!pageToken },
       // a deleted or private video is in the playlist but not in videos.list: it is left out
-      videos: items.map((x) => videos.find((v) => v.id === x.id)).filter(Boolean).map((v) => ({ ...v, addedAt: added.get(v.id) })),
+      videos: items.map((x) => known.get(x.id)).filter(Boolean).map((v) => ({ ...v, addedAt: added.get(v.id) })),
     };
+    this.playlistCache.set(p.id, { at: this.now(), ...out });
+    return this.#copyPlaylist(out);
+  }
+
+  #copyPlaylist(x) {
+    return { playlist: { ...x.playlist }, videos: x.videos.map((v) => ({ ...v })) };
   }
 
   /** The details of some videos (50 per request): title, channel, duration, whether they have captions. */

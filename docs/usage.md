@@ -138,7 +138,7 @@ What the office cannot answer for you (a login the agent asks for, a question ou
   - `--team <pack>` picks another pack and `--no-team` adds none.
 - **⚙ › Repositories** (or `dev-team-office agents add <path> --agent <cli>`) is the maintainer: full path, CLI and office.
 - **One office, several projects:** register one agent per project folder (`api-payments` with Claude Code, `bff-web` with Pi…). The brief groups them by project, each one works only inside its folder, the sessions list says which project each one is, and when more than one is active each line of the log is tagged with its project.
-- **Offices:** a company can have several (teams or domains), each one with its time zone, its city (its weather) and its characters. Create them in ⚙ › Departments or with `dev-team-office offices add "Payments" --timezone Europe/Madrid`.
+- **Offices:** a company can have several (teams or domains), each one with its time zone, its city (its weather) and its characters. Create them in ⚙ › Company or with `dev-team-office offices add "Payments" --timezone Europe/Madrid`.
 - **Team packs:** `dev-team-office team skills --agent <pi|claude|opencode|codex> --project .` leaves the team's skills (what `join` does); `team remove` takes away the role subagents the office left before; `team install example` installs the team as subagents, one per role, if you want them.
 
 ## Who to talk to

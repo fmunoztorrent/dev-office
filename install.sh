@@ -15,7 +15,6 @@
 #                            cannot be looked up)
 #                            an auto-resolved version never downgrades an installed newer one
 #   DEV_TEAM_OFFICE_SOURCE   a local folder or .tar.gz to install instead of downloading
-#   DEV_TEAM_OFFICE_HOME     where it lives              (default ~/.dev-team-office)
 #   DEV_TEAM_OFFICE_BIN_DIR  where the command goes      (default ~/.local/bin)
 #   DEV_TEAM_OFFICE_NO_SETUP=1  only install, do not connect the agents
 #   DEV_TEAM_OFFICE_MODIFY_PATH=1|0  add ~/.local/bin to your shell's PATH without asking (1) or never (0)
@@ -24,7 +23,7 @@ set -eu
 
 REPO="${DEV_TEAM_OFFICE_REPO:-fmunoztorrent/dev-office}"
 REF="${DEV_TEAM_OFFICE_REF:-}"
-DTO_HOME="${DEV_TEAM_OFFICE_HOME:-$HOME/.dev-team-office}"
+DTO_HOME="$HOME/.dev-team-office"
 APP="$DTO_HOME/app"
 AUTO_REF=0
 

@@ -769,8 +769,12 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
     };
     const cardOf = (x) => {
       const on = el('input', { type: 'checkbox', checked: x.enabled, disabled: !!x.error && !x.enabled, 'aria-label': x.name, onchange: (e) => save(x.id, { enabled: e.target.checked }, (p) => P(p.enabled ? 'enabledNow' : 'disabledNow', { name: p.name })) });
-      // where it works: automatic (the departments of its kinds), or the ones you tick
+      // where it works: automatic (the existing departments of its kinds), or the ones you tick
       const auto = el('input', { type: 'checkbox', checked: !x.chosen, onchange: (e) => save(x.id, { departments: e.target.checked ? null : x.departments }) });
+      const matching = offices.filter((o) => (x.kinds || []).includes(o.kind || 'dev'));
+      const autoWhere = matching.length
+        ? P('auto', { list: matching.map((o) => o.name || name(o.id)).join(', ') })
+        : P('autoNone', { list: x.departments.map(name).join(', ') || P('nowhere') });
       const picks = offices.map((o) => el('label', { class: 's-check' },
         el('input', { type: 'checkbox', checked: x.departments.includes(o.id), disabled: !x.chosen, onchange: (e) => save(x.id, { departments: e.target.checked ? [...x.departments, o.id] : x.departments.filter((d) => d !== o.id) }) }),
         ` ${o.name}`));
@@ -819,8 +823,8 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
           el('span', { class: 's-tag' }, P('version', { v: x.version })), el('span', { class: 's-tag' }, x.builtin ? P('builtin') : P('yours')), page),
         x.error ? el('p', { class: 'hint bad' }, P('error', { error: x.error })) : null,
         el('h4', {}, P('where')),
-        el('label', { class: 's-check' }, auto, ` ${P('auto', { kinds: x.kinds.map((k) => t(`settings.offices.kinds.${k}`)).join(', ') || '—' })}`),
-        x.chosen ? el('div', { class: 's-checks' }, picks) : el('p', { class: 'hint' }, x.departments.length ? x.departments.map(name).join(', ') : P('nowhere')),
+        el('label', { class: 's-check' }, auto, ` ${autoWhere}`),
+        x.chosen ? [el('div', { class: 's-checks' }, picks), x.departments.length ? null : el('p', { class: 'hint' }, P('nowhere'))] : null,
         x.persona ? [el('h4', {}, P('worker')), el('div', { class: 's-row' }, worker),
           x.running ? el('p', { class: `hint${x.workers.length ? '' : ' bad'}` }, x.workers.length ? P('workerNow', { list: x.workers.map(agentName).join(', ') }) : P('workerNone')) : null,
           x.running && x.workers.length === 1 ? connections(x.workers[0]) : null] : null,
@@ -1206,7 +1210,8 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
     if (!confirm(t('settings.offices.confirmDelete', { name: o.name }))) return;
     const r = await api('DELETE', `/v1/offices/${encodeURIComponent(o.id)}`);
     if (!r.ok) return msg(r.error);
-    msg(t('settings.offices.deleted'), true);
+    const detached = (r.detached || []).map((x) => (x.personas?.length ? `${x.name || x.id} (${x.personas.join(', ')})` : x.name || x.id));
+    msg(t('settings.offices.deleted') + (detached.length ? ` ${t('settings.plugins.detached', { names: detached.join(', ') })}` : ''), true);
     if (st.office?.id === o.id) st.office = null;
     await reloadOffices();
     await loadProjects();

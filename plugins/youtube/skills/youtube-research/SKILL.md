@@ -38,7 +38,8 @@ become a skill, a department's or project's instructions, or the company's stand
    the lesson in a few words, a colon, and one or two sentences on what to do differently. Favour what
    transfers — how to frame an instruction, which constraint prevents a known failure, what to leave out, what
    to check before trusting an output — so they can be pasted into another agent's prompt or a skill. Target:
-   what the brief says (`company` by default). Return fewer rather than padding the list.
+   what the brief says (`company` by default). If the brief says the article is only for reading (nowhere to
+   send its conclusions), leave `proposals` out entirely. Return fewer rather than padding the list.
 4. Do not change any file. Answer with its title, its excerpt and its key conclusions.
 
 ## Skill

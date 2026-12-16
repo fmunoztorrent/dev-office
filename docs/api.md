@@ -620,8 +620,9 @@ ws.addEventListener('message', ({ data }) => {
 
 ## Security
 
-- **Localhost only.** By default it listens on `127.0.0.1`. `--host 0.0.0.0` exposes it on the network and is your responsibility.
+- **Localhost only.** By default it listens on `127.0.0.1`. `--host 0.0.0.0` exposes it on the network, has no built-in authentication and is your responsibility: put it behind your own authenticated proxy or tunnel.
 - **Browsers.** Requests and WebSocket connections with an `Origin` from another site, and `Host` headers that are not local (DNS rebinding), are rejected. So an open web page cannot read what your agent does or inject events. Non-browser clients (curl, hooks, plugins) send no `Origin` and are not affected.
 - **Unix socket.** Created with `0600` permissions inside `~/.dev-team-office/` (`0700`).
+- **Plugins and tools are code.** Plugins, MCP servers, agents and your own tools run with your user's permissions. Only install and configure what you trust.
 - **Terminal.** The terminal interface strips control characters from event texts, so an event cannot inject escape sequences.
 - **Size.** A body can weigh at most 16 MB, because Claude Code's `PostToolUse` includes the tool's full output.

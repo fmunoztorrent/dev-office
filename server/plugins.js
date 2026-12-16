@@ -459,9 +459,27 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
 
   // ---------------------------------------------------------------- on and off
 
+  /** Drops department ids that no longer exist from explicit lists (an older deletion, or an imported database). */
+  #cleanDepartments() {
+    const known = new Set(this.store.listOffices().map((o) => o.id));
+    for (const p of this.found.values()) {
+      const st = this.store.getPlugin(p.id);
+      if (st && Array.isArray(st.departments)) {
+        const next = st.departments.filter((id) => known.has(id));
+        if (next.length !== st.departments.length) this.store.savePlugin(p.id, { departments: next });
+      }
+      for (const x of this.store.listPluginPersonas(p.id)) {
+        if (!Array.isArray(x.departments)) continue;
+        const next = x.departments.filter((id) => known.has(id));
+        if (next.length !== x.departments.length) this.store.savePluginPersona(p.id, x.slug, { departments: next });
+      }
+    }
+  }
+
   /** Finds the plugins and turns on the ones that are on (a built-in one met for the first time: on). */
   async start() {
     await this.discover();
+    this.#cleanDepartments();
     for (const p of this.found.values()) {
       if (p.error) continue;
       const known = !!this.store.getPlugin(p.id);
@@ -497,6 +515,26 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
     if (this.live.has(id)) this.syncSkills(id);
     this.emit('change', id);
     return { ok: true, plugin: this.list().find((x) => x.id === id) };
+  }
+
+  /**
+   * A department was deleted (`raw`: what store.deleteOffice already detached from explicit lists). Returns
+   * every plugin that was associated with it (explicitly or because it worked there automatically), with
+   * its localized name and its personas' names, for the user's notice: [{ id, name, personas }].
+   */
+  officeDeleted(office, raw = []) {
+    const kind = office?.kind || 'dev';
+    const explicit = new Map((Array.isArray(raw) ? raw : []).map((x) => [x.id, x]));
+    const out = [];
+    for (const p of this.found.values()) {
+      const st = this.store.getPlugin(p.id);
+      const exp = explicit.get(p.id);
+      const auto = !!st && st.departments === null && (p.manifest?.departments?.kinds || []).includes(kind);
+      if (!exp && !auto) continue;
+      const personas = (exp?.personas || []).map((slug) => this.persona(p.id, slug)?.look?.name || slug);
+      out.push({ id: p.id, name: localized(p.manifest?.name) || p.id, personas });
+    }
+    return out;
   }
 
   /** Its persona's look over the plugin's own (only the keys a look has; null: back to the plugin's). */

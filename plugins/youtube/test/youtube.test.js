@@ -251,6 +251,36 @@ test('al archivo: un documento por video, con su URL y sus etiquetas; los sin su
   } finally { store.close(); }
 });
 
+test('el listado de videos se cachea 60 minutos y, pasado el TTL, se refresca sólo con los videos nuevos', async () => {
+  const pl = { title: 'IA aplicada', items: ['aaaaaaaaaaa', 'bbbbbbbbbbb'] };
+  const g = fakeGoogle({ videos: VIDEOS, playlists: { [PL]: pl } });
+  let now = 1_000_000;
+  const yt = new YouTube({ fetch: g.fetch, env: { DEV_TEAM_OFFICE_YOUTUBE_KEY: 'k' }, tokenFile: null, now: () => now });
+  const apiCalls = (end) => g.calls.filter((c) => c.url.hostname === 'www.googleapis.com' && (!end || c.url.pathname.endsWith(end))).length;
+  const first = await yt.playlist(PL);
+  assert.deepEqual(first.videos.map((v) => v.id), ['aaaaaaaaaaa', 'bbbbbbbbbbb']);
+  const before = apiCalls();
+  // dentro del TTL: ni una llamada a YouTube, y una copia (nadie ensucia la caché)
+  const cached = await yt.playlist(PL);
+  assert.equal(apiCalls(), before, 'dentro de los 60 minutos no se llama a YouTube');
+  assert.deepEqual(cached.videos.map((v) => v.id), ['aaaaaaaaaaa', 'bbbbbbbbbbb']);
+  cached.videos[0].title = 'cambiado por quien la usa';
+  assert.equal((await yt.playlist(PL)).videos[0].title, 'Prompts que funcionan');
+  // pasado el TTL: metadatos y lista de la playlist, y sólo los detalles del video nuevo
+  now += 60 * 60_000 + 1;
+  pl.items.push('ccccccccccc');
+  const videoCalls = apiCalls('/videos');
+  const fresh = await yt.playlist(PL);
+  assert.deepEqual(fresh.videos.map((v) => v.id), ['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc']);
+  const asked = g.calls.filter((c) => c.url.hostname === 'www.googleapis.com' && c.url.pathname.endsWith('/videos')).slice(videoCalls);
+  assert.equal(asked.length, 1);
+  assert.equal(asked[0].url.searchParams.get('id'), 'ccccccccccc', 'sólo el video nuevo, no los ya conocidos');
+  // un video que sale de la playlist ya no está; si vuelve, se conoce
+  pl.items.splice(0, 1);
+  now += 60 * 60_000 + 1;
+  assert.deepEqual((await yt.playlist(PL)).videos.map((v) => v.id), ['bbbbbbbbbbb', 'ccccccccccc']);
+});
+
 test('el estado de la transcripción de cada video: sí, no (lo único que cuesta), probable y sin revisar', () => {
   assert.equal(transcriptState({ id: 'a', entry: 'k1', captions: false }), 'yes');
   assert.equal(transcriptState({ id: 'a', captions: true }, { a: 1 }), 'no');
@@ -349,6 +379,14 @@ test('pedir un artículo a la investigadora de YouTube de I+D: subtítulos grati
     // the archive's generator sends an article to R&D too
     assert.equal(archive.generate({ kind: 'article', playlist: PL, text: 'IA' }).ok, true);
     assert.equal(runs.at(-1).target, dept.agent.id);
+    // "nowhere": just the article, with no key conclusions to incorporate anywhere
+    const none = await desk.article({ playlist: PL, videos: ['bbbbbbbbbbb'], for: 'none' });
+    assert.ok(none.ok, none.error);
+    assert.equal(none.request.for, 'none');
+    const noneBrief = runs.at(-1).text;
+    assert.match(noneBrief, /sólo para leer, no para incorporar nada al juego/);
+    assert.match(noneBrief, /sin proposals/);
+    assert.doesNotMatch(noneBrief, /conclusiones clave \(proposals\) son para/);
   } finally { store.close(); }
 });
 
@@ -393,6 +431,76 @@ test('por la API: el escritorio de la investigadora, la galería, ocultar una pl
     assert.equal((await call('POST', '/v1/plugins/youtube/api/articles', { playlist: PL, videos: ['aaaaaaaaaaa'] })).status, 409);
     assert.deepEqual((await call('GET', '/v1/plugins/youtube/api/articles')).body.requests, []);
   } finally { await s.close(); }
+});
+
+test('con varios videos: un artículo con todos (uno solo) o un artículo por video; y el modelo y esfuerzo del agente', async () => {
+  const store = openStore(':memory:');
+  const runs = [];
+  const registry = { run: (x) => { runs.push(x); return { ok: true, task: { id: `t${runs.length}` } }; }, agents: () => store.listAgents() };
+  const archive = new Archive({ store, registry });
+  const yt = new YouTube({ fetch: fakeGoogle({ videos: VIDEOS, playlists: { [PL]: { title: 'IA aplicada', items: ['aaaaaaaaaaa', 'bbbbbbbbbbb'] } } }).fetch, env: { DEV_TEAM_OFFICE_YOUTUBE_KEY: 'k' }, tokenFile: null });
+  const { desk } = await deskOf({ store, youtube: yt, archive, registry });
+  try {
+    store.createOffice({ name: 'I+D', kind: 'research' });
+    const dir = tmp();
+    const dept = setupDepartment({ store, archive, office: 'i-d', dir, bin: path.join(dir, 'no-claude') });
+    assert.ok(dept.ok, dept.error);
+    // el modelo y el esfuerzo de su agente viajan al encargo
+    assert.ok(desk.setAgentConfig({ model: 'anthropic/claude-sonnet-5-5', effort: 'high' }).ok);
+    assert.equal(desk.setAgentConfig({ model: 'dos palabras', effort: 'high' }).ok, false);
+    assert.equal(desk.setAgentConfig({ model: '', effort: 'imposible' }).ok, false);
+    assert.deepEqual(desk.department().agent && { model: desk.department().agent.model, effort: desk.department().agent.effort }, { model: 'anthropic/claude-sonnet-5-5', effort: 'high' });
+    // sin perVideo: UN artículo con los dos videos
+    const together = await desk.article({ playlist: PL, videos: ['aaaaaaaaaaa', 'bbbbbbbbbbb'], for: 'none' });
+    assert.ok(together.ok, together.error);
+    assert.equal(together.requests.length, 1);
+    assert.deepEqual(together.request.videos, ['aaaaaaaaaaa', 'bbbbbbbbbbb']);
+    assert.equal(runs.at(-1).model, 'anthropic/claude-sonnet-5-5');
+    assert.equal(runs.at(-1).effort, 'high');
+    // una conclusión que llegue marcada "none" se descarta: el artículo se guarda sin incorporar nada
+    const saved = archive.save({ kind: 'article', title: 'Sólo artículo', body: '# x', tags: ['youtube', playlistTag(PL)], config: { proposals: [{ target: 'none', text: 'Esto no va a ninguna parte' }] } }, { source: 'claude-code' });
+    assert.ok(saved.ok, saved.error);
+    assert.deepEqual(saved.entry.config?.proposals || [], []);
+    // con perVideo: un artículo por video, cada uno con su fuente
+    const each = await desk.article({ playlist: PL, videos: ['aaaaaaaaaaa', 'bbbbbbbbbbb'], perVideo: true, for: 'none' });
+    assert.ok(each.ok, each.error);
+    assert.equal(each.requests.length, 2);
+    assert.deepEqual(each.requests.map((r) => r.videos), [['aaaaaaaaaaa'], ['bbbbbbbbbbb']]);
+    assert.notEqual(each.requests[0].id, each.requests[1].id);
+    assert.match(runs.at(-2).text, /UN artículo con 1 video[\s\S]*Prompts que funcionan/);
+    assert.match(runs.at(-1).text, /UN artículo con 1 video[\s\S]*Agentes y skills/);
+    assert.equal(runs.at(-1).model, 'anthropic/claude-sonnet-5-5');
+    assert.equal(runs.at(-1).effort, 'high');
+    // reintentar un pedido fallido repite el encargo y descarta el anterior; descartar lo quita de la lista
+    const oldId = each.requests[0].id, before = runs.length;
+    const retried = await desk.retryArticle(oldId);
+    assert.ok(retried.ok, retried.error);
+    assert.notEqual(retried.request.id, oldId);
+    assert.equal(runs.length, before + 1);
+    assert.equal(desk.articles().requests.some((r) => r.id === oldId), false);
+    assert.ok(desk.discardArticle(retried.request.id).ok);
+    assert.equal(desk.articles().requests.some((r) => r.id === retried.request.id), false);
+    assert.equal((await desk.retryArticle('yt-nada')).status, 404);
+    assert.equal(desk.discardArticle('yt-nada').status, 404);
+  } finally { store.close(); }
+});
+
+test('el agente configurado se encuentra aunque el plugin no tenga departamento elegido', async () => {
+  const root = tmp();
+  const store = openStore(path.join(root, 'office.db'));
+  const runs = [];
+  const registry = { run: (x) => { runs.push(x); return { ok: true, task: { id: `t${runs.length}` } }; }, agents: () => store.listAgents() };
+  const host = new PluginHost({ store, dataDir: path.join(root, 'plugin-data'), services: { registry } });
+  await host.start();
+  try {
+    assert.equal(host.setDepartments('youtube', []).ok, true);
+    assert.equal(host.setAgent('youtube', 'cli:pi').ok, true);
+    const ctx = host.context('youtube');
+    ytTexts(ctx.t);
+    deskTexts(ctx.t, ctx.tr);
+    const desk = new YoutubeDesk({ ctx, youtube: new YouTube({ env: {}, tokenFile: null }) });
+    assert.ok(desk.department().agent, 'lo encuentra con su carpeta propia, sin piso');
+  } finally { store.close(); }
 });
 
 test('qué artículo es para redes: el preset social, o una plantilla o tu texto que nombra una red', async () => {

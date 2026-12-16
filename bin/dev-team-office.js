@@ -413,6 +413,7 @@ async function cmdOffices() {
     const out = await run('DELETE', `/v1/offices/${encodeURIComponent(id || '')}`, undefined, (s) => s.deleteOffice(id));
     if (!out?.ok) fail(t('cli.couldNot', { error: out?.error || t('cli.noAnswer') }));
     console.log(t('cli.officeRemoved', { id }));
+    if (out.detached?.length) console.log(t('cli.pluginsDetached', { names: out.detached.map((x) => x.name || x.id).join(', ') }));
     return;
   }
   if (sub) fail(t('cli.officesUsage'));

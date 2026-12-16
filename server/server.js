@@ -67,7 +67,7 @@ import { zoneInfo, systemZone } from '../public/clock.js';
 import { insideDir as inside, insideDir, realDir } from './paths.js';
 import { provisionTeam } from '../bin/team.js';
 
-export const VERSION = '0.34.0';
+export const VERSION = '0.35.0';
 export const DEFAULT_PORT = 4317;
 export const DEFAULT_HOST = '127.0.0.1';
 const MAX_BODY = 16 * 1024 * 1024; // PostToolUse carries the tool's full result
@@ -941,8 +941,17 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
           return json(res, out.ok ? 200 : out.status || 400, out);
         }
         if (req.method === 'DELETE') {
+          const old = store.getOffice(id);
           const out = store.deleteOffice(id);
-          if (out.ok) officesChanged();
+          if (out.ok) {
+            const detached = plugins.officeDeleted(old || { id }, out.detached || []);
+            if (detached.length) {
+              out.detached = detached;
+              out.notice = t('settings.plugins.detached', { names: detached.map((x) => x.name).join(', ') });
+              say(out.notice);
+            } else delete out.detached;
+            officesChanged();
+          }
           return json(res, out.ok ? 200 : out.status || 400, out);
         }
       }

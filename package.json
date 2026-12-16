@@ -1,6 +1,6 @@
 {
   "name": "dev-team-office",
-  "version": "0.34.0",
+  "version": "0.35.0",
   "license": "MIT",
   "author": "Fabián Muñoz (https://github.com/fmunoztorrent)",
   "description": "A live pixel-art office for your coding agent (Claude Code, Codex, OpenCode, Pi…): each character of a development team is a kind of work, shown as it is done. Zero dependencies, MCP server included.",
@@ -36,6 +36,7 @@
     "server",
     "tui",
     "public",
+    "!public/_debug",
     "integrations",
     "skills",
     "plugins",

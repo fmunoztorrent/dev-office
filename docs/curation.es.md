@@ -36,12 +36,12 @@ Una propuesta también se salta cuando el archivo ya tiene ese conocimiento.
 - **Por reglas** (sin modelo): un vacío que se repite bastantes veces (`curation.minGaps`, 2 por defecto)
   se vuelve una propuesta de *documento*; una tarea terminada en fallo, una *nota* con lo que salió mal.
 - **Con el modelo** (`curation.useModel`, encendido por defecto): el modelo de inteligencia (⚙ ›
-  Inteligencia) lee las mismas conclusiones y vacíos y propone entradas completas — su título, su cuerpo y
+  Modelos) lee las mismas conclusiones y vacíos y propone entradas completas — su título, su cuerpo y
   a dónde van.
 
 ## Ajustes
 
-`dev-team-office config` (o ⚙ › Loop de conocimiento):
+`dev-team-office config`:
 
 | Clave | Qué es |
 |---|---|
@@ -56,4 +56,4 @@ Una propuesta también se salta cuando el archivo ya tiene ese conocimiento.
 - `suggestions`: una fila por propuesta, con su `fingerprint`, su `status` (`pending`, `approved`,
   `discarded`) y, para una descartada, la huella que evita que se vuelva a pedir.
 
-Ambas van en **⚙ › Copia de seguridad › ⟲ Volver al primer día › actividad**.
+Ambas van en **⚙ › Sistema › Respaldo › ⟲ Empezar de cero › La actividad**.

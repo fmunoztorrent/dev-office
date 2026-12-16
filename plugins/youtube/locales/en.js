@@ -63,18 +63,21 @@ export default {
       "template": "there is no such template",
       "noVideos": "tick at least one of the playlist's videos",
       "accept": "{n} video(s) have no captions ({min} min): accept transcribing them or untick them",
-      "noTranscripts": "none of those videos has a transcript: an article is not asked for without sources"
+      "noTranscripts": "none of those videos has a transcript: an article is not asked for without sources",
+      "request": "there is no such request"
     },
     "brief": {
       "head": "🎬 R&D · YouTube: write ONE article from {n} video(s) of the playlist \"{playlist}\" ({url}). Use the «youtube-research» skill, action «Article».",
       "forCompany": "Its key conclusions (proposals) are for the company's standards: each one { target: \"company\", text }.",
       "forOffice": "Its key conclusions (proposals) are for the instructions of \"{name}\": each one { target: \"{id}\", text }.",
       "forSkill": "Its key conclusions (proposals) are the base of a skill for the agents: write them as rules a skill can carry as they are (target \"company\").",
+      "forNone": "The article is only for reading, not to add anything to the game: do not write key conclusions (leave proposals empty or omit proposals).",
       "direction": "Direction from the author:",
       "sources": "The sources, in order:",
       "transcribe": "No captions, AUTHORIZED to transcribe ({min} min): {title} ({url})",
       "titleOnly": "No transcript (goes in by its title only; do not transcribe it): {title} ({url})",
       "save": "Save it with the dev-team-office MCP tool save_knowledge: kind \"article\", with the tags {tags} besides its topics, excerpt, imagePrompt in English and proposals. Do not change files.",
+      "saveNone": "Save it with the dev-team-office MCP tool save_knowledge: kind \"article\", with the tags {tags} besides its topics, excerpt and imagePrompt in English, no proposals. Do not change files.",
       "skill": "🎬 R&D · YouTube: make a skill from the article \"{title}\" (id {id}): read it with get_knowledge and use the «youtube-research» skill, action «Skill». Save it with save_knowledge (kind \"skill\", with the tag youtube)."
     },
     "log": {
@@ -99,6 +102,12 @@ export default {
       },
       "noDept": "The YouTube researcher has no agent yet: pick one of the ones you have installed. She works in a folder of her own; she needs no department.",
       "pickAgent": "Her agent",
+      "model": "Model",
+      "ownModel": "The agent's model",
+      "effort": "Reasoning effort",
+      "effortOwn": "The agent's own",
+      "agentSave": "Save agent",
+      "agentSaved": "Done: saved its model and effort.",
       "loadingAgents": "Looking for installed agents…",
       "noAgents": "No agents installed",
       "useAgent": "Use this agent",
@@ -125,6 +134,7 @@ export default {
       "none": "No playlists.",
       "videosN": "{n} videos",
       "back": "← Playlists",
+      "close": "Close",
       "states": {
         "yes": "transcript",
         "likely": "captions",
@@ -148,11 +158,18 @@ export default {
       "presetsGroup": "From the gallery",
       "customGroup": "Mine",
       "target": "Its key conclusions go to",
+      "configureLink": "⚙ Configure",
+      "retry": "Retry",
+      "discard": "Discard",
       "targets": {
         "company": "🏛 The company's standards (on top of every directive)",
         "skill": "🧩 A skill for the agents",
-        "office": "📋 The instructions of \"{name}\""
+        "office": "📋 The instructions of \"{name}\"",
+        "none": "🚫 Nowhere (the article only)"
       },
+      "mode": "Articles to write",
+      "modeAll": "One article with all {n} videos",
+      "modeEach": "One article per video ({n} articles)",
       "prompt": "Your direction (optional)",
       "promptPh": "Tone, audience, length, what to look for… \"For product managers, 1,500 words\"",
       "quote": "{n} video(s) without captions: {min} min of audio to transcribe with \"{tool}\".",
@@ -249,6 +266,10 @@ export default {
     }
   },
   "settings": {
+    "agent": "Her agent",
+    "agentHint": "Pick the agent that writes the articles, its model and its reasoning effort. It is saved once and every request uses it.",
+    "agentSave": "Save agent",
+    "agentSaved": "Saved: that is how articles are written now.",
     "hint": "Your YouTube account, so R&D's YouTube researcher reads your playlists (also the private ones) and writes articles from their transcripts: click her, in R&D. The office only reads (youtube.readonly); your access is kept in a file of its own next to the database, never in it.",
     "account": "Your account",
     "connected": "Connected: {channel}",

@@ -119,7 +119,7 @@ export class AgentRegistry extends EventEmitter {
    * in the project's folder; the same one with a model of its own too (an open session keeps its model). `bin`: the
    * picked agent's executable, as the office found it (server/launchers.js).
    */
-  run({ target, entry = 'prompt', text, session, from, profile, title: label, reads, level, agent: pick = null, model: pickModel = null, bin: pickBin = null } = {}) {
+  run({ target, entry = 'prompt', text, session, from, profile, title: label, reads, level, agent: pick = null, model: pickModel = null, effort: pickEffort = null, bin: pickBin = null } = {}) {
     text = String(text ?? '').trim();
     if (!text) return { ok: false, error: tr('err.promptEmpty') };
     const t = this.targets().find((x) => x.id === target);
@@ -129,7 +129,7 @@ export class AgentRegistry extends EventEmitter {
     const own = session === null ? null : t.sessions.find((x) => x.session === session) || (session === undefined ? t.sessions.find((x) => x.live) : null);
     if (session && !own) return { ok: false, error: tr('err.sessionGone') };
     // the agent you picked: its open session there only if it is that agent and no model of yours was asked for
-    const s = pick && (!own || own.agent !== pick || pickModel) ? null : own;
+    const s = (pick && (!own || own.agent !== pick || pickModel)) || (own && pickEffort) ? null : own;
     if (s) this.office?.setAgentRoles(s.session, t.roles); // which subagent of the harness is which character
 
     // .devteam/ pipeline: an open session runs it, inside itself
@@ -145,14 +145,14 @@ export class AgentRegistry extends EventEmitter {
     if (pick && pick !== t.harness) {
       // another agent than the project's: a new session of it in the project's folder (its own command, not the project's)
       if (!t.exists) return { ok: false, error: tr('err.noPath', { path: t.path }) };
-      return this.hub.submit({ text, title, agent: pick, mode: 'launch', cwd: t.path, launch: pickBin ? { bin: pickBin } : undefined, model: pickModel || null, from, meta: { ...meta, picked: pick }, office: t.office, reads, level });
+      return this.hub.submit({ text, title, agent: pick, mode: 'launch', cwd: t.path, launch: pickBin ? { bin: pickBin } : undefined, model: pickModel || null, effort: pickEffort || null, from, meta: { ...meta, picked: pick }, office: t.office, reads, level });
     }
     if (!t.registered) return { ok: false, error: tr('err.sessionGone') };
     if (!t.exists) return { ok: false, error: tr('err.noPath', { path: t.path }) };
     const a = this.#agents().find((x) => x.id === t.id);
     // a new session starts with the profile's model (an open one keeps its own)
     const model = pickModel || profileModel(this.profileFor(profile, t.harness), 'default');
-    return this.hub.submit({ text: inv.text, title, agent: t.harness, mode: 'launch', cwd: t.path, command: inv.command, args: inv.args, launch: { bin: a?.bin, args: a?.args }, model, from, meta, office: t.office, reads, level });
+    return this.hub.submit({ text: inv.text, title, agent: t.harness, mode: 'launch', cwd: t.path, command: inv.command, args: inv.args, launch: { bin: a?.bin, args: a?.args }, model, effort: pickEffort || null, from, meta, office: t.office, reads, level });
   }
 
   /** Forgets what was detected in a folder (what it brings changed: its team, its commands). */

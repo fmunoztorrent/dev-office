@@ -149,6 +149,8 @@ export function setup(ctx) {
     }
     // her desk: her department's agent, the gallery, the playlists and the articles
     if (method === 'GET' && p === '/desk') return ok({ ok: true, ...desk.snapshot(q('office')), redirect: redirect() });
+    // her agent's model and reasoning effort (the agent itself is chosen with PUT /v1/plugins/youtube { agent })
+    if (method === 'PUT' && p === '/agent') { const out = desk.setAgentConfig(await body()); ctx.changed(); return ok(out); }
     if (method === 'GET' && p === '/templates') return ok({ ok: true, ...desk.library() });
     if (method === 'POST' && p === '/templates') return ok(desk.createTemplate(await body()), 201);
     if ((m = p.match(/^\/templates\/([^/]+)$/))) {
@@ -159,6 +161,8 @@ export function setup(ctx) {
     if (method === 'PUT' && (m = p.match(/^\/playlists\/([^/]+)\/hidden$/))) { const b = await body(); return ok(desk.setHidden(decodeURIComponent(m[1]), !!b.hidden)); }
     if (method === 'GET' && p === '/articles') return ok({ ok: true, ...desk.articles() });
     if (method === 'POST' && p === '/articles') return ok(await desk.article(await body()), 202);
+    if (method === 'POST' && (m = p.match(/^\/articles\/([^/]+)\/retry$/))) return ok(await desk.retryArticle(decodeURIComponent(m[1]), await body()), 202);
+    if (method === 'DELETE' && (m = p.match(/^\/articles\/([^/]+)$/))) return ok(desk.discardArticle(decodeURIComponent(m[1])));
     if (method === 'POST' && (m = p.match(/^\/articles\/([^/]+)\/skill$/))) return ok(desk.skillFrom(decodeURIComponent(m[1]), await body()), 202);
     if (method === 'GET' && p === '/playlists') return caught(async () => ok({ ok: true, playlists: await desk.playlists({ hidden: q('hidden') === '1' }) }));
     if (method === 'GET' && p === '/videos') {

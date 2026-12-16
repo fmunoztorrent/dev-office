@@ -42,7 +42,7 @@ A proposal is also skipped when the archive already has that knowledge.
 
 ## Settings
 
-`dev-team-office config` (or ⚙ › Knowledge loop):
+`dev-team-office config`:
 
 | Key | What it is |
 |---|---|
@@ -57,4 +57,4 @@ A proposal is also skipped when the archive already has that knowledge.
 - `suggestions`: one row per proposal, with its `fingerprint`, its `status` (`pending`, `approved`,
   `discarded`) and, for a discarded one, the fingerprint that keeps it from being asked again.
 
-Both are part of **⚙ › System › ⟲ Start over › activity**.
+Both are part of **⚙ › System › Backup › ⟲ Start over › The activity**.

@@ -59,7 +59,9 @@ function makeDialog() {
       el('header', { class: 'brief-head' }, el('span', { class: 'pin', 'aria-hidden': 'true' }), el('h2', { id: 'yt-title' }, '🎬 YouTube'), el('button', { type: 'button', class: 'brief-x', id: 'yt-close', 'aria-label': t('settings.close') }, '✕')),
       el('nav', { id: 'yt-tabs', class: 'tabs ar-tabs', role: 'tablist' }),
       el('section', { id: 'yt-body', class: 'yt-body' }),
-      el('footer', { class: 'brief-foot' }, el('p', { id: 'yt-msg', class: 'b-problem muted', role: 'status', 'aria-live': 'polite' }))));
+      el('footer', { class: 'brief-foot' },
+        el('p', { id: 'yt-msg', class: 'b-problem muted', role: 'status', 'aria-live': 'polite' }),
+        el('button', { type: 'button', class: 'btn ghost', id: 'yt-done' }, T('desk.ui.close')))));
   document.body.append(d);
   return d;
 }
@@ -77,11 +79,11 @@ export function createDesk(ctx) {
   const hhmm = (ts) => ctx.hhmm(ts);
   const dialog = makeDialog();
   const U = (k, v) => T(`desk.ui.${k}`, v);
-  const st = { tab: 'playlists', playlist: null, article: null, desk: null, editing: null, writing: null, writeTimer: null };
+  const st = { tab: 'playlists', playlist: null, article: null, desk: null, editing: null, writings: [], writeData: new Map(), writeTimer: null };
   const say = (text, good = false) => { $('yt-msg').textContent = text || ''; $('yt-msg').classList.toggle('ok', good); };
   $('yt-close').onclick = () => dialog.close();
+  $('yt-done').onclick = () => dialog.close();
   dialog.addEventListener('close', () => { clearInterval(st.writeTimer); st.writeTimer = null; });
-  dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
 
   /** Opens her desk: { tab } one of TABS (the one you were on, by default); `office`: the floor she was clicked on. */
   async function open({ tab, office } = {}) {
@@ -92,7 +94,7 @@ export function createDesk(ctx) {
     $('yt-title').textContent = name ? U('titleOf', { name }) : U('title');
     if (!dialog.open) dialog.showModal();
     await render();
-    if (st.writing) watchWriting();
+    if (st.writings.length) watchWriting();
   }
 
   function tabs() {
@@ -109,7 +111,7 @@ export function createDesk(ctx) {
     const box = $('yt-body');
     box.innerHTML = '';
     add(box, department());
-    if (st.writing && !(st.tab === 'articles' && st.article)) add(box, writingCard);
+    if (st.writings.length && !(st.tab === 'articles' && st.article)) { paintWritings(); add(box, writingBox); }
     if (st.tab === 'playlists') await (st.playlist ? playlist(box) : playlists(box));
     else if (st.tab === 'gallery') await gallery(box);
     else await (st.article ? article(box) : articles(box));
@@ -117,75 +119,152 @@ export function createDesk(ctx) {
 
   // ---------------------------------------------------------------- who writes (her agent)
 
-  // she needs no department: without an agent, you pick one of the agent CLIs installed here (it works in a folder
-  // of her own, made by the office) and she is ready
+  // she needs no department: you pick one of the agent CLIs installed here (it works in a folder of her own,
+  // made by the office) and, to get the best prose, the model and reasoning effort it should use
   function department() {
     const d = st.desk?.department || {};
-    if (d.agent) return el('p', { class: 'fl-dim yt-dept' }, `🎬 ${U('dept', { name: d.agent.name, harness: d.agent.harness })}`);
+    const cfg = d.config || {};
+    const current = d.agent || null;
+    const wrap = el('div', { class: 'yt-dept yt-agent' });
+    if (current) {
+      const model = cfg.model || current.model || '';
+      const effort = cfg.effort || current.effort || '';
+      const bits = [model ? `${U('model')}: ${model}` : '', effort ? `${U('effort')}: ${effort}` : ''].filter(Boolean);
+      add(wrap, el('p', { class: 'fl-dim yt-dept-line' },
+        `🎬 ${U('dept', { name: current.name, harness: current.harness })}${bits.length ? ` · ${bits.join(' · ')}` : ''} `,
+        el('a', { href: '#settings/plugins/youtube', onclick: () => dialog.close() }, U('configureLink'))));
+      return wrap;
+    }
+    add(wrap, el('p', { class: 'b-problem' }, U('noDept')));
     const pick = el('select', { 'aria-label': U('pickAgent') }, el('option', { value: '' }, U('loadingAgents')));
+    const model = el('select', { 'aria-label': U('model') }, el('option', { value: '' }, U('ownModel')));
+    const effort = el('select', { 'aria-label': U('effort') }, el('option', { value: '' }, U('effortOwn')),
+      ['low', 'medium', 'high', 'xhigh', 'max'].map((x) => el('option', { value: x }, x)));
+    effort.value = cfg.effort || '';
     const go = el('button', { type: 'button', class: 'btn', disabled: true }, U('useAgent'));
+    let launchers = [];
+    const fillModels = (keep) => {
+      const me = launchers.find((x) => x.id === pick.value);
+      const list = me?.models || [];
+      const opts = [el('option', { value: '' }, U('ownModel')), ...list.map((x) => el('option', { value: x.id }, x.id))];
+      if (keep && !list.some((x) => x.id === keep)) opts.push(el('option', { value: keep }, keep));
+      model.replaceChildren(...opts);
+      model.value = keep || '';
+    };
     fetch('/v1/launchers').then((r) => r.json()).then((out) => {
-      const list = (out.launchers || []).filter((x) => x.available && x.id !== 'antigravity');
-      pick.replaceChildren(...(list.length ? list.map((x) => el('option', { value: x.id }, x.name || x.id)) : [el('option', { value: '' }, U('noAgents'))]));
-      go.disabled = !list.length;
+      launchers = (out.launchers || []).filter((x) => x.available && x.id !== 'antigravity');
+      pick.replaceChildren(...(launchers.length ? launchers.map((x) => el('option', { value: x.id }, x.name || x.id)) : [el('option', { value: '' }, U('noAgents'))]));
+      if (current?.harness && launchers.some((x) => x.id === current.harness)) pick.value = current.harness;
+      fillModels(cfg.model || current?.model || '');
+      go.disabled = !launchers.length || !pick.value;
     }).catch(() => {});
+    pick.onchange = () => fillModels('');
     go.onclick = async () => {
+      if (!pick.value) return;
       go.disabled = true;
       const out = await fetch('/v1/plugins/youtube', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agent: `cli:${pick.value}` }) }).then((r) => r.json()).catch((e) => ({ ok: false, error: e.message }));
+      if (!out.ok) { go.disabled = false; say(out.error || '?'); return; }
+      const saved = await api('/v1/youtube/agent', { model: model.value, effort: effort.value }, 'PUT');
       go.disabled = false;
-      if (!out.ok) { say(out.error || '?'); return; }
-      say(U('agentSet', { agent: pick.selectedOptions[0]?.textContent || pick.value }), true);
+      if (!saved.ok) { say(saved.error || '?'); return; }
+      say(current ? U('agentSaved') : U('agentSet', { agent: pick.selectedOptions[0]?.textContent || pick.value }), true);
       render();
     };
-    return el('div', { class: 'yt-nodept' }, el('p', { class: 'b-problem' }, U('noDept')), el('div', { class: 'ar-row' }, pick, go));
+    const row = (label, input) => el('label', { class: 'b-field yt-agent-field' }, el('span', {}, label), input);
+    add(wrap, el('div', { class: 'ar-row yt-agent-row' }, row(U('pickAgent'), pick), row(U('model'), model), row(U('effort'), effort), go));
+    return wrap;
   }
 
   // ---------------------------------------------------------------- ✍ the article being written
 
-  // One card, kept across redraws: a loader while her agent writes, then the article (and, for social
-  // media, the image proposal), or what went wrong. Its request is followed every few seconds while the
+  // Cards kept across redraws: a loader per request while her agent writes, then each article (and, for
+  // social media, its image proposal), or what went wrong. They are followed every few seconds while the
   // desk is open (a task's end does not reach the desk by WebSocket).
-  const writingCard = el('section', { class: 'yt-writing', role: 'status', 'aria-live': 'polite' });
+  const writingBox = el('section', { class: 'yt-writings', role: 'status', 'aria-live': 'polite' });
 
-  function startWriting(request) {
-    st.writing = { id: request.id, line: `${request.template ? `${request.template.name} · ` : ''}${U('reqLine', { n: request.videos.length, playlist: request.playlist.title })}` };
-    paintWriting({ status: 'working' });
+  function startWriting(requests) {
+    for (const request of requests) {
+      if (st.writings.some((x) => x.id === request.id)) continue;
+      st.writings.push({ id: request.id, line: `${request.template ? `${request.template.name} · ` : ''}${U('reqLine', { n: request.videos.length, playlist: request.playlist.title })}` });
+      st.writeData.set(request.id, { r: { status: 'working' }, a: null });
+    }
+    paintWritings();
     watchWriting();
   }
 
   function watchWriting() {
     clearInterval(st.writeTimer);
     const tick = async () => {
-      if (!st.writing || !dialog.open) { clearInterval(st.writeTimer); return; }
+      if (!st.writings.length || !dialog.open) { clearInterval(st.writeTimer); st.writeTimer = null; return; }
       const out = await api('/v1/youtube/articles');
-      if (!out.ok || !st.writing) return;
-      const r = out.requests.find((x) => x.id === st.writing.id);
-      const a = r?.article ? out.articles.find((x) => x.id === r.article.id) : null;
-      paintWriting(r || { status: 'unknown' }, a);
-      if (r && r.status !== 'working') { clearInterval(st.writeTimer); st.writeTimer = null; }
+      if (!out.ok || !st.writings.length) return;
+      let working = 0;
+      for (const w of st.writings) {
+        const r = out.requests.find((x) => x.id === w.id);
+        const a = r?.article ? out.articles.find((x) => x.id === r.article.id) : null;
+        st.writeData.set(w.id, { r: r || { status: 'unknown' }, a });
+        if (r && r.status === 'working') working++;
+      }
+      paintWritings();
+      if (!working) { clearInterval(st.writeTimer); st.writeTimer = null; }
     };
     st.writeTimer = setInterval(tick, 4000);
     tick();
   }
 
-  function paintWriting(r, a = null) {
+  function dropWriting(id) {
+    st.writings = st.writings.filter((x) => x.id !== id);
+    st.writeData.delete(id);
+    paintWritings();
+    if (!st.writings.length) { clearInterval(st.writeTimer); st.writeTimer = null; writingBox.remove(); }
+  }
+
+  async function retryRequest(id) {
+    const res = await api(`/v1/youtube/articles/${encodeURIComponent(id)}/retry`, { office: st.desk?.department?.office?.id || undefined }, 'POST');
+    if (!res.ok) { say(res.error || '?'); return null; }
+    return res;
+  }
+
+  async function discardRequest(id) {
+    const res = await api(`/v1/youtube/articles/${encodeURIComponent(id)}`, undefined, 'DELETE');
+    if (!res.ok) { say(res.error || '?'); return false; }
+    return true;
+  }
+
+  function paintWritings() {
     const name = getExpert()?.look?.name || st.desk?.department?.office?.name || '';
-    const close = el('button', { type: 'button', class: 'yt-x', 'aria-label': t('settings.close') || '✕', onclick: () => { st.writing = null; clearInterval(st.writeTimer); writingCard.remove(); } }, '✕');
-    writingCard.className = `yt-writing ${r.status}`;
-    writingCard.innerHTML = '';
-    if (r.status === 'working' || r.status === 'unknown') {
-      add(writingCard, el('div', { class: 'yt-loader', 'aria-hidden': 'true' }, el('i'), el('i'), el('i')),
-        el('div', {}, el('b', {}, U('writing', { name })), el('p', { class: 'fl-dim' }, st.writing?.line || ''), el('p', { class: 'fl-dim' }, U('writingHint'))));
-      return;
+    writingBox.innerHTML = '';
+    for (const w of st.writings) {
+      const { r, a } = st.writeData.get(w.id) || { r: { status: 'working' }, a: null };
+      const card = el('section', { class: `yt-writing ${r.status || 'working'}` });
+      const close = el('button', { type: 'button', class: 'yt-x', 'aria-label': t('settings.close') || '✕', onclick: () => dropWriting(w.id) }, '✕');
+      if (r.status === 'working' || !r.status) {
+        add(card, el('div', { class: 'yt-loader', 'aria-hidden': 'true' }, el('i'), el('i'), el('i')),
+          el('div', {}, el('b', {}, U('writing', { name })), el('p', { class: 'fl-dim' }, w.line || ''), el('p', { class: 'fl-dim' }, U('writingHint'))));
+      } else if (r.status === 'done' && r.article) {
+        add(card, el('div', { class: 'yt-grow' },
+          el('b', {}, U('writingDone', { title: r.article.title })),
+          el('div', { class: 'ar-row' }, el('button', { type: 'button', class: 'btn', onclick: () => { st.tab = 'articles'; st.article = r.article.id; st.writings = []; st.writeData.clear(); clearInterval(st.writeTimer); st.writeTimer = null; render(); } }, U('openArticle'))),
+          nextBox(r.article.id)), close);
+      } else {
+        const retry = el('button', { type: 'button', class: 'yt-x', title: U('retry'), 'aria-label': U('retry'), onclick: async () => {
+          retry.disabled = true;
+          const res = await retryRequest(w.id);
+          retry.disabled = false;
+          if (!res) return;
+          dropWriting(w.id);
+          startWriting(res.requests || [res.request]);
+          $('yt-body').querySelector('.yt-dept')?.after(writingBox);
+        } }, '↻');
+        const discard = el('button', { type: 'button', class: 'yt-x', title: U('discard'), 'aria-label': U('discard'), onclick: async () => {
+          if (!(await discardRequest(w.id))) return;
+          dropWriting(w.id);
+        } }, '✕');
+        add(card, el('p', { class: 'b-problem yt-grow' }, r.status === 'answered' ? U('writingAnswered') : U('writingFailed', { error: r.error || U(`status.${r.status}`) })),
+          el('div', { class: 'yt-acts' }, retry, discard));
+      }
+      writingBox.append(card);
     }
-    if (r.status === 'done' && r.article) {
-      add(writingCard, el('div', { class: 'yt-grow' },
-        el('b', {}, U('writingDone', { title: r.article.title })),
-        el('div', { class: 'ar-row' }, el('button', { type: 'button', class: 'btn', onclick: () => { st.tab = 'articles'; st.article = r.article.id; st.writing = null; render(); } }, U('openArticle'))),
-        nextBox(r.article.id)), close);
-      return;
-    }
-    add(writingCard, el('p', { class: 'b-problem yt-grow' }, r.status === 'answered' ? U('writingAnswered') : U('writingFailed', { error: r.error || U(`status.${r.status}`) })), close);
   }
 
   /**
@@ -271,17 +350,19 @@ export function createDesk(ctx) {
       el('h3', {}, el('a', { href: out.playlist.url, target: '_blank', rel: 'noopener' }, out.playlist.title)),
       el('div', { class: 'ar-row yt-tools' }, el('span', { class: 'fl-dim yt-summary' }, U('summary', { yes: count('yes'), likely: count('likely'), unknown: count('unknown'), no: count('no') })), order),
     );
-    // the selection: every video ticked at first
+    // the selection: nothing ticked at first
     const checks = new Map();
     const reader = el('div', { class: 'yt-reader', hidden: true });
-    const all = el('input', { type: 'checkbox', checked: true, 'aria-label': U('all') });
+    const all = el('input', { type: 'checkbox', checked: false, 'aria-label': U('all') });
     const rows = videos.map((v) => {
-      const c = el('input', { type: 'checkbox', checked: true, onchange: () => update() });
+      const c = el('input', { type: 'checkbox', checked: false, onchange: () => update() });
       checks.set(v.id, c);
       const badge = el('span', { class: `yt-state ${v.state}`, title: U(`stateHint.${v.state}`) }, `${STATE_ICON[v.state]} ${U(`states.${v.state}`)}`);
       // a transcript that is there can be read (it never fetches anything: reading must not cost)
       const state = v.state === 'yes' ? el('button', { type: 'button', class: 'yt-state-btn', onclick: () => transcript(v, reader) }, badge) : badge;
-      return el('tr', {}, el('td', {}, c), el('td', {}, el('a', { href: v.url, target: '_blank', rel: 'noopener' }, v.title)),
+      // clicking a video title selects it for the article (never leaves for YouTube)
+      const pick = el('button', { type: 'button', class: 'yt-pick', onclick: () => { c.checked = !c.checked; update(); } }, v.title);
+      return el('tr', {}, el('td', {}, c), el('td', {}, pick),
         el('td', { class: 'fl-dim' }, (v.addedAt || v.publishedAt || '').slice(0, 10)), el('td', { class: 'fl-dim' }, v.duration || ''), el('td', {}, state));
     });
     all.onchange = () => { for (const c of checks.values()) c.checked = all.checked; update(); };
@@ -298,15 +379,24 @@ export function createDesk(ctx) {
     const offices = getOffices();
     const target = el('select', { 'aria-label': U('target') },
       el('option', { value: 'company' }, U('targets.company')), el('option', { value: 'skill' }, U('targets.skill')),
-      offices.map((o) => el('option', { value: o.id }, U('targets.office', { name: o.name }))));
+      offices.map((o) => el('option', { value: o.id }, U('targets.office', { name: o.name }))),
+      el('option', { value: 'none' }, U('targets.none')));
     const prompt = el('textarea', { rows: '2', maxlength: '2000', placeholder: U('promptPh') });
+    const mode = el('select', { 'aria-label': U('mode') }, el('option', { value: 'all' }, U('modeAll', { n: 1 })), el('option', { value: 'each' }, U('modeEach', { n: 1 })));
     const quoteBox = el('div', { class: 'yt-quote', hidden: true });
     const accept = el('input', { type: 'checkbox' });
     const go = el('button', { type: 'button', class: 'btn' });
+    const row = (label, input) => el('label', { class: 'b-field' }, el('span', {}, label), input);
+    const modeRow = row(U('mode'), mode);
     let lastQuote = '';
     const chosen = () => videos.filter((v) => checks.get(v.id)?.checked);
     function update() {
       const sel = chosen();
+      all.checked = videos.length > 0 && sel.length === videos.length;
+      all.indeterminate = sel.length > 0 && sel.length < videos.length;
+      mode.options[0].textContent = U('modeAll', { n: sel.length });
+      mode.options[1].textContent = U('modeEach', { n: sel.length });
+      modeRow.hidden = sel.length < 2;
       go.textContent = U('generate', { n: sel.length });
       go.disabled = !sel.length || !st.desk?.department?.agent;
       // the quote: the videos known to have no captions; any change to it unticks the consent
@@ -337,18 +427,17 @@ export function createDesk(ctx) {
       go.disabled = true;
       go.classList.add('busy');
       go.textContent = U('sending');
-      const res = await api('/v1/youtube/articles', { office: st.desk?.department?.office?.id || undefined, playlist: out.playlist.url, videos: sel.map((v) => v.id), template: tpl.value || undefined, prompt: prompt.value.trim() || undefined, for: target.value, transcribe: accept.checked });
+      const res = await api('/v1/youtube/articles', { office: st.desk?.department?.office?.id || undefined, playlist: out.playlist.url, videos: sel.map((v) => v.id), template: tpl.value || undefined, prompt: prompt.value.trim() || undefined, for: target.value, transcribe: accept.checked, ...(sel.length > 1 && mode.value === 'each' ? { perVideo: true } : {}) });
       go.classList.remove('busy');
       update();
       if (!res.ok) { say(res.error || '?'); if (res.quote) update(); return; }
       say(U('asked', { name: st.desk?.department?.agent?.name || '' }), true);
       prompt.value = '';
-      startWriting(res.request);
-      $('yt-body').querySelector('.yt-dept')?.after(writingCard);
-      writingCard.scrollIntoView({ block: 'nearest' });
+      startWriting(res.requests || [res.request]);
+      $('yt-body').querySelector('.yt-dept')?.after(writingBox);
+      writingBox.scrollIntoView({ block: 'nearest' });
     };
-    const row = (label, input) => el('label', { class: 'b-field' }, el('span', {}, label), input);
-    add(box, el('div', { class: 'ar-form yt-ask' }, row(U('template'), tpl), tplHint, row(U('target'), target),
+    add(box, el('div', { class: 'ar-form yt-ask' }, row(U('template'), tpl), tplHint, row(U('target'), target), modeRow,
       el('label', { class: 'note' }, el('span', {}, U('prompt')), prompt), quoteBox, el('div', { class: 'ar-row' }, go)));
     update();
   }
@@ -415,10 +504,25 @@ export function createDesk(ctx) {
     if (!out.ok) { say(out.error || '?'); return; }
     add(box, el('h3', {}, U('requests')));
     add(box, out.requests.length
-      ? el('ul', { class: 'yt-list' }, out.requests.slice(0, 12).map((r) => el('li', { class: `yt-req ${r.status}` },
-        el('span', {}, `${r.template ? `${r.template.name} · ` : ''}${U('reqLine', { n: r.videos.length, playlist: r.playlist.title })}`),
-        el('span', { class: 'fl-dim' }, hhmm(r.at)),
-        r.article ? el('button', { type: 'button', class: 'btn ghost', onclick: () => { st.article = r.article.id; render(); } }, `📰 ${U('status.done')}`) : el('span', { class: `yt-status ${r.status}`, title: r.error || '' }, r.status === 'working' ? el('span', { class: 'yt-loader small', 'aria-hidden': 'true' }, el('i'), el('i'), el('i')) : null, U(`status.${r.status}`)))))
+      ? el('ul', { class: 'yt-list' }, out.requests.slice(0, 12).map((r) => {
+        const failed = ['failed', 'cancelled', 'answered', 'unknown'].includes(r.status);
+        const retry = failed ? el('button', { type: 'button', class: 'btn ghost yt-icon', title: U('retry'), 'aria-label': U('retry'), onclick: async () => {
+          retry.disabled = true;
+          const res = await retryRequest(r.id);
+          retry.disabled = false;
+          if (!res) return;
+          startWriting(res.requests || [res.request]);
+          render();
+        } }, '↻') : null;
+        const discard = failed ? el('button', { type: 'button', class: 'btn ghost yt-icon', title: U('discard'), 'aria-label': U('discard'), onclick: async () => {
+          if (await discardRequest(r.id)) render();
+        } }, '✕') : null;
+        return el('li', { class: `yt-req ${r.status}` },
+          el('span', {}, `${r.template ? `${r.template.name} · ` : ''}${U('reqLine', { n: r.videos.length, playlist: r.playlist.title })}`),
+          el('span', { class: 'fl-dim' }, hhmm(r.at)),
+          r.article ? el('button', { type: 'button', class: 'btn ghost', onclick: () => { st.article = r.article.id; render(); } }, `📰 ${U('status.done')}`) : el('span', { class: `yt-status ${r.status}`, title: r.error || '' }, r.status === 'working' ? el('span', { class: 'yt-loader small', 'aria-hidden': 'true' }, el('i'), el('i'), el('i')) : null, U(`status.${r.status}`)),
+          retry && discard ? el('span', { class: 'yt-req-acts' }, retry, discard) : null);
+      }))
       : el('p', { class: 'fl-dim' }, U('noRequests')));
     add(box, el('h3', {}, U('list')));
     add(box, out.articles.length
@@ -452,7 +556,7 @@ export function createDesk(ctx) {
     };
     const skill = el('button', { type: 'button', class: 'btn ghost', disabled: !st.desk?.department?.agent }, U('skill'));
     skill.onclick = async () => { skill.disabled = true; const r = await api(`/v1/youtube/articles/${encodeURIComponent(e.id)}/skill`, { office: st.desk?.department?.office?.id || undefined }); say(r.ok ? U('skillAsked') : r.error || '?', !!r.ok); };
-    const where = (p) => (p.target === 'company' ? U('targets.company') : p.target === 'office' ? U('targets.office', { name: getOffices().find((o) => o.id === p.ref)?.name || p.ref }) : p.ref);
+    const where = (p) => (p.target === 'company' ? U('targets.company') : p.target === 'office' ? U('targets.office', { name: getOffices().find((o) => o.id === p.ref)?.name || p.ref }) : p.target === 'none' ? U('targets.none') : p.ref);
     const body = el('div', { class: 'md yt-md' });
     body.innerHTML = renderMarkdown(e.body || '');
     add(box, 
@@ -487,7 +591,7 @@ export function createDesk(ctx) {
     /** Her desk changed (over WebSocket): it redraws if it is open and you are not writing in it. */
     refresh() {
       if (!dialog.open) return;
-      if (st.writing) watchWriting();
+      if (st.writings.length) watchWriting();
       if (!st.editing && !(st.tab === 'playlists' && st.playlist)) render();
     },
     isOpen: () => dialog.open,

@@ -70,7 +70,6 @@ Other ways:
 
 The installer accepts these variables:
 
-- `DEV_TEAM_OFFICE_HOME`: where the office lives.
 - `DEV_TEAM_OFFICE_BIN_DIR`: where the command goes.
 - `DEV_TEAM_OFFICE_REF`: which tag or branch to install. The default is the latest version (the highest version tag, or `main` when its version is newer: a release whose tag is not there yet); `main` is the newest code: `curl -fsSL … | DEV_TEAM_OFFICE_REF=main sh`.
 - `DEV_TEAM_OFFICE_NO_SETUP=1`: only install, without connecting the agents.

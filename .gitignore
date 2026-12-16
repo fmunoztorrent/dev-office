@@ -12,3 +12,12 @@ dist/
 client_secret_*.json
 google-client.json
 youtube.json
+# Local secrets and credential files: never versioned
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.sqlite
+*.db

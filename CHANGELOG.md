@@ -2,7 +2,7 @@
 
 All notable changes to Dev Team Office. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/) (while it is `0.x`, a minor version may change behavior).
 
-## [Unreleased]
+## [0.35.0] - 2026-12-16
 
 ### Added
 
@@ -11,6 +11,7 @@ All notable changes to Dev Team Office. The format follows [Keep a Changelog](ht
 - **The map room: your orders, the company's directives and the archive, in every office.** There is no executive floor any more: the archive's room (top right) is now the **map room** (*MAP ROOM*), and a click on it or `m` opens it with tabs: 🏛 Orders (your order as the CEO, routed by the planning, with the tour to the offices that took it), 📜 Directives (the company's standards, to read), 📚 Archive, 🗺 Map (the architecture) and 🗣 the company's daily. The last tab you used comes back first. The door's panel lists only the departments, and the setting `view.floor` is gone (an old one is ignored). A directive's brief now says *Company directive* («Directiva de la empresa»).
 - **Pick who runs a brief: the installed agent and its model.** The whiteboard's **New brief** has *Run by* (each project's own agent by default, or Claude Code, Pi, OpenCode, Codex if installed) and *Model* (the models that agent takes). The brief goes to that agent in the project's folder (a new session of it, unless one of that agent is open there), and in a brief that reaches several repositories every part does. The direct prompt (⌨) got the same model selector. `POST /v1/briefs` takes `agent` and `model` (`409` for an agent that is not installed, `400` for a model it does not take).
 - **A product owner per product (a plugin).** Each of your products (your website, an app, a chatbot…) is a folder, its agent (Pi by default) and its own PO at her desk in Development: click her and write what it needs; it goes straight to that product's agent, as you wrote it, without the manager's review. Martina, the head of product, lists them and adds new ones (registered as a project, nothing written in its folder). Agents have `list_products` and `product_prompt` (MCP). The plugin SDK gained `ctx.agents.list()`, `ctx.agents.register()`, `ctx.addPersona()` and `ctx.removePersona()`.
+- **The YouTube researcher's desk: pick videos, per-video articles and retry failed requests.** Nothing is selected when a playlist opens and clicking a video's title selects it (instead of opening YouTube); *All* stays in sync. A playlist's videos are cached for 60 minutes and refreshed differentially (metadata and items, asking YouTube only for unknown ids). With several videos you pick one article or one per video; the destination can be *nowhere* (only the article, no conclusions to incorporate); a failed, cancelled or answered request can be **retry** (same playlist, videos, template, prompt, destination and transcription; old request discarded) or **discard**. Her agent is set up once in ⚙ › Plugins › YouTube with its model and reasoning effort (`low`, `medium`, `high`, `xhigh`, `max`), and its launches receive them (`PUT /v1/plugins/youtube/api/agent`, `POST .../articles/<id>/retry`, `DELETE .../articles/<id>`).
 - **A persona's works as a gallery.** Under a plugin's persona (the designer, the community manager…), what she made is a grid of tiles: the image itself, or the first lines of a text, with a dot for how it is going. A click opens all of it, and *← The whole gallery* takes you back: the dialog is no longer a long list of full cards.
 - **The café moved down** a strip of office floor away from the map room, behind its own glass; and the dock's **Prompt** button (⌨) now says so, gold, next to its icon.
 
@@ -71,6 +72,11 @@ All notable changes to Dev Team Office. The format follows [Keep a Changelog](ht
 - **The game's dialogs have one height for their buttons and fields**, rows that wrap instead of squeezing, and «Show all» looks like the other buttons.
 - **An agent's question reaches the game whole.** The banner shows the question and its options («te pregunta: … — opciones: A · B»), and Claude Code's notice while it asks («needs your permission to use AskUserQuestion») no longer replaces it.
 - **A database another branch or version migrated no longer crashes the office on its first use.** The migration counter only counts, so a database whose migration N was a different one could say it was up to date and still lack a table (`no such table` on the first WebSocket). Now the office checks, when it opens the database, that it has every table and column the code needs, and if not it refuses with a message that says what is missing and what to do. The `spend` migration can also run again over a database that already has it.
+
+- **A stale Pi provider login no longer breaks an agent launched by the office:** the office (and the Pi extension that starts it) strips the launching Pi session's id, provider/model markers and provider API key when Pi has its own login, so `opencode-go` no longer fails with 401 *This API key has expired* after signing in again.
+- **A plugin is only associated with departments that exist:** deleting a department detaches it from every plugin and persona and tells you which ones were detached; automatic mode names the existing departments of its kinds (or where the plugin actually works), a plugin with no matching department works on the first floor, and the destination *nowhere* is accepted without asking for a department.
+- **Installation from npx and npm is complete:** `setup` from an `_npx`/temporary copy now copies `plugins/` and `plugin-sdk/` (the launcher failed with `Cannot find module .../plugin-sdk/index.js`), the npm package excludes local `public/_debug` files, and the unsupported `DEV_TEAM_OFFICE_HOME` option is gone from the installer and docs.
+- **Security hardening:** Claude Code's temporary permission settings now live in a random private folder (`0700`, files `0600`, cleaned on exit) instead of a predictable `/tmp` path; `.gitignore` also ignores `.env*`, keys, certificates and SQLite databases; `SECURITY`, `docs/settings`, `docs/api`, `docs/plugins` and the other guides were brought up to date in both languages.
 
 ## [0.34.0] - 2026-12-13
 
@@ -652,7 +658,9 @@ First release meant to be installed from the internet.
 - The office as a frontend: agents run the pipelines in their own sessions.
 - Pipelines from the whiteboard, ⚙ Settings and the characters' appearance.
 
-[Unreleased]: https://github.com/fmunoztorrent/dev-office/compare/v0.33.0...HEAD
+[Unreleased]: https://github.com/fmunoztorrent/dev-office/compare/v0.35.0...HEAD
+[0.35.0]: https://github.com/fmunoztorrent/dev-office/compare/v0.34.0...v0.35.0
+[0.34.0]: https://github.com/fmunoztorrent/dev-office/compare/v0.33.0...v0.34.0
 [0.33.0]: https://github.com/fmunoztorrent/dev-office/compare/v0.32.0...v0.33.0
 [0.32.0]: https://github.com/fmunoztorrent/dev-office/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/fmunoztorrent/dev-office/compare/v0.30.0...v0.31.0
