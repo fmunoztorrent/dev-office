@@ -1,13 +1,13 @@
 // The renderer SDK's interfaces (public/sdk/index.js): what the game hands a renderer (the host and, every
 // frame, the scene) and what a renderer gives back (its drawing, what is at a point, where the world lands
-// on its canvas). The scene and the world are the contract's version 1 (SCENE_VERSION); a field is added
+// on its canvas). The scene and the world are the contract's version 2 (SCENE_VERSION); a field is added
 // without changing it, one that changes meaning bumps it. test/sdk.test.js checks these fields against
 // what buildScene really produces, so this file never drifts from the game.
 
 // ---------------------------------------------------------------- the world (it does not move)
 
 /** A rectangle of floor, in world units (x left → right, y back wall → front). */
-export interface Room { id: 'office' | 'cafe' | 'dining' | 'hall' | 'bathroom'; x0: number; x1: number; y0: number; y1: number }
+export interface Room { id: 'office' | 'archive' | 'cafe'; x0: number; x1: number; y0: number; y1: number }
 
 /** A door: in a wall along y (`x`, from y0 to y1), along x (`y`, from x0 to x1) or on the back wall (`wall: 'back'`). */
 export interface Door { id: string; between: [string, string]; x?: number; y?: number; x0?: number; x1?: number; y0?: number; y1?: number; wall?: 'back' }
@@ -16,13 +16,13 @@ export interface Door { id: string; between: [string, string]; x?: number; y?: n
 export interface WindowPane { id: string; wall: 'back'; x0: number; x1: number; top: number; bottom: number }
 
 /** What clicking a prop does (see actionOf). */
-export type PropAction = 'select' | 'board' | 'services' | 'lift' | 'rug';
+export type PropAction = 'select' | 'board' | 'services' | 'lift' | 'rug' | 'archive' | 'sources';
 
 /** A piece of furniture: the middle of its footprint on the floor (x, y), its footprint (w × d) and its height (h). */
 export interface Prop {
   id: string;
   kind: 'desk' | 'hotdesk' | 'whiteboard' | 'clock' | 'alarm' | 'sign' | 'tv' | 'sofa' | 'rack' | 'extinguisher' | 'table' | 'rug'
-    | 'plant' | 'counter' | 'fridge' | 'espresso' | 'planter' | 'stall' | 'sink' | 'cooler' | 'elevator';
+    | 'plant' | 'counter' | 'fridge' | 'espresso' | 'planter' | 'door' | 'room' | 'shelf' | 'cabinet' | 'switch';
   x: number; y: number; w: number; d: number; h: number;
   /** What clicking it does; none: it is only furniture. */
   action?: PropAction;
@@ -30,14 +30,16 @@ export interface Prop {
   owner?: string;
   /** What is on a desk (`prop` of the character's card). */
   prop?: string | null;
-  /** A hot desk's or a stall's number. */
+  /** A hot desk's number. */
   index?: number;
+  /** The switch's ports (one cable per data source: scene.sources). */
+  ports?: number;
   /** On a wall (the clock, the sign), from height `top` in the front view's pixels; on the ceiling (the alarm). */
   wall?: 'back'; top?: number; ceiling?: boolean;
   /** The whiteboard's writable part: in the front view's pixels (`face`) and in the world (`surface`: the plane y, heights z0..z1). */
   face?: { x: number; y: number; w: number; h: number };
   surface?: { x0: number; x1: number; y: number; z0: number; z1: number };
-  /** The TV's screen; the sofa's and the dining table's seats; a table's shape; the sink's mirror. */
+  /** The TV's screen; the sofa's and the café table's seats; a table's shape. */
   screen?: { w: number; h: number };
   seats?: Array<{ x: number; y: number; row?: string }>;
   shape?: 'oval' | 'round';
@@ -47,14 +49,14 @@ export interface Prop {
 export interface World {
   /** `perMeter` world units make a meter; the walls' and a person's height. */
   units: { perMeter: number; wallHeight: number; personHeight: number };
-  /** The floor plane: from the bathroom (x0 < 0) to the dining room (x1), from the back wall (y0) to the front (y1). */
+  /** The floor plane: from the office's wing (x0 < 0) to the café (x1), from the back wall (y0) to the front (y1). */
   bounds: { x0: number; x1: number; y0: number; y1: number };
   rooms: Room[];
   doors: Door[];
   windows: WindowPane[];
   props: Prop[];
-  /** Where people go: the whiteboard, the coffee, the meeting table, next to the sofa, the elevator. */
-  spots: Record<'board' | 'coffee' | 'table' | 'sofa' | 'elevator', { x: number; y: number }>;
+  /** Where people go: the whiteboard, the coffee, the meeting table, next to the sofa, the office's door. */
+  spots: Record<'board' | 'coffee' | 'table' | 'sofa' | 'entrance', { x: number; y: number }>;
 }
 
 // ---------------------------------------------------------------- the scene (one frame)
@@ -86,11 +88,12 @@ export interface Actor {
   text: string;
   /** The last time they did real work (scene.t's clock). */
   taskAt: number;
-  jumpUntil: number; shakeUntil: number; dance: boolean; handUp: boolean;
+  jumpUntil: number; shakeUntil: number; handUp: boolean;
   /** true: a card; 'ext': the extinguisher. */
   carry: boolean | 'ext';
   food: string | null;
-  diningSeat: { x: number; y: number; row?: string } | null;
+  /** Their seat at the café's long table, at lunch. */
+  cafeSeat: { x: number; y: number; row?: string } | null;
   /** What they say, what their agent is doing and that badge if it is current (🎓 pci-dss, ✏️ cart.js). */
   bubble: { text: string; until: number; [k: string]: unknown } | null;
   tag: { text: string; until: number } | null;
@@ -113,15 +116,15 @@ export type Target = { person: string } | { prop: string };
 /** What the game does with a target (actionOf). */
 export type Action =
   | { type: 'select'; person: string }
-  | { type: 'board' } | { type: 'services' } | { type: 'lift' } | { type: 'rug' };
+  | { type: 'board' } | { type: 'services' } | { type: 'lift' } | { type: 'rug' } | { type: 'archive' } | { type: 'sources' };
 
 export interface Scene {
   /** The contract's version (SCENE_VERSION). */
   v: number;
   /** The simulation's clock (ms): the time base of every `until`. */
   t: number;
-  /** The floor being watched: 'office' is this scene; 'exec' and 'archive' are drawn by the game's own canvas. */
-  floor: 'office' | 'exec' | 'archive';
+  /** The floor being watched: 'office' is this scene; 'exec' is drawn by the game's own canvas. */
+  floor: 'office';
   world: World;
   /** The office's date and time, in its time zone (Date-like). */
   date: Date;
@@ -143,15 +146,16 @@ export interface Scene {
   extinguisher: 'floor' | 'carried';
   /** How hot the rack runs (0–1.3). */
   heat: number;
-  bath: { stalls: Array<string | null>; doorAt: number[] };
-  /** When the elevator's doors last opened and the floor it shows. */
-  elevator: { doorAt: number; floor: number | string };
+  /** When the office's door last opened (someone came in or left). */
+  entrance: { doorAt: number };
   particles: Array<{ x: number; y: number; kind: string; color?: string; vx?: number; vy?: number; life?: number; [k: string]: unknown }>;
   lunch: boolean;
   /** The latest thing that happened, in words (the TV's ticker). */
   news: string;
   /** The services the agents left running (the rack's lights). */
   services: Array<{ id: string; status: string; name: string }>;
+  /** The switch's cables (the data sources): plugged or hanging, whether its last read went well and until when its LED blinks. */
+  sources: Array<{ id: string; name: string; kind: string; plugged: boolean; ok: boolean; blinkUntil: number; waiting: number }>;
   /** The viewer's: who is selected, who is under the pointer (or whose desk) and what is (if clicking it does something). */
   selected: string | null;
   hover: string | null;

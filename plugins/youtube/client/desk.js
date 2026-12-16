@@ -115,22 +115,29 @@ export function createDesk(ctx) {
     else await (st.article ? article(box) : articles(box));
   }
 
-  // ---------------------------------------------------------------- R&D (its agent writes)
+  // ---------------------------------------------------------------- who writes (her agent)
 
+  // she needs no department: without an agent, you pick one of the agent CLIs installed here (it works in a folder
+  // of her own, made by the office) and she is ready
   function department() {
     const d = st.desk?.department || {};
-    if (d.agent) return el('p', { class: 'fl-dim yt-dept' }, `🎬 ${U('dept', { name: d.office?.name || d.agent.name, harness: d.agent.harness })}`);
-    const harness = el('select', { 'aria-label': t('settings.offices.kindAgent') }, ['claude-code', 'codex', 'opencode', 'pi'].map((h) => el('option', { value: h }, h)));
-    const go = el('button', { type: 'button', class: 'btn' }, U('createDept'));
+    if (d.agent) return el('p', { class: 'fl-dim yt-dept' }, `🎬 ${U('dept', { name: d.agent.name, harness: d.agent.harness })}`);
+    const pick = el('select', { 'aria-label': U('pickAgent') }, el('option', { value: '' }, U('loadingAgents')));
+    const go = el('button', { type: 'button', class: 'btn', disabled: true }, U('useAgent'));
+    fetch('/v1/launchers').then((r) => r.json()).then((out) => {
+      const list = (out.launchers || []).filter((x) => x.available && x.id !== 'antigravity');
+      pick.replaceChildren(...(list.length ? list.map((x) => el('option', { value: x.id }, x.name || x.id)) : [el('option', { value: '' }, U('noAgents'))]));
+      go.disabled = !list.length;
+    }).catch(() => {});
     go.onclick = async () => {
       go.disabled = true;
-      const out = await api('/v1/offices', { name: U('deptName'), kind: 'research', harness: harness.value });
+      const out = await fetch('/v1/plugins/youtube', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agent: `cli:${pick.value}` }) }).then((r) => r.json()).catch((e) => ({ ok: false, error: e.message }));
       go.disabled = false;
       if (!out.ok) { say(out.error || '?'); return; }
-      say(U('created', { name: out.office?.name || U('deptName') }), true);
+      say(U('agentSet', { agent: pick.selectedOptions[0]?.textContent || pick.value }), true);
       render();
     };
-    return el('div', { class: 'yt-nodept' }, el('p', { class: 'b-problem' }, U('noDept')), el('div', { class: 'ar-row' }, harness, go));
+    return el('div', { class: 'yt-nodept' }, el('p', { class: 'b-problem' }, U('noDept')), el('div', { class: 'ar-row' }, pick, go));
   }
 
   // ---------------------------------------------------------------- ✍ the article being written
@@ -334,7 +341,7 @@ export function createDesk(ctx) {
       go.classList.remove('busy');
       update();
       if (!res.ok) { say(res.error || '?'); if (res.quote) update(); return; }
-      say(U('asked', { name: st.desk?.department?.office?.name || U('deptName') }), true);
+      say(U('asked', { name: st.desk?.department?.agent?.name || '' }), true);
       prompt.value = '';
       startWriting(res.request);
       $('yt-body').querySelector('.yt-dept')?.after(writingCard);

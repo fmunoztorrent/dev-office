@@ -6,9 +6,8 @@ import assert from 'node:assert/strict';
 import { openStore } from '../server/store.js';
 import { startServer } from '../server/server.js';
 import { createSim, setTheme, currentTheme, TEAM, VISITORS, defaultLook, applyAppearance, setExperts, expertPerson } from '../public/sim.js';
-import { animeStyle, ANIME_TEAM, ANIME_VISITORS, ANIME_FLOORS, HAIRSTYLES, OUTFITS } from '../public/themes.js';
+import { animeStyle, ANIME_TEAM, ANIME_VISITORS, HAIRSTYLES, OUTFITS } from '../public/themes.js';
 import { drawAnime, ANIME_HEIGHT } from '../public/anime.js';
-import { createFloors } from '../public/floors.js';
 
 test('el elenco anime: sus nombres, todas mujeres (aunque un look guardado diga otra cosa), y de vuelta al pixel art', (t) => {
   t.after(() => { setTheme('pixel'); applyAppearance({}); });
@@ -51,7 +50,7 @@ test('en el tema anime, los recién llegados también son mujeres', (t) => {
 
 test('el estilo de cada una: el de su ficha, o uno fijo por su id; el pelo corto o largo del look manda', () => {
   assert.deepEqual(animeStyle('frontend'), { hairstyle: 'bob', outfit: 'crop', eyes: ANIME_TEAM.frontend.eyes });
-  assert.equal(animeStyle('coo').hairstyle, ANIME_FLOORS.coo.hairstyle);
+  assert.equal(animeStyle('devops').hairstyle, ANIME_VISITORS.devops.hairstyle);
   assert.ok(['bob', 'short'].includes(animeStyle('backend', { long: false }).hairstyle));
   assert.ok(!['bob', 'short'].includes(animeStyle('frontend', { long: true }).hairstyle));
   const x = animeStyle('expert-42');
@@ -95,15 +94,6 @@ test('el dibujo anime: cada peinado, cada ropa y cada pose se dibujan sin romper
     }
   }
   assert.ok(ANIME_HEIGHT > 64 && ANIME_HEIGHT < 76);
-});
-
-test('los pisos compartidos: su gente en el tema anime son mujeres, y vuelven a ser los de siempre', () => {
-  const floors = createFloors({ clock: () => 0 });
-  floors.setTheme('anime');
-  assert.deepEqual(['coo', 'cto', 'assistant'].map((id) => [floors.exec.people[id].cfg.name, floors.exec.people[id].cfg.sex]), [['Ayame', 'f'], ['Kyoko', 'f'], ['Emi', 'f']]);
-  assert.equal(floors.archive.people.skills.cfg.name, 'Momo');
-  floors.setTheme('pixel');
-  assert.deepEqual([floors.exec.people.coo.cfg.name, floors.exec.people.cto.cfg.beard], ['Ignacio', true]);
 });
 
 test('la base: cada tema guarda sus propios personajes; el ajuste se valida', () => {

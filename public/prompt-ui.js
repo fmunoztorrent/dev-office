@@ -1,10 +1,11 @@
 // The direct prompt (⌨ in the dock, `k`): what you write goes as it is to the agent you pick (the last one you used, or
-// the first one installed), in a registered project's folder or the office's. The office decides whether it continues
+// the first one installed) with the model you pick (or its own), in a registered project's folder or the office's. The office decides whether it continues
 // a context (POST /v1/prompt): that agent's session open there, or its last one there if it is recent; the dialog says
 // which before you send, and you can ask for a new session instead.
 
 import { t } from './i18n.js';
 import { netError } from './net.js';
+import { fillWho, installedOf } from './who.js';
 
 const $ = (id) => document.getElementById(id);
 const P = (k, v) => t(`ui.prompt.${k}`, v);
@@ -22,7 +23,7 @@ const sameDir = (a, b) => !!a && !!b && a.replace(/\/+$/, '') === b.replace(/\/+
 export function createPrompt({ getSessions = () => new Map(), getLive = () => [], defaultCwd = () => '', hhmm = (ts) => new Date(ts).toLocaleTimeString() } = {}) {
   const dlg = $('prompt');
   const agent = $('dp-agent'), where = $('dp-where'), text = $('dp-text'), fresh = $('dp-fresh'), note = $('dp-note'), ctx = $('dp-context'), go = $('dp-send');
-  let installed = [], projects = [];
+  let installed = [], projects = [], who = () => ({ agent: agent.value, model: '' });
 
   const dir = () => where.value || defaultCwd();
   /** What sending now would do: go on in its open session, continue its last one there, or start one. */
@@ -38,15 +39,20 @@ export function createPrompt({ getSessions = () => new Map(), getLive = () => []
   async function open() {
     note.textContent = '';
     if (!dlg.open) dlg.showModal();
+    // the first time the lists are still coming (finding the installed agents takes a moment): say so, never blank
+    if (!agent.options.length) {
+      agent.replaceChildren(opt('', P('loading')));
+      $('dp-model').replaceChildren(opt('', P('loading')));
+      go.disabled = true;
+    }
+    text.focus();
     try {
       const [l, a] = await Promise.all([fetch('/v1/launchers').then((r) => r.json()), fetch('/v1/agents').then((r) => r.json())]);
-      installed = (l.launchers || []).filter((x) => x.available);
+      installed = installedOf(l);
       // one entry per folder (two agents registered on the same folder are the same place)
       projects = (a.agents || []).filter((x, i, all) => x.registered && x.path && all.findIndex((y) => y.registered && y.path === x.path) === i);
     } catch (err) { note.textContent = netError(err); }
-    const keep = agent.value || localStorage.getItem(LAST) || '';
-    agent.replaceChildren(...installed.map((x) => opt(x.id, x.name)));
-    if (installed.some((x) => x.id === keep)) agent.value = keep;
+    who = fillWho(agent, $('dp-model'), installed, { keep: { agent: agent.value || localStorage.getItem(LAST) || '', model: $('dp-model').value }, onChange: preview });
     const was = where.value;
     const base = defaultCwd().split('/').filter(Boolean).pop() || defaultCwd();
     where.replaceChildren(Object.assign(opt('', `${P('office')} (${base})`), { title: defaultCwd() }), ...projects.map((p) => Object.assign(opt(p.path, p.name || p.id), { title: p.path })));
@@ -63,7 +69,7 @@ export function createPrompt({ getSessions = () => new Map(), getLive = () => []
     go.disabled = true;
     note.textContent = '';
     try {
-      const r = await fetch('/v1/prompt', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: body, agent: agent.value, cwd: dir(), fresh: fresh.checked }) });
+      const r = await fetch('/v1/prompt', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: body, ...who(), cwd: dir(), fresh: fresh.checked }) });
       const out = await r.json();
       if (!out.ok) { note.textContent = out.error || '?'; return; }
       localStorage.setItem(LAST, agent.value);
@@ -75,7 +81,7 @@ export function createPrompt({ getSessions = () => new Map(), getLive = () => []
     } catch (err) { note.textContent = netError(err); } finally { go.disabled = !installed.length; }
   }
 
-  agent.onchange = where.onchange = fresh.onchange = preview;
+  where.onchange = fresh.onchange = preview;
   $('dp-form').onsubmit = send;
   text.onkeydown = (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send(e); };
   $('dp-close').onclick = () => dlg.close();

@@ -82,8 +82,8 @@ Qué hace el servidor con una fase:
 | `frontend` | `ux` | Flujos y wireframes | Trabaja ✏️ |
 | `frontend` | `ui` | UI visual y tokens | Trabaja 🎨 |
 | `frontend` | `revision-visual` | Revisa lo implementado | Va al escritorio de frontend 👀 |
-| `devops` | `infra` (`infraestructura`, `ci`) | CI/CD, contenedores, infraestructura | Rafa sube por el ascensor y trabaja 🏗️ en un escritorio libre |
-| `security` | `audita` (`audit`, `security-review`, `threat-model`, `hardening`) | Revisa la seguridad | Inés sube por el ascensor y trabaja 🛡️ en un escritorio libre |
+| `devops` | `infra` (`infraestructura`, `ci`) | CI/CD, contenedores, infraestructura | Rafa entra por la puerta de la oficina y trabaja 🏗️ en un escritorio libre |
+| `security` | `audita` (`audit`, `security-review`, `threat-model`, `hardening`) | Revisa la seguridad | Inés entra por la puerta de la oficina y trabaja 🛡️ en un escritorio libre |
 | cualquiera | `bloqueado` | No puede avanzar | ⛔ y el manager se acerca |
 
 Una fase desconocida no se descarta: se muestra como trabajo genérico con su nombre en mayúsculas.

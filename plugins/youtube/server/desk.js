@@ -66,7 +66,7 @@ export class YoutubeDesk extends EventEmitter {
    */
   constructor({ ctx, youtube, transcriber = () => null }) {
     super();
-    Object.assign(this, { ctx, youtube, transcriber, store: ctx.store, archive: ctx.archive, registry: ctx.registry, hub: ctx.hub || null });
+    Object.assign(this, { ctx, youtube, transcriber });
   }
 
   #state() {
@@ -169,7 +169,7 @@ export class YoutubeDesk extends EventEmitter {
     const out = await this.youtube.playlist(ref);
     const no = this.#state().noCaptions;
     for (const v of out.videos) {
-      v.entry = this.store.findKnowledgeByOrigin(v.url)?.id || null;
+      v.entry = this.ctx.knowledge.byOrigin(v.url)?.id || null;
       v.state = transcriptState(v, no);
     }
     out.playlist.hidden = this.#state().hidden.includes(out.playlist.id);
@@ -210,7 +210,7 @@ export class YoutubeDesk extends EventEmitter {
     const target = b.for || (tpl?.target === 'company' ? 'company' : tpl?.target === 'skill' ? 'skill' : null) || 'company';
     let forOffice = null;
     if (target !== 'company' && target !== 'skill') {
-      forOffice = this.store.getOffice(String(target)) || this.store.findOffice?.(String(target));
+      forOffice = this.ctx.office(target);
       if (!forOffice) return { ok: false, status: 400, error: tr('err.unknownOffice', { office: target }) };
     }
 
@@ -226,7 +226,7 @@ export class YoutubeDesk extends EventEmitter {
     // the captions first (free): the ones not in the archive and not known to lack them
     const load = chosen.filter((v) => v.state === 'likely' || v.state === 'unknown');
     if (load.length) {
-      const out = await importVideos(this.youtube, this.archive, { videos: load, playlist: pl.playlist, from: tr('desk.from') });
+      const out = await importVideos(this.youtube, this.ctx.knowledge, { videos: load, playlist: pl.playlist, from: tr('desk.from') });
       for (const s of out.saved) { const v = chosen.find((x) => x.id === s.id); if (v) { v.entry = s.entry; v.state = 'yes'; } }
       if (out.missing.length) {
         // they had none: the next request quotes them (they were not in this one's quote, so they are not transcribed)
@@ -256,7 +256,7 @@ export class YoutubeDesk extends EventEmitter {
       tr('desk.brief.save', { tags: tags.join(', ') }),
     ].filter(Boolean).join('\n\n');
     const title = `📰 ${tpl ? `${tpl.name} · ` : ''}${pl.playlist.title}`.slice(0, 300);
-    const out = this.registry.run({ target: dept.agent.id, entry: 'prompt', text, title, from: b.from || tr('events.you') });
+    const out = this.ctx.agents.run({ target: dept.agent.id, entry: 'prompt', text, title, from: b.from || tr('events.you') });
     if (!out.ok) return { ok: false, status: 400, error: out.error };
     const request = {
       id: `yt-${randomUUID().slice(0, 8)}`, at: Date.now(), playlist: { id: pl.playlist.id, title: pl.playlist.title, url: pl.playlist.url },
@@ -272,10 +272,10 @@ export class YoutubeDesk extends EventEmitter {
   skillFrom(id, { prompt = '', from, office = null } = {}) {
     const dept = this.department(office);
     if (!dept.agent) return { ok: false, status: 409, error: tr('err.noDept') };
-    const e = this.store.getKnowledge(id);
+    const e = this.ctx.knowledge.get(id);
     if (!e || e.kind !== 'article') return { ok: false, status: 404, error: tr('err.unknownKnowledge') };
     const text = [tr('desk.brief.skill', { title: e.title, id: e.id }), String(prompt).trim()].filter(Boolean).join('\n\n');
-    const out = this.registry.run({ target: dept.agent.id, entry: 'prompt', text, title: `🧩 ${e.title}`.slice(0, 300), from: from || tr('events.you') });
+    const out = this.ctx.agents.run({ target: dept.agent.id, entry: 'prompt', text, title: `🧩 ${e.title}`.slice(0, 300), from: from || tr('events.you') });
     if (out.ok) this.emit('skill', { title: e.title });
     return out.ok ? out : { ok: false, status: 400, error: out.error };
   }
@@ -285,9 +285,9 @@ export class YoutubeDesk extends EventEmitter {
    * with how its task is going and the article it gave (the newest one of its playlist written after it).
    */
   articles() {
-    const articles = this.store.listKnowledge({ kind: 'article', limit: 300 }).filter((e) => e.tags.includes('youtube'))
+    const articles = this.ctx.knowledge.list({ kind: 'article', limit: 300 }).filter((e) => e.tags.includes('youtube'))
       .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-    const tasks = new Map((this.hub?.snapshot?.()?.tasks || []).map((x) => [x.id, x]));
+    const tasks = new Map(this.ctx.agents.tasks().map((x) => [x.id, x]));
     const requests = this.#state().requests.map((r) => {
       const task = r.taskId ? tasks.get(r.taskId) : null;
       // the tag as the archive keeps it (a request saved before that fix carries the long one)

@@ -97,11 +97,13 @@ export default {
         "gallery": "🗂 Gallery",
         "articles": "📰 Articles"
       },
-      "noDept": "The company has no R&D yet: the YouTube researcher works there, with its agent.",
-      "createDept": "🔬 Open R&D",
-      "deptName": "R&D",
-      "created": "Department open: {name}.",
-      "dept": "{name} · its agent: {harness}",
+      "noDept": "The YouTube researcher has no agent yet: pick one of the ones you have installed. She works in a folder of her own; she needs no department.",
+      "pickAgent": "Her agent",
+      "loadingAgents": "Looking for installed agents…",
+      "noAgents": "No agents installed",
+      "useAgent": "Use this agent",
+      "agentSet": "Done: she writes with {agent}.",
+      "dept": "Writes with {name} ({harness})",
       "notConnected": "Sign in with your YouTube account to see your playlists (private ones too).",
       "needClient": "First, the Google Cloud OAuth app: the path of its JSON file (client_secret_….json).",
       "clientFile": "Google's JSON file (its path)",
@@ -299,6 +301,6 @@ export default {
     "archive": "🎞 {n} transcript(s) of \"{title}\" into the archive"
   },
   "err": {
-    "noDept": "the company has no R&D with its agent: open it in ⚙ › Company (kind R&D); the YouTube researcher works there"
+    "noDept": "the YouTube researcher has no agent: pick one of the installed ones at her desk or in ⚙ › Plugins"
   }
 };

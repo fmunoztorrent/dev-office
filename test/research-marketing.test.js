@@ -1,7 +1,7 @@
 // The departments that are not software (server/departments.js): R&D writes papers whose proposals are
 // incorporated into the instructions, and marketing publishes and has a graphic designer (two plugins:
 // plugins/graphic-design and plugins/social-media, each with its own tool). What each one comes with when it is
-// created, what the executive floor sends it, and the tour the game makes from the executive floor to the offices.
+// created, what your orders send it, and the tour the game makes from the map room to the offices.
 import './es.js';
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -103,6 +103,10 @@ test('crear un departamento de marketing: su carpeta y su agente; sus plugins le
     assert.equal((await call('DELETE', '/v1/plugins/graphic-design/api/prompts/infografia-articulo-tecnico')).status, 200);
     assert.deepEqual((await call('GET', '/v1/plugins/graphic-design/api/prompts')).body.prompts, []);
     assert.doesNotMatch(fs.readFileSync(path.join(dir, 'tools/graphic-design.md'), 'utf8'), /Prompt gallery/);
+    // a work's source: its id alone is understood; anything else is said, never ignored
+    r = await call('POST', '/v1/works', { plugin: 'graphic-design', action: 'post', source: 'w-nope' });
+    assert.match(r.body.error || '', /w-nope/, 'el id se usa como la fuente');
+    assert.equal((await call('POST', '/v1/works', { plugin: 'graphic-design', action: 'post', source: 5 })).status, 400);
     // the personas are the plugins': no expert rows of the office
     assert.deepEqual(s.store.listExperts().map((x) => x.skill), []);
     const personas = s.plugins.personas().filter((p) => p.offices.includes('marketing')).map((p) => p.look.name).sort();

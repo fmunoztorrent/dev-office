@@ -106,7 +106,7 @@ El trabajo sale: de ti a un agente
   server/clarify.js        la revisión del manager antes de que un encargo pase a trabajo, y tus respuestas
   server/guides.js         los estándares de la empresa y las indicaciones de cada departamento y repositorio, sobre cada encargo
   server/asks.js           btw: preguntas al margen al agente de turno
-  server/directives.js     la dirección: una orden para varios departamentos, primero su impacto, sus partes en orden
+  server/directives.js     las órdenes de la sala de mapas: una orden para varios departamentos, primero su impacto, sus partes en orden
   server/loops.js          el loop de un proyecto: pasos con criterios de éxito, enviados uno tras otro
   server/standup.js        la daily: lo que cuenta cada personaje desde la bitácora real, y su acta
   server/herdr.js          herdr: los agentes y sus actividades en panes, con su CLI
@@ -137,7 +137,8 @@ El navegador (public/)
   public/themes.js · anime.js  los temas gráficos, y el elenco anime dibujado con trazos vectoriales
   public/sprite.js         el retrato de un personaje (ficha y ajustes)
   public/sky.js · clock.js · zones.js  lo que se ve por el ventanal, la hora de la oficina, el país y la ciudad de cada zona
-  public/floors.js · floors-ui.js  la dirección y el archivo: sus escenas y sus diálogos
+  public/maproom.js · floors-ui.js  la sala de mapas: sus pestañas, y sus diálogos (órdenes, directivas, el archivo)
+  public/who.js            quién lo ejecuta: los agentes instalados y sus modelos, como un par de selectores (encargo y prompt)
   public/brief.js · targets.js · board-ui.js  el diálogo del encargo, a quién puede ir un encargo, y los post-its de la pizarra
   public/impact.js · impact-ui.js  el impacto de un pedido como dibujos (árbol y grafo) y las preguntas por lo que no está en el mapa
   public/architecture.js · architecture-ui.js  la arquitectura como dibujo (cada nivel, su ubicación) y ⚙ › Mapa

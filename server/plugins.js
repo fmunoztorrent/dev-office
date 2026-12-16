@@ -6,7 +6,9 @@
 //
 //   plugin.json              { id, version, name: {en, es}, description: {en, es}, icon, persona: { skill, look },
 //                              departments: { kinds: [...] }, duties: [words], options: {...} }
-//   server/index.js          export default { setup(ctx) → { route, tools, snapshot, importUrl, onKnowledge, folder, stop },
+// The contract is the plugin SDK (plugin-sdk/: index.d.ts, its checks and its test kit); docs/plugins.md tells it.
+//
+//   server/index.js          export default { setup(ctx) → { route, tools, snapshot, importUrl, onKnowledge, onWork, folder, sources, stop },
 //                                             migrate(ctx) }   (all optional)
 //   client/index.js          the browser part (public/plugins.js loads it): export default { activate(ctx) }
 //   client/*.css, assets/    what the browser part needs (served at /plugins/<id>/…)
@@ -40,16 +42,19 @@ import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { t, addLocales, getLanguage } from '../public/i18n.js';
-import { SKILL_DIR, installConnector } from './archive.js';
+import { SKILL_DIR, installConnector, connectorEntry, MCP_FILE } from './archive.js';
 import { toolConnector, toolAllows, agyAllows, cleanTool, toolOf, howTo } from '../public/tool-kit.js';
 import { Works, WORK_KIND } from './works.js';
 import { departmentsDir } from './departments.js';
 import { insideDir } from './paths.js';
 import { LOOK_PALETTES } from '../public/sim.js';
 import { ANTIGRAVITY_ALLOW_FILE } from '../integrations/common/devteam.mjs';
+import { checkManifest, checkHooks, PLUGIN_ID as SDK_ID } from '../plugin-sdk/index.js';
 
 export const BUILTIN_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'plugins');
-export const PLUGIN_ID = /^[a-z][a-z0-9-]{1,39}$/;
+export const PLUGIN_ID = SDK_ID;
+// an agent CLI installed on this machine, picked for a plugin's persona: `cli:<harness>` (pi, claude-code…)
+const CLI_AGENT = /^cli:(claude-code|opencode|pi|codex|antigravity)$/;
 const PERSONA_KEYS = ['name', 'sex', 'style', 'shirt', 'hair', 'glasses', 'skin', 'beard', 'personality', 'title'];
 const TOOL_NAME = /^[a-z][a-z0-9_]{1,63}$/;
 // what of a plugin's folder the browser may load (never its server code)
@@ -84,9 +89,9 @@ const ls = (dir) => { try { return fs.readdirSync(dir, { withFileTypes: true });
 export function readManifest(dir) {
   let m;
   try { m = JSON.parse(fs.readFileSync(path.join(dir, 'plugin.json'), 'utf8')); } catch (err) { return { ok: false, error: `plugin.json: ${err.message}` }; }
-  if (!m || typeof m !== 'object') return { ok: false, error: 'plugin.json: not an object' };
-  if (!PLUGIN_ID.test(String(m.id || ''))) return { ok: false, error: `plugin.json: id "${m.id}" (a-z, 0-9 and -)` };
-  if (m.id !== path.basename(dir)) return { ok: false, error: `plugin.json: id "${m.id}" is not its folder's name` };
+  // the SDK's contract (plugin-sdk): the same check `dev-team-office plugins check` and scripts/check-plugin.mjs make
+  const c = checkManifest(m, { dir });
+  if (!c.ok) return { ok: false, error: `plugin.json: ${c.errors[0]}` };
   return { ok: true, manifest: m };
 }
 
@@ -98,6 +103,9 @@ export class PluginHost extends EventEmitter {
    * @param services  what the office lends a plugin (ctx): archive, registry, hub, company, say, floor, url…
    * @param options   per plugin, for its setup (the tests give YouTube a fake fetch): { youtube: {...} }
    */
+  #addedMcp = new Set();   // dir\0harness\0name: MCP servers this office added to a folder's config
+  #addedAllow = new Set(); // dir\0rule: Claude Code permission rules it added
+
   constructor({ store, dirs = null, dataDir = null, services = {}, options = {}, log = () => {} }) {
     super();
     const base = store.file && store.file !== ':memory:' ? path.dirname(store.file) : null;
@@ -169,7 +177,35 @@ export class PluginHost extends EventEmitter {
     const st = this.state(id);
     if (Array.isArray(st.departments)) return offices.filter((o) => st.departments.includes(o.id));
     const kinds = this.found.get(id)?.manifest?.departments?.kinds || [];
-    return offices.filter((o) => kinds.includes(o.kind || 'dev'));
+    const of = offices.filter((o) => kinds.includes(o.kind || 'dev'));
+    // no department of its kinds (you removed them): it works by itself, on the company's first floor
+    return of.length ? of : offices.slice(0, 1);
+  }
+
+  /**
+   * An agent CLI installed on this machine, for one of its personas: `cli:<harness>` → a project of her own, a folder
+   * the office makes (<plugin-agents>/<id>[.<slug>], next to its data) with that CLI registered there, on her first
+   * department. The same folder and CLI again: the same agent. { ok, agentId } or { ok: false, status, error }.
+   */
+  #cliAgent(id, slug, value) {
+    const harness = CLI_AGENT.exec(String(value || ''))?.[1];
+    if (!harness) return { ok: true, agentId: value };
+    if (!this.dataDir) return { ok: false, status: 400, error: t('plugin.err.noFolder') };
+    const dir = path.join(path.dirname(this.dataDir), 'plugin-agents', slug ? `${id}.${slug}` : id);
+    const had = this.store.listAgents().find((a) => a.harness === harness && insideDir(a.path, dir) && insideDir(dir, a.path));
+    if (had) return { ok: true, agentId: had.id };
+    fs.mkdirSync(dir, { recursive: true });
+    const readme = path.join(dir, 'README.md');
+    const who = this.persona(id, slug)?.look?.name || this.found.get(id)?.manifest?.name;
+    if (!fs.existsSync(readme)) fs.writeFileSync(readme, `# ${localized(who) || id}
+
+${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name) || id })}
+`);
+    const office = this.departmentsOf(id, slug)[0]?.id || this.store.listOffices()[0]?.id;
+    const name = `${localized(who) || id} · ${harness}`.slice(0, 60);
+    const register = this.services.register || ((x) => this.store.createAgent(x));
+    const out = register({ name, path: dir, harness, office });
+    return out.ok ? { ok: true, agentId: out.agent.id } : { ok: false, status: 400, error: out.error || '?' };
   }
 
   /**
@@ -287,6 +323,9 @@ export class PluginHost extends EventEmitter {
   /** The agent that does its work (null: the department's own). Its skills move to it. */
   setAgent(id, agentId) {
     if (!this.found.has(id)) return { ok: false, status: 404, error: t('plugin.err.unknown', { id }) };
+    const cli = this.#cliAgent(id, '', agentId);
+    if (!cli.ok) return cli;
+    agentId = cli.agentId;
     const agent = agentId ? this.store.listAgents().find((a) => a.id === String(agentId)) : null;
     if (agentId && !agent) return { ok: false, status: 400, error: t('err.unknownAgent', { agent: agentId }) };
     const taken = this.#agentTaken(id, agent?.id, '');
@@ -352,6 +391,10 @@ export class PluginHost extends EventEmitter {
     const patch = {};
     if (b.look !== undefined) patch.look = Object.fromEntries(Object.entries(b.look || {}).filter(([k, v]) => PERSONA_KEYS.includes(k) && v !== undefined && v !== null && v !== '').map(([k, v]) => [k, typeof v === 'string' ? v.slice(0, 80) : v]));
     if (b.agent !== undefined) {
+      // an agent CLI of this machine: her own folder and agent (a new persona's slug is already known here)
+      const cli = this.#cliAgent(id, slug, b.agent);
+      if (!cli.ok) return cli;
+      b = { ...b, agent: cli.agentId };
       const agent = b.agent ? this.store.listAgents().find((a) => a.id === String(b.agent)) : null;
       if (b.agent && !agent) return { ok: false, status: 400, error: t('err.unknownAgent', { agent: b.agent }) };
       const taken = this.#agentTaken(id, agent?.id, slug);
@@ -400,7 +443,7 @@ export class PluginHost extends EventEmitter {
         agent: st.agent || null, workers: p.error ? [] : this.seats(p.id).filter((x) => !x.slug).map((x) => x.agent.id),
         persona: this.persona(p.id), personas: p.error ? [] : this.personasOf(p.id),
         // the other personas as the game draws them, each with the departments she works in (her desk is there)
-        others: p.error ? [] : this.store.listPluginPersonas(p.id).map((x) => ({ ...this.persona(p.id, x.slug), offices: this.departmentsOf(p.id, x.slug).map((o) => o.id) })).filter((x) => x.id),
+        others: p.error ? [] : this.store.listPluginPersonas(p.id).map((x) => ({ ...this.persona(p.id, x.slug), offices: this.departmentsOf(p.id, x.slug).map((o) => o.id), worker: this.workerOf(p.id, null, x.slug).agent?.id || null })).filter((x) => x.id),
         client: fs.existsSync(path.join(p.dir, 'client', 'index.js')),
         skills: this.#skills(p).map((s) => s.name), tables: this.tables(p.id),
         state: on ? this.#safe(p.id, () => this.live.get(p.id).snapshot?.()) ?? null : null,
@@ -485,6 +528,8 @@ export class PluginHost extends EventEmitter {
       const ctx = this.#context(p);
       if (typeof mod.migrate === 'function') await mod.migrate(ctx, { first });
       const live = (typeof mod.setup === 'function' ? await mod.setup(ctx) : null) || {};
+      const hooks = checkHooks(live);
+      if (!hooks.ok) throw new Error(hooks.errors.join('; '));
       this.live.set(p.id, live);
       p.error = null;
       this.syncSkills(p.id);
@@ -541,6 +586,12 @@ export class PluginHost extends EventEmitter {
       /** Its personas: [{ slug, id, name, look, agent, worker, departments }] (its own first, slug ''). */
       personas: () => this.personasOf(id),
       /**
+       * Another persona of its own, made by the plugin (the product owner: one per product): { name, agent, look?,
+       * departments?, slug? }, the same checks as ⚙ › Plugins (her agent cannot be another persona's). And removing one.
+       */
+      addPersona: (o = {}) => this.addPersona(id, o),
+      removePersona: (slug) => this.removePersona(id, String(slug || '')),
+      /**
        * One persona (null: a slug it does not have): { slug, persona(), state (her settings: her own keys in its
        * table), agentOf(office), departments() }. Its own is as('').
        */
@@ -551,6 +602,33 @@ export class PluginHost extends EventEmitter {
       },
       /** Its folder for files (null with a database in memory). */
       dataDir: this.dataDir ? path.join(this.dataDir, id) : null,
+      // ---- the SDK's ports (plugin-sdk/index.d.ts, PluginContext): what a plugin uses of the office, and nothing else
+      /** The archive: what the company knows. */
+      knowledge: {
+        save: (entry, opts) => S.archive.save(entry, opts),
+        get: (eid) => this.store.getKnowledge(eid),
+        list: (q = {}) => this.store.listKnowledge(q),
+        byOrigin: (origin) => this.store.findKnowledgeByOrigin(origin),
+      },
+      /** The company's departments: one by its id or name, or all. */
+      office: (x) => this.store.getOffice(String(x)) || this.store.findOffice?.(String(x)) || null,
+      offices: () => this.store.listOffices(),
+      /**
+       * The agents: the registered projects (a folder and the agent that works there), registering one, a prompt to
+       * one (`registry.run`: straight to it, without the manager's review) and the tasks the office is following.
+       */
+      agents: {
+        list: () => S.registry.targets().filter((x) => x.registered).map(({ id, name, path: dir, harness, office, exists, available, sessions }) => ({ id, name, path: dir, harness, office, exists, available, live: sessions.some((s) => s.live) })),
+        register: (o = {}) => (S.register ? S.register({ name: o.name, path: o.path, harness: o.harness, office: o.office }) : { ok: false, error: 'no registry' }),
+        run: (o) => S.registry.run(o),
+        tasks: () => S.hub?.snapshot?.()?.tasks || [],
+      },
+      /** The data sources you plugged in (server/sources.js): read one as raw input for an action. */
+      sources: {
+        list: () => S.sources?.list?.() || [],
+        read: (sid, q) => (S.sources ? S.sources.read(sid, q) : Promise.resolve({ ok: false, error: 'no sources' })),
+      },
+      // the office's internals: still here for old plugins, never part of the contract (they may change)
       store: this.store, archive: S.archive, registry: S.registry, hub: S.hub, company: S.company,
       /** The departments it works in, and the agent of one (its first registered one). */
       departments: () => this.departmentsOf(id),
@@ -629,6 +707,8 @@ export class PluginHost extends EventEmitter {
     }
     // each persona's tools file in her agent's folder; a marked one nobody wants any more goes
     for (const { agent: a, slug } of seats) { const f = this.#syncFolder(id, a, slug); if (f) out.push(f); }
+    // what an earlier tool needed and none needs now (another tool picked, a plugin off) leaves each folder
+    for (const dir of new Set(this.store.listAgents().map((a) => a.path))) { try { out.push(...this.#reconcile(dir)); } catch { /* the folder's own */ } }
     const dirs = new Set(this.store.listAgents().map((a) => path.join(a.path, 'tools')));
     const mine = new RegExp(`^${id.replace(/[-]/g, '\\-')}(\\.[a-z0-9-]+)?\\.md$`);
     for (const dir of dirs) {
@@ -665,12 +745,100 @@ export class PluginHost extends EventEmitter {
       const text = `${skillMark(id)}\n${want.doc}\n`;
       if (cur !== text) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); }
       const tools = (Array.isArray(want.tools) ? want.tools : []).filter(Boolean);
-      for (const tool of tools) { const c = toolConnector(tool); if (c) installConnector(c, { dir: a.path, harness: a.harness }); }
-      if (a.harness === 'claude-code') allowIn(a.path, [...new Set(tools.flatMap(toolAllows))]);
-      // Antigravity: in its folder's allow file, which the office gives it when it launches it (--settings)
-      if (a.harness === 'antigravity') allowAgy(a.path, [...new Set(tools.flatMap(agyAllows))]);
+      for (const tool of tools) {
+        const c = toolConnector(tool);
+        // what it adds is remembered: only that is taken back when no tool wants it (#reconcile)
+        if (c && ['created', 'updated'].includes(installConnector(c, { dir: a.path, harness: a.harness }).action)) this.#addedMcp.add(`${a.path}\0${a.harness}\0${c.name}`);
+      }
+      if (a.harness === 'claude-code') for (const x of allowIn(a.path, [...new Set(tools.flatMap(toolAllows))])) this.#addedAllow.add(`${a.path}\0${x}`);
       return { agent: a.id, file, ok: true, action: cur === text ? 'same' : cur === null ? 'created' : 'updated' };
     } catch (err) { return { agent: a.id, file, ok: false, reason: 'error', error: err.message }; }
+  }
+
+  /**
+   * What the tools of the plugins that are on want in a folder now: each harness's MCP servers ({ harness → { name →
+   * entry } }) and permissions (Claude Code's, Antigravity's).
+   */
+  #wanted(dir) {
+    const mcp = {}, claude = new Set(), agy = new Set();
+    for (const id of this.live.keys()) {
+      const live = this.live.get(id);
+      if (typeof live?.folder !== 'function') continue;
+      for (const { slug, agent } of this.seats(id)) {
+        if (!insideDir(dir, agent.path) || !insideDir(agent.path, dir)) continue;
+        const want = this.#safe(id, () => live.folder(agent, this.context(id).as(slug)));
+        for (const tool of (Array.isArray(want?.tools) ? want.tools : []).filter(Boolean)) {
+          const c = toolConnector(tool);
+          if (c && MCP_FILE[agent.harness] && agent.harness !== 'codex') (mcp[agent.harness] ||= {})[c.name] = connectorEntry(c, agent.harness);
+          if (agent.harness === 'claude-code') toolAllows(tool).forEach((x) => claude.add(x));
+          if (agent.harness === 'antigravity') agyAllows(tool).forEach((x) => agy.add(x));
+        }
+      }
+    }
+    return { mcp, claude: [...claude], agy: [...agy] };
+  }
+
+  /**
+   * A folder as its plugins' tools want it now. The office keeps what it wrote there (store.getWritten) and takes back
+   * only that, when no tool wants it any more: an MCP server still as it wrote it, a permission rule it added. What you
+   * wrote, or changed, stays. Antigravity's allow file is the office's own: it is written whole (gone when empty).
+   */
+  #reconcile(dir) {
+    const out = [];
+    const want = this.#wanted(dir);
+    const had = this.store.getWritten(dir) || { mcp: {}, claude: [] };
+    // Antigravity's own file: exactly what is wanted
+    const agyFile = path.join(dir, ANTIGRAVITY_ALLOW_FILE);
+    if (want.agy.length) allowAgy(dir, want.agy, { exact: true });
+    else if (fs.existsSync(agyFile)) { fs.rmSync(agyFile, { force: true }); out.push({ file: agyFile, ok: true, action: 'removed' }); }
+    // MCP servers it wrote that nobody wants, if they are still as it wrote them
+    for (const [harness, names] of Object.entries(had.mcp || {})) {
+      const file = path.join(dir, MCP_FILE[harness] || '');
+      if (!MCP_FILE[harness] || harness === 'codex' || !fs.existsSync(file)) continue;
+      let data;
+      try { data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { continue; }
+      const key = harness === 'opencode' ? 'mcp' : 'mcpServers';
+      let changed = false;
+      for (const [name, entry] of Object.entries(names || {})) {
+        if (want.mcp[harness]?.[name] || !data[key]?.[name] || JSON.stringify(data[key][name]) !== JSON.stringify(entry)) continue;
+        delete data[key][name];
+        changed = true;
+        out.push({ file, server: name, ok: true, action: 'removed' });
+      }
+      if (!changed) continue;
+      if (!Object.keys(data[key]).length) delete data[key];
+      const rest = Object.keys(data).filter((k) => k !== '$schema');
+      if (!rest.length) fs.rmSync(file, { force: true });
+      else fs.writeFileSync(file, `${JSON.stringify(data, null, 2)}\n`);
+    }
+    // Claude Code's permission rules it added that nobody wants
+    const gone = (had.claude || []).filter((x) => !want.claude.includes(x));
+    if (gone.length) {
+      const file = path.join(dir, '.claude', 'settings.json');
+      try {
+        const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+        const allow = data.permissions?.allow;
+        if (Array.isArray(allow) && allow.some((x) => gone.includes(x))) {
+          data.permissions.allow = allow.filter((x) => !gone.includes(x));
+          fs.writeFileSync(file, `${JSON.stringify(data, null, 2)}\n`);
+          out.push({ file, ok: true, action: 'updated', removed: gone });
+        }
+      } catch { /* none, or not ours to fix */ }
+    }
+    // what it wrote this time: what is wanted and was not there before it (yours is never in the ledger)
+    const mcp = {};
+    for (const [harness, names] of Object.entries(want.mcp)) mcp[harness] = Object.fromEntries(Object.entries(names).filter(([n]) => had.mcp?.[harness]?.[n] || this.#wroteMcp(dir, harness, n, names[n])));
+    const claude = want.claude.filter((x) => (had.claude || []).includes(x) || this.#addedAllow.has(`${dir}\0${x}`));
+    this.store.setWritten(dir, { mcp, claude });
+    return out;
+  }
+
+  /** An MCP server in a folder's config exactly as the office writes it (it wrote it, or it is the same). */
+  #wroteMcp(dir, harness, name, entry) {
+    try {
+      const data = JSON.parse(fs.readFileSync(path.join(dir, MCP_FILE[harness]), 'utf8'));
+      return JSON.stringify(data[harness === 'opencode' ? 'mcp' : 'mcpServers']?.[name]) === JSON.stringify(entry) && this.#addedMcp.has(`${dir}\0${harness}\0${name}`);
+    } catch { return false; }
   }
 
   // ---------------------------------------------------------------- what the office asks of the plugins that are on
@@ -696,6 +864,9 @@ export class PluginHost extends EventEmitter {
     }
     return [...out];
   }
+
+  /** The data source drivers the plugins that are on bring (their `sources` hook). */
+  sourceDrivers() { return [...this.live.values()].flatMap((live) => (Array.isArray(live?.sources) ? live.sources : [])); }
 
   /** The personas of the plugins that are on, with the departments they work in. */
   personas() {
@@ -765,33 +936,37 @@ export class PluginHost extends EventEmitter {
 }
 
 /** Adds permissions to a folder's .claude/settings.json (never removes one, never breaks a file it cannot read). */
-/** An Antigravity agent's permissions (ANTIGRAVITY_ALLOW_FILE in its folder: the office's own file), added to what is there. */
-function allowAgy(dir, allow) {
+/**
+ * An Antigravity agent's permissions (ANTIGRAVITY_ALLOW_FILE in its folder: the office's own file), added to what is
+ * there, or (`exact`) as they are now.
+ */
+function allowAgy(dir, allow, { exact = false } = {}) {
   if (!allow.length) return 'none';
   const file = path.join(dir, ANTIGRAVITY_ALLOW_FILE);
-  let have = [];
-  try { have = JSON.parse(fs.readFileSync(file, 'utf8')).allow || []; } catch { /* none yet */ }
-  const missing = allow.filter((x) => !have.includes(x));
-  if (!missing.length) return 'same';
+  let had = [];
+  try { had = JSON.parse(fs.readFileSync(file, 'utf8')).allow || []; } catch { /* none yet */ }
+  const next = exact ? [...allow] : [...had, ...allow.filter((x) => !had.includes(x))];
+  if (JSON.stringify(next) === JSON.stringify(had)) return 'same';
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, `${JSON.stringify({ about: 'Written by Dev Team Office: what the tools of its plugins need when it launches Antigravity here.', allow: [...have, ...missing] }, null, 2)}\n`);
+  fs.writeFileSync(file, `${JSON.stringify({ about: 'Written by Dev Team Office: what the tools of its plugins need when it launches Antigravity here.', allow: next }, null, 2)}\n`);
   return 'updated';
 }
 
+/** Returns the rules it added (the ones that were missing). */
 function allowIn(dir, allow) {
-  if (!allow.length) return 'none';
+  if (!allow.length) return [];
   const file = path.join(dir, '.claude', 'settings.json');
   let data = {};
   if (fs.existsSync(file)) {
-    try { data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return 'invalid'; }
+    try { data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return []; }
   }
   const have = new Set(data.permissions?.allow || []);
   const missing = allow.filter((x) => !have.has(x));
-  if (!missing.length) return 'same';
+  if (!missing.length) return [];
   data.permissions = { ...(data.permissions || {}), allow: [...have, ...missing] };
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, `${JSON.stringify(data, null, 2)}\n`);
-  return 'updated';
+  return missing;
 }
 
 /** Copies a skill's folder, with the plugin's mark in its SKILL.md. */

@@ -41,9 +41,7 @@ export default {
       coffee: '{who} goes for a coffee ☕',
       requirement: '{manager} reads your request at the whiteboard: “{text}”',
       assign: '{manager} hands it to {names}',
-      bathroom: '{who} goes to the bathroom 🚻',
-      bathgossip: '{names} whisper at the bathroom mirror 🤫',
-      lunch: '🍽️ It is 1 PM: the team goes to the dining room for lunch',
+      lunch: '🍽️ It is 1 PM: the team goes to the café for lunch',
       lunchend: '💪 Lunch is over: everyone back to their desks',
       fire: '🔥 The server caught fire{cause}! {names} run with the extinguisher',
       repaired: '🧯 {names} put out the fire and fixed the server',
@@ -141,11 +139,6 @@ export default {
       eureka: ['That\'s it! 💡', 'Got it 💡', 'Let\'s go 💪', 'Ahh, of course 💡'],
     },
     coffee: ['☕', 'Mmm, coffee…', '🎵', 'Anyone want coffee?', 'Stretch break 🙆', 'A flat white, please ☕'],
-    bathUrgent: ["I can't hold it! 😣", 'Excuse me, excuse me! 🏃'],
-    bathWait: ['Hurry up! 😣', 'Much longer? 🙏', '🚻😬'],
-    bathDone: ['Done! 🧼', 'Ahhh… 😌', 'Clean hands! 🧼'],
-    bathGossip: ['🤫 Did you see what {manager} said in the meeting?', '🤫 Between us: I think {manager} wants to rewrite everything', '🤫 Don\'t tell anyone, but…', '🤫 Did you hear about the new project?', '🤫 They say there are bonuses this year', '🤫 Have you seen how {backend} and the tests get along? 😏'],
-    bathGossipEnd: ['Shhh, someone\'s coming 👀', 'Not a word, huh 🤐', 'Hahaha, I knew it! 😂', 'Let\'s go back before they miss us 🏃‍♀️'],
     // the building's people on a break (EXTRAS): other areas, office life
     extras: {
       titles: ['Accounting', 'Sales', 'HR', 'Legal', 'Support', 'Purchasing', 'Reception', 'Finance'],
@@ -205,7 +198,7 @@ export default {
     todo: 'TO DO', doing: 'DOING', done: 'DONE',
     todoShort: 'to do {todo} · doing {doing} · done {done}',
     boardTip: '✎ click: new brief', boardTipTickets: '🔍 click: see the tasks',
-    cafe: 'CAFÉ', wc: 'WC', exit: 'EXIT', dining: 'DINING', 
+    cafe: 'CAFÉ', archive: 'MAP ROOM', entrance: 'ENTRANCE', 
     tvBreaking: 'BREAKING', tvServer: 'SERVER', tvNews: 'NEWS', tvWeather: 'WEATHER',
     tvLive: 'LIVE: the team is working on “{title}”', tvQuiet: 'All quiet at the office',
     resize: 'Make the terminal bigger (at least 60×18) · q to quit',
@@ -486,55 +479,23 @@ export default {
     ui: { title: '💡 The office proposes', chip: '{n} proposal(s)', key: 'Proposals (the office, when idle)', toArchive: 'the archive', toInstructions: 'the instructions', approved: 'saved “{title}”', discarded: 'discarded “{title}”', offline: 'the office is not answering' },
   },
   floors: {
-    lift: { title: 'Elevator', here: 'you are here' },
-    name: { exec: '🏛 Executive floor', archive: '📚 Archive' }, key: 'Pick the floor: the executive one, an office or the archive (o · PgUp/PgDn)', going: 'Floor: {name}',
-    elevator: 'the elevator',
-    // the game (floors.js): each floor's scene, its people and what they say
-    exec: {
-      newTask: 'New task',
-      sign: 'EXECUTIVE', board: 'DIRECTIVES', none: 'No directives yet', more: '+{n} more', wall: 'THE COMPANY',
-      errors: '⚠{n}/h', context: 'ctx {pct}%', working: '{n} working', waiting: '{n} waiting for you ✋', idle: 'quiet', tasks: '📋{n}',
-      chat: [
-        'How are the offices doing?', 'We have to align every team', "Let's check the board", 'Did anyone see the Payments report?',
-        'We need one rule for every department', 'The next directive has to be clear', "Let's ask the archive what we already know",
-      ],
-      at: {
-        coffee: ['A coffee before the board meeting ☕', 'This coffee beats the offices’ one'],
-        window: ['What a view from up here', 'You can see the whole city from here'],
-        screen: ['The offices are doing fine', 'One office is waiting for an answer', 'Who is working right now?'],
-        board: ["Let's go over the directives", 'This one is almost done'],
-      },
-      react: {
-        planRead: 'Reading the order to see which areas it touches…', planNone: 'I found no area for "{title}"', 
-        planRefused: "I won't route that one: the office would stop seeing the work",
-        order: 'I need everyone to do this: "{title}"',
-        impact: '🗺 Mapping the impact: it touches {n} repo(s)', impactAsk: 'and {n} thing(s) I do not have on the map: we have to ask',
-        think: '🧠 I read the analysis: it touches {n} repo(s) and there are {q} question(s)', thinkFailed: '🧠 The analysis did not come: we go on with the map by words',
-        wait: '({n} wait their turn: I won’t overload anyone)',
-        split: 'Splitting it across {n} repo(s): {offices}',
-        department: 'New project: {name}. It needs its repositories, its people and its instructions before it can take orders', departmentOk: 'Good: get it ready',
-        tech: ['Making sure each one does it its own way', 'Each team uses its own harness', "Careful not to break the APIs between departments"],
-        done: 'Directive accomplished! "{title}" ({done}/{total}) 🎉', trouble: 'The directive "{title}" had trouble: {done} of {total} went well',
-      },
-      who: {
-        ceo: 'I chair the company (I am you): click me to give an order', coo: 'Operations: I follow how each order is going in the offices',
-        cto: 'Technology: I make sure the directives make sense in each repository', assistant: 'I take the directives to each office in the elevator',
-      },
-    },
+    lift: { title: 'Departments', here: 'you are here' },
+    key: 'Pick the department you watch (o · PgUp/PgDn)',
+    // what comes into the archive, as the manager tells it by the archive's glass (main.js, sim.archiveNews)
     archive: {
-      sign: 'ARCHIVE', entries: '{n} entries', connectors: 'CONNECTORS · {n}', skills: 'SKILLS · {n}',
-      chat: ['The minutes need better tags', 'Did anyone ask for the API decision?', 'This knowledge is gold', 'A new skill for every team'],
-      at: { shelf: ['Filing it with the rest', 'All the decisions are here'], patch: ['Checking the connectors answer', 'One more cable to the outside'], rack: ['The skills, ready to install', 'Every team uses this one'] },
       react: {
         saved: 'Filed: {kind} "{title}"', read: '📖 An agent looks up: "{title}"', search: '🔎 An agent searches: "{title}"',
         installed: '"{name}" installed in {n} repo(s)', generate: 'Asking an agent for a {kind}: "{text}"', removed: 'Taking "{title}" out of the archive',
         incorporated: '{n} proposal(s) of the paper "{title}" are in the instructions now',
       },
-      who: {
-        archivist: 'Archivist: I keep what the company knows and find it for the agents', skills: 'Skills: I prepare them and install them in each repository',
-        connectors: 'Connectors: I connect the agents to outside information (MCP servers)',
-      },
     },
+  },
+  who: {
+    agent: 'Run by', model: 'Model', auto: "Each project's own agent", ownModel: 'Its usual model',
+  },
+  maproom: {
+    title: 'Map room',
+    tab: { orders: 'Orders', directives: 'Directives', archive: 'Archive', map: 'Map', daily: 'Company daily' },
   },
   purpose: {
     charter: 'What no directive changes: the office shows the work as it is done, each character in its kind of work. A directive can say how the work is done (one agent or several, which skills, which flow), not that the office stops seeing it.',
@@ -543,11 +504,11 @@ export default {
   },
   exec: {
     noArea: 'I found no area for this order: name the department, the area or what it touches (a repository, an API, a queue, a table…).',
-    from: 'Executive floor',
+    from: 'The company',
     waitTurn: 'the department has {n} brief(s) open',
     waitFor: 'waits for {names} (it uses it)', depFailed: 'it did not go: {name} did not finish', handoffFrom: 'What {name} left (you use it):', noHandoff: 'it left no handoff: check its recent changes in {path} (you may read it).',
     leaveHandoff: '{list} use it and work after you: when you finish, leave the handoff with the MCP tool handoff (what changed in what you expose: endpoints, types, events, and how to try it).',
-    brief: '🏛 Directive from the executive floor: "{title}". Also working on it: {others}. Do this repository\'s part.',
+    brief: '🏛 Company directive: "{title}". Also working on it: {others}. Do this repository\'s part.',
     components: 'Components of this repository it touches: {list}.', newComponent: 'New component "{name}"{path}: create it as part of this directive.', codeFiles: 'Where to start (where the code already has what it asks for): {list}.',
     newRepo: 'This repository is new (an empty folder): set it up from scratch for what follows (git init, its structure, its README).', createResource: 'Create {what}: create it as part of this work (and, once it exists, declare it with the MCP tool declare_resource).', touchesResource: 'It touches {what} ({how}).', externalRepo: '"{name}" lives in a repository the office does not have: {where}. Do not change it from here: if it is needed, say so in your summary.', analysis: 'According to the analysis: {how}',
     interrupted: 'the office restarted before it ended',
@@ -568,7 +529,7 @@ export default {
       send: '▶ Give the order', recent: 'Your latest orders', empty: 'No orders yet.', pick: 'Pick at least one repository', write: 'Write the order',
       stop: '⏹ Stop', progress: '{done} of {total}',
       directivesN: '{n} directive(s).', noDirectives: 'No directives yet: write them in ⚙ › Company (the standards), or incorporate the conclusions of a paper or an article.', directivesHint: 'They go on top of every brief, directive and question of every department.', editDirectives: 'Changed in ⚙ › Company', close: 'Close',
-      orderTitle: '🏛 Your order', orderHint: 'You do not pick who: the planning reads it and sends it to the areas it touches.', planning: '{name} is planning: she sees which areas it touches and routes it…', routed: 'Routed to {n} repo(s): {where}.', ignored: 'Not on the map, so it was not sent for it: {what}.',
+      orderTitle: '🏛 Your order', orderHint: 'You do not pick who: the planning reads it and sends it to the areas it touches.', planning: 'The planning sees which areas it touches and routes it…', routed: 'Routed to {n} repo(s): {where}.', ignored: 'Not on the map, so it was not sent for it: {what}.',
     },
   },
   archive: {
@@ -641,21 +602,55 @@ export default {
     err: { field: 'the tool needs a valid {field}', preset: 'unknown preset "{preset}": use {presets}, off, or its definition', via: 'a tool is reached by {vias}', secret: 'the header {header} carries a key: write it as ${…} with an environment variable inside, never its value', mcp: 'an MCP server needs its URL, its command or the name of one your agent already has' },
   },
   plugin: {
+    agentFolder: 'The working folder of {plugin}: Dev Team Office made it for the agent you picked. It keeps what it needs here; it is not a repository.',
     err: {
       unknown: 'there is no plugin "{id}"', off: 'the plugin "{id}" is off: turn it on in ⚙ › Plugins', failed: 'the plugin "{id}" could not start: {error}',
       tool: 'no plugin that is on has a tool "{name}"', purgeOn: 'turn it off first: its data is deleted with the plugin off',
       agentTaken: 'that agent already does {name}\'s work: each persona of a plugin needs an agent of her own',
       noPersona: 'the plugin «{id}» has no persona', personaName: 'give the persona a name',
       personaSlug: '«{slug}» does not work as an id: lowercase letters, digits and dashes', personaExists: 'there is already a persona «{slug}» in this plugin',
-      personaMax: 'a plugin has at most {n} more personas', personaAgent: 'pick the agent that does her work (it cannot be another persona\'s)',
+      noFolder: 'with the database in memory there is no folder for her own agent', personaMax: 'a plugin has at most {n} more personas', personaAgent: 'pick the agent that does her work (it cannot be another persona\'s)',
       personaOwn: 'that is the plugin\'s own persona: change her with its name, agent and departments', personaUnknown: 'there is no persona «{slug}» in this plugin',
       load: 'the plugin "{id}" did not load in the browser: {error}',
       action: 'there is no action "{action}"', empty: 'write what you need, or pick one of its actions', department: '"{id}" does not work in that department', noAgent: '{office} has no agent to do it: register one in ⚙ › Repositories',
     },
     // a persona's quick actions, from her floor (public/plugins.js)
-    brief: { placeholder: 'What you need…', send: '✉ Send', sent: 'Sent to {office}: {name} is on it.', in: 'In', none: 'No department of hers on this floor.' },
+    brief: { pickAgent: 'Her agent', loadingAgents: 'Looking for installed agents…', noAgents: 'No agents installed', useAgent: 'Use this agent', noAgent: '{name} has no agent yet: pick one of the ones installed on your computer (it works in a folder of its own, no department needed).', agentSet: 'Done: {name} works with {agent}.',  placeholder: 'What you need…', send: '✉ Send', sent: 'Sent to {office}: {name} is on it.', in: 'In', none: 'No department of hers on this floor.' },
   },
   // what each plugin's persona did and how it passes to the next one (server/works.js, public/plugins.js)
+  sources: {
+    brief: 'Data sources you can read (MCP read_source; data as it comes):',
+    err: {
+      missingVar: 'the environment variable {name} is missing: the office reads it from its environment when it reads the source', timeout: 'the source did not answer in {s} s',
+      noCommand: 'cannot find the program "{command}" in the PATH', noFile: '{file} does not exist', kind: 'unknown kind of source "{kind}": use {kinds}',
+      config: "a source's configuration is an object (and a small one)", field: 'the source needs a valid {field}',
+      secret: '"{field}" holds a key: write it as ${…} with an environment variable inside, never its value', office: 'there is no department {office}',
+      preset: 'unknown preset: use {presets}', exists: 'there already is a source {id}', unknown: 'there is no source {id}',
+      unplugged: '"{name}" is unplugged', notShared: '"{name}" is not shared with whoever asks',
+    },
+  },
+  // the antenna (server/antenna.js): what Duet and the remote sessions send through a relay on the internet
+  antenna: {
+    report: '📡 {from}: {text}{project}',
+    request: '📡 {from} asks: «{text}» (accept or discard it in the switch)',
+    accepted: '📡 Accepted the request from {from}: «{text}» → {target}',
+    discarded: '📡 Discarded the request from {from}: «{text}»',
+    err: { key: "the relay does not know the office's key (or the URL is not a relay's)", request: 'that request is gone', brief: 'the brief could not be sent' },
+  },
+  sourcesUi: {
+    requests: '{n} request(s) waiting for your answer (nothing runs without you)', noRequests: 'No requests: what Duet or a remote session asks for shows here', accept: 'Accept', discard: 'Discard', accepted: 'Accepted: the manager sent it to {target}', discarded: 'Discarded: whoever asked is told',
+    title: '🔌 Data sources', ports: "The switch's ports",
+    intro: "Each cable is a data source: a database, an API, an MCP server, a command or a file. Plugged in, it hands its data, raw, to whoever it is shared with: the agents (MCP read_source and the 🔌 line of their briefs) and the plugins. Unplugged, nobody reads it. Keys go as ${…} with a variable of the office's environment inside, never their value.",
+    empty: 'The switch is empty: add a cable.', new: '+ New cable',
+    plug: 'plug in', unplug: 'unplug', plugged: 'plugged in', unplugged: 'unplugged',
+    for: 'for {office}', allDepartments: 'every department', shareAgents: 'agents', sharePlugins: 'plugins', shareNone: 'not shared',
+    lastOk: 'the last read went well', lastBad: 'the last read failed',
+    needs: 'Needs:', varSet: "set in the office's environment", varUnset: "not in the office's environment",
+    read: 'Read', reading: 'Reading…', rows: '{n} rows', edit: 'Change', remove: 'Remove', removeSure: 'Remove? Again to confirm',
+    kind: 'Kind', preset: 'preset', name: 'Name', department: 'For', shareWith: 'Who can read it:', note: 'A note for the agents',
+    notePlaceholder: 'what is in it and what it is for', secretsHint: "A key or a token goes as ${…} with an environment variable's name inside: the office takes it from its environment when reading.",
+    cancel: 'Cancel', save: 'Save', plugIn: 'Plug in',
+  },
   works: {
     archive: 'the archive',
     kind: { article: 'article', post: 'post', image: 'image', channels: 'your networks', publication: 'publication', report: 'report', work: 'work' },
@@ -670,12 +665,13 @@ export default {
       deliver: '📦 When you finish, deliver it to the office with the MCP tool deliver_work (work: "{id}"): title, text (the whole result, in Markdown: what whoever goes next will use) and files (the absolute paths of what you made, inside your folder). If you do not have that tool, end your answer with the whole result.',
     },
     err: {
-      unknown: 'there is no work {id}', notDone: '"{title}" is not done yet', takes: '"{action}" does not start from a {kind}',
+      source: 'the source is { work: "w-…" } or the id of a work', unknown: 'there is no work {id}', notDone: '"{title}" is not done yet', takes: '"{action}" does not start from a {kind}',
       noWorker: '{name} has nobody to do her work: pick an agent in ⚙ › Plugins', noFile: 'there is no file {file}',
       outside: '{file} is not inside your folder ({dir}): copy it there and deliver again', data: 'data must be a JSON object (up to 50 KB)', empty: 'deliver something: text, files or data',
     },
     noDelivery: '(it ended without delivering anything)',
     ui: {
+      gallery: 'The whole gallery',
       title: 'What they did', none: 'Nothing yet: ask for something above.', next: 'Next:', more: 'Anything else (optional)…', count: 'How many', go: '▶ Hand it over',
       sent: '{name} is on "{title}".', forget: 'Forget', forgetAsk: 'Forget "{title}" and what came out of it? Its files stay where they are.', made: 'Made from this:', show: 'Show all', hide: 'Show less',
     },
@@ -876,7 +872,7 @@ export default {
       on: 'On', off: 'Off', builtin: 'comes with the office', yours: 'yours', version: 'v{v}',
       where: 'Works in', auto: 'Automatic: the departments of kind {kinds}', nowhere: 'No department yet.', choose: 'Choose', pickAuto: 'Back to automatic',
       persona: 'Its character', personaName: 'Their name', skills: 'Its skills (they go to the folder of whoever does its work): {list}',
-      worker: 'Who does its work', workerAuto: "The department's agent (never a code repository)", workerNow: 'Now: {list}.', workerNone: 'Nobody yet: its departments only have code repositories. Pick an agent here.',
+      worker: 'Who does its work', workerAuto: "The department's agent (never a code repository)", cliGroup: 'Installed on your computer (in a folder of her own)', cliOption: '{agent} · new, in her folder', agentGroup: 'A registered agent', workerNow: 'Now: {list}.', workerNone: 'Nobody yet: pick one of the agents installed on your computer here (it works in a folder of its own) or a registered one.',
       data: 'Its data: {tables}', noData: 'No data saved.', purge: '🗑 Delete its data', purgeAsk: 'Delete all the data of "{name}"? It cannot be recovered.', purged: 'Deleted its data ({n} table(s)).',
       error: 'It could not load: {error}', none: 'No plugins.', settings: 'Its settings', folder: 'Yours go in {dir} (one folder per plugin, with its plugin.json).',
       configure: 'Configure', noSettings: 'This plugin has nothing to configure.',
@@ -893,7 +889,7 @@ export default {
       update: 'To update: dev-team-office update. To check the installation: dev-team-office doctor.',
       docs: 'Read more', readme: 'README', guides: 'Documentation', changelog: 'Changelog', issue: 'Report a problem',
       keys: 'Keys in the office',
-      pgKey: 'PgUp / PgDn', key: { t: 'a new brief', a: 'the activity', w: 'the work', d: 'the daily', c: 'these settings', v: 'front or top-down view', o: 'the next floor', r: 'answer what an agent asks you', pg: 'a floor up or down', esc: 'close what is open', l: 'background services', i: 'the loops', e: 'the E2E tests', f: 'full screen' },
+      pgKey: 'PgUp / PgDn', key: { t: 'a new brief', a: 'the activity', w: 'the work', d: 'the daily', c: 'these settings', v: 'front or top-down view', m: 'the map room: orders, directives, the archive', k: 'a prompt straight to an agent', n: 'the data sources', o: 'the next department', r: 'answer what an agent asks you', pg: 'the department before or after', esc: 'close what is open', l: 'background services', i: 'the loops', e: 'the E2E tests', f: 'full screen' },
     },
     tabs: { general: 'General', offices: 'Departments', repos: 'Repositories', look: 'Characters', models: 'Models', mine: 'Mine' },
     // what is yours, not the company's: your private skills and your own tools (server/mine.js)
@@ -1005,7 +1001,7 @@ export default {
     },
     experts: {
       skillPick: '— which skill —', skillOther: 'Another one (type its name)…', skillFrom: { mine: 'Yours', plugin: 'Your Claude Code plugins', archive: 'The archive’s', project: 'The projects’' }, skillNoneMine: 'You have no skills of your own yet: ⚙ › Mine, or your agents’ personal folders.',
-      title: '🎓 Experts', hint: 'An expert (SME) knows a skill: when an agent uses it, they come up the elevator, sit at a free desk with the skill in their badge and leave when the turn ends. For now each one is associated with their skill by hand. The experts are the whole company\'s.',
+      title: '🎓 Experts', hint: 'An expert (SME) knows a skill: when an agent uses it, they come in by the office\'s door, sit at a free desk with the skill in their badge and leave when the turn ends. For now each one is associated with their skill by hand. The experts are the whole company\'s.',
       namePh: 'Name', skill: 'Skill', skillPh: 'its name, e.g. pci-dss', topic: 'Knows about', topicPh: 'e.g. payments and PCI',
       role: 'expert in the skill “{skill}”', new: 'new: save them so they come', remove: 'Delete the expert', removeConfirm: 'Delete {name}, expert in “{skill}”?',
       save: '💾 Save', saved: '{name} is now the expert in “{skill}”.', add: '＋ New expert',
@@ -1016,7 +1012,7 @@ export default {
       hint: 'How the characters of this office look and what they are called. Each one still stands for its role (QA, backend…).',
       character: 'Character', name: 'Name', title: 'Title', shirt: 'Shirt', pants: 'Pants', hair: 'Hair', skin: 'Skin', long: 'Long hair', beard: 'Beard', glasses: 'Glasses',
       sex: 'Sex', style: 'Style', styles: { normal: 'Normal', concise: 'Concise: straight to the point', explanatory: 'Explanatory: the why, with examples', teacher: 'Teacher: step by step, to learn', formal: 'Formal: like a report' }, export: '⬇ Export', exportTitle: 'Download {name} as JSON, to share them', import: '⬆ Import', importTitle: 'Bring a character from a JSON file into this role', imported: 'Done: {name} imported (Save to keep it).', sexes: { f: 'Female', m: 'Male' }, personality: 'Personality', personalities: { chatty: 'Chatty: talks a lot, at the desk and at the café', focused: 'Focused: barely leaves the desk', anxious: 'Anxious: many doubts, coffee often', calm: 'Calm: takes breaks, no rush' }, traits: { chatty: 'chatty', focused: 'focused', anxious: 'anxious', calm: 'calm' }, pickColor: 'Pick a color', moreColors: 'Other color…',
-      random: '🎲 Random', reset: '↺ Back to the original', randomTitle: 'Random', resetTitle: 'Back to the original', role: 'role: {role}', you: "that's you", visitor: 'visiting', visitorHint: 'No desk of their own: comes up by the elevator when there is work for them and leaves when it is done', preview: 'Preview of {name}', of: '{label} of {name}',
+      random: '🎲 Random', reset: '↺ Back to the original', randomTitle: 'Random', resetTitle: 'Back to the original', role: 'role: {role}', you: "that's you", visitor: 'visiting', visitorHint: 'No desk of their own: comes in by the office\'s door when there is work for them and leaves when it is done', preview: 'Preview of {name}', of: '{label} of {name}',
       saved: 'Done: the team now looks like this in the office.',
     },
   },
@@ -1027,7 +1023,8 @@ export default {
     dock: 'Buttons', 
     pulse: { title: '⏱ What everyone is on', closes: 'closes in {t}', ago: '{t} ago', waiting: 'waiting for you: {text}', thinking: 'thinking…' },
     skill: { open: 'Instructions', title: '{skill}: instructions (SKILL.md)', loading: 'Loading…', none: 'No instructions to show.', noFile: 'Kept in the office ({where}), not as a file', truncated: 'Only the start is shown.' },
-    prompt: {
+    prompt: { loading: 'Looking for installed agents…', 
+      short: 'Prompt',
       title: 'Prompt to an agent', key: 'Prompt straight to an agent (k)', agent: 'Agent', where: 'In', placeholder: 'What you ask it, as you write it…',
       fresh: 'Start a new session', send: '▶ Send', office: "the office's folder", none: 'No agent is installed on this machine.',
       empty: 'Write what you ask it.', live: 'It goes on in its open session there ({session}): same context.', resumable: 'It will continue its last session there, from {at}: same context.',
@@ -1045,7 +1042,7 @@ export default {
     settings: 'Settings', settingsKey: 'Settings (c)', fullscreen: 'Fullscreen', fullscreenKey: 'Fullscreen (f)', view: 'Front or top-down view', viewKey: 'Front or top-down view (v)', servicesKey: 'Background services: {n} running (l)',
     floor: 'Floor',
     sheetClose: 'Close card', poke: '👋 Say hi', subagents: '{n} subagent(s)', nothingYet: 'Has not done anything in this session yet.',
-    mood: { stressed: 'stressed 😰 ({n} errors in a row)', tired: 'tired 🥱 (their agent has {pct}% context left)', bath: 'in the bathroom 🚻', bathWait: 'waiting for the bathroom 😣', dream: 'dreaming of {dream} {emoji}', lunch: 'having lunch {food}', fire: 'putting out the fire! 🧯', talking: 'chatting 💬' },
+    mood: { stressed: 'stressed 😰 ({n} errors in a row)', tired: 'tired 🥱 (their agent has {pct}% context left)', away: 'out of the office 🏢', dream: 'dreaming of {dream} {emoji}', lunch: 'having lunch {food}', fire: 'putting out the fire! 🧯', talking: 'chatting 💬' },
     session: 'session', sessionLabel: 'Session', latest: 'most recent', noTaskYet: 'Session without a task yet', waitingAgent: 'Waiting for events from an agent…',
     stats: { tools: 'actions', errors: 'errors', subs: 'subagents', status: 'status' },
     standupBtn: '🗣 Daily', standupTip: 'The daily standup now: each one tells what their agent did since the last daily and what they are on (the minutes go to the archive)', dailyKey: 'Daily: the latest (d)', daily: 'Daily', dailyCompany: 'The company’s daily', dailyQuiet: 'Nothing new since the last daily.', dailyArchived: '📚 The minutes are in the archive (minutes, “daily”).', dailyFirst: 'in the last 24 hours', dailyWaiting: 'Waiting for you', dailyOpen: 'Still open', dailyAgain: '🗣 Again', newBrief: '📋 New brief', demo: '▶ Demo', demoTdd: '▶ TDD demo', reset: '⟲ Reset', connected: '{n} agent(s) connected',
@@ -1122,7 +1119,7 @@ Usage:
   dev-team-office config [key] [value]
                                   The general settings (in the SQLite database), one value each; without a key, all of them:
                                   lang en|es, theme pixel|anime, timezone <zone>|system, city <city>|zone, weather on|off,
-                                  view.office <id>, view.mode flat|iso, view.floor office|exec|archive, log.life on|off,
+                                  view.office <id>, view.mode flat|iso, log.life on|off,
                                   standards "<text>"|-, capacity 1-20, autonomy.clarify|autonomy.autonomous on|off,
                                   compact.auto on|off, compact.at 400k|80%, archive.push on|off, archive.embeddings off|ollama|openai,
                                   archive.model|archive.url <value>, intelligence.provider off|agent|anthropic|openai|ollama,
@@ -1177,6 +1174,10 @@ Usage:
   dev-team-office plugins tools | plugins run <tool> [key=value…]
                                   The tools of the plugins that are on (the same as the MCP's), and running one:
                                   plugins run import_youtube url=<playlist>.
+  dev-team-office relay [--port 8787] [--host 0.0.0.0]
+                                  The antenna: the relay to put on the internet. Claude Duet connects to it as an MCP connector,
+                                  your remote sessions send it their events and the office takes it from the inside (a switch cable).
+                                  relay keys [--url https://your-relay]: its three keys, and where each one goes.
   dev-team-office archive import <file or URL> [--office <id>] [--tags a,b]
                                   A document into the archive (a URL a plugin takes, like a YouTube playlist's: its transcripts).
   dev-team-office archive article <tag> ["<direction>"]
@@ -1242,8 +1243,12 @@ API: docs/api.md (POST /v1/events/<source>, GET /v1/state, WS /v1/ws)`,
     teamRemoved: '✓ Took away {n} role subagent(s) the office had left: {list}', teamNothing: 'No unchanged role subagents of the office in that project.', teamKept: '· {file} was already there, different: left as it is',
     archiveUsage: 'Usage: dev-team-office archive import <file or URL> [--office <id>] [--tags a,b]  ·  archive article <tag> ["<direction>"]',
     archiveImported: 'Into the archive: {id} {title}', articleAsked: 'Asked of R&D: the article reaches the archive when it is done.',
-    pluginsUsage: 'Usage: dev-team-office plugins [list] | plugins on|off <id> | plugins departments <id> <department>…|auto | plugins purge <id> | plugins tools | plugins run <tool> [key=value…] [--json \'{…}\']',
-    pluginsNone: 'No plugins.', pluginsYours: 'yours', pluginsIn: 'works in: {where}', pluginsNowhere: 'no department', pluginsAuto: 'automatic: kind {kinds}', pluginsPurged: 'Deleted the data of {id} ({n} table(s)).',
+    relayUsage: 'Usage: dev-team-office relay [--port 8787] [--host 0.0.0.0] | relay keys [--url https://your-relay]',
+    relayNoKeys: 'The relay needs its three keys in its environment: DTO_RELAY_OFFICE_KEY, DTO_RELAY_CONNECTOR_KEY and DTO_RELAY_EVENTS_KEY. Make them with «dev-team-office relay keys».',
+    relayListening: '📡 Relay listening on {url}. Put it behind HTTPS (your proxy or your platform) before you give Duet its URL. Ctrl-C stops it.',
+    relayKeys: '📡 Three new keys for your relay. Keep them as secrets: never in a repository.\n\n1. On the relay\'s machine (its environment):\n   DTO_RELAY_OFFICE_KEY={office}\n   DTO_RELAY_CONNECTOR_KEY={connector}\n   DTO_RELAY_EVENTS_KEY={events}\n   and run it: dev-team-office relay\n\n2. On your office (the environment it runs in): DTO_RELAY_OFFICE_KEY={office}\n   and in the switch (n), a new cable «An antenna»: URL {url}, key {ref}\n\n3. In Claude Duet (or claude.ai › Connectors › Add custom connector):\n   {url}/m/{connector}\n\n4. In your remote Claude Code sessions\' environment (with the dev-team-office plugin):\n   DEV_TEAM_OFFICE_URL={url}/e/{events}',
+    pluginsUsage: 'Usage: dev-team-office plugins [list] | plugins on|off <id> | plugins departments <id> <department>…|auto | plugins purge <id> | plugins new <id> [name] | plugins check [id|folder] | plugins tools | plugins run <tool> [key=value…] [--json \'{…}\']',
+    pluginsNew: 'Done: {id} is in {dir}. Edit it, check it with "dev-team-office plugins check {id}" and turn it on with "dev-team-office plugins on {id}" (restart the office if it is open).', pluginsNone: 'No plugins.', pluginsYours: 'yours', pluginsIn: 'works in: {where}', pluginsNowhere: 'no department', pluginsAuto: 'automatic: kind {kinds}', pluginsPurged: 'Deleted the data of {id} ({n} table(s)).',
     importedMany: '{n} document(s) into the archive · {there} already there · {missing} without text', importedMissing: '  · {title} ({min} min): no captions; its audio needs transcribing',
     settingsUsage: 'Usage: dev-team-office settings export [--out <file>] [--no-skills]  ·  settings import <file.json> [--skills global|repos|none] [--repos <repo>,…]', skillInstalled: 'skill {name} in {dir}', settingsExported: 'Settings exported to {file}', btwUsage: 'Usage: dev-team-office btw "<question>" [--office <id>]', 
     updateGit: 'Updating the git clone at {dir} (git pull --ff-only)…',

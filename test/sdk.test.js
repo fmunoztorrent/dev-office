@@ -10,7 +10,7 @@ import { execFileSync } from 'node:child_process';
 import { createSim, TEAM } from '../public/sim.js';
 import { buildScene } from '../public/scene.js';
 import {
-  SDK_VERSION, WORLD, defineRenderer, registerRenderer, unregisterRenderer, getRenderer, listRenderers, createHost, createRenderer,
+  SDK_VERSION, SCENE_VERSION, WORLD, defineRenderer, registerRenderer, unregisterRenderer, getRenderer, listRenderers, createHost, createRenderer,
   isTarget, actionOf, pickAt, pickByProjection, pickWith, boxOnScreen, propOf, INTERACTIVE, PERSON, layoutLabels,
 } from '../public/sdk/index.js';
 import * as sdk from '../public/sdk/index.js';
@@ -90,13 +90,16 @@ test('lo que se apunta es una persona o un mueble del mundo, y el juego sabe qu�
   assert.deepEqual(actionOf({ prop: 'desk:backend' }), { type: 'select', person: 'backend' }, 'un escritorio es de su dueño');
   assert.deepEqual(actionOf({ prop: 'whiteboard' }), { type: 'board' });
   assert.deepEqual(actionOf({ prop: 'rack' }), { type: 'services' });
-  assert.deepEqual(actionOf({ prop: 'elevator' }), { type: 'lift' });
+  assert.deepEqual(actionOf({ prop: 'entrance' }), { type: 'lift' });
+  assert.deepEqual(actionOf({ prop: 'archive' }), { type: 'archive' });
+  assert.deepEqual(actionOf({ prop: 'reading-table' }), { type: 'archive' });
+  assert.deepEqual(actionOf({ prop: 'switch' }), { type: 'sources' });
   assert.deepEqual(actionOf({ prop: 'rug' }), { type: 'rug' });
   assert.deepEqual(actionOf({ prop: 'meeting-table' }), { type: 'rug' });
   assert.equal(actionOf({ prop: 'sofa' }), null, 'el sofá es sólo un mueble');
   assert.equal(actionOf(null), null);
   // every interactive prop says what it does, and a desk for each character
-  for (const p of INTERACTIVE) assert.ok(['select', 'board', 'services', 'lift', 'rug'].includes(p.action), p.id);
+  for (const p of INTERACTIVE) assert.ok(['select', 'board', 'services', 'lift', 'rug', 'archive', 'sources'].includes(p.action), p.id);
   for (const role of Object.keys(TEAM)) assert.equal(propOf(`desk:${role}`).owner, role);
   // the whiteboard's writable part, in the world (for a 3D renderer, and for where the expanded board comes from)
   const wb = propOf('whiteboard').surface;
@@ -204,7 +207,7 @@ test('el juego dibuja con el renderer que se le pide y le pregunta qué hay bajo
     const tick = (n = 1) => { for (let i = 0; i < n; i++) frames.shift()?.(16 * (i + 1)); };
     tick(3);
     assert.ok(drawn.length >= 2, 'cada cuadro, la escena');
-    assert.equal(drawn.at(-1).v, 1);
+    assert.equal(drawn.at(-1).v, SCENE_VERSION);
     handlers.mousemove({ clientX: 100, clientY: 300 });
     tick();
     assert.deepEqual(drawn.at(-1).hovered, { prop: 'whiteboard' }, 'lo que está bajo el puntero va en la escena');

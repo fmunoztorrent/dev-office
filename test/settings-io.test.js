@@ -150,7 +150,7 @@ test('la CLI: config lee y escribe todos los ajustes generales, cada uno con su 
   const env = { PATH: process.env.PATH, HOME: home, DEV_TEAM_OFFICE_LANG: 'es', DEV_TEAM_OFFICE_DB: path.join(home, 'office.db'), DEV_TEAM_OFFICE_PORT: '1', DEV_TEAM_OFFICE_SOCKET: path.join(home, 'none.sock'), DEV_TEAM_OFFICE_WEATHER: 'off' };
   const cli = (...args) => spawnSync(process.execPath, [path.join(ROOT, 'bin', 'dev-team-office.js'), 'config', ...args], { env, encoding: 'utf8', timeout: 20000 });
   try {
-    for (const [k, v, shown] of [['theme', 'anime', 'anime'], ['capacity', '5', '5'], ['autonomy.clarify', 'off', 'off'], ['compact.at', '80%', '80%'], ['compact.at', '300k', '300k'], ['intelligence.provider', 'ollama', 'ollama'], ['intelligence.timeout', '90', '90'], ['archive.push', 'no', 'off'], ['view.floor', 'archive', 'archive'], ['standards', 'Tests antes de mergear.', 'Tests antes de mergear.']]) {
+    for (const [k, v, shown] of [['theme', 'anime', 'anime'], ['capacity', '5', '5'], ['autonomy.clarify', 'off', 'off'], ['compact.at', '80%', '80%'], ['compact.at', '300k', '300k'], ['intelligence.provider', 'ollama', 'ollama'], ['intelligence.timeout', '90', '90'], ['archive.push', 'no', 'off'], ['view.mode', 'iso', 'iso'], ['standards', 'Tests antes de mergear.', 'Tests antes de mergear.']]) {
       const r = cli(k, v);
       assert.equal(r.status, 0, `${k}: ${r.stderr}`);
       assert.equal(r.stdout.trim(), `${k} = ${shown}`);
@@ -158,8 +158,8 @@ test('la CLI: config lee y escribe todos los ajustes generales, cada uno con su 
     const db = openStore(path.join(home, 'office.db'));
     const p = db.getPrefs();
     db.close();
-    assert.deepEqual([p.theme, p.capacity, p.autonomy.clarify, p.compact, p.intelligence.provider, p.intelligence.timeout, p.archive.push, p.view.floor, p.standards],
-      ['anime', 5, false, { auto: true, at: 300000, unit: 'tokens' }, 'ollama', 90, false, 'archive', 'Tests antes de mergear.']);
+    assert.deepEqual([p.theme, p.capacity, p.autonomy.clarify, p.compact, p.intelligence.provider, p.intelligence.timeout, p.archive.push, p.view.mode, p.standards],
+      ['anime', 5, false, { auto: true, at: 300000, unit: 'tokens' }, 'ollama', 90, false, 'iso', 'Tests antes de mergear.']);
     // sin clave, todos, con su valor: cada ajuste general que existe (los perfiles de modelos se editan en ⚙;
     // la unidad del tope va con compact.at)
     const all = cli().stdout;

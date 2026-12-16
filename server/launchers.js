@@ -160,6 +160,12 @@ export class Launchers {
     return out.ok ? { ...out, agent: h, office, continued: null } : { ...out, status: 400 };
   }
 
+  /** Whether an agent (and its model) can be picked to run something here: { ok, agent, model, bin } or { ok: false, error }. */
+  async check({ agent, model } = {}) {
+    const out = await this.#pick({ agent, model });
+    return out.ok ? { ok: true, agent: out.h, model: out.m || null, bin: out.exe || null } : out;
+  }
+
   /** The agent must be a known one, installed here, and the model one its CLI takes. */
   async #pick({ agent, model }) {
     const h = harnessId(agent);

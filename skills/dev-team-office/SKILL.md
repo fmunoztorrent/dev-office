@@ -77,7 +77,7 @@ In every level:
 | `security` | Security (visiting) | security review, vulnerabilities, secrets, dependency audits | `audit` |
 
 The user gives the orders and decides what gets done: when you need their decision, send `wait "question"` and ask them.
-Backend, frontend and QA come up to the office by the elevator when there is work of theirs and leave a while after it.
+Backend, frontend and QA come into the office through its glass door when there is work of theirs and leave a while after it.
 The retired roles are still understood: `po` and `analyst` are the manager, `tl` is backend, `designer` is frontend.
 
 Any role can use `blocked`. Spanish phase names also work (`implementa`, `aprueba`, `arquitectura`…)
@@ -140,7 +140,7 @@ If the review asks for changes: `backend changes "…"` → `backend fix` → `q
   for real and report them all with `loop_report` before you end.
 - The user's own tools show up as `my_<name>` (`list_my_tools`, `run_my_tool`): use them when they fit.
 
-## The company's archive and its executive floor
+## The company's archive and its orders (the map room)
 
 - **Before starting a task**, `search_knowledge` with its key words: decisions, conventions, docs, skills and
   connectors the company already has. `get_knowledge` gives an entry whole. Follow what applies.

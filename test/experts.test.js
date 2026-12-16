@@ -1,6 +1,6 @@
 // The subject matter experts (server/experts.js): a character who knows a skill, associated with it by
 // hand. When an agent uses that skill (its skill tool, or reading the skill's files), its event is the
-// expert's (role 'sme', with `expert`) and, in the game, the expert comes up by the elevator to a hot desk
+// expert's (role 'sme', with `expert`) and, in the game, the expert comes in by the office's door to a hot desk
 // and leaves when the turn ends.
 import './es.js';
 import { test } from 'node:test';
@@ -12,7 +12,7 @@ import { EventEmitter } from 'node:events';
 import { openStore } from '../server/store.js';
 import { skillOf, expertOfTool, knownSkills, skillName, skillAgent, suggestExpertActions, parseSkillActions, readSkill } from '../server/experts.js';
 import { Office } from '../server/office.js';
-import { createSim, setExperts, expertPerson, ELEVATOR, HOT_DESKS } from '../public/sim.js';
+import { createSim, setExperts, expertPerson, ENTRANCE, HOT_DESKS } from '../public/sim.js';
 import { exportSettings, importSettings } from '../server/settings-io.js';
 import { startServer } from '../server/server.js';
 
@@ -61,7 +61,7 @@ test('en la oficina: usar la skill de un experto es suyo (rol sme, con su badge)
   assert.equal(o.snapshot().roles.sme, undefined);
 });
 
-test('en el juego: el experto sube por el ascensor con su aspecto, se sienta en un escritorio libre y se va al terminar el turno', () => {
+test('en el juego: el experto entra por la puerta con su aspecto, se sienta en un escritorio libre y se va al terminar el turno', () => {
   let t = 0, seed = 7;
   const random = () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
   const sim = createSim({ clock: () => t, random, wall: () => new Date(2026, 9, 16, 10).getTime() + t });
@@ -75,7 +75,7 @@ test('en el juego: el experto sube por el ascensor con su aspecto, se sienta en 
   assert.equal(ana.cfg.shirt, '#118ab2');
   assert.equal(ana.cfg.title, 'Pagos y PCI', 'su título: de qué sabe');
   assert.equal(ana.tag?.text, '🎓 pci-dss');
-  assert.deepEqual([ana.x, ana.y], [ELEVATOR.spot.x, ELEVATOR.spot.y]);
+  assert.deepEqual([ana.x, ana.y], [ENTRANCE.spot.x, ENTRANCE.spot.y]);
   assert.match(sim.agents.manager.bubble?.text || '', /Sube Ana, que sabe de pci-dss/);
   run(25);
   assert.equal(ana.cfg.seat, HOT_DESKS[0]);
@@ -288,4 +288,17 @@ test('API: llamar a un experto con una skill personal manda la tarea a un proyec
     assert.equal((await call('POST', `/v1/experts/${ghost.expert.id}/run`, { prompt: 'x' })).status, 400);
     assert.ok(reg.ok);
   } finally { await server.close(); fs.rmSync(home, { recursive: true, force: true }); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('las personas de los plugins que viven en una oficina (una PO por producto) se sientan donde se ven: nunca en la fila de adelante mientras haya otro escritorio', () => {
+  let t = 0;
+  const sim = createSim({ clock: () => t, random: () => 0.5, wall: () => new Date(2026, 9, 16, 10).getTime() + t });
+  const list = ['plugin:product-owner', 'plugin:product-owner:camila', 'plugin:product-owner:ignacio', 'plugin:product-owner:antonia', 'plugin:graphic-design', 'plugin:social-media', 'plugin:youtube']
+    .map((id, i) => ({ id, name: `P${i}`, skill: id, look: { name: `P${i}`, sex: 'f' } }));
+  setExperts(list);
+  sim.setResidents(list);
+  const seats = sim.ghosts.filter((g) => g.resident).map((g) => HOT_DESKS[g.desk]);
+  assert.equal(seats.length, 7);
+  assert.ok(seats.every((s) => s.y < 700), JSON.stringify(seats));
+  assert.equal(new Set(seats.map((s) => `${s.x},${s.y}`)).size, 7, 'cada una en su escritorio');
 });

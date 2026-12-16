@@ -4,7 +4,7 @@
 // their colors), with the light of the hour. It has two cameras, `orbit` (a perspective from the front
 // that sways slowly) and `top` (from above), and no pick of its own: it says where the world lands on its
 // canvas (project) and where the pointer is on the floor (toWorld), and the SDK finds what is there, so the
-// game's clicks (people, the whiteboard, the rack, the rug, the elevator) work as in the pixel-art views.
+// game's clicks (people, the whiteboard, the rack, the rug, the archive, the switch, the door) work as in the pixel-art views.
 // Open the game with `?renderer=blocks`.
 //
 // World → GL: X = x, Y = height (z), Z = y (depth, towards the front), in world units.
@@ -14,9 +14,9 @@ import { registerRenderer, peopleOf } from '../sdk/index.js';
 const COLOR = {
   desk: '#a0703f', hotdesk: '#b48450', whiteboard: '#f4f6f8', clock: '#e9ecef', alarm: '#d62828', sign: '#1b1f33', tv: '#23263a',
   sofa: '#2c5470', rack: '#3a3f58', extinguisher: '#d62828', table: '#8c5a33', rug: '#7f6a8c', plant: '#2a9d8f', counter: '#6d4c41',
-  fridge: '#cfd8dc', espresso: '#455a64', planter: '#52796f', stall: '#adb5bd', sink: '#e0e0e0', cooler: '#90caf9', elevator: '#8d99ae',
+  fridge: '#cfd8dc', espresso: '#455a64', planter: '#52796f', door: '#a9c7dd', shelf: '#5d3b20', cabinet: '#6c757d', switch: '#3a3f58', room: '#2f4a43',
 };
-const ROOM = { office: '#e9ecef', cafe: '#d7b98e', dining: '#efe1c6', hall: '#5c677d', bathroom: '#dfe7ef' };
+const ROOM = { office: '#e9ecef', cafe: '#efe1c6', archive: '#2f4a43' };
 const rgb = (hex) => { const n = parseInt(String(hex || '#8d99ae').slice(1), 16); return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; };
 
 const VS = `

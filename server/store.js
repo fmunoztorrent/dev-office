@@ -8,8 +8,8 @@
 //   settings   the settings: `prefs` (language, the company's time zone, weather, herdr, log, the
 //              office being watched) and the appearance of each office's characters
 //   prompts    history of what was sent to the agents and how it ended
-//   directives the executive floor's orders: one text sent to several offices' projects at once
-//   knowledge  the archive floor: the company's notes, decisions, docs, skills and connectors
+//   directives the map room's orders: one text sent to several offices' projects at once
+//   knowledge  the archive (in the map room): the company's notes, decisions, docs, skills and connectors
 //   systems    the products (a system) and their artifacts (server/systems.js)
 //   loops      the projects' loops: steps with success criteria, and how each one goes (server/loops.js)
 //   experts    the subject matter experts: who knows each skill, and how they look (server/experts.js)
@@ -62,8 +62,6 @@ const APPEARANCE = { name: 'text', title: 'text', sex: SEXES, personality: Objec
 export const MAIN_OFFICE = 'main';
 /** Who the office can lean on for judgment (server/intelligence.js). */
 export const INTEL_PROVIDERS = ['off', 'agent', 'anthropic', 'openai', 'ollama'];
-/** The building's floors: the executive one on top, the offices, and the archive in the basement. */
-export const FLOORS = ['exec', 'office', 'archive'];
 
 /** The general settings and their defaults. */
 export const DEFAULT_PREFS = {
@@ -74,7 +72,7 @@ export const DEFAULT_PREFS = {
   weather: true,                // query the real weather (Open-Meteo); otherwise it is simulated by season
   herdr: { launch: true, direction: 'right', startAgent: 'auto', subagents: true }, // inside herdr: the agents (and each subagent) in panes
   log: { life: false },         // the terminal log also shows the office's life
-  view: { office: MAIN_OFFICE, mode: 'flat', floor: 'office' }, // the office being watched, how it looks (front: flat, or isometric top-down: iso) and the floor (an office, the executive one or the archive)
+  view: { office: MAIN_OFFICE, mode: 'flat' }, // the office being watched and how it looks (front: flat, or isometric top-down: iso)
   models: DEFAULT_MODELS,       // the model profiles (public/models.js) and the one used by default
   // how a brief is worked: the analyst first checks it has everything (and asks you only what is missing),
   // and the agent works on its own to the end (it asks only if it gets stuck)
@@ -1363,6 +1361,14 @@ export class Store {
   #put(key, value) { this.db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run(key, JSON.stringify(value)); }
 
   /** The general settings, with the defaults for whatever has not been saved. */
+  /** What the office wrote in a folder for its plugins' tools (MCP servers, permissions): to take back what it no longer needs. */
+  /** The data sources of the switch (server/sources.js): their configs, with secrets only as ${VARIABLE}. */
+  getSources() { return this.#get('sources', []); }
+  saveSources(list) { this.#put('sources', Array.isArray(list) ? list : []); }
+
+  getWritten(dir) { return this.#get(`written:${dir}`, null); }
+  setWritten(dir, value) { this.#put(`written:${dir}`, value); }
+
   getPrefs() {
     const saved = this.#get('prefs', {});
     const out = structuredClone(DEFAULT_PREFS);
@@ -1372,6 +1378,7 @@ export class Store {
       out[k] = isObj(out[k]) && isObj(v) ? { ...out[k], ...v } : v;
     }
     if (!this.getOffice(out.view.office)) out.view.office = MAIN_OFFICE;
+    delete out.view.floor; // saved before the executive floor became the map room
     return out;
   }
 
@@ -1425,7 +1432,7 @@ export class Store {
             if (!isObj(v)) fail(t('err.prefValue', { key: k }));
             if (v.office !== undefined) next.view.office = this.getOffice(v.office)?.id || fail(t('err.unknownOffice', { office: v.office }));
             if (v.mode !== undefined) next.view.mode = ['flat', 'iso'].includes(v.mode) ? v.mode : fail(t('err.prefValue', { key: 'view.mode' }));
-            if (v.floor !== undefined) next.view.floor = FLOORS.includes(v.floor) ? v.floor : fail(t('err.prefValue', { key: 'view.floor' }));
+            // `floor` (the executive floor, before it became the map room) is no longer a setting: ignored
             break;
           case 'autonomy':
             if (!isObj(v)) fail(t('err.prefValue', { key: k }));
@@ -1729,7 +1736,7 @@ export class Store {
     return rows.map((r) => ({ id: r.id, office: r.office_id, agent: r.agent, agentId: r.agent_id, session: r.session, cwd: r.cwd, question: r.question, answer: r.answer, status: r.status, error: r.error, createdAt: r.created_at, updatedAt: r.updated_at }));
   }
 
-  // ---------------------------------------------------------------- the executive floor: directives
+  // ---------------------------------------------------------------- the map room: directives
 
   /** Saves (or updates) a directive. d: { id, title, text, status, parts, source } */
   saveDirective(d) {

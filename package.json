@@ -39,6 +39,7 @@
     "integrations",
     "skills",
     "plugins",
+    "plugin-sdk",
     "!plugins/*/test",
     "docs",
     "teams",

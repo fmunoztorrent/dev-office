@@ -35,6 +35,8 @@ import { autonomyOf } from './guides.js';
 import { search as ragSearch, createEmbedder, createIndexer } from './rag.js';
 import { fromFile, fromUrl } from './ingest.js';
 import { addItems, archiveSchema, itemsOf } from './archive-items.js';
+import { Sources } from './sources.js';
+import { Antenna, officeStatus } from './antenna.js';
 import { PluginHost } from './plugins.js';
 import { AskDesk } from './asks.js';
 import { Archive } from './archive.js';
@@ -101,7 +103,7 @@ class HttpError extends Error {
  *                 says it, so `update` knows whether it can bring the office back by itself
  * @returns {Promise<{company, office, url, socket, command, handleMessage, close, …}>}
  */
-export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, socket = defaultSocketPath(), log = () => {}, db, weather: weatherOpt, places: placesOpt, services: servicesOpt, herdr: herdrOpt, asks: asksOpt = {}, clarify: clarifyOpt = {}, launchers: launchersOpt = {}, rag: ragOpt = {}, standup: standupOpt = {}, mine: mineOpt = {}, loops: loopsOpt = {}, curation: curationOpt = {}, plugins: pluginsOpt = {}, claudeSettings = null, integrations = null, intelligence: intelOpt = {}, e2e: e2eOpt = {}, departments: deptOpt = {}, connections: connOpt = {}, mode = 'terminal', outdatedAfter = 3000 } = {}) {
+export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, socket = defaultSocketPath(), log = () => {}, db, weather: weatherOpt, places: placesOpt, services: servicesOpt, herdr: herdrOpt, asks: asksOpt = {}, clarify: clarifyOpt = {}, launchers: launchersOpt = {}, rag: ragOpt = {}, standup: standupOpt = {}, mine: mineOpt = {}, loops: loopsOpt = {}, curation: curationOpt = {}, plugins: pluginsOpt = {}, claudeSettings = null, integrations = null, intelligence: intelOpt = {}, e2e: e2eOpt = {}, departments: deptOpt = {}, connections: connOpt = {}, sources: sourcesOpt = {}, antenna: antennaOpt = {}, mode = 'terminal', outdatedAfter = 3000 } = {}) {
   const ownStore = !db || typeof db === 'string';
   const store = ownStore ? openStore(db || dbFile()) : db; // oficinas, agentes, ajustes e historial
   setLanguage(store.getPrefs().lang);
@@ -157,16 +159,28 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
   try { refreshDepartments({ store, archive, sources: ['the company', 'la empresa'] }); } catch (err) { log(`departments: ${err.message}`); }
   // the persona plugins (server/plugins.js): a character who brings a whole feature (YouTube's researcher), on or
   // off as you like. The office lends them what they work with; what they say and show goes out through here.
+  // the switch's cables (server/sources.js): data sources you plug in, read raw by the agents, the plugins and you;
+  // the plugins can bring kinds of their own
+  let pluginsRef = null;
+  const sources = new Sources({ store, drivers: () => pluginsRef?.sourceDrivers() || [], ...sourcesOpt });
+  hub.sources = sources;
   const plugins = new PluginHost({
     store, log, ...pluginsOpt,
     services: {
-      archive, registry, hub, company,
+      archive, registry, hub, company, sources,
+      // a project registered by a plugin (the product owner's products): like POST /v1/agents
+      register: (input) => {
+        const out = store.createAgent(input);
+        if (out.ok) { registry.changed(); out.agent = registry.target(out.agent.id); bus.emit('offices', company.list()); }
+        return out;
+      },
       broadcast: (msg) => broadcast(msg), say: (text) => say(text), floor: (where, kind, extra) => floor(where, kind, extra),
       base: () => `http://127.0.0.1:${port}`,
     },
   });
   // the tools you set up for a folder (its plugins' personas): what the agent launched there may use
   hub.allowsFor = (dir, harness) => plugins.allowsFor(dir, harness);
+  pluginsRef = plugins;
   await plugins.start();
   // the daily standup, each morning in each office (and on demand)
   // how the daily's text names each one: "Diego (Backend)", with the office's names
@@ -604,8 +618,10 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
     const text = String(msg.text || '').trim();
     if (!text) return { ok: false, error: t('brief.pWrite') };
     const from = msg.from || t('events.you');
+    // who runs it: the agent you picked (msg.agent, msg.model: checked by the route), or each project's own
+    const who = msg.agent ? { agent: msg.agent, model: msg.model || null, bin: msg.bin || null } : {};
     // to a repo: its open session if it has one (it goes on there), otherwise a new one
-    const toRepo = (x) => ({ ...clarify.review({ type: 'run', target: x.id, session: x.sessions?.find((s) => s.live)?.session ?? null, text, from }), target: x.name });
+    const toRepo = (x) => ({ ...clarify.review({ type: 'run', target: x.id, session: x.sessions?.find((s) => s.live)?.session ?? null, text, from, ...who }), target: x.name });
     const all = registry.targets().filter((x) => (x.office || 'main') === office);
     const to = orderTarget(store, registry, text, office);
     if (to.target) return toRepo(all.find((x) => x.id === to.target.id) || to.target);
@@ -619,7 +635,7 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
     const reached = plan.ok ? plan.map.departments.flatMap((o) => o.projects).filter((p) => p.impacted && p.why !== 'chosen' && here.some((x) => x.id === p.id)) : [];
     if (reached.length === 1) return toRepo(here.find((x) => x.id === reached[0].id));
     if (reached.length > 1) {
-      const out = directives.create({ text, targets: reached.map((p) => p.id), exact: true, ask: false, from });
+      const out = directives.create({ text, targets: reached.map((p) => p.id), exact: true, ask: false, from, ...who });
       if (out.created?.length) officesChanged();
       return out.ok ? { ok: true, directive: out.directive, target: reached.map((p) => p.name).join(', ') } : out;
     }
@@ -759,6 +775,28 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
       if (req.method === 'GET' && p === '/v1/weather') {
         const id = valid(q('office'));
         return json(res, 200, { ok: true, weather: weatherOf(id)?.current || null, enabled: !!weatherOf(id)?.enabled, office: id });
+      }
+      // the switch: the data sources (list, plug a new one, change, plug or unplug its cable, read it raw)
+      if (p === '/v1/sources') {
+        if (req.method === 'GET') return json(res, 200, { ok: true, sources: sources.list({ office: q('office') || null }), ...sources.kinds() });
+        if (req.method === 'POST') { const out = sources.create(await body(req)); return json(res, out.ok ? 201 : out.status || 400, out); }
+      }
+      // the antenna's requests (Duet's office_request): waiting for you to accept or discard them
+      if (req.method === 'GET' && p === '/v1/antenna') return json(res, 200, { ok: true, requests: antenna.requests(), connected: [...antenna.loops].filter(([, l]) => l.connected).map(([id]) => id) });
+      const antm = p.match(/^\/v1\/antenna\/requests\/([a-z][a-z0-9-]{1,39}(?::|%3A)[\w-]{1,40})\/(accept|discard)$/i);
+      if (antm && req.method === 'POST') { const out = await antenna.decide(decodeURIComponent(antm[1]), antm[2] === 'accept'); return json(res, out.ok ? 200 : out.status || 400, out); }
+      const srcm = p.match(/^\/v1\/sources\/([a-z][a-z0-9-]{1,39})(\/read|\/plug|\/unplug)?$/);
+      if (srcm) {
+        const [, sid, sub] = srcm;
+        if (!sub && req.method === 'GET') { const s = sources.get(sid); return s ? json(res, 200, { ok: true, source: s }) : json(res, 404, { ok: false, error: t('sources.err.unknown', { id: sid }) }); }
+        if (!sub && req.method === 'PUT') { const out = sources.update(sid, await body(req)); return json(res, out.ok ? 200 : out.status || 400, out); }
+        if (!sub && req.method === 'DELETE') { const out = sources.remove(sid); return json(res, out.ok ? 200 : out.status || 400, out); }
+        if ((sub === '/plug' || sub === '/unplug') && req.method === 'POST') { const out = sources.plug(sid, sub === '/plug'); return json(res, out.ok ? 200 : out.status || 400, out); }
+        if (sub === '/read' && (req.method === 'GET' || req.method === 'POST')) {
+          const query = req.method === 'POST' ? await body(req) : Object.fromEntries(url.searchParams);
+          const out = await sources.read(sid, query, { as: q('from') === 'agent' ? 'agents' : 'you' });
+          return json(res, out.ok ? 200 : out.status || 502, out);
+        }
       }
       // the services left running in the background: the list, what each one prints, and its pane
       if (req.method === 'GET' && p === '/v1/services') return json(res, 200, { ok: true, services: services.list(valid(q('office'))) });
@@ -1017,6 +1055,12 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
       // «New brief» to a department: { text, office }; the manager decides where it goes (briefToDepartment)
       if (req.method === 'POST' && p === '/v1/briefs') {
         const b = await body(req);
+        // the agent you picked to run it (and its model): it must be installed here
+        if (b.agent) {
+          const ok = await launchers.check({ agent: b.agent, model: b.model });
+          if (!ok.ok) return json(res, ok.status || 400, ok);
+          Object.assign(b, { agent: ok.agent, model: ok.model, bin: ok.bin });
+        } else { delete b.model; delete b.bin; }
         const out = briefToDepartment(b, valid(b.office));
         return json(res, out.ok ? 200 : 400, out);
       }
@@ -1512,7 +1556,10 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
       if (p === '/v1/works' && req.method === 'GET') return json(res, 200, { ok: true, works: plugins.works.list({ plugin: q('plugin') || null, persona: url.searchParams.has('persona') ? url.searchParams.get('persona') : undefined, parent: q('parent') || null, limit: q('limit') || 20 }) });
       if (p === '/v1/works' && req.method === 'POST') {
         const b = await body(req);
-        const out = plugins.brief(String(b.plugin || ''), { action: b.action, text: b.text, office: b.office || null, from: b.from, source: b.source || null, count: b.count, persona: b.persona || '' });
+        // the work it starts from: { work: "w-…" }, or just its id; anything else is said, not ignored
+        const source = typeof b.source === 'string' && /^w-[\w-]+$/.test(b.source) ? { work: b.source } : b.source ?? null;
+        if (source !== null && (typeof source !== 'object' || Array.isArray(source) || !Object.keys(source).length)) return json(res, 400, { ok: false, error: t('works.err.source') });
+        const out = plugins.brief(String(b.plugin || ''), { action: b.action, text: b.text, office: b.office || null, from: b.from, source, count: b.count, persona: b.persona || '' });
         return json(res, out.ok ? 201 : out.status || 400, out);
       }
       if ((m = p.match(/^\/v1\/works\/(w-[\w-]+)$/))) {
@@ -1611,6 +1658,19 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
   bus.on('offices', () => { if (plugins.stopped) return; pluginSkills(); broadcast({ type: 'plugins', plugins: plugins.list() }); });
   company.on('reset', (id) => toOffice(id, { type: 'snapshot', state: fullState(id) }));
   services.on('change', (id) => toOffice(id, { type: 'services', services: services.list(id), office: id }));
+  // the switch: its cables changed, or one carried data (its LED blinks)
+  sources.on('change', () => broadcast({ type: 'sources', sources: sources.list() }));
+  // the antenna (server/antenna.js): a relay cable stays connected while it is plugged in; what Duet and the remote
+  // sessions send comes through it (their events replayed here, their requests waiting for you)
+  const antenna = new Antenna({
+    sources, say,
+    local: (route, payload) => fetch(`http://127.0.0.1:${port}${route}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(10_000) }).then((r) => r.json()),
+    brief: ({ text, office, from }) => briefToDepartment({ text, from }, valid(office)),
+    status: () => officeStatus({ company, prompts: (id) => promptsOf(id).length }),
+    ...antennaOpt,
+  });
+  antenna.on('change', (requests) => broadcast({ type: 'antenna', requests }));
+  sources.on('read', (r) => broadcast({ type: 'source-read', ...r }));
   prompts.on('change', (id) => toOffice(id, { type: 'prompts', prompts: promptsOf(id), office: id }));
   hub.on('change', () => perOffice((id) => ({ type: 'tasks', ...hub.snapshot(id) })));
   pipelines.on('change', () => perOffice((id) => ({ type: 'pipelines', ...pipelines.snapshot(id) })));
@@ -1679,6 +1739,8 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
   });
   port = tcp.address().port; // in case 0 was requested (any free port)
   hub.officeUrl = officeUrl();
+  // the plugged-in antennas connect to their relays now that the office has its address
+  antenna.sync();
 
   let unix = null;
   if (socket) {
@@ -1725,6 +1787,8 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
     services,
     prompts,
     promptsOf,
+    sources,
+    antenna,
     systemsPublic,
     answerPrompt,
     appearance: (id = view()) => store.getAppearance(id),
@@ -1740,6 +1804,7 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
     store,
     async close() {
       stopDemo?.();
+      antenna.stop();
       standup.stop();
       loops.stop();
       await plugins.stop();

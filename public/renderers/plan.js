@@ -10,10 +10,10 @@ import { registerRenderer, peopleOf } from '../sdk/index.js';
 
 const KIND_COLOR = {
   desk: '#a0703f', hotdesk: '#b48450', whiteboard: '#f8f9fa', tv: '#1b1f33', sofa: '#2c5470', rack: '#3a3f58', table: '#8c5a33',
-  plant: '#2a9d8f', counter: '#6d4c41', fridge: '#cfd8dc', espresso: '#455a64', planter: '#52796f', stall: '#adb5bd', sink: '#e0e0e0',
-  cooler: '#90caf9', elevator: '#607d8b', extinguisher: '#d62828', rug: '#7f6a8c',
+  plant: '#2a9d8f', counter: '#6d4c41', fridge: '#cfd8dc', espresso: '#455a64', planter: '#52796f', door: '#a9c7dd',
+  shelf: '#5d3b20', cabinet: '#6c757d', switch: '#3a3f58', room: '#2f4a43', extinguisher: '#d62828', rug: '#7f6a8c',
 };
-const ROOM_COLOR = { office: '#e9ecef', cafe: '#d7b98e', dining: '#efe1c6', hall: '#5c677d', bathroom: '#dfe7ef' };
+const ROOM_COLOR = { office: '#e9ecef', cafe: '#efe1c6', archive: '#2f4a43' };
 
 /**
  * Draws a scene on a 2D context of `w` × `h` pixels.

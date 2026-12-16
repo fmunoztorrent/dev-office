@@ -3,17 +3,17 @@
 // All coordinates are in a world from x = LEFT to W and from y = 0 to H.
 //
 // Besides reacting to what the agent does, each character has its own "brain": needs that grow
-// over time (talking, coffee, bathroom, consulting, dreaming) and a personality that decides what
+// over time (talking, coffee, consulting, dreaming) and a personality that decides what
 // it does when nobody asks it for anything. The manager is the orchestrator and the only one always in
 // the office: he takes your requests, hands them out, brings you the agents' questions and permissions
 // (hand up, at the whiteboard) and makes rounds. The workers (backend, frontend, QA) come in by the
-// elevator when their agent has work and go home after a while without any (WORKERS, LINGER_MS);
+// office's door when their agent has work and go home after a while without any (WORKERS, LINGER_MS);
 // QA dreams of skulls and the devs of pizza. You are not in the office: you give the orders. The office
-// also has its own life: at 13:00 the team goes to lunch in the dining room, there is a bathroom
-// (a room off the hallway, with two stalls, a queue and gossip at the mirror) and sometimes the
-// server catches fire and the technical team puts it out and repairs it. The office takes the
-// whole floor of a building: its door opens to a hallway with the elevator at its end, where the
-// newcomers (the subagents) arrive and leave; each one gets a desk that is there while it works.
+// also has its own life: at 13:00 the team goes to lunch at the café's long table, and sometimes the
+// server catches fire and the technical team puts it out and repairs it. The office takes the whole
+// floor of a building: the archive is a room of it (top right), the café is below it, and the wing on
+// the left is more desks. The newcomers (the subagents) come in and leave by the office's glass door;
+// each one gets a desk that is there while it works.
 // The texts (dialogs, log) are in the game's languages (i18n.js, locales/).
 // What happens "sometimes" always has a random factor: the need fills up and then a roll has to
 // be won for it to happen.
@@ -24,7 +24,7 @@ import { zoned, zoneInfo, systemZone, validZone } from './clock.js';
 import { THEMES, ANIME_TEAM, ANIME_VISITORS, ANIME_EXPERT } from './themes.js';
 export { daylight } from './sky.js';
 
-// The office is x 0..W; to its left, the hallway (with the elevator) and the bathroom; below the
+// The office is x 0..W; to its left, its wing (more desks, and the glass door at the back); below the
 // living room, the newcomers' desks. The canvas shows the whole floor: (W - LEFT) × H.
 export const LEFT = -256, W = 960, H = 760;
 export const WORLD_W = W - LEFT;
@@ -40,7 +40,7 @@ export const TEAM = {
 };
 // The visiting specialists (DevOps/SRE and security) have no desk of their own: when the agent's work
 // is theirs (a deploy, a container, a CI pipeline; an audit, a scanner, a key) one of them comes up by
-// the elevator, sits at a hot desk while it lasts and leaves when it is over, like the newcomers. They
+// the office's door, sits at a hot desk while it lasts and leaves when it is over, like the newcomers. They
 // are people, not extras: always the same one, drawn solid. Like the team, they can be customized in
 // ⚙ › Company › Characters; their title comes from the game's language.
 export const VISITORS = {
@@ -50,7 +50,7 @@ export const VISITORS = {
 export const VISITOR_ROLES = Object.keys(VISITORS);
 // The subject matter experts (server/experts.js): a character who knows a skill. You make them (⚙ ›
 // Characters › Experts) and associate each one with a skill; when an agent uses it, its expert comes up by
-// the elevator like a visiting specialist (solid, always the same person) and leaves when the turn ends.
+// the office's door like a visiting specialist (solid, always the same person) and leaves when the turn ends.
 // Their role is 'sme'; which expert, the event's `expert`.
 export const EXPERT_ROLE = 'sme';
 export const DEFAULT_EXPERT = { name: 'Ana', sex: 'f', personality: 'calm', style: 'teacher', shirt: '#8e7dbe', pants: '#2b2d42', hair: '#7a4a2a', skin: '#e8b894', long: true, beard: false, glasses: true, prop: 'laptop', icon: '🎓' };
@@ -82,7 +82,7 @@ export const EASEL = { top: 22, feet: 146, legs: [[362, 348], [618, 632]] }; // 
 export const ALARM = { x: 588, y: 6 }; // hangs from the ceiling beam, over the rack
 export const SIGN = { x: 308, y: 62 }; // the sign, in vinyl on the lower part of a glass panel (under the HUD)
 export const CLOCK = { x: 446, y: 3, w: 88, h: 26 };
-// The back wall is glass (from x 0 to GLASS.x1); the bathroom is a solid block on the right.
+// The back wall is glass (from x 0 to GLASS.x1); a block of solid wall on its right (the switch hangs there).
 export const GLASS = { x0: 0, x1: 704, top: 6, bottom: 108 };
 export const onBoard = (x, y) => x >= BOARD.x && x <= BOARD.x + BOARD.w && y >= BOARD.y && y <= BOARD.y + BOARD.h;
 
@@ -100,13 +100,13 @@ export const SEXES = ['f', 'm'];
  * Personality: how fast each need fills up (a factor: < 1, sooner) and what they do about it.
  *   chatty   — talks a lot: chit-chat at the desks and at the café, even if they are technical
  *   focused  — barely leaves the desk: few breaks, no TV, holds on to their doubts
- *   anxious  — many doubts (they go to consult the manager), coffee and bathroom often
+ *   anxious  — many doubts (they go to consult the manager), coffee often
  *   calm     — takes it easy: coffee breaks and TV, no rush
  */
 export const PERSONALITIES = {
   chatty: { social: 0.5, coffee: 0.9, doubt: 1, dream: 1.2, breaks: 0.6, chats: true, tv: true },
   focused: { social: 2.2, coffee: 1.3, doubt: 1.5, dream: 1.6, breaks: 2.2, chats: false, tv: false },
-  anxious: { social: 1, coffee: 0.75, bladder: 0.7, doubt: 0.5, dream: 0.8, breaks: 0.9, chats: false, tv: true },
+  anxious: { social: 1, coffee: 0.75, doubt: 0.5, dream: 0.8, breaks: 0.9, chats: false, tv: true },
   calm: { social: 1.2, coffee: 0.8, doubt: 1.2, dream: 1, breaks: 0.7, chats: false, tv: true },
 };
 const defaults = (people) => Object.fromEntries(Object.entries(people).map(([id, c]) => {
@@ -168,45 +168,44 @@ export const teamNames = () => Object.fromEntries(Object.entries(TEAM).map(([id,
 
 // ------------------------------------------------------------------------------------ the map
 
-// The café takes the right side, at the top: a counter against the wall (with the espresso machine,
-// the fridge and the neon sign) and a high table. A line of planters separates it from the office,
-// with gaps at the height of the aisles.
+// The archive takes the right side, at the top (where the café was): the company's archive as a room of the
+// office, with its shelves against the wall, two filing cabinets and a reading table. Clicking it opens the
+// archive. A low glass wall closes it on the office's side; nobody walks in.
+export const ARCHIVE_ROOM = {
+  x: 772, front: 330,                       // its floor: x..W, from the back wall to `front` (its own glass)
+  shelves: [{ x: 784, w: 52 }, { x: 842, w: 52 }, { x: 900, w: 52 }], // against the back wall
+  cabinets: [{ x: 790, y: 300 }, { x: 930, y: 300 }],                 // x: the middle; y: their feet
+  table: { x: 862, y: 236 },                                          // the reading table (its middle)
+};
+// where someone stands to tell what came into the archive: at its glass, along the top corridor
+export const ARCHIVE_SPOT = { x: 748, y: 148 };
+// Below the archive, past a strip of the office's floor (CAFE.top - ARCHIVE_ROOM.front), the café. Against
+// it, the counter with the espresso machine and the fridge; in the middle, the long table where the whole team
+// has lunch: the manager sits behind it (facing us), the technical team in front, from behind. You come in
+// from the office at the lower aisle (the planters leave a gap there) and walk along its side: the back row
+// by the aisle between the counter and the table, the front one from below, so nobody crosses the table.
 export const CAFE = {
   x: 772,                                   // where its floor starts
-  counter: { x: 812, w: 144, top: 116 },    // the counter: top from `top`, front down to top + 32
-  fridge: { x: 778, y: 54, w: 28, h: 94 },
+  top: 372,                                 // its back wall: from top to top + 14 (its glass goes up to top - 32)
+  counter: { x: 812, w: 144, top: 392 },    // the counter: top from `top`, front down to top + 32
+  fridge: { x: 778, y: 344, w: 28, h: 80 }, // y: its top; its feet at y + h
   espresso: { x: 884, w: 42 },
-  bistro: { x: 836, y: 262 },               // the high table with two levels
+  table: { x: 866, y: 494, w: 150 },        // y: the back edge of the top (where the back ones sit)
+  aisle: { back: 452, front: 606, side: 784 }, // how each row (and the counter) is reached
+  door: { x: 784, y: 504 },                 // where you are inside, coming from the office (below the lower aisle)
 };
-// Below the café, the dining room: a low wall with a door separates them, and a long table where
-// the whole team has lunch. Product and the manager sit behind the table (facing us); the
-// technical team in front, from behind. You enter through the wall's door (the back ones) or from
-// below (the front ones), so as not to cross the table.
-export const DINING = {
-  top: 330,                                 // the wall: from top to top + 14
-  door: { x0: 900, x1: 948 },               // the wall's door (café ↔ dining room)
-  table: { x: 866, y: 452, w: 150 },        // y: the back edge of the top (where the back ones sit)
-  aisle: { back: 410, front: 566, side: 788, door: 924 }, // how each row is reached
+const CAFE_X = [-54, -18, 18, 54].map((dx) => CAFE.table.x + dx);
+export const CAFE_SEATS = {
+  back: CAFE_X.map((x) => ({ x, y: CAFE.table.y, row: 'back' })),
+  front: CAFE_X.map((x) => ({ x, y: CAFE.table.y + 48, row: 'front' })),
 };
-const DINE_X = [-54, -18, 18, 54].map((dx) => DINING.table.x + dx);
-export const DINING_SEATS = {
-  back: DINE_X.map((x) => ({ x, y: DINING.table.y, row: 'back' })),
-  front: DINE_X.map((x) => ({ x, y: DINING.table.y + 48, row: 'front' })),
-};
-const COUNTER_SPOTS = [{ x: 836, y: 150 }, { x: 872, y: 150 }, { x: 908, y: 150 }];
-export const PARTITION = [[190, 296], [340, 440], [484, 600]]; // planters at x = CAFE.x - 6, with gaps at the aisles
-// The bathroom: a room left of the hallway, with two stalls and a sink with its mirror on the back
-// wall. Its walls are low (cut away, like a dollhouse) so what happens inside shows: whoever goes
-// in walks to a free stall and closes its door, then washes their hands; at the mirror, they chat.
-export const BATHROOM = {
-  x0: LEFT, x1: -128, front: 420,                   // its floor: x0..x1, from the back wall to `front`
-  door: { y0: 262, y1: 318 },                       // the gap in its wall to the hallway (x1..x1 + 8)
-  stalls: [{ x: -234, w: 34 }, { x: -194, w: 34 }], // their doors, on the back wall (x: the middle)
-  sink: { x: -156, y: 150, w: 44 },                 // the counter with the mirror (x: the middle)
-};
-const BATH_IN = { x: -150, y: 290 }, BATH_OUT = { x: -100, y: 290 };
-const BATH_LINE = { x: -96, y: 340 };               // the queue, along the hallway's wall
-const inBath = (p) => p.x < BATHROOM.x1 + 4 && p.y < BATHROOM.front;
+const COUNTER_SPOTS = [{ x: 836, y: 438 }, { x: 872, y: 438 }, { x: 908, y: 438 }];
+export const PARTITION = [[382, 482], [526, 640]]; // the café's planters at x = CAFE.x - 6, with gaps at the aisles
+/** In the café: its floor, below its back wall. */
+export const inCafe = (p) => p.x >= CAFE.x - 2 && p.y > CAFE.top + 6;
+// The network switch, on the block of solid wall right of the glass: each data source you plug in (server/sources.js)
+// is a cable in one of its ports, its LED blinking when data goes through; an unplugged one hangs loose below.
+export const SWITCH = { x: 712, y: 30, w: 56, h: 22, ports: 8 };
 // The server rack (the one that catches fire) and its extinguisher, on the floor to its left.
 export const RACK = { x: 572, y: 150, w: 42, h: 92 };
 export const EXTINGUISHER = { x: 561, y: 242 };
@@ -226,36 +225,40 @@ export const SPOT = {
 };
 // Where the manager brings you what the agents ask (and reads your orders): next to the whiteboard.
 const YOU_SPOT = { x: SPOT.board.x - 70, y: SPOT.board.y };
-export const PLANTS = [[700, 400], [944, 590], [16, 744], [748, 744], [944, 744], [-236, 744], [-142, 470]];
+export const PLANTS = [[700, 400], [944, 590], [16, 744], [748, 744], [944, 744], [-236, 744]];
 const TABLE_SEATS = [[-75, -40], [-25, -42], [25, -42], [75, -40], [-108, 0], [108, 0], [-100, 42], [100, 42]];
 const CORRIDOR_TOP = 148, CORRIDOR_MID = 318, CORRIDOR_LOW = 462, CORRIDOR_FRONT = 624;
-const LANES = [25, 445, 637];   // gaps between desks where people switch aisles
+const LANES = [-130, 25, 445, 637]; // gaps between desks where people switch aisles
 const FRONT_LANES = [240, 748]; // from the lower aisle to the front one: around the sofa and the meeting table
 // The newcomers' desks: each subagent is a new employee who comes in for its subtask and leaves
 // when it is done (a translucent extra of its role's character). Its desk appears with it, in the
 // row in front of the living room, and goes with it; more newcomers than places sit at the
 // meeting table.
-// The first three are where the product corner was (top left); the rest, in front of the living room.
-export const HOT_DESKS = [...[100, 210, 320].map((x) => ({ x, y: 228 })), ...[70, 170, 270, 370, 470, 570, 670].map((x) => ({ x, y: 704 }))];
-// The hallway: from the office's door (in its left wall, at the lower aisle) to the elevator, at
-// its end on the back wall. The newcomers arrive and leave by the elevator.
-export const HALL = { x0: -120, x1: -8, spine: -64 };
-export const OFFICE_DOOR = { y0: 430, y1: 494 };      // the gap in the office's left wall (x -8..0)
-export const ELEVATOR = { x: -112, w: 96, spot: { x: HALL.spine, y: 134 } };
-const DOOR_IN = { x: 14, y: CORRIDOR_LOW }, DOOR_OUT = { x: HALL.spine, y: CORRIDOR_LOW };
+// The first three are where the product corner was (top left); then the wing left of the office (where the hallway
+// and the bathroom were: two columns in its upper rows), always in sight; then the row in front of the living room,
+// which the dock can cover in a short window, and the wing's front row.
+export const HOT_DESKS = [
+  ...[100, 210, 320].map((x) => ({ x, y: 228 })),
+  ...[[-190, 228], [-70, 228], [-190, 418], [-70, 418]].map(([x, y]) => ({ x, y })),
+  ...[70, 170, 270, 370, 470, 570, 670].map((x) => ({ x, y: 704 })),
+  ...[[-70, 704], [-180, 704]].map(([x, y]) => ({ x, y })),
+];
+// The office's door: a glass door in the back wall, at the far left of the floor. The workers, the newcomers,
+// the visiting specialists and the building's people come in and leave by it (they fade in and out there).
+export const ENTRANCE = { x: -244, w: 60, spot: { x: -214, y: 134 } };
 const NEWCOMER_NAMES = ['Nico', 'Sam', 'Alex', 'Robin', 'Fran', 'Dani', 'Cami', 'Juli', 'Ale', 'Gabi', 'Santi', 'Vale', 'Noa', 'Eli'];
 // in the anime theme the newcomers are women too
 const ANIME_NEWCOMER_NAMES = ['Yui', 'Aoi', 'Miyu', 'Riko', 'Saki', 'Nao', 'Kana', 'Shiori', 'Chika', 'Eri', 'Mana', 'Tomoe', 'Ayaka', 'Fumi'];
 const FADE_MS = 900;
 /**
  * The building's people (extras): when the office is quiet or nearly empty, people of other areas come up
- * by the elevator to give it life (TV, a coffee, a chat, the bathroom) and leave when the team comes or
+ * by the office's door to give it life (TV, a coffee, a chat) and leave when the team comes or
  * their break is over. They never sit at a desk nor do an agent's work: only office life. `crowd`: how many
  * people the office should have, counting them; `max`: never more extras than this.
  */
 export const EXTRAS = Object.freeze({ crowd: 4, max: 3, firstMs: 15_000, everyMs: [20_000, 40_000], stayMs: [150_000, 330_000] });
 // where two of them chat standing: at the café's high table, next to the sofa, by the window, by the meeting table
-const CHAT_SPOTS = [{ x: CAFE.bistro.x, y: CAFE.bistro.y + 30 }, SPOT.sofa, { x: 200, y: 160 }, { x: 700, y: 600 }];
+const CHAT_SPOTS = [{ x: CAFE.counter.x + CAFE.counter.w - 12, y: COUNTER_SPOTS[0].y + 4 }, SPOT.sofa, { x: 200, y: 160 }, { x: 700, y: 600 }];
 // how long the badge of what their agent does stays without news (the end of the turn takes it away first)
 export const TAG_MS = 120_000;
 /** How long an open turn counts as working without any event from it (a stuck session does not work forever). */
@@ -372,25 +375,25 @@ export const pick = (arr) => arr[(Math.random() * arr.length) | 0];
 
 // Seconds each need takes to fill up (and for the character to want to do something about it).
 const PERSONALITY = {
-  manager: { social: 110, coffee: 360, bladder: 1800, rounds: 90 },
-  backend: { social: 400, coffee: 440, bladder: 2100, doubt: 95, dream: 480 },
-  frontend: { social: 400, coffee: 460, bladder: 2000, doubt: 85, dream: 450 },
-  qa: { social: 400, coffee: 460, bladder: 2300, doubt: 110, dream: 420 },
+  manager: { social: 110, coffee: 360, rounds: 90 },
+  backend: { social: 400, coffee: 440, doubt: 95, dream: 480 },
+  frontend: { social: 400, coffee: 460, doubt: 85, dream: 450 },
+  qa: { social: 400, coffee: 460, doubt: 110, dream: 420 },
 };
 /** Needs from 0 to 1 (on reaching 1, they want to act). They start uneven so not everyone acts at once. */
 function freshMind(random) {
   const r = () => random() * 0.6;
-  return { social: r(), coffee: r(), doubt: r(), dream: r() + 0.2, rounds: r(), bladder: r(), brk: 0, nextThink: 0 };
+  return { social: r(), coffee: r(), doubt: r(), dream: r() + 0.2, rounds: r(), brk: 0, nextThink: 0 };
 }
 /** The needs shown in the character's sheet (0 = satisfied, 1 = urgent). */
-export const NEEDS = ['social', 'coffee', 'bladder', 'dream', 'doubt'];
+export const NEEDS = ['social', 'coffee', 'dream', 'doubt'];
 export const needsOf = (id) => { const r = traitsOf(id); return NEEDS.filter((k) => k !== 'dream' || r.dream).filter((k) => k !== 'doubt' || r.doubt).map((k) => [k, t(`needs.${k}`)]); };
 
 /**
  * How `id` behaves with the personality chosen for them (⚙ › Company › Characters): their role's rhythm
  * (PERSONALITY) scaled by how their personality differs from the role's default one, so the
  * defaults behave as always and a different one shows (a chatty QA chats, a focused PO barely does).
- *   social, coffee, bladder, doubt, dream, breaks: seconds for each need to fill up (doubt and
+ *   social, coffee, doubt, dream, breaks: seconds for each need to fill up (doubt and
  *   dream only for whom they apply); chats: joins the chit-chat; tv: watches TV when free;
  *   dreams: what they daydream about.
  */
@@ -405,7 +408,6 @@ export function traitsOf(id) {
     ...base,
     social: base.social * f('social'),
     coffee: base.coffee * f('coffee'),
-    bladder: base.bladder * f('bladder'),
     doubt: base.doubt ? base.doubt * f('doubt') : 0,
     dream: base.dream ? base.dream * f('dream') : 0,
     breaks: 150 * f('breaks'),
@@ -431,7 +433,7 @@ export function assignees(text) {
 }
 
 // Conversations that are cut short if real work reaches the character (consulting the manager is not).
-const LEISURE = new Set(['standup', 'gossip', 'deskchat', 'bathgossip', 'coffee', 'workcoffee', 'lunchtalk', 'idea', 'rounds', 'tv']);
+const LEISURE = new Set(['standup', 'gossip', 'deskchat', 'coffee', 'workcoffee', 'lunchtalk', 'idea', 'rounds', 'tv']);
 
 // When the weather outside changes (the real one, or the simulated one when offline)
 const SKY_GROUP = { clear: 'fair', partly: 'fair', cloudy: 'cloudy', fog: 'fog', drizzle: 'wet', rain: 'wet', storm: 'storm', snow: 'snow' };
@@ -448,9 +450,9 @@ function describe(kind, who, extra) {
     case 'dream': return t(extra.dream === 'skull' ? 'sim.journal.nightmare' : 'sim.journal.dream', { ...vars, dream: DREAMS[extra.dream]?.label || extra.dream, emoji: DREAMS[extra.dream]?.emoji || '' });
     case 'weather': return extra.text;
     case 'workcoffee': return extra.with?.length ? t('sim.journal.workcoffee', { ...vars, names: listOf(extra.with.map(name)) }) : t('sim.journal.workcoffeeAlone', vars);
-    case 'standup': case 'deskchat': case 'gossip': case 'bathgossip': case 'idea': case 'consult': case 'rounds': case 'coffee': case 'requirement':
+    case 'standup': case 'deskchat': case 'gossip': case 'idea': case 'consult': case 'rounds': case 'coffee': case 'requirement':
     case 'arrive': case 'leave':
-    case 'bathroom': case 'lunch': case 'lunchend': case 'fire': case 'repaired': case 'tv': case 'pane': case 'paneDone':
+    case 'lunch': case 'lunchend': case 'fire': case 'repaired': case 'tv': case 'pane': case 'paneDone':
       return t(`sim.journal.${kind}`, vars);
     case 'newcomer': case 'farewell': case 'visitor': return t(`sim.journal.${kind}`, { ...vars, name: extra.name || '', role: extra.role || personOf(who)?.title || who });
     default: return t('sim.journal.other', { ...vars, kind });
@@ -484,13 +486,12 @@ class Agent {
     this.dream = null;     // { kind: 'skull' | 'pizza', start, until } what they imagine
     this.scene = null;     // the conversation they are in
     this.perch = false;    // sitting on a chair that is not theirs (having lunch)
-    this.hidden = false;   // inside the bathroom
-    this.dance = false;    // waiting for the bathroom to be free
+    this.hidden = false;   // not drawn (out of the office)
     this.food = null;      // what they are eating
     this.lunch = null;     // { seat } while having lunch at the café
     this.back = false;     // from behind (on the sofa, watching TV)
     this.tvSeat = null;    // the sofa spot they take
-    this.diningSeat = null; // their chair in the dining room, while having lunch
+    this.cafeSeat = null;   // their chair at the café's table, while having lunch
     this.mind = freshMind(random);
     this.stress = null;    // { n, at }: errors in a row (from the real log); 3 or more: stressed 😰
     this.tired = false;    // their agent is running out of context: they yawn 🥱
@@ -676,31 +677,26 @@ function officeRoute(a, b) {
   pts.push({ x: b.x, y: cb }, { x: b.x, y: b.y });
   return pts;
 }
-/** In the hallway: along its middle. */
-const hallRoute = (a, b) => [{ x: HALL.spine, y: a.y }, { x: HALL.spine, y: b.y }, { x: b.x, y: b.y }];
-const zoneOf = (p) => (p.x >= 0 ? 'office' : inBath(p) ? 'bath' : 'hall');
-/** From a to b: through the office's door and the bathroom's when they are in different rooms. */
+/** In the café: along its side, then the row's aisle (behind the table, or in front of it), never across the table. */
+function cafeRoute(a, b) {
+  const side = CAFE.aisle.side;
+  // on the side lane already (its gap from the office): straight along it
+  const row = (p) => (Math.abs(p.x - side) < 8 ? p.y : p.y <= CAFE.table.y ? CAFE.aisle.back : CAFE.aisle.front);
+  return [{ x: a.x, y: row(a) }, { x: side, y: row(a) }, { x: side, y: row(b) }, { x: b.x, y: row(b) }, { x: b.x, y: b.y }];
+}
+const zoneOf = (p) => (inCafe(p) ? 'cafe' : 'office');
+/** From a to b: through the café's gap at the lower aisle when one of them is in the café. */
 function route(a, b) {
   const za = zoneOf(a), zb = zoneOf(b);
-  if (za === zb) return za === 'office' ? officeRoute(a, b) : za === 'bath' ? [{ x: b.x, y: b.y }] : hallRoute(a, b);
-  const pts = [];
-  let cur = a;
-  const go = (list) => { pts.push(...list); cur = list[list.length - 1]; };
-  if (za === 'bath') go([BATH_IN, BATH_OUT]);
-  else if (za === 'office') go([...officeRoute(a, DOOR_IN), DOOR_OUT]);
-  if (zb === 'office') go([...hallRoute(cur, DOOR_OUT), ...officeRoute(DOOR_IN, b)]);
-  else if (zb === 'bath') go([...hallRoute(cur, BATH_OUT), BATH_IN, { x: b.x, y: b.y }]);
-  else go(hallRoute(cur, b));
-  return pts;
+  if (za === zb) return za === 'office' ? officeRoute(a, b) : cafeRoute(a, b);
+  // from the lower aisle, down along the planters to the café's gap
+  const outside = { x: CAFE.x - 24, y: CORRIDOR_LOW }, gap = { x: CAFE.x - 24, y: CAFE.door.y };
+  return za === 'cafe'
+    ? [...cafeRoute(a, CAFE.door), gap, outside, ...officeRoute(outside, b)]
+    : [...officeRoute(a, outside), gap, CAFE.door, ...cafeRoute(CAFE.door, b)];
 }
 
 // ------------------------------------------------------------------------------------
-
-/** The bathroom's state: who is in each stall (and when its door moved) and who waits outside. */
-function freshBath() {
-  const stalls = BATHROOM.stalls.map(() => null);
-  return { stalls, doorAt: BATHROOM.stalls.map(() => -Infinity), line: [], get occupant() { return stalls.find(Boolean) || null; } };
-}
 
 const pathLength = (pts, from) => pts.reduce((acc, p) => { const d = Math.hypot(p.x - from.x, p.y - from.y); from = p; return acc + d; }, 0);
 
@@ -724,7 +720,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
   const chance = (p) => random() < p;
   const agents = Object.fromEntries(Object.entries(TEAM).map(([id, cfg]) => [id, new Agent(id, cfg, now_, random)]));
   // the workers start out of the office: they come when their agent has work (arrive)
-  if (!present) for (const id of WORKERS) Object.assign(agents[id], { offsite: true, hidden: true, seated: false, x: ELEVATOR.spot.x, y: ELEVATOR.spot.y });
+  if (!present) for (const id of WORKERS) Object.assign(agents[id], { offsite: true, hidden: true, seated: false, x: ENTRANCE.spot.x, y: ENTRANCE.spot.y });
   const ghosts = new Map(); // subId → the newcomer doing that subagent's work (a translucent extra employee)
   const extras = new Map(); // id → someone of the building giving the quiet office life (EXTRAS)
   let nextExtra = simNow + EXTRAS.firstMs, extraN = 0;
@@ -750,8 +746,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
   let fatigue = null; // { left } while the agent's context is running out (less than 25 % free)
   const memory = { task: '', lastError: null, lastGreen: null, fails: [], work: {}, doing: {} }; // what the office talks about and how the work is going
   // Office life
-  let bath = freshBath();
-  let elevator = { doorAt: -Infinity, floor: 12 }; // the doors open when someone arrives or leaves
+  let entrance = { doorAt: -Infinity }; // the office's door opens when someone comes in or leaves
   let lunch = null;          // { endMin, nextTalk } mientras almuerzan
   let lunchDay = null;       // the day they already had lunch
   let fire = null;           // { phase: 'burning' | 'fighting' | 'repair' | 'done', start, at, level, crew, fighter, sprinklers }
@@ -796,20 +791,18 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     if (particles.length > 600) particles = particles.slice(-600);
   }
 
-  /** Empties what they planned to do, except finishing in the bathroom if they already went in. */
+  /** Empties what they planned to do. */
   function clearQueue(a) {
-    a.queue = a.queue.filter((j) => j.bath && bath.stalls.includes(a.id));
-    if (bath.line.includes(a.id)) bath.line = bath.line.filter((id) => id !== a.id);
-    a.dance = false;
+    a.queue = [];
     if (a.carry === 'ext') { a.carry = false; extinguisher = 'floor'; }
     // if they were on the sofa, they leave from the side (so as not to cross the TV)
     if (a.tvSeat != null) { a.tvSeat = null; a.back = false; if (a.y > TV.feet) a.walk(SOFA.side); }
-    // if they were seated at the dining table, they leave the way they came (so as not to cross the table)
-    if (a.diningSeat) {
-      const seat = a.diningSeat;
-      a.diningSeat = null;
+    // if they were seated at the café's table, they leave the way they came (so as not to cross the table)
+    if (a.cafeSeat) {
+      const seat = a.cafeSeat;
+      a.cafeSeat = null;
       a.back = false;
-      if (Math.hypot(a.x - seat.x, a.y - seat.y) < 2) fromDiningSeat(a, seat);
+      if (Math.hypot(a.x - seat.x, a.y - seat.y) < 2) fromCafeSeat(a, seat);
     }
   }
 
@@ -843,7 +836,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     const a = ghost || (ev.role === EXPERT_ROLE ? expert(ev) : twin(ev) || agents[ev.role] || specialist(ev));
     // a subagent that uses a skill with its expert: the subagent works, and the expert comes to help
     if (ghost && ev.expert && !ghost.specialist) expert({ ...ev, subId: null });
-    // work for a worker who is not in the office: they come up by the elevator
+    // work for a worker who is not in the office: they come in by the office's door
     if (a && !a.ghost && WORKERS.includes(a.id) && ARRIVE_KINDS.has(ev.kind)) arrive(a);
     const now = simNow;
     if (a) log(a, ev.text);
@@ -1270,37 +1263,49 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
   function toYou(line) {
     const m = agents.manager;
     interrupt(m);
-    if (m.hidden || bath.stalls.includes(m.id) || m.queue.length > 4) { m.say(line, 8000, 'warn'); return; }
+    if (m.hidden || m.queue.length > 4) { m.say(line, 8000, 'warn'); return; }
     clearQueue(m);
     m.goTo(YOU_SPOT).then((x) => x.say(line, 4200)).wait(3000).goHome();
   }
 
-  // ---------------------------------------------------------------- the workers come and go
-
-  /** Out of the office: not drawn, not doing anything, waiting by the elevator. */
-  function offsite(a) {
-    clearQueue(a);
-    Object.assign(a, { offsite: true, going: false, hidden: true, seated: false, queue: [], x: ELEVATOR.spot.x, y: ELEVATOR.spot.y, bubble: null, nextLine: null, tag: null, dream: null, scene: null, state: 'idle', handUp: false, carry: false });
+  /**
+   * News of the archive (an entry saved, a skill installed, a plugin's transcripts): the manager goes to the
+   * archive's glass with a card, says it there and goes back (from the desk if busy). `icon`: a few of them float up.
+   */
+  function archiveNews(line, icon, n = 3) {
+    const m = agents.manager;
+    if (!line) return;
+    if (m.hidden || m.away || m.queue.length || ['working', 'thinking', 'red'].includes(m.state)) { m.say(line, 5000); return; }
+    m.carry = 'card';
+    m.goTo(ARCHIVE_SPOT).then((x) => { x.carry = false; x.say(line, 5000); if (icon) emit(x.x, x.y - 70, Math.min(8, n), 'emote', null, icon); }).wait(2600).goHome();
   }
 
-  /** Work for a worker who is not here (or on their way out): they come up by the elevator to their desk. */
+  // ---------------------------------------------------------------- the workers come and go
+
+  /** Out of the office: not drawn, not doing anything, waiting outside. */
+  function offsite(a) {
+    clearQueue(a);
+    Object.assign(a, { offsite: true, going: false, hidden: true, seated: false, queue: [], x: ENTRANCE.spot.x, y: ENTRANCE.spot.y, bubble: null, nextLine: null, tag: null, dream: null, scene: null, state: 'idle', handUp: false, carry: false });
+  }
+
+  /** Work for a worker who is not here (or on their way out): they come in by the office's door to their desk. */
   function arrive(a) {
     if (!a.offsite && !a.going) return;
     if (a.going) { clearQueue(a); a.going = false; a.queue = []; a.goHome(); return; }
-    Object.assign(a, { offsite: false, hidden: false, seated: false, queue: [], x: ELEVATOR.spot.x, y: ELEVATOR.spot.y });
+    Object.assign(a, { offsite: false, hidden: false, seated: false, queue: [], x: ENTRANCE.spot.x, y: ENTRANCE.spot.y });
     a.taskAt = a.arrivedAt = simNow;
-    elevator.doorAt = simNow;
+    entrance.doorAt = simNow;
     a.goHome();
     note('arrive', a.id);
   }
 
-  /** A while without work: they say goodbye and go home by the elevator (their desk waits for them). */
+  /** A while without work: they say goodbye and go home by the office's door (their desk waits for them). */
   function leave(a) {
     a.going = true;
     clearQueue(a);
     a.say(T('sim.worker.bye'), 2600);
     note('leave', a.id);
-    a.wait(1200).goTo(ELEVATOR.spot).then((x) => { elevator.doorAt = simNow; offsite(x); });
+    a.wait(1200).goTo(ENTRANCE.spot).then((x) => { entrance.doorAt = simNow; offsite(x); });
   }
 
   /** The workers who have been without work for LINGER_MS go home. */
@@ -1406,7 +1411,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
   }
 
   /**
-   * A subagent starts: a newcomer of its role comes in by the elevator to a hot desk. The visiting
+   * A subagent starts: a newcomer of its role comes in by the office's door to a hot desk. The visiting
    * specialists (DevOps, security) come the same way, under `key` when it is their main session's
    * work; the first one of their role is the specialist in person (solid, always the same), the rest
    * are newcomers of that role.
@@ -1421,8 +1426,8 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     const cfg = themed(specialist ? { ...look, title: look.title, name, seat }
       : { ...look, title: look.title, name, seat, prop: 'laptop', hair: P(LOOK_PALETTES.hair), skin: P(LOOK_PALETTES.skin), long: chance(0.5), beard: chance(0.25), glasses: chance(0.3) });
     const g = new Agent(`new:${key}`, cfg, now_, random);
-    Object.assign(g, { ghost: true, specialist, role: ev.role, subId: ev.subId || null, session: ev.session || null, project: ev.project || '', desk, x: ELEVATOR.spot.x, y: ELEVATOR.spot.y, seated: false, born: simNow, fade: 0, leaving: false, gone: false });
-    elevator.doorAt = simNow; // it arrives by the elevator
+    Object.assign(g, { ghost: true, specialist, role: ev.role, subId: ev.subId || null, session: ev.session || null, project: ev.project || '', desk, x: ENTRANCE.spot.x, y: ENTRANCE.spot.y, seated: false, born: simNow, fade: 0, leaving: false, gone: false });
+    entrance.doorAt = simNow; // it arrives by the office's door
     g.goHome();
     ghosts.set(key, g);
     return g;
@@ -1436,7 +1441,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
   const onOtherTurn = (a, session) => !!(a?.openTurn?.session && session && a.openTurn.session !== session && simNow - a.openTurn.at < OPEN_TURN_MS);
   /**
    * Two agents doing the same role's work at once (two sessions with backend work): the role's character keeps
-   * the first, and the other session's work brings another one of that role by the elevator, who stays for it and
+   * the first, and the other session's work brings another one of that role by the office's door, who stays for it and
    * leaves when its turn ends. Null when the role's own character is free for it.
    */
   function twin(ev) {
@@ -1453,7 +1458,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
 
   /**
    * The visiting specialist doing this work of their main session (a subagent's comes with its
-   * subagent_start): already here, on their way out (they come back) or called now by the elevator.
+   * subagent_start): already here, on their way out (they come back) or called now by the office's door.
    */
   function specialist(ev) {
     if (!VISITORS[ev.role] || ev.subId) return null;
@@ -1466,7 +1471,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
       const { desk, seat } = seatFor(g);
       g.desk = desk; g.cfg.seat = seat;
       Object.assign(g, { leaving: false, gone: false, queue: [] });
-      if (g.fade <= 0) Object.assign(g, { x: ELEVATOR.spot.x, y: ELEVATOR.spot.y, seated: false });
+      if (g.fade <= 0) Object.assign(g, { x: ENTRANCE.spot.x, y: ENTRANCE.spot.y, seated: false });
       g.goHome();
       return g;
     }
@@ -1479,7 +1484,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
 
   /**
    * The subject matter expert of the skill an agent uses (server/experts.js): already here, on their way
-   * out (they come back) or called now by the elevator. They stay until that session's turn ends.
+   * out (they come back) or called now by the office's door. They stay until that session's turn ends.
    */
   function expert(ev) {
     if (!ev.expert?.id) return null;
@@ -1494,7 +1499,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
       const { desk, seat } = seatFor(g);
       g.desk = desk; g.cfg.seat = seat;
       Object.assign(g, { leaving: false, gone: false, queue: [] });
-      if (g.fade <= 0) Object.assign(g, { x: ELEVATOR.spot.x, y: ELEVATOR.spot.y, seated: false });
+      if (g.fade <= 0) Object.assign(g, { x: ENTRANCE.spot.x, y: ENTRANCE.spot.y, seated: false });
       g.goHome();
       return g;
     }
@@ -1519,15 +1524,15 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     for (const [k, g] of ghosts) if (g.resident && !want.has(k)) ghosts.delete(k);
     for (const [k, x] of want) {
       if (ghosts.has(k)) continue;
-      const door = elevator.doorAt;
+      const door = entrance.doorAt;
       const g = hire({ role: EXPERT_ROLE }, k, { look: expertPerson(x), solid: true });
-      elevator.doorAt = door; // they were already here: nobody came up
+      entrance.doorAt = door; // they were already here: nobody came up
       if (!g) continue;
       Object.assign(g, { resident: true, expert: x.id, specialist: true, queue: [], x: g.cfg.seat.x, y: g.cfg.seat.y, seated: true, fade: 1 });
     }
   }
 
-  /** Its subtask is done: says goodbye, walks to the elevator and fades away (its desk goes with it). */
+  /** Its subtask is done: says goodbye, walks to the office's door and fades away (its desk goes with it). */
   function farewell(g) {
     if (!g || g.leaving || g.resident) return;
     g.leaving = true;
@@ -1536,7 +1541,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     g.setState('done', 2500);
     g.jumpUntil = simNow + 700;
     g.say(T('sim.newcomer.bye'), 2600);
-    g.wait(1600).goTo(ELEVATOR.spot).then((x) => { elevator.doorAt = simNow; x.gone = true; });
+    g.wait(1600).goTo(ENTRANCE.spot).then((x) => { entrance.doorAt = simNow; x.gone = true; });
   }
 
   // ---------------------------------------------------------------- the building's people (extras)
@@ -1551,22 +1556,22 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
   /** How many extras the office wants now: enough to have EXTRAS.crowd people (none on fire). */
   const extrasWanted = () => (!withExtras || fire ? 0 : Math.max(0, Math.min(EXTRAS.max, EXTRAS.crowd - peopleHere())));
 
-  /** Someone of another area comes up by the elevator, on a break. */
+  /** Someone of another area comes in by the office's door, on a break. */
   function extraArrives() {
     const used = new Set([...ghosts.values(), ...extras.values()].map((g) => g.cfg.name));
     const sex = theme === 'anime' ? 'f' : P(['f', 'm']);
     const id = `extra:${++extraN}`;
     const name = P((theme === 'anime' ? ANIME_NEWCOMER_NAMES : NEWCOMER_NAMES).filter((n) => !used.has(n))) || `#${extraN}`;
-    const cfg = themed({ name, title: P(L('sim.extras.titles')), sex, ...randomLook(sex, random), prop: null, seat: { ...ELEVATOR.spot } });
+    const cfg = themed({ name, title: P(L('sim.extras.titles')), sex, ...randomLook(sex, random), prop: null, seat: { ...ENTRANCE.spot } });
     const e = new Agent(id, cfg, now_, random);
-    Object.assign(e, { extra: true, ghost: true, specialist: true, role: 'extra', desk: -1, x: ELEVATOR.spot.x, y: ELEVATOR.spot.y, seated: false, fade: 0, leaving: false, gone: false, breakEnds: simNow + R(...EXTRAS.stayMs) });
-    elevator.doorAt = simNow;
+    Object.assign(e, { extra: true, ghost: true, specialist: true, role: 'extra', desk: -1, x: ENTRANCE.spot.x, y: ENTRANCE.spot.y, seated: false, fade: 0, leaving: false, gone: false, breakEnds: simNow + R(...EXTRAS.stayMs) });
+    entrance.doorAt = simNow;
     extras.set(id, e);
     e.say(P(L('sim.extras.hello')), 2200);
     return e;
   }
 
-  /** What an extra does next: TV, a coffee, a chat (with another extra or the free manager) or the bathroom. */
+  /** What an extra does next: TV, a coffee or a chat (with another extra or the free manager). */
   function extraNext(e) {
     const mates = [...extras.values()].filter((o) => o !== e && !o.leaving && !o.queue.length && !o.scene && !o.hidden);
     const boss = agents.manager;
@@ -1574,11 +1579,9 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     const options = ['coffee', 'coffee'];
     if (freeSofaSeat() >= 0) options.push('tv', 'tv');
     if (mates.length) options.push('chat', 'chat', 'chat');
-    if (!bath.line.length && bath.stalls.includes(null)) options.push('bath');
     const what = P(options);
     if (what === 'tv') return extraTV(e);
     if (what === 'chat') return extraChat(e, P(mates));
-    if (what === 'bath') return bathroom(e, false, () => {});
     return extraCoffee(e);
   }
 
@@ -1623,13 +1626,11 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     return true;
   }
 
-  /** Their break is over (or the team came): back to the elevator, finishing in the bathroom if they are inside a stall. */
+  /** Their break is over (or the team came): back out by the office's door. */
   function extraLeaves(e) {
-    if (e.leaving || bath.stalls.includes(e.id)) return false;
+    if (e.leaving) return false;
     e.leaving = true;
-    if (bath.line.includes(e.id)) bath.line = bath.line.filter((id) => id !== e.id);
-    e.dance = false;
-    e.queue = e.queue.filter((j) => j.bath);
+    e.queue = [];
     if (e.scene) {
       const sc = e.scene;
       sc.members = sc.members.filter((id) => id !== e.id);
@@ -1639,7 +1640,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     if (e.tvSeat != null) { e.walk(SOFA.side); e.tvSeat = null; }
     e.coffeeAt = null;
     e.say(P(L('sim.extras.bye')), 2200);
-    e.goTo(ELEVATOR.spot).then((x) => { elevator.doorAt = simNow; x.gone = true; });
+    e.goTo(ENTRANCE.spot).then((x) => { entrance.doorAt = simNow; x.gone = true; });
     return true;
   }
 
@@ -1647,7 +1648,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
   function extrasTick() {
     const here = [...extras.values()].filter((e) => !e.leaving);
     const want = extrasWanted();
-    if (here.length > want) extraLeaves(here.find((e) => !bath.stalls.includes(e.id)) || here[0]);
+    if (here.length > want) extraLeaves(here[0]);
     else if (here.length < want && simNow >= nextExtra) { extraArrives(); nextExtra = simNow + R(...EXTRAS.everyMs); }
     for (const e of here) {
       if (e.leaving) continue;
@@ -1664,8 +1665,6 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     const pool = [...TECH, 'manager'];
     const others = pool.filter((id) => id !== a.id && agents[id].free && agents[id].state !== 'working');
     if (!others.length) return false;
-    // sometimes the two of them go to whisper at the bathroom's mirror
-    if (chance(0.2) && !bath.line.length) return bathGossip(a, P(others));
     const members = [a.id, ...others.slice(0, chance(0.5) ? 2 : 1)];
     const first = gossipLine(a.id);
     const lines = [[a.id, first.text], [members[1], replyTo(first)]];
@@ -1681,17 +1680,6 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
       after: () => { if (pitcher) pitchIdea(pitcher); emit(agents[members[0]].x, agents[members[0]].y - 70, 3, 'emote', null, P(['😂', '💬', '✨', '💜'])); },
     });
     for (const id of members) { agents[id].mind.social = -R(0, 0.4); agents[id].setState('talking', 4000); }
-    return true;
-  }
-
-  /** Two of them go to the bathroom together and whisper at the mirror. */
-  function bathGossip(a, other) {
-    const first = bathLine();
-    const lines = [[a.id, first.text], [other, replyTo(first)], [a.id, bathLine().text]];
-    if (chance(0.6)) lines.push([other, P(L('sim.bathGossipEnd'))]);
-    scene('bathgossip', [a.id, other], lines, { spot: { x: BATHROOM.sink.x, y: BATHROOM.sink.y + 2 }, gap: 2200,
-      after: () => emit(BATHROOM.sink.x, BATHROOM.sink.y - 70, 2, 'emote', null, P(['🤫', '😏', '💅', '👀'])) });
-    for (const id of [a.id, other]) { agents[id].mind.social = -R(0, 0.4); agents[id].setState('talking', 4000); }
     return true;
   }
 
@@ -1799,7 +1787,6 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     scene('coffee', [a.id], [[a.id, P(L('sim.coffee'))]], { spot: { x: spot.x + R(-8, 8), y: spot.y } });
     a.state = 'coffee'; a.stateUntil = simNow + 9000;
     a.mind.coffee = -R(0, 0.4);
-    a.mind.bladder += 0.25; // the coffee kicks in later
     return true;
   }
 
@@ -1838,65 +1825,8 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     a.mind.brk = -R(0, 0.3);
     a.mind.coffee = -R(0, 0.3);
     a.mind.social = Math.min(a.mind.social, 0);
-    a.mind.bladder += 0.15;
     if (mate) { mate.setState('talking', 9000); mate.mind.social = -R(0, 0.3); mate.mind.coffee = Math.min(mate.mind.coffee, 0); }
     return true;
-  }
-
-  /** A spot at the bathroom's sink (two fit in front of the mirror). */
-  const sinkSpot = (i = 0) => ({ x: BATHROOM.sink.x + (i ? 16 : -16), y: BATHROOM.sink.y + (i ? 4 : 0) });
-
-  /**
-   * To the bathroom: they walk in, take a free stall and close its door; then they wash their hands
-   * at the mirror (where, if someone else is there, they whisper) and go back. With both stalls
-   * taken, they wait in the hallway (restless).
-   */
-  function bathroom(a, urgent = false, after = (x) => x.goHome()) {
-    if (bath.line.includes(a.id) || bath.stalls.includes(a.id) || a.hidden) return false;
-    bath.line.push(a.id);
-    const place = bath.line.length - 1;
-    note('bathroom', a.id);
-    if (urgent) a.say(P(L('sim.bathUrgent')), 2400);
-    a.mind.bladder = -R(0, 0.3);
-    const free = () => bath.stalls.findIndex((x) => x === null);
-    a.goTo({ x: BATH_LINE.x, y: BATH_LINE.y + place * 26 })
-      .then((x) => { if (free() < 0 || bath.line[0] !== x.id) { x.dance = true; if (chance(0.6)) x.say(P(L('sim.bathWait')), 2600); } })
-      .waitFor(() => free() >= 0 && bath.line[0] === a.id)
-      .then((x) => {
-        x.dance = false;
-        const i = free();
-        bath.stalls[i] = x.id;
-        bath.line.shift();
-        // the rest is decided now (which stall), and goes first in their queue
-        const door = { x: BATHROOM.stalls[i].x, y: 142 }, sink = sinkSpot(i);
-        const jobs = [
-          { t: 'walk', path: route({ x: x.x, y: x.y }, door), end: door },
-          { t: 'fn', fn: (y) => { y.hidden = true; y.bubble = null; y.nextLine = null; bath.doorAt[i] = simNow; } },
-          { t: 'wait', ms: R(4000, 9000) },
-          { t: 'fn', fn: (y) => { y.hidden = false; bath.doorAt[i] = simNow; bath.stalls[i] = null; } },
-          { t: 'walk', path: [sink], end: sink },
-          { t: 'fn', fn: (y) => { y.face = -1; y.say(P(L('sim.bathDone')), 2400); emit(sink.x, sink.y - 40, 2, 'emote', null, P(['💧', '🧼', '🫧'])); whisperAtSink(y); } },
-          { t: 'wait', ms: 1800 },
-        ];
-        for (const j of jobs) j.bath = true;
-        x.queue.unshift(...jobs);
-      })
-      .then((x) => { if (!x.queue.length) after(x); });
-    return true;
-  }
-
-  /** At the mirror, if someone else is washing their hands too: a whisper and its answer. */
-  function whisperAtSink(a) {
-    const other = Object.values(agents).find((b) => b !== a && !b.hidden && !b.scene && Math.hypot(b.x - BATHROOM.sink.x, b.y - BATHROOM.sink.y) < 30);
-    if (!other || !chance(0.7)) return;
-    const first = bathLine();
-    scene('bathgossip', [a.id, other.id], [[a.id, first.text], [other.id, replyTo(first)]], { gap: 1400 });
-  }
-  /** What is whispered at the bathroom's mirror: office gossip or, with work going on, about it. */
-  function bathLine() {
-    const live = liveTopics(null);
-    if (lively() && live.length && chance(0.5)) return { text: `🤫 ${P(live)}`, live: true };
-    return { text: P(L('sim.bathGossip')), live: false };
   }
 
   /**
@@ -1935,21 +1865,10 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
   /** Are they in the middle of something the agent asked for? Then they have lunch at their desk. */
   const onDuty = (a) => a.badges.size > 0 || (['working', 'thinking', 'red'].includes(a.state) && simNow - a.lastActive < 20_000) || a.id === turn;
 
-  /** To their dining room chair without crossing the table: the back ones come in through the wall's door
-   *  and go down behind the chairs; the front ones arrive from below. */
-  function toDiningSeat(a, seat) {
-    const { aisle } = DINING;
-    if (seat.row === 'back') a.goTo({ x: aisle.door, y: aisle.back }).walk({ x: seat.x, y: aisle.back }).walk(seat);
-    else a.goTo({ x: aisle.side, y: aisle.front }).walk({ x: seat.x, y: aisle.front }).walk(seat);
-    return a;
-  }
-  /** And to leave, the same path in reverse. */
-  function fromDiningSeat(a, seat) {
-    const { aisle } = DINING;
-    if (seat.row === 'back') a.walk({ x: seat.x, y: aisle.back }).walk({ x: aisle.door, y: aisle.back });
-    else a.walk({ x: seat.x, y: aisle.front }).walk({ x: aisle.side, y: aisle.front });
-    return a;
-  }
+  /** To their chair at the café's table (route() takes them along its side and their row's aisle). */
+  const toCafeSeat = (a, seat) => a.goTo(seat);
+  /** And to leave: back to their row's aisle first, then home. */
+  const fromCafeSeat = (a, seat) => a.walk({ x: seat.x, y: seat.row === 'back' ? CAFE.aisle.back : CAFE.aisle.front });
 
   function startLunch() {
     const m = minutesOfDay();
@@ -1967,18 +1886,18 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
       if (onDuty(a)) { a.food = '🥪'; a.say(T('sim.lunchDesk'), 2600); return; }
       if (a.scene) interrupt(a);
       clearQueue(a);
-      const seat = DINING_SEATS[row][k];
+      const seat = CAFE_SEATS[row][k];
       a.lunch = { seat };
       const food = LUNCH_FOOD[id];
       const counter = COUNTER_SPOTS[i % COUNTER_SPOTS.length];
       a.wait(400 + i * 650).goTo({ x: counter.x + R(-6, 6), y: counter.y })
         .then((x) => { x.food = food; x.say(`${food} ${P(L('sim.lunchOrder'))}`, 2200); })
         .wait(1200);
-      toDiningSeat(a, seat)
-        .then((x) => { x.perch = true; x.back = seat.row === 'front'; x.diningSeat = seat; x.state = 'lunch'; x.stateUntil = Infinity; })
+      toCafeSeat(a, seat)
+        .then((x) => { x.perch = true; x.back = seat.row === 'front'; x.cafeSeat = seat; x.state = 'lunch'; x.stateUntil = Infinity; })
         .waitFor(() => !a.lunch)
-        .then((x) => { x.food = null; x.diningSeat = null; if (x.state === 'lunch') x.state = 'idle'; });
-      fromDiningSeat(a, seat).goHome();
+        .then((x) => { x.food = null; x.cafeSeat = null; if (x.state === 'lunch') x.state = 'idle'; });
+      fromCafeSeat(a, seat).goHome();
       i++;
     });
   }
@@ -1987,7 +1906,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     if (simNow >= lunch.nextTalk) {
       lunch.nextTalk = simNow + R(5000, 9000);
       // a table row with at least two seated: one talks, another replies
-      const rows = ['back', 'front'].map((row) => Object.values(agents).filter((a) => a.lunch && a.perch && a.diningSeat?.row === row && !a.scene));
+      const rows = ['back', 'front'].map((row) => Object.values(agents).filter((a) => a.lunch && a.perch && a.cafeSeat?.row === row && !a.scene));
       const row = P(rows.filter((r) => r.length >= 2));
       if (row) {
         const [a, b] = [...row].sort(() => random() - 0.5);
@@ -2018,7 +1937,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
   /** The rack catches fire: the technical team goes with the extinguisher, puts it out and restarts the servers. */
   function ignite(cause) {
     if (fire) return false;
-    const crew = FIRE_ORDER.filter((id) => { const a = agents[id]; return !a.hidden && !a.lunch && !bath.line.includes(id); });
+    const crew = FIRE_ORDER.filter((id) => { const a = agents[id]; return !a.hidden && !a.lunch; });
     if (!crew.length) return false;
     const fighter = crew[0];
     fire = { phase: 'burning', start: simNow, at: simNow, level: 0, crew, fighter, sprinklers: false };
@@ -2190,7 +2109,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
 
   // ---------------------------------------------------------------- office life
 
-  /** Every half second: the clock (lunch), the bathroom, the rack temperature and the unexpected. */
+  /** Every half second: the clock (lunch), the rack temperature and the unexpected. */
   function officeTick(dt) {
     const m = minutesOfDay();
     const lunchTime = m >= LUNCH.start && m < LUNCH.end;
@@ -2198,7 +2117,6 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     else if (lunchTime && lunchDay !== dayKey() && !fire) startLunch();
     weatherTick();
     comeAndGo();
-    bath.stalls.forEach((id, i) => { if (id && random() < dt * 0.2) emit(BATHROOM.stalls[i].x + R(-6, 6), 84, 1, 'emote', null, P(['🎵', '🎶', '🧻'])); });
     // the rack heats up with the backend's load; when hot, it smokes and may catch fire
     if (!fire && heat > 0.75 && random() < dt * 0.6) emit(R(RACK.x + 6, RACK.x + RACK.w - 6), RACK.y - 4, 1, 'smoke', '#9095b0');
     const hazard = (0.5 + heat) / (18 * 60); // per second: ~1 every 36 min when calm, ~1 every 12 min with the rack red-hot
@@ -2257,7 +2175,6 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     // needs grow over time
     if (a.free && a.state !== 'working') mind.social += dt / pers.social;
     mind.coffee += (dt / pers.coffee) * (a.state === 'working' ? 1.6 : 1); // working tires them faster
-    if (!a.hidden) mind.bladder += dt / pers.bladder;
     if (pers.doubt && a.seated && ['working', 'thinking'].includes(a.state)) mind.doubt += dt / pers.doubt;
     if (pers.dream) mind.dream += (dt / pers.dream) * dreamBoost(a);
     if (pers.rounds && a.free) mind.rounds += dt / pers.rounds;
@@ -2273,10 +2190,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     if (pers.dream && mind.dream >= 1 && !a.walking && !a.dream && (a.seated || a.perch) && chance(0.35)) return imagine(a);
     // the technical people, while working, sometimes get up to consult the Tech Lead
     if (pers.doubt && mind.doubt >= 1 && a.seated && !a.queue.length && !a.scene && chance(0.6)) { if (consult(a)) return; }
-    // to the bathroom: if they cannot hold it any longer, they leave whatever they are doing at their desk
-    if (mind.bladder >= 1.6 && a.seated && !a.queue.length && !a.scene && !a.lunch) { bathroom(a, true); return; }
     if (!a.free) return;
-    if (mind.bladder >= 1 && chance(0.4)) { bathroom(a); return; }
     if (mind.brk >= 1 && onTask(a) && !lunch && chance(0.6)) { if (workCoffee(a)) return; mind.brk = 0.7; }
     if (pers.chats && mind.social >= 1) { if (gossip(a)) return; mind.social = 0.6; }
     if (pers.rounds && mind.rounds >= 1 && a.state === 'idle') { if (rounds(a)) return; mind.rounds = 0.5; }
@@ -2394,8 +2308,8 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     get scenes() { return scenes; },
     get fire() { return fire; },
     get lunch() { return lunch; },
-    get bath() { return bath; },
-    get elevator() { return elevator; },
+    get entrance() { return entrance; },
+    archiveNews,
     get extinguisher() { return extinguisher; },
     get heat() { return heat; },
     /** The weather outside: the real one if it came from the server, otherwise one simulated by season. */
@@ -2418,7 +2332,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     },
     reset() {
       for (const a of Object.values(agents)) {
-        Object.assign(a, { stress: null, tired: false, taskAt: -Infinity, queue: [], seated: true, x: a.cfg.seat.x, y: a.cfg.seat.y, state: 'idle', bubble: null, nextLine: null, handUp: false, history: [], dream: null, scene: null, carry: false, perch: false, hidden: false, dance: false, food: null, lunch: null, back: false, tvSeat: null, diningSeat: null, tag: null, openTurn: null, offsite: false, going: false });
+        Object.assign(a, { stress: null, tired: false, taskAt: -Infinity, queue: [], seated: true, x: a.cfg.seat.x, y: a.cfg.seat.y, state: 'idle', bubble: null, nextLine: null, handUp: false, history: [], dream: null, scene: null, carry: false, perch: false, hidden: false, food: null, lunch: null, back: false, tvSeat: null, cafeSeat: null, tag: null, openTurn: null, offsite: false, going: false });
         a.badges.clear();
         if (WORKERS.includes(a.id) && !present) offsite(a);
       }
@@ -2431,8 +2345,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
       extras.clear(); nextExtra = simNow + EXTRAS.firstMs;
       banner = null; particles = []; board = { title: '', todos: [] }; turn = turnPhase = lastDev = lastBlocked = null;
       scenes = []; timers = []; memory.task = ''; memory.lastError = memory.lastGreen = null; memory.fails = []; memory.work = {}; memory.doing = {};
-      bath = freshBath();
-      elevator = { doorAt: -Infinity, floor: 12 };
+      entrance = { doorAt: -Infinity };
       // if it is lunchtime, they go out again on the next tick
       lunch = null; lunchDay = null; fire = null; extinguisher = 'floor'; heat = 0; timers = []; fatigue = null;
     },

@@ -1,9 +1,8 @@
-// The dialogs of the two shared floors, in the web view:
+// The dialogs of the map room (the company's room of the office, public/maproom.js: its tabs), in the web view:
 //
-//   directives  (the executive floor: the board) the company's directives, to read
-//   order       (the executive floor: yourself, the CEO; the company's screen; or `t` there) your order:
-//               only words, the planning routes it; how your latest orders and the company are going
-//   archive     (the shelves, the skills rack, the patch panel, or `t` there) the company's knowledge:
+//   directives  the company's directives, to read
+//   order       your order: only words, the planning routes it; how your latest orders and the company are going
+//   archive     the company's knowledge:
 //               search it, read it, add to it, install a skill or a connector in some projects, or
 //               ask an agent to write one
 //
@@ -59,7 +58,7 @@ function scopePicker(box, groups, { checked = () => false, extra = () => null, o
   return () => [...box.querySelectorAll('.fl-projects input:checked')].map((i) => i.value);
 }
 
-// ---------------------------------------------------------------- the executive floor: the directives
+// ---------------------------------------------------------------- the map room: the directives
 
 /** The company's directives: its standards (prefs.standards), one per line, without list marks. */
 export function directivesOf(standards = '') {
@@ -99,20 +98,19 @@ export function createDirectivesUi({ getStandards = () => '' } = {}) {
   return { open, refresh() { if (dialog.open) render(); } };
 }
 
-// ---------------------------------------------------------------- the executive floor: your orders
+// ---------------------------------------------------------------- the map room: your orders
 
 /**
- * Your order, as the CEO (click yourself on the executive floor, its screen, or `t` there): only what
- * the company must do. The planning routes it (POST /v1/orders: the impact of its words, and the
+ * Your order, as the CEO (the map room's first tab): only what the company must do. The planning routes it (POST /v1/orders: the impact of its words, and the
  * model's analysis if there is one): nobody is picked by hand. Under it, how your latest orders are
  * going and how each department is doing.
  * @param getDirectives  () => the latest orders (they come over WebSocket)
  * @param getOffices     () => the company's offices
  * @param getOverview    () => how each office is doing (server.js overview(): health, autonomy, flow)
- * @param getPlanner     () => the planner's name (who routes the order)
+ * @param onSent         (directive) => it went out ({ id, text, ids }: the tour takes you to the offices that took it)
  * @param hhmm           (ts) => the time, in the office's zone
  */
-export function createOrderUi({ getDirectives = () => [], getOffices = () => [], getOverview = () => [], getPlanner = () => '', hhmm = (ts) => new Date(ts).toLocaleTimeString() } = {}) {
+export function createOrderUi({ getDirectives = () => [], getOffices = () => [], getOverview = () => [], onSent = () => {}, hhmm = (ts) => new Date(ts).toLocaleTimeString() } = {}) {
   const dialog = $('order');
   const st = { busy: false };
   $('or-close').onclick = () => dialog.close();
@@ -141,7 +139,7 @@ export function createOrderUi({ getDirectives = () => [], getOffices = () => [],
     $('or-go').disabled = true;
     say('');
     $('or-planning').hidden = false;
-    $('or-planning-text').textContent = t('exec.ui.planning', { name: getPlanner() });
+    $('or-planning-text').textContent = t('exec.ui.planning');
     try {
       const out = await api('/v1/orders', { text });
       if (!out.ok) { say(out.error || '?'); return; }
@@ -149,6 +147,7 @@ export function createOrderUi({ getDirectives = () => [], getOffices = () => [],
       const where = [...new Set(out.directive.parts.map((p) => getOffices().find((o) => o.id === p.office)?.name || p.office))].join(', ');
       say([t('exec.ui.routed', { n: out.directive.total, where }), out.ignored?.length ? t('exec.ui.ignored', { what: out.ignored.map((x) => `«${x}»`).join(', ') }) : ''].filter(Boolean).join(' '), true);
       render();
+      onSent({ id: out.directive.id, text: out.directive.title, ids: out.directive.parts.map((p) => p.office) });
     } finally {
       st.busy = false;
       $('or-go').disabled = false;

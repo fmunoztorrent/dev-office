@@ -8,19 +8,19 @@ La oficina trae tres: la **investigadora de YouTube** para I+D, y la **diseñado
 
 ## Los departamentos y sus pisos
 
-La empresa está hecha de **departamentos**, cada uno un piso del edificio con su personal. Tres están siempre y no se pueden sacar: la **dirección** (🏛), el **archivo** (📚) y **Desarrollo** (🏢, el departamento de software de la empresa: su tipo no cambia). Cada departamento que agregas (⚙ › Empresa › ＋ Agregar departamento: software, I+D o marketing) suma su propio piso, y llegas a él desde el selector de pisos o el ascensor. Los plugins trabajan en departamentos: su persona está en el piso de cada departamento donde trabaja.
+La empresa está hecha de **departamentos**, cada uno un piso del edificio con su personal. **Desarrollo** (🏢, el departamento de software de la empresa: su tipo no cambia) está siempre y no se puede sacar; cada oficina tiene la **sala de mapas** (🗺: tus órdenes, las directivas de la empresa y el archivo), que no es un departamento. Cada departamento que agregas (⚙ › Empresa › ＋ Agregar departamento: software, I+D o marketing) suma su propio piso, y llegas a él desde el selector de pisos o la puerta de la oficina. Los plugins trabajan en departamentos: su persona está en el piso de cada departamento donde trabaja.
 
 ## Encenderlos y apagarlos
 
 **⚙ › Plugins** lista cada plugin con su persona, su versión y de dónde viene (*viene con la oficina* o *tuyo*):
 
 - **Encendido / apagado.** Un plugin que viene con la oficina está encendido la primera vez que la oficina lo conoce; uno tuyo empieza apagado. Apagar uno lo detiene: su persona se va de los pisos, sus skills salen de las carpetas de los agentes de sus departamentos, sus rutas contestan `409` y sus herramientas MCP ya no se listan. Sus datos quedan, para cuando vuelva.
-- **Dónde trabaja.** *Automático*: todos los departamentos de sus tipos (la investigadora de YouTube: los de I+D, también los que agregues después). Desmárcalo para elegir tú los departamentos.
+- **Dónde trabaja.** *Automático*: todos los departamentos de sus tipos (la investigadora de YouTube: los de I+D, también los que agregues después). **Un plugin no necesita un departamento:** sin ninguno de sus tipos, trabaja solo en el primer piso de la empresa. Desmárcalo para elegir tú los departamentos.
 - **Su persona.** Cámbiale el nombre (su aspecto viene con el plugin).
 - **Sus datos.** Las tablas que guarda (`plugin_<id>_…`). Un plugin apagado puede **🗑 Borrar sus datos**: se van sus tablas y su carpeta, y la próxima vez empieza de cero.
 - **Sus propios ajustes**: **⚙ Configurar** abre su propia página (`#settings/plugins/<id>`), que dibuja el mismo plugin mientras está encendido (la investigadora de YouTube: tu cuenta de YouTube y la herramienta de transcripción; la diseñadora y el community manager: su herramienta). **←** te devuelve a la lista.
-- **Quién hace su trabajo.** *El agente del departamento* (por defecto): el de la carpeta propia del departamento (`departments/<id>/`, junto a la base) o, en un departamento de I+D o marketing, su primer agente; **nunca un repositorio de código solo**. O elige uno de tus agentes registrados (el que tiene tu conector de Buffer, por ejemplo). Sus skills y `tools/<id>.md` van sólo a la carpeta de ese agente; las copias que un plugin dejó antes en otras carpetas (marcadas como suyas) se quitan.
-- **Sus acciones rápidas.** Haz clic en su persona en su piso: un plugin sin escritorio propio abre un encargo chico con sus acciones (la diseñadora: *Generar imagen*, *Imágenes para el post*, *Tres variaciones*) y una caja para tus palabras; va al agente que hace su trabajo. Debajo, **lo que hizo** ([más abajo](#el-trabajo-de-un-plugin-es-la-entrada-del-siguiente)).
+- **Quién hace su trabajo.** *El agente del departamento* (por defecto): el de la carpeta propia del departamento (`departments/<id>/`, junto a la base) o, en un departamento de I+D o marketing, su primer agente; **nunca un repositorio de código solo**. O **elige un agente instalado en tu computador** (Pi, Claude Code, OpenCode…): la oficina le hace al personaje una carpeta propia (`plugin-agents/<id>`, o `<id>.<personaje>` para otro personaje, junto a la base) y registra ese agente ahí; su escritorio y su diálogo ofrecen lo mismo cuando todavía no tiene a nadie (`PUT /v1/plugins/<id>` o `/personas/<slug>` con `{ "agent": "cli:pi" }`). O elige uno de tus agentes registrados (el que tiene tu conector de Buffer, por ejemplo). Sus skills y `tools/<id>.md` van sólo a la carpeta de ese agente; las copias que un plugin dejó antes en otras carpetas (marcadas como suyas) se quitan.
+- **Sus acciones rápidas.** Haz clic en su persona en su piso: un plugin sin escritorio propio abre un encargo chico con sus acciones (la diseñadora: *Generar imagen*, *Imágenes para el post*, *Tres variaciones*) y una caja para tus palabras; va al agente que hace su trabajo. Debajo, **lo que hizo**: una galería de cuadros (la imagen misma, o las primeras líneas de un texto), con un punto que dice cómo va; un clic en uno lo abre entero (su texto, sus archivos, quién puede seguir desde él) y *← Toda la galería* te devuelve ([más abajo](#el-trabajo-de-un-plugin-es-la-entrada-del-siguiente)).
 
 Desde la terminal (con la oficina corriendo o no):
 
@@ -37,7 +37,7 @@ Por la API: `GET /v1/plugins`, `PUT /v1/plugins/<id>` `{ enabled, departments, p
 
 ## La investigadora de YouTube
 
-El plugin `youtube` (`plugins/youtube/`). Trae a Sofía, su skill `youtube-research`, su escritorio, sus ajustes (tu cuenta de YouTube), sus herramientas MCP (`youtube_videos`, `import_youtube`) y las palabras que mandan una orden de la dirección a su departamento («un artículo de la playlist…», «videos de YouTube…»).
+El plugin `youtube` (`plugins/youtube/`). Trae a Sofía, su skill `youtube-research`, su escritorio, sus ajustes (tu cuenta de YouTube), sus herramientas MCP (`youtube_videos`, `import_youtube`) y las palabras que mandan una orden de la sala de mapas a su departamento («un artículo de la playlist…», «videos de YouTube…»).
 
 **Una playlist (o un video) de YouTube entra al archivo como sus transcripciones:** un documento por video (tipo *doc*) con su URL como origen y las etiquetas `youtube`, `transcript` y `playlist-<id>`, indexado como cualquier documento, para que todos los agentes encuentren lo que se dijo. El texto sale de los propios subtítulos del video (primero los manuales, después los automáticos; en el idioma del pedido, español o inglés), con su minuto en cada párrafo (`[12:30]`), y no cuesta nada. Se cargan solas cuando le pides un artículo a la investigadora de YouTube de I+D (abajo), y con `dev-team-office archive import <url>`, con `POST /v1/knowledge/import` y con la herramienta MCP `import_youtube`.
 
@@ -72,6 +72,16 @@ Dos plugins de expertos para marketing (`plugins/graphic-design/`, `plugins/soci
 Sus rutas, bajo `/v1/plugins/<id>/api` mientras está encendido: `GET` → `{ tool, departments }`, `PUT { tool }` (el id de un preset, `off`, o la herramienta como objeto) → `{ tool, written }`. El community manager además tiene `GET /channels` → `{ list: [{ id, service, name }], at, error, reading }`, `POST /channels` (`202 { work }`: volver a leerlas) y `POST /posts/<trabajo>/publish` `{ channels: [id], when: queue | schedule | draft | now, at? }` → `202 { work }` (`at`: una fecha ISO para `schedule`, al menos 2 minutos adelante y antes de un año; `409` sin herramienta o antes de leer los canales; `400` con un canal que no es tuyo o un `at` malo). La diseñadora tiene `GET /balance` → `{ credits, plan, note, at, checking }` y `POST /balance` (`202 { work }`: su agente lee el saldo de su herramienta, sin gastar nada): lo muestran su página de ajustes y su tarjeta al pasar el puntero, y una imagen cuya entrega dice el saldo lo mantiene al día.
 
 **La galería de prompts de la diseñadora** (su página de ajustes, ⚙ › Plugins › Diseñadora gráfica): los prompts que guardas para un tipo de imagen, por ejemplo una infografía isométrica para un artículo técnico. Van después de su herramienta en `tools/graphic-design.md`: cuando un encargo nombra uno («su nombre») o pide ese tipo de imagen, parte de él, rellena sus partes `[ENTRE CORCHETES]` con el post y dice cuál usó. Cada imagen que entrega lleva el prompt exacto que mandó, que lees en la galería de trabajos. Rutas: `GET /prompts` → `{ prompts: [{ id, name, text, at }] }`, `PUT /prompts` `{ name, text, id? }` (`id`: el que editas; `409` por un nombre que ya está), `DELETE /prompts/<id>`.
+
+## Las product owners
+
+El plugin `product-owner` (`plugins/product-owner/`), encendido por defecto en los departamentos de software. Cada uno de **tus productos** (tu sitio web, una app, un chatbot…) es **una carpeta, el agente que trabaja ahí** (Pi por defecto) **y su propia product owner**, que tiene su escritorio en el departamento: Camila para uno, Ignacio para el siguiente (el primer nombre libre, o el que le des), con el producto en su título. **Martina**, la head of product, lleva la lista.
+
+- **Haz clic en Martina** para ver todos los productos con su PO, su carpeta y su agente, y para **agregar uno**: su nombre, su carpeta (la ruta completa), su agente y, si quieres, el nombre de su PO. Queda registrado en la oficina como un proyecto del departamento donde le hiciste clic (la misma carpeta con el mismo agente es el mismo proyecto, nunca uno segundo), y llega su PO. No se escribe nada en su carpeta.
+- **Haz clic en la PO de un producto** (o en el producto, en la lista de Martina) y escribe lo que necesita: va **directo al agente de ese producto**, tal como lo escribiste, sin la revisión del manager: a su sesión abierta ahí, o a una nueva (*En una sesión nueva* pide una). La PO dice que lo pasó, en su escritorio, y la bitácora lo cuenta.
+- **✕** en la lista de Martina quita un producto: su PO deja la oficina; el proyecto sigue registrado (⚙ › Repositorios lo quita).
+
+Cada PO es [otro personaje del plugin](#un-plugin-varios-personajes) cuyo agente es el proyecto de su producto: ⚙ › Plugins también las muestra. Un producto cuya carpeta ya no está, o cuyo agente no está instalado aquí, lo dice. Los agentes también las tienen: `list_products` y `product_prompt` (MCP). Las rutas, bajo `/v1/plugins/product-owner/api`: `GET` → `{ products: [{ id, name, path, harness, office, exists, available, live, po: { slug, name, look } }], harnesses }`, `POST /products` `{ name, path, harness, office?, po? }` → `201 { product }` (`400`: una ruta que no es completa o no existe, un agente desconocido), `DELETE /products/<id>` (su PO se va), `POST /products/<id>/prompt` `{ text, fresh? }` → `202 { task, product, po }`.
 
 ## El trabajo de un plugin es la entrada del siguiente
 
@@ -148,44 +158,73 @@ Un trabajo, un encargo y `POST /v1/works` toman `persona`; `GET /v1/works?person
 
 ## Escribir el tuyo
 
+Los plugins tienen una **interfaz estándar y desacoplada**: el **SDK de plugins** (`plugin-sdk/` en la instalación), como el de los renderers. Es el contrato entre un plugin y la oficina: lo que un plugin puede pedir (sus **puertos**, `PluginContext`), lo que puede devolver (sus **hooks**) y cómo se revisan los dos. Un plugin nunca importa los módulos de la oficina: todo lo que usa le llega por sus puertos, así que sigue funcionando entre versiones.
+
+**Para empezar uno:**
+
+```bash
+dev-team-office plugins new acme-reports "Reportes Acme"
+```
+
+Escribe un plugin que funciona en `~/.dev-team-office/plugins/acme-reports/` (junto a la base: la **carpeta de plugins**): su `plugin.json`, su parte del servidor con una herramienta MCP, su parte del navegador, sus textos en inglés y español, una skill y sus propios tests, que corren con el kit de pruebas del SDK. Enciéndelo en ⚙ › Plugins. `dev-team-office plugins check [id|carpeta]` revisa uno (o todos) contra el contrato, y `node scripts/check-plugin.mjs` lo hace desde el código.
+
 Un plugin es una carpeta cuyo nombre es su id (`a-z`, `0-9` y `-`):
 
 ```text
 mi-plugin/
-  plugin.json              { id, version, name: { en, es }, description: { en, es }, icon,
+  plugin.json              { id, sdk: 1, version, name: { en, es }, description: { en, es }, icon,
                              persona: { skill, look: { name, sex, style, shirt, hair, glasses… } },
                              departments: { kinds: ["research"] }, duties: [palabras], options: {…},
                              actions: [{ id, label: { en, es }, prompt: { en, es },
                                          takes?: [tipo], makes?: tipo, count?: { max, prompt: { en, es } } }] }
-  server/index.js          export default { migrate(ctx), setup(ctx) → { route, tools, snapshot, importUrl, onKnowledge, folder, stop } }
-  client/index.js          export default { activate(ctx) → { open, onState, onEvent, settings, deactivate } }
-  client/*.css, assets/    lo que necesita su parte del navegador (se sirve en /plugins/<id>/…)
+  server/index.js          export default { migrate(ctx), setup(ctx) → { route, tools, snapshot, importUrl, onKnowledge, onWork, folder, sources, stop } }
+  client/index.js          export default { activate(ctx) → { open, work, tip, settings, onState, onWork, onEvent, deactivate } }
+  client/*.css, assets/    lo que necesita la parte del navegador (servido en /plugins/<id>/…)
   locales/en.js, es.js     sus textos (ctx.t('clave') lee plugins.<id>.clave)
   skills/<nombre>/SKILL.md se instala en las carpetas de los agentes de sus departamentos mientras está encendido
   test/*.test.js           sus tests (npm test los corre)
 ```
 
-Cada parte es opcional. Del lado de la oficina, `setup(ctx)` recibe lo que la oficina le presta:
+Cada parte es opcional. `sdk` es la versión del contrato para la que se escribió: una más nueva que la de la oficina se rechaza, con un mensaje. La oficina rechaza un plugin cuyo `plugin.json` o cuyos hooks no pasan las revisiones, y dice por qué.
+
+**Sus puertos** (los recibe `setup(ctx)`; los tipos están en `plugin-sdk/index.d.ts`):
 
 | `ctx.` | Qué es |
 |---|---|
 | `t(clave)`, `tr(clave)` | Sus textos, y los de la oficina |
 | `state.get(clave)`, `state.set(clave, valor)` | Una tabla clave → JSON propia (`plugin_<id>_state`) |
-| `db` | La base, para tablas propias: siempre con nombre `plugin_<id>_…` (borrar sus datos las elimina) |
+| `db` | La base, para tablas propias: siempre con nombre `plugin_<id>_…` (purgar las borra) |
 | `dataDir` | Su carpeta para archivos (`plugin-data/<id>/` junto a la base) |
-| `departments()`, `agentOf(oficina)`, `persona()` | Dónde trabaja, el agente que hace su trabajo en un departamento y su persona |
-| `personas()`, `as(slug)` | Sus personajes, y uno de ellos: `{ slug, persona(), state, agentOf(oficina), departments() }` (`as('')`: el propio). `folder(agente, personaje)` y sus rutas (`?persona=`) usan los de ella; un ajuste que ella no tiene puede caer en el del propio |
-| `works.create({ action?, kind?, title?, text?, brief?, from?: { work \| knowledge }, data?, office? })`, `works.get(id)`, `works.list(filtro)` | Sus trabajos: un encargo a su agente que vuelve entregado ([más arriba](#el-trabajo-de-un-plugin-es-la-entrada-del-siguiente)) |
-| `store`, `archive`, `registry`, `hub`, `company` | La base, el archivo, los agentes, las tareas y las oficinas, para leer y para mandar trabajo |
+| `departments()`, `agentOf(office)`, `persona()` | Dónde trabaja, el agente que hace su trabajo en un departamento, y su persona |
+| `personas()`, `as(slug)` | Sus personajes, y uno de ellos: `{ slug, persona(), state, agentOf(office), departments() }` (`as('')`: el propio). `folder(agent, persona)` y sus rutas (`?persona=`) usan los suyos; un ajuste que ella no tiene puede caer en el del personaje propio |
+| `works.create(…)`, `works.get(id)`, `works.list(filtro)` | Sus trabajos: un encargo a su agente que vuelve entregado ([arriba](#el-trabajo-de-un-plugin-es-la-entrada-del-siguiente)) |
+| `knowledge.save(entrada)`, `.get(id)`, `.list(consulta)`, `.byOrigin(origen)` | El archivo: lo que sabe la empresa |
+| `office(id)`, `offices()` | Los departamentos de la empresa |
+| `agents.list()`, `agents.register({ name, path, harness, office? })` | Los proyectos registrados (`{ id, name, path, harness, office, exists, available, live }`), y registrar uno (una carpeta y el CLI de agente que trabaja ahí: `pi`, `claude-code`, `opencode`, `codex`). Registrar no escribe nada en la carpeta |
+| `addPersona({ name, agent, look?, departments?, slug? })`, `removePersona(slug)` | Otro personaje suyo, creado por el plugin (las product owners: una por producto), con las mismas revisiones que ⚙ › Plugins (su agente no puede ser el de otro personaje); y quitar uno |
+| `agents.run({ target, text, title, session?, agent?, model? })`, `agents.tasks()` | Un prompt directo a un proyecto registrado (su sesión abierta, o una nueva; `session: null`: una nueva; `agent`/`model`: otro agente instalado), sin la revisión del manager; y las tareas que sigue la oficina |
+| `sources.list()`, `sources.read(id, consulta)` | Las [fuentes de datos](sources.es.md) que enchufaste en el switch y compartes con los plugins: sus datos, tal cual, como entrada de una acción |
 | `kit` (`cleanTool`, `toolOf`, `howTo`), `resync()` | El kit de herramientas (un preset, ninguna, o una por CLI, REST o MCP; y cómo usarla, para el agente), y volver a escribir sus carpetas después de un cambio |
-| `say(texto)`, `send(evento)`, `changed()` | Su persona dice algo en sus pisos; cualquier cosa para su parte del navegador; su estado cambió |
-| `log(texto)`, `floor(piso, tipo, datos)`, `url(sub)` | Una línea en la bitácora; una reacción en un piso compartido; la URL completa de una de sus rutas |
+| `say(texto)`, `send(evento)`, `changed()` | Su persona dice algo; cualquier cosa para su parte del navegador; su estado cambió |
+| `log(texto)`, `floor(piso, tipo, datos)`, `url(sub)` | Una línea en la bitácora de la oficina; una reacción a tus órdenes o en el archivo; la URL completa de una de sus rutas |
 
-Lo que devuelve `setup`: `route({ method, path, query, body })` contesta sus rutas (`{ json, status }`, `{ redirect }` o `{ page }`); `tools` son herramientas MCP (`{ name, description, inputSchema, run(args) → { text, data } }`); `snapshot()` es lo que recibe el navegador; `importUrl(url, opts)` toma una URL para `archive import`; `onKnowledge(entrada)` escucha el archivo; `folder(agente)` es lo que necesitan las carpetas de sus departamentos, `{ doc, tools }` (`doc` va a `tools/<id>.md`; se instalan el servidor MCP y los permisos de cada herramienta; una herramienta con `server` es una que el agente ya tiene, y sólo se escribe su permiso); `onWork(trabajo)` escucha cuando cambian sus trabajos; `stop()` limpia al apagarlo.
+(El `ctx` todavía presta lo interno de la oficina, `store`, `archive`, `registry`, `hub` y `company`, a los plugins que vienen con ella; no es parte del contrato y puede cambiar.)
 
-En el navegador, `activate(ctx)` recibe `id`, `t`, `tr`, `api(ruta, cuerpo, método)` (sus propias rutas), `css(archivo)`, `offices()`, `persona()`, `state()`, `hhmm(ts)` y `lib` (`netError`, `renderMarkdown`, `silencesOffice`, `toolPicker`, `toolError`, `cleanTool`, `howTo`). `lib` también trae `nextSteps(caja, { kind, source, office, next })`, los botones *Siguiente:* para lo que guarda en otro lado. Devuelve lo que abre un clic en su persona (`open({ office })`; sin eso, el encargo con sus `actions` y sus trabajos), su parte debajo de cada uno de sus trabajos (`work(caja, trabajo)`: el *Publicar en tus redes* del community manager), qué hace con sus novedades (`onEvent(evento) → { say, ms, working }`, `onWork(trabajo)`), su página de ajustes (`settings(caja, { card, msg })`, a la que se llega desde ⚙ › Plugins › Configurar) y `deactivate()`.
+**Sus hooks** (lo que devuelve `setup`): `route({ method, path, query, body })` contesta sus rutas (`{ json, status }`, `{ redirect }` o `{ page }`); `tools` son herramientas MCP (`{ name, description, inputSchema, run(args) → { text, data } }`); `snapshot()` es lo que recibe el navegador; `importUrl(url, opts)` toma una URL para `archive import`; `onKnowledge(entrada)` escucha el archivo; `onWork(trabajo)` escucha cuando cambian sus trabajos; `folder(agent)` es lo que necesitan las carpetas de sus departamentos, `{ doc, tools }` (`doc` va a `tools/<id>.md`; se instalan el servidor MCP y los permisos de cada herramienta, y se retiran cuando ya no se piden; una herramienta con `server` es una que el agente ya tiene, y sólo se escribe su permiso); `sources` son tipos nuevos de [fuente de datos](sources.es.md) (`{ kind, icon, label, fields, check(config), read(config, query, io) }`); `stop()` limpia al apagarlo.
 
-Un plugin nunca importa los módulos de la oficina: todo le llega en `ctx`, así que sigue funcionando entre versiones. Para probar el tuyo, ponlo en `~/.dev-team-office/plugins/<id>/` y enciéndelo en ⚙ › Plugins.
+En el navegador, `activate(ctx)` recibe `id`, `t`, `tr`, `api(ruta, cuerpo, método)` (sus propias rutas), `css(archivo)`, `offices()`, `persona()`, `state()`, `hhmm(ts)` y `lib` (`netError`, `renderMarkdown`, `silencesOffice`, `toolPicker`, `toolError`, `cleanTool`, `howTo`). `lib` también tiene `nextSteps(caja, { kind, source, office, next })`, los botones *Siguiente:* para lo que guarda en otra parte. Devuelve lo que abre un clic en su persona (`open({ office })`; sin él, el encargo con sus `actions` y sus trabajos), su parte bajo cada uno de sus trabajos (`work(caja, trabajo)`: el *Publicar en tus redes* del community manager), qué hace con sus novedades (`onEvent(evento) → { say, ms, working }`, `onWork(trabajo)`), su página de ajustes (`settings(caja, { card, msg })`, a la que se llega desde ⚙ › Plugins › Configurar) y `deactivate()`.
+
+**Probarlo:** `plugin-sdk/testing.js` da un `fakeContext(manifest)` con todos los puertos en memoria (lo que hizo queda en `ctx.calls`), `setupWith(parteDelServidor, manifest)` (corre `migrate` y `setup` y revisa los hooks: `{ ctx, live }`) y `request(método, ruta, cuerpo)` para sus rutas. El test del andamio muestra cómo.
+
+```js
+// (el andamio escribe por ti la ruta del import al SDK)
+import { setupWith, request } from '…/plugin-sdk/testing.js';
+import server from '../server/index.js';
+
+const { live, ctx } = await setupWith(server, manifest);
+const out = await live.route(request('GET', '/hello'));
+// ctx.calls: lo que hizo por sus puertos (say, send, log…)
+```
 
 ## Dónde se guarda todo
 

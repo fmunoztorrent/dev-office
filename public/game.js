@@ -6,13 +6,12 @@
 
 import {
   createSim, W, H, LEFT, WORLD_W, SPOT, PLANTS, STATUS_ICON, PHASE_COLOR, phaseInfo, onBoard, tvChannel,
-  DREAMS, DREAM_PALETTE, CAFE, DINING, DINING_SEATS, PARTITION, RACK, EXTINGUISHER, daylight,
-  BOARD, EASEL, CLOCK, GLASS, TV, SOFA, ALARM, SIGN, HOT_DESKS, TEAM, BATHROOM, HALL, OFFICE_DOOR, ELEVATOR, gait, screenLines, screenMode,
+  DREAMS, DREAM_PALETTE, CAFE, CAFE_SEATS, ARCHIVE_ROOM, PARTITION, RACK, EXTINGUISHER, SWITCH, ENTRANCE, daylight,
+  BOARD, EASEL, CLOCK, GLASS, TV, SOFA, ALARM, SIGN, HOT_DESKS, TEAM, gait, screenLines, screenMode,
 } from './sim.js';
 import { outdoor, lightning, colorHex, weatherIcon } from './sky.js';
 import { isoCamera, apply, unapply, scaled, BACK, WALL_H } from './iso.js';
 import { t } from './i18n.js';
-import { createFloors, drawFloor, floorHit } from './floors.js';
 import { buildScene, personIn } from './scene.js';
 import { registerRenderer, getRenderer, createRenderer, createHost, pickWith, actionOf, propOf, boxOnScreen, layoutLabels } from './sdk/index.js';
 import { drawAnime, ANIME_HEIGHT } from './anime.js';
@@ -28,8 +27,7 @@ const rgbOf = (hex) => { const n = parseInt(hex.slice(1), 16); return `${(n >> 1
 
 // ---------------------------------------------------------------- the canvas renderer
 //
-// The world is x LEFT..W by y 0..H (the office, and left of it the hallway with the elevator and the
-// bathroom); the canvas is drawn at an integer multiple of that size so that in full screen
+// The world is x LEFT..W by y 0..H (the office, with its wing of desks on the left); the canvas is drawn at an integer multiple of that size so that in full screen
 // the "pixels" stay crisp. There are two views of the same office, to choose from (⚙ › General,
 // the ◇ button or the v key): the usual front view (the default) and the isometric top-down view
 // (the floor as a rhombus, the back and left walls, furniture as volumes and people standing,
@@ -37,17 +35,15 @@ const rgbOf = (hex) => { const n = parseInt(hex.slice(1), 16); return `${(n >> 1
 // time, season and weather (sky.js). In the top-down view the office is the top floor of a glass
 // tower, with that same landscape behind it. On top of the scene goes a subtle lighting pass
 // (lamps, neon, monitors, the TV, the fire and the glow of the dreams).
-// The building has two more floors every office shares (floors.js): the executive one on top and
-// the archive in the basement; the game draws the floor being watched with this same toolkit.
+// The company's map room (directives, your orders, the archive) is a room of the office, top right.
 
 /**
  * The game's own renderer (an SDK renderer: public/sdk/index.js): the pixel-art canvas, in its two views,
- * the front one (`flat`) and the isometric top-down one (`iso`). It draws the office only from the scene,
- * and the shared floors (not in the scene yet) from the host's `floors` (floors.js).
- * @param host  { canvas, width, height, pixelRatio, view: 'flat' | 'iso', theme, floors }
+ * the front one (`flat`) and the isometric top-down one (`iso`). It draws the office only from the scene.
+ * @param host  { canvas, width, height, pixelRatio, view: 'flat' | 'iso', theme }
  */
 export function createCanvasRenderer(host) {
-  const { canvas, floors = null } = host;
+  const { canvas } = host;
   const ctx = canvas.getContext('2d');
   let iso = host.view === 'iso';
   // the camera fits the whole floor (the office and the hallway, left of it) in the canvas
@@ -76,13 +72,6 @@ export function createCanvasRenderer(host) {
   // The transform used to draw (the isometric camera's, or none), times the canvas scale.
   const ID = [1, 0, 0, 1, 0, 0];
   const FLAT = [1, 0, 0, 1, -LEFT, 0]; // the front view: the world shifted so that x = LEFT is the canvas's edge
-  // The shared floors are planned on 960 × 600 (FLOOR_H). In the front view they are drawn as big as
-  // they fit under a dark band at the top, where the HUD goes (so it covers no window or board).
-  const FLOOR_H = 600, FLOOR_BAND = 64;
-  const FLOOR_K = (H - FLOOR_BAND) / FLOOR_H;
-  const FLOOR_FLAT = [FLOOR_K, 0, 0, FLOOR_K, (WORLD_W - W * FLOOR_K) / 2, FLOOR_BAND];
-  /** A point on the canvas → on the shared floor's plan (front view). */
-  const toFloor = (x, y) => [(x - FLOOR_FLAT[4]) / FLOOR_K, (y - FLOOR_BAND) / FLOOR_K];
   const use = (m) => ctx.setTransform(...scaled(m, scale));
   const FS = 1.35; // in the isometric view the sprites' texts get bigger (the sprite gets smaller)
   const fpx = (n) => Math.round(n * (iso ? FS : 1));
@@ -113,13 +102,12 @@ export function createCanvasRenderer(host) {
   function drawRoom(t, now, light) {
     drawGlass(now, light);
     drawSign(t);
-    drawWallBlock();
-    drawLeftBackWall(now);
+    drawWallBlock(now);
+    drawWingWall(now);
     drawAlarm(now);
     drawTiles();
     drawRugs();
-    drawLeftFloors();
-    drawSideWalls();
+    drawArchiveRoom(now);
     drawCafeRoom(now);
   }
 
@@ -131,15 +119,79 @@ export function createCanvasRenderer(host) {
     ctx.fillStyle = `hsl(${(t * 40) % 360} 85% 68%)`; ctx.fillText('DEV TEAM', SIGN.x, SIGN.y + 14);
     ctx.fillStyle = '#ffd166'; ctx.fillText('OFFICE', SIGN.x, SIGN.y + 32);
   }
-  // a block of solid wall between the glass and the café, with a framed poster
-  function drawWallBlock() {
+  // a block of solid wall between the glass and the archive, with the network switch on it
+  function drawWallBlock(now) {
     R(GLASS.x1, 0, CAFE.x - GLASS.x1, 122, '#2e3550');
     R(GLASS.x1, 0, 3, 116, '#262c42');
     for (let x = GLASS.x1 + 24; x < CAFE.x; x += 24) R(x, 0, 2, 116, '#333b59');
-    const px = GLASS.x1 + 14;
-    R(px, 34, 40, 52, '#1b1f33'); R(px + 3, 37, 34, 46, '#f1faee'); R(px + 8, 44, 24, 18, '#3f73f0'); R(px + 12, 50, 16, 8, '#ffd166');
-    R(px + 8, 66, 24, 2, '#8d99ae'); R(px + 8, 71, 18, 2, '#8d99ae');
     R(0, 116, CAFE.x, 6, '#232840');
+    drawSwitch(now);
+  }
+
+  // The network switch: a port per data source (server/sources.js). A plugged cable goes down into the duct
+  // with its LED on (blinking while data goes through, red if its last read failed); an unplugged one hangs
+  // loose below its empty port, swaying.
+  const CABLE = { sqlite: '#ffd166', http: '#3f73f0', command: '#06d6a0', mcp: '#c86bfa', file: '#ff7a45', relay: '#7fe7ff' };
+  function drawSwitch(now) {
+    const { x, y, w, h, ports } = SWITCH;
+    const list = (scene.sources || []).slice(0, ports);
+    R(x - 6, 104, w + 12, 10, '#1f2438'); R(x - 6, 104, w + 12, 2, '#3a4158'); // the cable duct
+    R(x - 2, y - 2, w + 4, h + 4, hovering('switch') ? '#ffd166' : '#0b0c14');
+    R(x, y, w, h, '#3a3f58'); R(x, y, w, 2, '#565c7a'); R(x, y + h - 2, w, 2, '#262a3d');
+    R(x + w - 6, y + 4, 3, 2, '#3ddc84'); // power
+    const portX = (i) => x + 3 + i * 6.5;
+    for (let i = 0; i < ports; i++) R(portX(i), y + 9, 5, 6, '#11131c');
+    list.forEach((src, i) => {
+      const px = portX(i), color = CABLE[src.kind] || '#e9ecf5';
+      if (src.plugged) {
+        const busy = src.blinkUntil > now;
+        R(px, y + 4, 2, 2, busy ? (Math.floor(now / 70) % 2 ? '#ffd166' : '#3a3f58') : src.ok ? '#3ddc84' : '#ff4d4d');
+        R(px, y + 9, 5, 5, color); R(px + 1, y + 10, 3, 1, '#ffffff66');           // the plug in its port
+        R(px + 1.5, y + h, 2, 104 - (y + h), color);                                 // down to the duct
+        // an antenna with requests waiting for you: an amber light blinks over its port
+        if (src.waiting > 0 && Math.floor(now / 400) % 2) { R(px, y - 6, 5, 4, '#ffb703'); R(px + 1, y - 5, 3, 2, '#fff3c4'); }
+      } else {
+        // hanging loose from the duct, its plug swaying under the empty port
+        const sway = Math.sin(now / 700 + i) * 2, tipY = y + h + 18 + (i % 3) * 5;
+        ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.beginPath();
+        ctx.moveTo(px + 2.5, 104); ctx.quadraticCurveTo(px + 9 + sway, (104 + tipY) / 2 + 6, px + 2.5 + sway, tipY + 6); ctx.stroke();
+        R(px + 0.5 + sway, tipY, 4, 6, color); R(px + 1.5 + sway, tipY - 2, 2, 2, '#c9ced6');
+      }
+    });
+  }
+
+  // ---------------------------------------------------------------- the office's wing and its door
+
+  /** A small plate with a label (the door's sign). */
+  function drawSignPlate({ x, y, text, bg, fg }) {
+    ctx.font = `13px ${FONT}`;
+    const s = text(), w = Math.ceil(ctx.measureText(s).width) + 10;
+    R(x - w / 2, y - 14, w, 14, bg); R(x - w / 2, y - 14, w, 1, '#ffffff33');
+    ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(s, x, y - 7);
+  }
+
+  /** The back wall left of the glass (the office's wing): paneling, two pictures and the glass door. */
+  function drawWingWall(now) {
+    R(LEFT, 0, -LEFT, 122, '#2e3550');
+    for (let x = LEFT + 12; x < 0; x += 24) R(x, 0, 2, 116, '#333b59');
+    R(-1, 0, 3, 116, '#262c42');
+    R(LEFT, 116, -LEFT, 6, '#232840');
+    R(-150, 34, 44, 34, '#1b1f33'); R(-147, 37, 38, 28, '#e9ecf5'); R(-141, 44, 26, 3, '#2a9d8f'); R(-141, 51, 18, 3, '#ef476f'); R(-141, 58, 22, 3, '#3f73f0');
+    R(-84, 30, 52, 40, '#1b1f33'); R(-81, 33, 46, 34, '#3f73f0'); R(-70, 44, 24, 14, '#ffd166'); R(-64, 50, 12, 6, '#ef476f');
+    drawEntrance(now);
+  }
+  /** The office's glass door: it swings open when someone comes in or leaves; the landing behind is dark. */
+  function drawEntrance(now) {
+    const { x, w } = ENTRANCE, dt = now - (scene.entrance?.doorAt ?? -Infinity);
+    const open = dt < 0 ? 0 : dt < 300 ? dt / 300 : dt < 2000 ? 1 : dt < 2300 ? 1 - (dt - 2000) / 300 : 0;
+    R(x - 4, 16, w + 8, 106, '#5c636e'); R(x - 4, 16, w + 8, 2, '#868e96');
+    R(x, 20, w, 102, '#151a2b'); R(x, 104, w, 18, '#20263a');                    // the landing outside
+    const leaf = Math.max(6, Math.round((w - 4) * (1 - 0.8 * open)));
+    ctx.fillStyle = 'rgba(170,215,255,.32)'; ctx.fillRect(x + 2, 20, leaf, 102);
+    R(x + 2, 20, leaf, 2, '#c9ced6'); R(x + 1 + leaf, 20, 2, 102, '#c9ced6');
+    ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.beginPath(); ctx.moveTo(x + 8, 116); ctx.lineTo(x + 16, 116); ctx.lineTo(x + 8 + leaf * 0.6, 26); ctx.lineTo(x + leaf * 0.6, 26); ctx.closePath(); ctx.fill();
+    R(x + leaf - 6, 60, 3, 22, '#e9ecf5');                                       // the handle
+    drawSignPlate({ x: x + w / 2, y: 14, text: () => t('scene.entrance'), bg: '#1e7f4a', fg: '#e9fff2' });
   }
   // alarm, hanging from the beam (off by default; with the fire it spins and lights up)
   function drawAlarm(now) {
@@ -161,7 +213,7 @@ export function createCanvasRenderer(host) {
   function drawTiles() {
     const T = FLOOR_TILE, x1 = CAFE.x;
     for (let y = 126, row = 0; y < H; y += T, row++) {
-      for (let x = 0, col = 0; x < x1; x += T, col++) {
+      for (let x = LEFT, col = 0; x < x1; x += T, col++) {
         const w = Math.min(T, x1 - x), h = Math.min(T, H - y);
         R(x, y, w, h, FLOOR_TONES[(row * 7 + col * 3 + ((row * col) % 5)) % FLOOR_TONES.length]);
         R(x, y, w, 1, '#f9fafb'); R(x, y, 1, h, '#f6f7f9');          // light edge
@@ -172,9 +224,18 @@ export function createCanvasRenderer(host) {
     const g = ctx.createLinearGradient(0, 126, 0, 300);
     g.addColorStop(0, 'rgba(255,255,255,0.16)'); g.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = g; ctx.fillRect(GLASS.x0, 126, GLASS.x1 - GLASS.x0, 174);
+    // the strip of office floor between the archive's glass and the café's
+    for (let y = ARCHIVE_ROOM.front, row = 0; y < CAFE.top + 14; y += T, row++) {
+      for (let x = CAFE.x - 8, col = 0; x < W; x += T, col++) {
+        const w = Math.min(T, W - x), h = Math.min(T, CAFE.top + 14 - y);
+        R(x, y, w, h, FLOOR_TONES[(row * 5 + col * 3) % FLOOR_TONES.length]);
+        R(x + w - 1, y, 1, h, '#cfd5dc'); R(x, y + h - 1, w, 1, '#cbd1d8');
+      }
+    }
     if (!iso) drawSkirting();
+    R(ENTRANCE.x + 8, 127, ENTRANCE.w - 16, 12, '#6c4f3a'); R(ENTRANCE.x + 10, 129, ENTRANCE.w - 20, 8, '#7d5c45'); // the doormat
   }
-  function drawSkirting() { R(0, 122, CAFE.x, 4, '#9aa3ae'); R(0, 125, CAFE.x, 1, '#7d8692'); } // skirting board
+  function drawSkirting() { R(LEFT, 122, CAFE.x - LEFT, 4, '#9aa3ae'); R(LEFT, 125, CAFE.x - LEFT, 1, '#7d8692'); } // skirting board
 
   // The glass wall: the landscape (sky.js) with its glass on top, between the ceiling beam and the skirting.
   // skyOnly: the top-down view already looks at the city from above, so its glass shows only the sky.
@@ -194,151 +255,102 @@ export function createCanvasRenderer(host) {
     ctx.globalAlpha = 1;
   }
 
-  // ---------------------------------------------------------------- the hallway, the elevator and the bathroom
-
-  const BW = BATHROOM;
-  // Drawing the hallway and the bathroom for a shared floor (the executive one, the archive): its
-  // bathroom is still (nobody from the office is there) and its elevator shows that floor.
-  let wing = null; // { tag, doorAt } while drawing a shared floor's wing
-  /** The back wall left of the office: the bathroom's tiles (stalls, sink, mirror), a pillar, and
-   * the hallway's wall with the elevator at its end. */
-  function drawLeftBackWall(now) {
-    R(BW.x0, 0, BW.x1 - BW.x0, 122, '#d3e3e9');
-    for (let y = 0, row = 0; y < 116; y += 12, row++) {
-      R(BW.x0, y, BW.x1 - BW.x0, 1, '#b9ced6');
-      for (let x = BW.x0 + (row % 2 ? 6 : 0); x < BW.x1; x += 12) R(x, y, 1, 12, '#b9ced6');
-    }
-    BW.stalls.forEach((s, i) => drawStall(s, i, now));
-    drawSink();
-    R(BW.x1, 0, HALL.x0 - BW.x1, 122, '#262c42');                      // pillar
-    R(HALL.x0, 0, HALL.x1 - HALL.x0, 122, '#3b4262');                 // the hallway's wall
-    for (let x = HALL.x0 + 4; x < HALL.x1; x += 18) R(x, 0, 1, 116, '#363d5b');
-    drawElevator(now);
-    R(HALL.x1, 0, -HALL.x1, 122, '#262c42');                          // the office's corner
-    R(LEFT, 116, -LEFT, 6, '#232840');
+  // The archive (where the café was): bookcases full of binders against the back wall, a carpet, two filing
+  // cabinets and a reading table with its lamp. A low glass wall closes it on the office's side.
+  function drawArchiveRoom(now) {
+    drawArchiveWall(now);
+    drawArchiveFloor();
+    const x0 = ARCHIVE_ROOM.x;
+    ctx.fillStyle = 'rgba(180,220,255,.22)'; ctx.fillRect(x0 - 8, 122, 8, ARCHIVE_ROOM.front - 122); // the glass wall
+    R(x0 - 8, 122, 2, ARCHIVE_ROOM.front - 122, '#8d99ae'); R(x0 - 2, 122, 2, ARCHIVE_ROOM.front - 122, '#5c636e');
+    drawArchiveFurniture(now);
+    // its front: a low glass wall on a wooden sill, the office's floor in front of it
+    const fy = ARCHIVE_ROOM.front;
+    ctx.fillStyle = 'rgba(180,220,255,.22)'; ctx.fillRect(x0 - 8, fy - 26, W - x0 + 8, 26);
+    R(x0 - 8, fy - 26, W - x0 + 8, 2, '#5c636e');
+    for (let x = x0 + 30; x < W - 6; x += 44) R(x, fy - 26, 2, 26, '#8d99ae');
+    R(x0 - 8, fy - 2, W - x0 + 8, 4, '#5d3b20');
+    if (hovering('archive')) { ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2; ctx.strokeRect(x0 - 7, 2, W - x0 + 5, ARCHIVE_ROOM.front - 4); }
   }
-  // a stall: its partitions and door (open for a moment when someone goes in or out) and its sign
-  function drawStall(s, i, now) {
-    const x0 = s.x - s.w / 2, open = !wing && now - scene.bath.doorAt[i] < 650, busy = !wing && !!scene.bath.stalls[i];
-    R(x0 - 2, 32, s.w + 4, 90, '#8d99ae');
-    R(x0, 36, s.w, 82, open ? '#2b2d42' : '#eef1f4');
-    if (open) {
-      R(x0 + 9, 90, 16, 12, '#f8f9fa'); R(x0 + 7, 100, 20, 6, '#ced4da'); // the toilet, barely
-      R(x0 + s.w - 6, 36, 4, 82, '#c9ccd6');                              // the open door, edge-on
-    } else {
-      R(x0 + 3, 42, s.w - 6, 34, '#f8f9fa'); R(x0 + 3, 80, s.w - 6, 34, '#f8f9fa');
-      R(x0 + s.w - 8, 76, 4, 3, '#6c757d');
-    }
-    R(x0, 118, s.w, 4, '#495057'); // the gap under the door
-    R(s.x - 5, 22, 10, 7, '#1b1f33'); R(s.x - 4, 23, 8, 5, busy ? '#ff4d4d' : '#3ddc84');
-  }
-  // the sink: a counter with its basin and faucet, and the mirror above
-  function drawSink() {
-    const { x, w } = BW.sink;
-    R(x - w / 2 + 3, 36, w - 6, 50, '#8d99ae'); R(x - w / 2 + 5, 38, w - 10, 46, '#cfeaf2');
-    R(x - w / 2 + 8, 42, 5, 36, '#ffffff99'); R(x - w / 2 + 16, 42, 2, 20, '#ffffff66');
-    R(x - w / 2, 96, w, 6, '#f1f3f5'); R(x - w / 2, 102, w, 20, '#adb5bd'); R(x - w / 2, 102, w, 2, '#868e96');
-    R(x - 10, 94, 20, 4, '#ffffff'); R(x - 1, 87, 3, 8, '#8d99ae'); R(x - 1, 87, 7, 2, '#8d99ae');
-  }
-  // the elevator, at the end of the hallway: steel doors that slide open when someone arrives or leaves
-  function drawElevator(now) {
-    const { x, w } = ELEVATOR, e = wing ? { floor: wing.tag, doorAt: wing.doorAt } : scene.elevator, dt = now - e.doorAt;
-    const open = dt < 0 ? 0 : dt < 400 ? dt / 400 : dt < 2400 ? 1 : dt < 2800 ? 1 - (dt - 2400) / 400 : 0;
-    R(x, 24, w, 98, '#9aa3ae'); R(x + 3, 27, w - 6, 95, '#6c757d');
-    const inner = w - 16, half = inner / 2, gap = Math.round(half * open), cx = x + w / 2;
-    R(x + 8, 34, inner, 88, '#ffe8a3'); R(x + 8, 34, inner, 6, '#fff3cc'); R(x + 8, 112, inner, 10, '#c9a86a'); // the lit cabin
-    R(x + 8, 34, half - gap, 88, '#c3cad3'); R(cx + gap, 34, half - gap, 88, '#c3cad3');                      // the doors
-    R(x + 8 + half - gap - 1, 34, 1, 88, '#868e96'); R(cx + gap, 34, 1, 88, '#868e96');
-    R(x + 12, 40, 3, 70, '#d9dee4'); R(x + w - 15, 40, 3, 70, '#d9dee4');
-    R(cx - 18, 8, 36, 13, '#1b1f33');
-    ctx.font = `13px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#ff6b6b';
-    ctx.fillText(`${open > 0 ? '◆' : '▲'} ${e.floor}`, cx, 15);
-    R(x + w + 1, 64, 5, 14, '#1b1f33'); R(x + w + 2, 66, 3, 4, dt < 2800 ? '#ffd166' : '#495057'); R(x + w + 2, 72, 3, 4, '#495057');
-  }
-  // the floors: the hallway's carpet (and the lobby below the bathroom) and the bathroom's small tiles
-  function drawLeftFloors() {
-    R(HALL.x0, 126, HALL.x1 - HALL.x0, H - 126, '#4a5578');
-    R(BW.x0, BW.front, HALL.x0 - BW.x0, H - BW.front, '#4a5578');
-    for (let y = 132; y < H; y += 8) { R(HALL.x0, y, HALL.x1 - HALL.x0, 1, '#46516f'); if (y > BW.front) R(BW.x0, y, HALL.x0 - BW.x0, 1, '#46516f'); }
-    R(HALL.spine - 24, 126, 48, H - 126, '#5b6891'); R(HALL.spine - 24, 126, 2, H - 126, '#6f7caa'); R(HALL.spine + 22, 126, 2, H - 126, '#6f7caa');
-    for (let y = 126, row = 0; y < BW.front; y += 14, row++) {
-      for (let x = BW.x0, col = 0; x < BW.x1; x += 14, col++) {
-        R(x, y, Math.min(14, BW.x1 - x), Math.min(14, BW.front - y), (row + col) % 2 ? '#eef3f6' : '#e2eaef');
-        R(x, y, Math.min(14, BW.x1 - x), 1, '#d3dde3');
+  const BINDERS = ['#3f73f0', '#ef476f', '#ffd166', '#06d6a0', '#8e7dbe', '#ff7a45', '#e9ecf5', '#118ab2'];
+  function drawArchiveWall() {
+    const x0 = ARCHIVE_ROOM.x;
+    R(x0, 0, W - x0, 122, '#3b2f2a');
+    for (let x = x0 + 8; x < W; x += 20) R(x, 0, 1, 116, '#33281f');
+    R(x0, 0, 3, 122, '#2a201a'); R(x0, 116, W - x0, 6, '#2a201a');
+    ARCHIVE_ROOM.shelves.forEach((sh, k) => {
+      R(sh.x, 16, sh.w, 106, '#5d3b20'); R(sh.x + 3, 19, sh.w - 6, 100, '#2a1f18');
+      for (let row = 0; row < 4; row++) {
+        const by = 22 + row * 25;
+        R(sh.x + 3, by + 20, sh.w - 6, 3, '#7a4b2a');
+        for (let bx = sh.x + 5, n = 0; bx < sh.x + sh.w - 7; bx += 6, n++) {
+          if ((n * 7 + row * 3 + k) % 9 === 4) continue; // a gap: one taken out
+          const hgt = 14 + ((n * 5 + row + k) % 4) * 2;
+          R(bx, by + 20 - hgt, 5, hgt, BINDERS[(n + row * 3 + k * 2) % BINDERS.length]); R(bx + 1, by + 23 - hgt, 3, 2, '#ffffff55');
+        }
       }
-    }
-    R(-24, OFFICE_DOOR.y0 + 8, 30, OFFICE_DOOR.y1 - OFFICE_DOOR.y0 - 16, '#6c4f3a'); // the doormat at the office's door
-    R(-22, OFFICE_DOOR.y0 + 10, 26, OFFICE_DOOR.y1 - OFFICE_DOOR.y0 - 20, '#7d5c45');
+    });
+    // its sign, a brass plate on top
+    ctx.font = `15px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const label = t('scene.archive'), lw = Math.ceil(ctx.measureText(label).width) + 12, cx = (x0 + W) / 2;
+    R(cx - lw / 2, 2, lw, 12, '#c9a227'); R(cx - lw / 2, 2, lw, 1, '#f0d97a');
+    ctx.fillStyle = '#2a201a'; ctx.fillText(label, cx, 8);
   }
-  // the low walls (cut away, like a dollhouse) that run in depth: the office's left wall, with its
-  // door, and the bathroom's, with its own; seen from above, their top
-  const sideWall = (x0, x1, y0, y1) => { R(x0, y0, x1 - x0, y1 - y0, '#9aa3ae'); R(x0, y0, x1 - x0, 2, '#c9ced6'); R(x1 - 2, y0, 2, y1 - y0, '#7d8692'); };
-  function drawSideWalls() {
-    sideWall(HALL.x1, 0, 122, OFFICE_DOOR.y0); sideWall(HALL.x1, 0, OFFICE_DOOR.y1, H);
-    sideWall(BW.x1, HALL.x0, 122, BW.door.y0); sideWall(BW.x1, HALL.x0, BW.door.y1, BW.front);
-    for (const y of [OFFICE_DOOR.y0, OFFICE_DOOR.y1 - 6]) R(HALL.x1 - 2, y, 12, 6, '#5c636e'); // door posts
-    for (const y of [BW.door.y0, BW.door.y1 - 6]) R(BW.x1 - 2, y, 12, 6, '#5c636e');
+  function drawArchiveFloor() {
+    const x0 = ARCHIVE_ROOM.x, y1 = ARCHIVE_ROOM.front;
+    R(x0, 122, W - x0, y1 - 122, '#2f4a43');
+    for (let y = 130; y < y1; y += 12) R(x0, y, W - x0, 1, '#2a433c');
+    for (let x = x0 + 6; x < W; x += 12) R(x, 122, 1, y1 - 122, '#34514a');
+    R(x0, 122, W - x0, 4, '#1f322d');
   }
-  // the bathroom's front wall: low, like the dining room's
-  function drawBathFront() {
-    const y = BW.front - 14;
-    R(BW.x0, y, HALL.x0 - BW.x0, 14, '#9aa3ae'); R(BW.x0, y, HALL.x0 - BW.x0, 3, '#c9ced6'); R(BW.x0, y + 12, HALL.x0 - BW.x0, 2, '#7d8692');
+  function drawArchiveFurniture(now) {
+    for (const c of ARCHIVE_ROOM.cabinets) drawCabinet(c.x, c.y);
+    drawReadingTable(now);
   }
-  // the signs: EXIT over the office's door, WC at the bathroom's (x, y: where they hang from)
-  const SIGNS = [
-    { x: -4, y: OFFICE_DOOR.y0 - 8, text: () => t('scene.exit'), bg: '#1e7f4a', fg: '#e9fff2' },
-    { x: BW.x1 + 4, y: BW.door.y0 - 8, text: () => t('scene.wc'), bg: '#1b1f33', fg: '#e8e9f1' },
-  ];
-  function drawSignPlate({ x, y, text, bg, fg }) {
-    ctx.font = `13px ${FONT}`;
-    const s = text(), w = Math.ceil(ctx.measureText(s).width) + 10;
-    R(x - w / 2, y - 14, w, 14, bg); R(x - w / 2, y - 14, w, 1, '#ffffff33');
-    ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(s, x, y - 7);
+  // a filing cabinet: four drawers with their labels and handles
+  function drawCabinet(x, y) {
+    R(x - 15, y - 48, 30, 48, '#5c636e'); R(x - 15, y - 48, 30, 3, '#868e96');
+    for (let k = 0; k < 4; k++) { const dy = y - 44 + k * 11; R(x - 12, dy, 24, 9, '#6c757d'); R(x - 4, dy + 2, 8, 2, '#e9ecf5'); R(x - 3, dy + 6, 6, 1, '#2b2d42'); }
   }
-  const drawSigns = () => SIGNS.forEach(drawSignPlate);
-  // the lobby's water cooler
-  const COOLER = { x: -212, y: 476 };
-  function drawCooler() {
-    const { x, y } = COOLER;
-    R(x - 10, y - 62, 20, 24, '#9ad1ff'); R(x - 8, y - 60, 6, 18, '#c7e7ff'); R(x - 12, y - 38, 24, 38, '#e9ecef'); R(x - 12, y - 38, 24, 3, '#ced4da');
-    R(x - 5, y - 28, 4, 4, '#3f73f0'); R(x + 2, y - 28, 4, 4, '#ef476f'); R(x - 10, y - 2, 20, 2, '#adb5bd');
+  // the reading table: a lamp, an open binder and a pile of papers
+  function drawReadingTable(now) {
+    const { x, y } = ARCHIVE_ROOM.table;
+    ctx.fillStyle = '#00000030'; ctx.beginPath(); ctx.ellipse(x, y + 4, 50, 6, 0, 0, Math.PI * 2); ctx.fill();
+    for (const lx of [x - 44, x + 41]) R(lx, y - 10, 3, 14, '#3d2618');
+    R(x - 48, y - 22, 96, 12, '#7a4b2a'); R(x - 48, y - 22, 96, 2, '#a8703f');
+    R(x - 30, y - 30, 26, 8, '#f8f9fa'); R(x - 17, y - 30, 1, 8, '#ced4da'); R(x - 28, y - 28, 8, 1, '#8d99ae'); R(x - 14, y - 27, 8, 1, '#8d99ae');
+    R(x + 6, y - 28, 16, 6, '#f1faee'); R(x + 7, y - 31, 15, 3, '#e9ecf5');
+    R(x + 30, y - 46, 2, 24, '#2b2d42'); R(x + 24, y - 50, 14, 6, '#ffd166'); R(x + 26, y - 44, 10, 2, '#fff3cc');
   }
 
-  // The café: tiles with neon, a fridge, a marble counter with an espresso machine and a display case.
+  // The café (where the dining room was): its glass wall against the archive, with the neon sign, the fridge,
+  // the counter with the espresso machine, the tiled floor and the long table where they have lunch.
   function drawCafeRoom(now) {
+    drawCafeFloor();
     drawCafeWall(now);
     drawFridge();
     drawCounter();
     drawCounterTop(now);
-    drawCafeFloor();
-    drawDiningFloor();
     drawPartitions();
   }
-
+  // The café's back wall: glass over a wooden base (no door: you come in from the office's side), with the neon.
   function drawCafeWall(now) {
-    const x0 = CAFE.x;
-    // tiled wall
-    R(x0, 0, W - x0, 122, '#1d4f53');
-    for (let y = 0; y < 116; y += 8) {
-      R(x0, y, W - x0, 1, '#163d40');
-      for (let x = x0 + ((y / 8) % 2 ? 8 : 0); x < W; x += 16) R(x, y, 1, 8, '#163d40');
-    }
-    R(x0, 0, 3, 122, '#122f32');
-    R(x0, 116, W - x0, 6, '#122f32');
-    // neon: a cup and CAFÉ, on the left (the HUD buttons go on the right); the glow goes in the lighting pass
+    const top = CAFE.top, a = CAFE.x, b = W;
+    ctx.fillStyle = 'rgba(180,220,255,.22)'; ctx.fillRect(a, top - 32, b - a, 32);
+    R(a, top - 32, b - a, 2, '#5c636e');
+    for (let x = a + 40; x < b - 6; x += 40) R(x, top - 32, 2, 32, '#8d99ae');
+    R(a, top, b - a, 3, '#efe6d2'); R(a, top + 3, b - a, 11, '#8c5a33');
+    for (let x = a + 6; x < b; x += 10) R(x, top + 4, 1, 9, '#7a4b2a');
+    R(a, top + 13, b - a, 1, '#5d3b20');
+    // the neon: a cup and CAFÉ (the glow goes in the lighting pass)
     const flick = Math.sin(now / 900) > 0.97 ? 0.45 : 1;
     ctx.globalAlpha = flick;
     ctx.strokeStyle = '#7ff7ff'; ctx.lineWidth = 2;
-    ctx.strokeRect(784, 24, 12, 12); ctx.beginPath(); ctx.arc(797, 30, 4, -Math.PI / 2, Math.PI / 2); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(787, 20); ctx.lineTo(789, 15); ctx.moveTo(792, 20); ctx.lineTo(794, 15); ctx.stroke();
-    ctx.font = `30px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#ffd1e8';
-    ctx.fillText(t('scene.cafe'), 840, 30);
+    const nx = CAFE.x + 24, ny = top - 22;
+    ctx.strokeRect(nx, ny, 10, 10); ctx.beginPath(); ctx.arc(nx + 12, ny + 5, 3, -Math.PI / 2, Math.PI / 2); ctx.stroke();
+    ctx.font = `22px ${FONT}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#ffd1e8';
+    ctx.fillText(t('scene.cafe'), nx + 22, ny + 5);
     ctx.globalAlpha = 1;
-    // shelf with cups and a plant
-    R(818, 72, 138, 4, '#8c5a33'); R(818, 76, 138, 2, '#5d3b20');
-    [['#ffd166', 826], ['#ef476f', 838], ['#06d6a0', 850], ['#e9ecf5', 862]].forEach(([c, x]) => { R(x, 64, 8, 8, c); R(x + 8, 66, 2, 4, c); });
-    R(886, 60, 10, 12, '#d9a273'); R(884, 52, 6, 10, '#3fb68b'); R(890, 48, 6, 14, '#2a9d8f'); R(894, 54, 6, 8, '#3fb68b');
-    R(912, 58, 10, 14, '#c9ccd6'); R(912, 60, 10, 8, '#7a4b2a'); R(930, 58, 10, 14, '#c9ccd6'); R(930, 62, 10, 6, '#e9d8a6');
   }
 
   // drinks fridge
@@ -368,6 +380,8 @@ export function createCanvasRenderer(host) {
   // what is on the counter: the display case, the glasses, the espresso machine and the till
   function drawCounterTop(now) {
     const c = CAFE.counter;
+    // (drawn where it was against the back wall, moved down to the counter's place)
+    ctx.save(); ctx.translate(0, c.top - 116);
     // display case with cakes
     R(820, 113, 34, 3, '#c9ccd6');
     R(826, 104, 10, 9, '#f4a3c4'); R(826, 104, 10, 3, '#fff3f8'); R(840, 106, 9, 7, '#7a4b2a'); R(840, 106, 9, 2, '#f4f1de');
@@ -383,7 +397,7 @@ export function createCanvasRenderer(host) {
     R(e + 8, 100, 8, 4, '#2b2d42'); R(e + 26, 100, 8, 4, '#2b2d42'); R(e + 10, 104, 4, 2, '#2b2d42'); R(e + 28, 104, 4, 2, '#2b2d42');
     R(e + 2, 112, 38, 4, '#5c636e');
     // steam when someone is ordering
-    const ordering = Object.values(scene.team).some((a) => !a.walking && Math.abs(a.y - 150) < 3 && a.x > c.x && a.x < c.x + c.w);
+    const ordering = Object.values(scene.team).some((a) => !a.walking && Math.abs(a.y - (c.top + 46)) < 4 && a.x > c.x && a.x < c.x + c.w);
     if (ordering) for (let i = 0; i < 3; i++) {
       const k = ((now / 1400 + i / 3) % 1);
       ctx.fillStyle = `rgba(255,255,255,${0.45 * (1 - k)})`;
@@ -391,20 +405,7 @@ export function createCanvasRenderer(host) {
     }
     // the till's tablet
     R(936, 104, 14, 12, '#1b1f33'); R(938, 106, 10, 7, '#7ad7f0');
-  }
-
-  function drawCafeFloor() {
-    const x0 = CAFE.x;
-    // light oak floor, in staggered planks (up to the dining room wall)
-    for (let y = 122, row = 0; y < DINING.top + 14; y += 10, row++) {
-      for (let x = x0 - (row % 3) * 22; x < W; x += 66) {
-        const sx = Math.max(x0, x);
-        R(sx, y, Math.min(66, x + 66 - sx), 10, ['#c39062', '#bb8859', '#c8976a'][(row + Math.floor(x / 66)) % 3]);
-        R(sx, y, 1, 10, '#ad7b4f');
-      }
-      R(x0, y, W - x0, 1, '#b5845a');
-    }
-    R(x0, 122, W - x0, 4, '#7d5534');
+    ctx.restore();
   }
 
   // planters that separate the café
@@ -416,27 +417,16 @@ export function createCanvasRenderer(host) {
     }
   }
 
-  // The café's high table, with its two levels.
-  function drawBistro() {
-    const { x, y } = CAFE.bistro;
-    ctx.fillStyle = '#00000025'; ctx.beginPath(); ctx.ellipse(x, y + 2, 26, 5, 0, 0, Math.PI * 2); ctx.fill();
-    for (const sx of [x - 30, x + 30]) { R(sx - 7, y - 22, 14, 4, '#2b2d42'); R(sx - 1, y - 18, 2, 18, '#5c636e'); R(sx - 5, y - 1, 10, 2, '#5c636e'); }
-    R(x - 2, y - 28, 4, 28, '#5c636e'); R(x - 9, y - 1, 18, 3, '#3a3f58');
-    ctx.fillStyle = '#ece7df'; ctx.beginPath(); ctx.ellipse(x, y - 30, 20, 7, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#d6cfc3'; ctx.fillRect(x - 20, y - 30, 40, 2);
-    R(x - 6, y - 37, 6, 6, '#f4f1de'); R(x - 5, y - 35, 4, 2, '#7a4b2a'); R(x + 4, y - 36, 5, 5, '#ef476f');
-  }
-
-  // The dining room, below the café: a tiled floor and, hanging, the table's lamps.
-  function drawDiningFloor(lamps = true) {
-    const y0 = DINING.top + 14;
+  // The café's floor, below the strip of office in front of the archive: tiles, a rug under the long table and, hanging, its lamps.
+  function drawCafeFloor(lamps = true) {
+    const y0 = CAFE.top + 14;
     for (let y = y0, row = 0; y < H; y += 16, row++) {
       for (let x = CAFE.x, col = 0; x < W; x += 16, col++) R(x, y, Math.min(16, W - x), Math.min(16, H - y), (row + col) % 2 ? '#e2d3b4' : '#d3bf98');
     }
     for (let y = y0; y < H; y += 16) R(CAFE.x, y, W - CAFE.x, 1, '#c4ae86');
     for (let x = CAFE.x; x < W; x += 16) R(x, y0, 1, H - y0, '#c4ae86');
     // rug under the table
-    const { x, y, w } = DINING.table;
+    const { x, y, w } = CAFE.table;
     R(x - w / 2 - 14, y - 40, w + 28, 112, '#7a3b2e'); R(x - w / 2 - 10, y - 36, w + 20, 104, '#93493a');
     for (let k = 0; k < 2; k++) R(x - w / 2 - 6, y - 32 + k * 94, w + 12, 2, '#c9824f');
     // pendant lamps (at night they light the table)
@@ -446,49 +436,26 @@ export function createCanvasRenderer(host) {
     }
   }
 
-  // The wall between the café and the dining room: a skirting with glass on top, a door and the
-  // vinyl sign. It goes in the depth order (it covers whoever is right behind it).
-  function drawDiningWall() {
-    const top = DINING.top, { x0: d0, x1: d1 } = DINING.door;
-    const spans = [[CAFE.x, d0], [d1, W]];
-    for (const [a, b] of spans) {
-      ctx.fillStyle = 'rgba(180,220,255,.22)'; ctx.fillRect(a, top - 32, b - a, 32);
-      R(a, top - 32, b - a, 2, '#5c636e');
-      for (let x = a + 40; x < b - 6; x += 40) R(x, top - 32, 2, 32, '#8d99ae');
-      ctx.fillStyle = 'rgba(255,255,255,.16)';
-      for (let x = a + 10; x < b - 14; x += 40) { ctx.beginPath(); ctx.moveTo(x, top - 4); ctx.lineTo(x + 8, top - 4); ctx.lineTo(x + 18, top - 30); ctx.lineTo(x + 10, top - 30); ctx.closePath(); ctx.fill(); }
-      R(a, top, b - a, 3, '#efe6d2'); R(a, top + 3, b - a, 11, '#8c5a33');
-      for (let x = a + 6; x < b; x += 10) R(x, top + 4, 1, 9, '#7a4b2a');
-      R(a, top + 13, b - a, 1, '#5d3b20');
-    }
-    // door frame
-    R(d0 - 3, top - 34, 3, 48, '#5c636e'); R(d1, top - 34, 3, 48, '#5c636e'); R(d0 - 3, top - 36, d1 - d0 + 6, 3, '#5c636e');
-    // the sign, in vinyl on the glass
-    ctx.font = `16px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#1b1f33'; ctx.fillText(t('scene.dining'), (CAFE.x + d0) / 2 + 1, top - 15);
-    ctx.fillStyle = '#ffd166'; ctx.fillText(t('scene.dining'), (CAFE.x + d0) / 2, top - 16);
-  }
-
-  // The dining room's long table: back chairs (with whoever sits on them, facing us), the top with
+  // The café's long table: back chairs (with whoever sits on them, facing us), the top with
   // its tablecloth and what they eat; the front chairs are drawn later, covering whoever sits there.
-  function drawDiningBackChairs() { DINING_SEATS.back.forEach((s, i) => drawDiningBackChair(s, i)); }
-  function drawDiningBackChair(s, i) {
+  function drawCafeBackChairs() { CAFE_SEATS.back.forEach((s, i) => drawCafeBackChair(s, i)); }
+  function drawCafeBackChair(s, i) {
     R(s.x - 11, s.y - 36, 22, 24, '#1b1f33');
     R(s.x - 9, s.y - 34, 18, 20, ['#ffd166', '#06d6a0', '#ef476f', '#118ab2'][i % 4]);
     R(s.x - 9, s.y - 34, 18, 3, '#ffffff55');
   }
-  function drawDiningTable() {
-    const { x, y, w } = DINING.table;
+  function drawCafeTable() {
+    const { x, y, w } = CAFE.table;
     ctx.fillStyle = '#00000025'; ctx.beginPath(); ctx.ellipse(x, y + 40, w / 2 + 4, 6, 0, 0, Math.PI * 2); ctx.fill();
     for (const lx of [x - w / 2 + 8, x + w / 2 - 11]) R(lx, y + 18, 3, 22, '#5d3b20');
     R(x - w / 2, y - 14, w, 28, '#f4f1ea'); R(x - w / 2, y - 14, w, 1, '#ffffff');
     for (let k = x - w / 2 + 10; k < x + w / 2; k += 20) R(k, y - 13, 1, 27, '#e7e0d2');
     R(x - w / 2, y + 14, w, 6, '#e1d9c9');
     for (let k = x - w / 2; k < x + w / 2; k += 10) R(k + 3, y + 20, 4, 2, '#e1d9c9'); // the tablecloth's edge
-    drawDiningTableTop();
+    drawCafeTableTop();
   }
-  function drawDiningTableTop() {
-    const { x, y } = DINING.table;
+  function drawCafeTableTop() {
+    const { x, y } = CAFE.table;
     // water jug, bread and a vase
     R(x - 4, y - 8, 7, 10, '#bfe3f2'); R(x - 3, y - 6, 5, 6, '#e6f6fc');
     R(x + 18, y - 4, 12, 6, '#d08c45'); R(x + 19, y - 5, 10, 2, '#e9b872');
@@ -496,12 +463,12 @@ export function createCanvasRenderer(host) {
     // what the ones at the back eat (the ones at the front show their backs)
     ctx.font = `13px ${EMOJI}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (const a of Object.values(scene.team)) {
-      if (!a.perch || !a.food || a.diningSeat?.row !== 'back') continue;
+      if (!a.perch || !a.food || a.cafeSeat?.row !== 'back') continue;
       ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(a.x, y - 4, 9, 3.5, 0, 0, Math.PI * 2); ctx.fill();
       ctx.fillText(a.food, a.x, y - 7);
     }
   }
-  function drawDiningFrontChair(s) {
+  function drawCafeFrontChair(s) {
     R(s.x - 12, s.y - 24, 24, 4, '#5d3b20'); R(s.x - 11, s.y - 20, 22, 18, '#8c5a33');
     R(s.x - 8, s.y - 17, 16, 2, '#a8703f'); R(s.x - 8, s.y - 11, 16, 2, '#a8703f');
     R(s.x - 11, s.y - 2, 3, 16, '#5d3b20'); R(s.x + 8, s.y - 2, 3, 16, '#5d3b20');
@@ -1288,20 +1255,15 @@ export function createCanvasRenderer(host) {
     ctx.globalCompositeOperation = 'screen';
     const n = light.night;
     const flick = Math.sin(now / 900) > 0.97 ? 0.6 : 1;
-    // the hallway's ceiling lights, the bathroom's, the stalls' signs and the elevator's display
-    for (const y of [220, 420, 620]) glow(HALL.spine, y, 70, '255,226,170', 0.02 + n * 0.08);
-    glow((BW.x0 + BW.x1) / 2, 260, 90, '235,245,255', 0.02 + n * 0.07);
-    BW.stalls.forEach((s, i) => glow(s.x, 25, 10, scene.bath.stalls[i] ? '255,60,60' : '60,255,120', 0.22));
-    glow(ELEVATOR.x + ELEVATOR.w / 2, 14, 22, '255,90,90', 0.12 + n * 0.08);
-    // the café's neon and the light under the shelf
-    glow(840, 30, 60, '255,95,162', (0.1 + n * 0.1) * flick);
-    glow(791, 29, 24, '127,247,255', (0.1 + n * 0.1) * flick);
-    const g = ctx.createLinearGradient(0, 78, 0, 120);
-    g.addColorStop(0, `rgba(255,200,120,${0.1 + n * 0.1})`); g.addColorStop(1, 'rgba(255,200,120,0)');
-    ctx.fillStyle = g; ctx.fillRect(818, 78, 138, 42);
-    glow(CAFE.fridge.x + 14, 100, 38, '150,215,255', 0.04 + n * 0.08);
-    // the dining room lamps, warm at night
-    for (const lx of [DINING.table.x - 34, DINING.table.x + 34]) glow(lx, DINING.table.y - 52, 70, '255,206,140', 0.03 + n * 0.11);
+    // the door's sign, the switch's LEDs and the archive's reading lamp
+    glow(ENTRANCE.x + ENTRANCE.w / 2, 7, 22, '60,220,120', 0.08 + n * 0.08);
+    glow(SWITCH.x + SWITCH.w / 2, SWITCH.y + 6, 26, '60,255,140', (scene.sources || []).some((x) => x.plugged) ? 0.05 + n * 0.06 : 0.02);
+    glow(ARCHIVE_ROOM.table.x + 31, ARCHIVE_ROOM.table.y - 46, 46, '255,214,140', 0.03 + n * 0.12);
+    // the café's neon, its fridge and its table's lamps, warm at night
+    glow(CAFE.x + 60, CAFE.top - 17, 54, '255,95,162', (0.1 + n * 0.1) * flick);
+    glow(CAFE.x + 29, CAFE.top - 17, 20, '127,247,255', (0.1 + n * 0.1) * flick);
+    glow(CAFE.fridge.x + 14, CAFE.fridge.y + 46, 38, '150,215,255', 0.04 + n * 0.08);
+    for (const lx of [CAFE.table.x - 34, CAFE.table.x + 34]) glow(lx, CAFE.table.y - 52, 70, '255,206,140', 0.03 + n * 0.11);
     // the dot clock and the TV
     glow(CLOCK.x + CLOCK.w / 2, CLOCK.y + CLOCK.h / 2, 48, '255,59,48', 0.04 + n * 0.05);
     const tvRgb = { breaking: '255,60,40', sports: '80,200,110', news: '90,140,220', weather: '150,190,255' }[tvChannel(scene, now)];
@@ -1478,33 +1440,31 @@ export function createCanvasRenderer(host) {
     ctx.beginPath(); ctx.rect(LEFT, BACK, WORLD_W, H - BACK); ctx.clip();
     drawTiles();
     drawRugs();
-    drawLeftFloors();
-    drawCafeFloor();
-    drawDiningFloor(false);
+    drawArchiveFloor();
+    drawCafeFloor(false);
     ctx.restore();
-    // the building's left wall (x = LEFT): the bathroom's tiles, then the lobby's paint with two pictures
+    // the building's left wall (x = LEFT): the office's paint, with two pictures
     const side = (u0, v0, u1, v1, color) => poly([P0(LEFT, u0, v0), P0(LEFT, u1, v0), P0(LEFT, u1, v1), P0(LEFT, u0, v1)], color);
     use(ID);
     side(BACK, 0, H, WALL_H, '#2b3150');
-    side(BACK, 0, BW.front, WALL_H, '#d3e3e9');
-    for (let z = 12; z < WALL_H; z += 12) side(BACK, z, BW.front, z + 1, '#b9ced6');
+    for (let v = BACK + 24; v < H; v += 48) side(v, 0, v + 2, WALL_H - 6, '#333b59');
     side(BACK, WALL_H - 6, H, WALL_H, '#232840');
-    side(BW.front, 0, H, 5, '#9aa3ae');
-    side(BW.front, 0, H, 1, '#7d8692');
+    side(BACK, 0, H, 5, '#9aa3ae');
+    side(BACK, 0, H, 1, '#7d8692');
     side(520, 30, 600, 92, '#1b1f33'); side(524, 34, 596, 88, '#3f73f0'); side(536, 46, 584, 76, '#ffd166');  // a picture
     side(640, 40, 690, 86, '#1b1f33'); side(644, 44, 686, 82, '#e9ecf5'); side(650, 56, 680, 60, '#2a9d8f'); side(650, 66, 672, 70, '#ef476f');
-    // the back wall: the bathroom and the elevator, the window with the sky, the sign, the alarm and the café
+    // the back wall: the wing's with the door, the window with the sky, the sign, the switch, the alarm and the archive's
     ctx.save();
     use(cam.front(BACK));
     ctx.beginPath(); ctx.rect(LEFT, 0, WORLD_W, BACK); ctx.clip();
     drawGlass(now, light, true);
     drawSign(t);
-    drawWallBlock();
-    drawLeftBackWall(now);
+    drawWallBlock(now);
+    drawWingWall(now);
     drawAlarm(now);
-    drawCafeWall(now);
+    drawArchiveWall(now);
     drawSkirting();
-    R(CAFE.x, 122, W - CAFE.x, 4, '#122f32');
+    R(CAFE.x, 122, W - CAFE.x, 4, '#2a201a');
     ctx.restore();
     // the corner where the two walls meet
     use(ID);
@@ -1600,28 +1560,28 @@ export function createCanvasRenderer(host) {
   }
 
   function isoCafe(now) {
-    const f = CAFE.fridge, c = CAFE.counter;
-    box(f.x - 2, BACK + 2, f.x + f.w + 2, BACK + 24, f.h, { top: '#c9ccd6', front: '#dfe4ea', side: '#b8c0c8' });
-    use(cam.front(BACK + 24, f.y + f.h));
+    const f = CAFE.fridge, c = CAFE.counter, feet = f.y + f.h;
+    box(f.x - 2, feet - 22, f.x + f.w + 2, feet, f.h, { top: '#c9ccd6', front: '#dfe4ea', side: '#b8c0c8' });
+    use(cam.front(feet, feet));
     drawFridge();
-    box(c.x, BACK + 2, c.x + c.w, BACK + 26, 32, { top: '#ece7df', front: '#5b3a26', side: '#4a2f1f', edge: '#ffffff' });
-    use(cam.front(BACK + 26, c.top + 32));
+    box(c.x, c.top + 6, c.x + c.w, c.top + 32, 32, { top: '#ece7df', front: '#5b3a26', side: '#4a2f1f', edge: '#ffffff' });
+    use(cam.front(c.top + 32, c.top + 32));
     drawCounter();
-    use(cam.front(BACK + 14, c.top, 32));
+    use(cam.front(c.top + 18, c.top, 32));
     drawCounterTop(now);
   }
 
-  function isoDiningTable() {
-    const { x, y, w } = DINING.table;
+  function isoCafeTable() {
+    const { x, y, w } = CAFE.table;
     shadowAt(x, y + 4, w / 2 + 10, 30);
     for (const [lx, ly] of [[x - w / 2 + 6, y - 14], [x + w / 2 - 9, y - 14], [x - w / 2 + 6, y + 16], [x + w / 2 - 9, y + 16]]) box(lx, ly, lx + 3, ly + 3, 22, { top: '#5d3b20', front: '#5d3b20', side: '#4a2f1f' });
     box(x - w / 2, y - 20, x + w / 2, y + 22, 6, { top: '#f4f1ea', front: '#e1d9c9', side: '#d6cdbb', edge: '#ffffff' }, 22);
     use(cam.front(y, y + 2, 28));
-    drawDiningTableTop();
+    drawCafeTableTop();
   }
 
   function isoLamps() {
-    const { x, y } = DINING.table;
+    const { x, y } = CAFE.table;
     use(ID);
     for (const lx of [x - 34, x + 34]) {
       const [X, Y] = cam.proj(lx, y, 112);
@@ -1630,18 +1590,30 @@ export function createCanvasRenderer(host) {
     }
   }
 
+  // the archive's furniture as volumes: its cabinets and its reading table
+  function isoCabinet(c) {
+    box(c.x - 15, c.y - 20, c.x + 15, c.y, 46, { top: '#868e96', front: '#5c636e', side: '#495057' });
+    use(cam.front(c.y, c.y));
+    drawCabinet(c.x, c.y);
+  }
+  function isoReadingTable(now) {
+    const { x, y } = ARCHIVE_ROOM.table;
+    shadowAt(x, y, 52, 24);
+    box(x - 48, y - 20, x + 48, y + 20, 6, { top: '#a8703f', front: '#7a4b2a', side: '#5d3b20' }, 20);
+    use(cam.front(y, y - 2, 20));
+    drawReadingTable(now);
+  }
+
   /** What is in the office, in occlusion order (back to front). */
   function isoItems(now) {
     const items = [];
     const add = (x, y, fn) => items.push({ d: cam.depth(x, y), fn });
     const at = (m, fn) => () => { use(m); fn(); };
     for (const { i, s, alpha } of desksInUse()) { add(s.x, s.y - 40, faded(alpha, () => isoChair(s))); add(s.x, s.y + 4, faded(alpha, () => isoHotDesk(i, now))); }
-    // the hallway and the bathroom: their low walls, the water cooler and the signs
-    isoWall(HALL.x1, BACK, 0, OFFICE_DOOR.y0, add); isoWall(HALL.x1, OFFICE_DOOR.y1, 0, H, add);
-    isoWall(BW.x1, BACK, HALL.x0, BW.door.y0, add); isoWall(BW.x1, BW.door.y1, HALL.x0, BW.front, add);
-    isoWall(BW.x0, BW.front - 8, HALL.x0, BW.front, add);
-    add(COOLER.x, COOLER.y, at(cam.billboard(COOLER.x, COOLER.y, COOLER.x, COOLER.y), drawCooler));
-    for (const sg of SIGNS) add(sg.x + 6, sg.y + 8, at(cam.billboard(sg.x, sg.y, sg.x, sg.y + 8, LOW_WALL + 22), () => drawSignPlate(sg)));
+    // the archive: its glass wall on the office's side, its cabinets and its reading table
+    isoWall(ARCHIVE_ROOM.x - 8, BACK, ARCHIVE_ROOM.x, ARCHIVE_ROOM.front, add);
+    for (const c of ARCHIVE_ROOM.cabinets) add(c.x, c.y, () => isoCabinet(c));
+    add(ARCHIVE_ROOM.table.x, ARCHIVE_ROOM.table.y, () => isoReadingTable(now));
     for (const g of scene.visitors) { const [x, y] = anchor(g); add(x, y, at(personM(g), () => drawGhost(g, now))); }
     for (const a of Object.values(scene.team)) {
       const s = a.cfg.seat;
@@ -1657,13 +1629,12 @@ export function createCanvasRenderer(host) {
     add(TV.x, TV.feet, at(cam.front(TV.feet), () => drawTV(now)));
     add(SOFA.x, SOFA.y + 14, isoSofa);
     for (const [y0, y1] of PARTITION) for (let y = y0; y < y1; y += 36) { const a = y, b = Math.min(y1, y + 36); add(CAFE.x, (a + b) / 2, () => isoPartition(a, b)); }
-    add(CAFE.x + 60, BACK + 14, () => isoCafe(now));
-    add(CAFE.bistro.x, CAFE.bistro.y, at(cam.billboard(CAFE.bistro.x, CAFE.bistro.y, CAFE.bistro.x, CAFE.bistro.y), drawBistro));
-    add(CAFE.x + 90, DINING.top + 14, at(cam.front(DINING.top + 14), drawDiningWall));
-    DINING_SEATS.back.forEach((s, i) => add(s.x, s.y - 12, at(cam.billboard(s.x, s.y - 12, s.x, s.y - 12), () => drawDiningBackChair(s, i))));
-    add(DINING.table.x, DINING.table.y, isoDiningTable);
-    for (const s of DINING_SEATS.front) add(s.x, s.y + 14, at(cam.billboard(s.x, s.y + 14, s.x, s.y + 14), () => drawDiningFrontChair(s)));
-    add(DINING.table.x, DINING.table.y + 30, isoLamps);
+    add(CAFE.x + 90, CAFE.top + 14, at(cam.front(CAFE.top + 14), () => drawCafeWall(now)));
+    add(CAFE.counter.x + CAFE.counter.w / 2, CAFE.counter.top + 32, () => isoCafe(now));
+    CAFE_SEATS.back.forEach((s, i) => add(s.x, s.y - 12, at(cam.billboard(s.x, s.y - 12, s.x, s.y - 12), () => drawCafeBackChair(s, i))));
+    add(CAFE.table.x, CAFE.table.y, isoCafeTable);
+    for (const s of CAFE_SEATS.front) add(s.x, s.y + 14, at(cam.billboard(s.x, s.y + 14, s.x, s.y + 14), () => drawCafeFrontChair(s)));
+    add(CAFE.table.x, CAFE.table.y + 30, isoLamps);
     items.sort((p, q) => p.d - q.d).forEach((i) => i.fn());
   }
 
@@ -1704,17 +1675,17 @@ export function createCanvasRenderer(host) {
     const n = light.night;
     const flick = Math.sin(now / 900) > 0.97 ? 0.6 : 1;
     use(cam.front(BACK));
-    glow(840, 30, 60, '255,95,162', (0.1 + n * 0.1) * flick);
-    glow(791, 29, 24, '127,247,255', (0.1 + n * 0.1) * flick);
-    BW.stalls.forEach((s, i) => glow(s.x, 25, 10, scene.bath.stalls[i] ? '255,60,60' : '60,255,120', 0.22));
-    glow(ELEVATOR.x + ELEVATOR.w / 2, 14, 22, '255,90,90', 0.12 + n * 0.08);
+    glow(ENTRANCE.x + ENTRANCE.w / 2, 7, 22, '60,220,120', 0.08 + n * 0.08);
+    glow(SWITCH.x + SWITCH.w / 2, SWITCH.y + 6, 26, '60,255,140', (scene.sources || []).some((x) => x.plugged) ? 0.05 + n * 0.06 : 0.02);
     glow(SIGN.x, SIGN.y + 22, 56, '255,209,102', 0.03 + n * 0.05);
     const f = scene.fire;
     if (f && ['burning', 'fighting'].includes(f.phase)) glow(ALARM.x + 5, ALARM.y + 7, 34, '255,40,40', 0.15 + 0.2 * Math.max(0, Math.sin(now / 110)));
-    use(cam.front(BACK + 24, CAFE.fridge.y + CAFE.fridge.h));
-    glow(CAFE.fridge.x + 14, 100, 38, '150,215,255', 0.04 + n * 0.08);
+    use(cam.front(CAFE.top + 14));
+    glow(CAFE.x + 60, CAFE.top - 17, 54, '255,95,162', (0.1 + n * 0.1) * flick);
+    use(cam.front(CAFE.fridge.y + CAFE.fridge.h, CAFE.fridge.y + CAFE.fridge.h));
+    glow(CAFE.fridge.x + 14, CAFE.fridge.y + 46, 38, '150,215,255', 0.04 + n * 0.08);
     use(ID);
-    for (const lx of [DINING.table.x - 34, DINING.table.x + 34]) { const [X, Y] = cam.proj(lx, DINING.table.y, 60); glow(X, Y, 60, '255,206,140', 0.03 + n * 0.11); }
+    for (const lx of [CAFE.table.x - 34, CAFE.table.x + 34]) { const [X, Y] = cam.proj(lx, CAFE.table.y, 60); glow(X, Y, 60, '255,206,140', 0.03 + n * 0.11); }
     use(BOARD_M());
     glow(CLOCK.x + CLOCK.w / 2, CLOCK.y + CLOCK.h / 2, 48, '255,59,48', 0.04 + n * 0.05);
     use(cam.front(TV.feet));
@@ -1764,155 +1735,12 @@ export function createCanvasRenderer(host) {
     drawBanner(now);
   }
 
-  // What floors.js draws the shared floors with: the same people, window and volumes as the offices.
-  const G = {
-    ctx, R, cam, box, poly, FONT, EMOJI, fit, drawPerson, drawBubble, drawSpeech, drawPlumbob,
-    get iso() { return iso; },
-    /** Their base transform: the canvas's in the top-down view, centered in the front one. */
-    get ID() { return iso ? ID : FLOOR_FLAT; },
-    use,
-    outdoorAt: (opts, now, light) => drawOutdoor(outdoor({ date: scene.date, weather: scene.weather, light, now, ...opts })),
-    isoBackdrop: (now, light, kind) => (kind === 'archive' ? drawUnderground() : drawIsoBackdrop(now, light)),
-    isoWing,
-  };
-  /**
-   * The top-down view of a shared floor has the same footprint as an office's: left of its room, the
-   * hallway with the building's elevator at its end and the bathroom. Its floor, the building's
-   * left wall, the back wall and, by depth, its low walls (with the room's door), the cooler and the signs.
-   */
-  function isoWing(now, { tag, doorAt = -Infinity, wall = '#2b3150' } = {}) {
-    const P0 = (x, y, z = 0) => cam.proj(x, y, z);
-    wing = { tag, doorAt };
-    try {
-      ctx.save();
-      use(cam.floor(0));
-      ctx.beginPath(); ctx.rect(LEFT, BACK, -LEFT, H - BACK); ctx.clip();
-      drawLeftFloors();
-      ctx.restore();
-      const side = (u0, v0, u1, v1, color) => poly([P0(LEFT, u0, v0), P0(LEFT, u1, v0), P0(LEFT, u1, v1), P0(LEFT, u0, v1)], color);
-      use(ID);
-      side(BACK, 0, H, WALL_H, wall);
-      side(BACK, 0, BW.front, WALL_H, '#d3e3e9');
-      for (let z = 12; z < WALL_H; z += 12) side(BACK, z, BW.front, z + 1, '#b9ced6');
-      side(BACK, WALL_H - 6, H, WALL_H, '#232840');
-      side(BW.front, 0, H, 5, '#9aa3ae');
-      side(BW.front, 0, H, 1, '#7d8692');
-      ctx.save();
-      use(cam.front(BACK));
-      ctx.beginPath(); ctx.rect(LEFT, 0, -LEFT, BACK); ctx.clip();
-      drawLeftBackWall(now);
-      ctx.restore();
-      use(ID);
-      ctx.strokeStyle = '#151827'; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(...P0(LEFT, BACK, 0)); ctx.lineTo(...P0(LEFT, BACK, WALL_H)); ctx.stroke();
-      // its volumes, back to front
-      const items = [];
-      const add = (x, y, fn) => items.push({ d: cam.depth(x, y), fn });
-      const at = (m, fn) => () => { use(m); fn(); };
-      isoWall(HALL.x1, BACK, 0, OFFICE_DOOR.y0, add); isoWall(HALL.x1, OFFICE_DOOR.y1, 0, H, add);
-      isoWall(BW.x1, BACK, HALL.x0, BW.door.y0, add); isoWall(BW.x1, BW.door.y1, HALL.x0, BW.front, add);
-      isoWall(BW.x0, BW.front - 8, HALL.x0, BW.front, add);
-      add(COOLER.x, COOLER.y, at(cam.billboard(COOLER.x, COOLER.y, COOLER.x, COOLER.y), drawCooler));
-      for (const sg of SIGNS) add(sg.x + 6, sg.y + 8, at(cam.billboard(sg.x, sg.y, sg.x, sg.y + 8, LOW_WALL + 22), () => drawSignPlate(sg)));
-      items.sort((a, b) => a.d - b.d).forEach((i) => i.fn());
-      use(ID);
-    } finally { wing = null; }
-  }
-  /**
-   * The ground the archive is dug into (behind it in the top-down view, around it in the front one): its
-   * strata, its pebbles and its fossils, the older the deeper (ammonites, trilobites, fish, a fern, shells,
-   * bones and, at the bottom, a dinosaur). They sit where the room does not cover them in either view.
-   */
-  function drawUnderground() {
-    use(ID);
-    const bands = ['#3b2f2a', '#4a3a31', '#3f3129', '#54443a', '#3a2e27', '#463830', '#33281f'];
-    for (let i = 0, y = 0; y < H; i++, y += 70) { R(0, y, WORLD_W, 70, bands[i % bands.length]); R(0, y, WORLD_W, 1, '#2a201a'); }
-    for (let i = 0; i < 70; i++) {
-      const x = (hash(i) * WORLD_W) | 0, y = (hash(i + 99) * H) | 0, w = 4 + ((hash(i + 7) * 8) | 0);
-      R(x, y, w, 3, '#6b5a4e'); R(x + 1, y, w - 2, 1, '#7e6c5e');
-    }
-    for (const f of FOSSILS) (FOSSIL_DRAW[f.kind] || (() => {}))(f.x, f.y, f);
-  }
-  // the fossils: [kind, x, y] in the world (seen in the top-down view, in the front one's margins, or both)
-  const FOSSILS = [
-    ['fish', 640, 30], ['bone', 860, 34], ['shell', 400, 26], ['fish', 980, 120], ['trilobite', 1190, 120],
-    ['ammonite', 25, 180], ['ammonite', 1190, 300], ['fish', 26, 400], ['fern', 1188, 430], ['shell', 22, 560],
-    ['ammonite', 1200, 610], ['trilobite', 420, 722], ['ammonite', 600, 736], ['bones', 1060, 650], ['trilobite', 1150, 700],
-    ['dino', 150, 664],
-  ].map(([kind, x, y]) => ({ kind, x, y }));
-  const BONE = { '#': '#e2d3ae', '+': '#b8a57e', '-': '#8c7a58', '*': '#f3ead2', v: '#f3ead2', o: '#2b211c', '~': '#2c231d' };
-  /** A small pixel map (a character per pixel of `s` px, centered on x, y). */
-  const sprite = (rows, x, y, s = 2) => {
-    const x0 = Math.round(x - (rows[0].length * s) / 2), y0 = Math.round(y - (rows.length * s) / 2);
-    rows.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (BONE[row[i]]) R(x0 + i * s, y0 + j * s, s, s, BONE[row[i]]); });
-  };
-  const hollow = (x, y, rx, ry, a = 1) => { ctx.globalAlpha = a; ctx.fillStyle = BONE.o; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; };
-  const FOSSIL_DRAW = {
-    // a spiral shell with its ribs, coiled in its hollow
-    ammonite(x, y) {
-      hollow(x, y, 14, 13);
-      for (let a = 0, i = 0; a < Math.PI * 5.4; a += Math.min(0.35, 2.4 / (1.2 + a * 1.62)), i++) {
-        const r = 1.2 + a * 1.62;
-        R(Math.round(x + Math.cos(a) * r) - 1, Math.round(y + Math.sin(a) * r * 0.94) - 1, 3, 3, i % 4 === 0 ? BONE['-'] : a > Math.PI * 4.6 ? BONE['*'] : BONE['#']);
-      }
-    },
-    trilobite: (x, y) => sprite([
-      '   ooooo   ', '  o##*##o  ', ' o##+#+##o ', 'o#-#####-#o', 'o#########o', ' o+#+*+#+o ', ' o#######o ',
-      ' o+#+*+#+o ', ' o#######o ', '  o+#*#+o  ', '  o#####o  ', '   o+#+o   ', '   o###o   ', '    o#o    ', '     o     ',
-    ], x, y),
-    fish: (x, y) => sprite([
-      'oo                 oooo ', 'o#o  #  #  #  #   o##*#o', ' o#o  #  #  #  # o#-###o', '  ##################+##o',
-      ' o#o  #  #  #  # o#####o', 'o#o  #  #  #  #   o###o ', 'oo                 ooo  ',
-    ], x, y),
-    bone: (x, y) => sprite([' oo        oo ', 'o#*o      o#*o', 'o##*#######+#o', 'o#+o      o#+o', ' oo        oo '], x, y),
-    bones: (x, y) => { sprite([' oo      oo ', 'o#*######+#o', ' oo      oo '], x - 10, y); sprite(['  o  ', ' o#o ', 'o#*#o', ' o#o ', '  o  '], x + 14, y + 8); sprite(['oo  ', 'o#o ', ' o#o', '  o#', '   o'], x + 4, y - 10); },
-    fern: (x, y) => sprite([
-      '    ~    ', '  ~ ~ ~  ', ' ~~ ~ ~~ ', '  ~ ~ ~  ', '~~~ ~ ~~~', ' ~~ ~ ~~ ', '~~~ ~ ~~~', '  ~ ~ ~  ', '~~~ ~ ~~~', ' ~~ ~ ~~ ', '  ~ ~ ~  ', '    ~    ', '    ~    ',
-    ], x, y),
-    shell: (x, y) => sprite(['   ooooo   ', ' oo#+#+#oo ', 'o#+#*#+#+#o', 'o+#+#+#+#+o', 'o#+#+#+#+#o', ' o+#+#+#+o ', '  o#+#+#o  ', '   o###o   ', '    ooo    '], x, y),
-    // at the bottom of everything: a whole dinosaur, lying on its side (x, y: its feet)
-    dino(x, y) {
-      hollow(x + 88, y - 30, 98, 42, 0.45);
-      const spine = [[0, -22], [20, -24], [40, -28], [60, -34], [80, -38], [100, -38], [120, -34], [134, -40], [144, -50], [150, -58]];
-      const at = (u) => { const i = Math.min(spine.length - 2, Math.floor(u * (spine.length - 1))), k = u * (spine.length - 1) - i; return [x + spine[i][0] + (spine[i + 1][0] - spine[i][0]) * k, y + spine[i][1] + (spine[i + 1][1] - spine[i][1]) * k]; };
-      for (let u = 0; u <= 1; u += 1 / 34) {
-        const [vx, vy] = at(u), big = u > 0.35 && u < 0.85;
-        R(Math.round(vx) - 1, Math.round(vy) - 1, big ? 4 : 3, big ? 4 : 3, BONE['#']);
-        if (big) R(Math.round(vx), Math.round(vy) - 6, 2, 4, BONE['+']); // the spines on its back
-      }
-      // the ribs, under the back
-      for (let rx = 70; rx <= 116; rx += 7) {
-        const [bx, by] = at(rx / 150);
-        for (let k = 0; k < 7; k++) R(Math.round(bx - k * 0.8), Math.round(by + 3 + k * 2.6), 2, 2, k > 4 ? BONE['+'] : BONE['#']);
-      }
-      // the hind leg (thigh, shin, foot) and the small arm
-      for (const [ax, ay, bx2, by2] of [[64, -32, 74, -14], [74, -14, 66, -2], [66, -2, 80, 0], [118, -32, 124, -22], [124, -22, 130, -24]]) {
-        for (let k = 0; k <= 8; k++) R(Math.round(x + ax + ((bx2 - ax) * k) / 8) - 2, Math.round(y + ay + ((by2 - ay) * k) / 8) - 2, 4, 4, k % 4 ? BONE['#'] : BONE['*']);
-      }
-      // its skull, the teeth showing
-      sprite(['   ######   ', ' ##+######* ', '##o##+######', '############', '#-v-v-v-v-##', ' #########  ', '  #######   '], x + 158, y - 62);
-    },
-  };
-
   /** Draws a frame: the scene of that frame, and nothing else. */
   function draw(frameScene) {
     scene = frameScene;
     const now = scene.t, t = now / 1000, light = scene.light;
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
     ctx.imageSmoothingEnabled = false;
-    if (scene.floor !== 'office') {
-      const model = floors?.[scene.floor];
-      if (!model) return;
-      // the shared floors keep the office's 960-wide plan: in the front view, scaled to fit under the HUD's band
-      ctx.save();
-      // (around the archive, the ground it is dug into, with its fossils)
-      if (!iso) { use(ID); if (scene.floor === 'archive') drawUnderground(); else R(0, 0, WORLD_W, H, '#1b1f33'); use(FLOOR_FLAT); ctx.beginPath(); ctx.rect(0, 0, W, FLOOR_H); ctx.clip(); }
-      drawFloor(G, model, now, light, { hover: scene.hover, selected: scene.selected });
-      ctx.restore();
-      use(ID);
-      drawVignette();
-      return;
-    }
     if (iso) { frameIso(now, t, light); return; }
     use(FLAT);
 
@@ -1928,19 +1756,14 @@ export function createCanvasRenderer(host) {
     }
     for (const { i, s, alpha } of desksInUse()) { items.push({ y: s.y - 1, fn: faded(alpha, () => drawHotChair(i)) }); items.push({ y: s.y + 1, fn: faded(alpha, () => drawHotDesk(i, now)) }); }
     for (const [x, y] of PLANTS) items.push({ y, fn: () => drawPlant(x, y) });
-    items.push({ y: COOLER.y, fn: drawCooler });
-    items.push({ y: BW.front - 1, fn: drawBathFront });
     for (const g of scene.visitors) items.push({ y: g.seated ? g.cfg.seat.y : g.y, fn: () => drawGhost(g, now) });
-    items.push({ y: CAFE.bistro.y, fn: () => drawBistro() });
-    items.push({ y: DINING.top + 13, fn: () => drawDiningWall() });
-    items.push({ y: DINING.table.y - 1, fn: () => drawDiningBackChairs() });
-    items.push({ y: DINING.table.y + 1, fn: () => drawDiningTable() });
-    for (const s of DINING_SEATS.front) items.push({ y: s.y + 1, fn: () => drawDiningFrontChair(s) });
+    items.push({ y: CAFE.table.y - 1, fn: () => drawCafeBackChairs() });
+    items.push({ y: CAFE.table.y + 1, fn: () => drawCafeTable() });
+    for (const s of CAFE_SEATS.front) items.push({ y: s.y + 1, fn: () => drawCafeFrontChair(s) });
     items.push({ y: 242, fn: () => drawProps(now) });
     items.push({ y: TV.feet, fn: () => drawTV(now) });
     items.push({ y: SOFA.y + 8, fn: () => drawSofa() });
     items.sort((p, q) => p.y - q.y).forEach((i) => i.fn());
-    drawSigns();
     drawSpray(now);
     drawParticles();
     drawLights(now, light);
@@ -1975,10 +1798,22 @@ export function createCanvasRenderer(host) {
     }
     return best;
   }
-  /** Is the pointer over the elevator's doors (at the end of the hallway, on the back wall)? */
-  const overLift = (x, y) => {
+  /** Over the office's door, on the back wall (the departments: where to go)? */
+  const overEntrance = (x, y) => {
     const [wx, wy] = iso ? unapply(cam.front(BACK), x, y) : [x + LEFT, y];
-    return wx >= ELEVATOR.x && wx <= ELEVATOR.x + ELEVATOR.w && wy >= 8 && wy <= 122;
+    return wx >= ENTRANCE.x && wx <= ENTRANCE.x + ENTRANCE.w && wy >= 14 && wy <= 122;
+  };
+  /** Is the pointer over the switch, on the back wall (its cables included)? */
+  const overSwitch = (x, y) => {
+    const [wx, wy] = iso ? unapply(cam.front(BACK), x, y) : [x + LEFT, y];
+    return wx >= SWITCH.x - 6 && wx <= SWITCH.x + SWITCH.w + 6 && wy >= SWITCH.y - 4 && wy <= 114;
+  };
+  /** Over the archive's room: its back wall (the bookcases) or its floor. */
+  const overArchive = (x, y) => {
+    const [bx, by] = iso ? unapply(cam.front(BACK), x, y) : [x + LEFT, y];
+    if (bx >= ARCHIVE_ROOM.x && bx <= W && by >= 0 && by <= 122) return true;
+    const [fx, fy] = iso ? unapply(cam.floor(), x, y) : [x + LEFT, y];
+    return fx >= ARCHIVE_ROOM.x && fx <= W && fy >= 122 && fy <= ARCHIVE_ROOM.front - 4;
   };
   /** Over the whiteboard? (in the isometric view, mapped to the whiteboard's plane) */
   const overBoard = (x, y) => (iso ? onBoard(...unapply(BOARD_M(), x, y)) : onBoard(x + LEFT, y));
@@ -1989,20 +1824,16 @@ export function createCanvasRenderer(host) {
   };
 
   /**
-   * What is at a point of the canvas (fractions of it): { person } or { prop } of the office. On a shared
-   * floor (not in the scene yet), its own targets: { person } of that floor or { prop: what } of floors.js.
+   * What is at a point of the canvas (fractions of it): { person } or { prop } of the office.
    */
   function pick(fx, fy) {
     if (!scene) return null;
     const x = fx * WORLD_W, y = fy * H;
-    if (scene.floor !== 'office') {
-      const model = floors?.[scene.floor];
-      const hit = model && floorHit(model, ...(iso ? [x, y] : toFloor(x, y)), { iso, cam });
-      return hit ? (hit.person ? { person: hit.person } : { prop: hit.what }) : null;
-    }
     return personAt(x, y)
-      || (overLift(x, y) && { prop: 'elevator' })
+      || (overEntrance(x, y) && { prop: 'entrance' })
+      || (overSwitch(x, y) && { prop: 'switch' })
       || (overBoard(x, y) && { prop: 'whiteboard' })
+      || (overArchive(x, y) && { prop: 'archive' })
       || (overRack(x, y) && { prop: 'rack' })
       || (overRug(x, y) && { prop: 'rug' })
       || null;
@@ -2052,21 +1883,17 @@ const fitCanvas = (c, { width, height, pixelRatio }) => {
  * @param view      'flat' (the front view, the default) or 'iso' (the isometric top-down one)
  * @param renderer  a registered renderer's id (public/sdk/index.js) to draw the office with; null: the canvas's own
  */
-export function createGame(canvas, { onSelect, onBoardClick, onRackClick, onRugClick, onHover, onFloorClick, now: clockNow = () => new Date(), zone = null, view = 'flat', renderer = null } = {}) {
+export function createGame(canvas, { onSelect, onBoardClick, onRackClick, onRugClick, onArchiveClick, onSwitchClick, onHover, onDoorClick, now: clockNow = () => new Date(), zone = null, view = 'flat', renderer = null } = {}) {
   // the whole team lives in the office even without work (their life goes on); a second agent's work brings another one
   const sim = createSim({ wall: () => clockNow().getTime(), zone, present: true, linger: Infinity });
   const { agents } = sim;
-  // the two shared floors (floors.js): they live on their own and the canvas's renderer draws them
-  const floors = createFloors();
   let scene = null;
   let selected = null;    // who is selected (their card is open)
   let hover = null;       // who is under the pointer (or whose desk)
   let hovered = null;     // what is under the pointer, if clicking it does something (a target of the SDK)
   let services = [];      // the ones left running in the background: a light each on the rack
+  let sources = [];       // the data sources (server/sources.js): a cable each on the switch
   let covered = [];       // what the page covers with its own interface: fractions of the canvas (scene.covered)
-  // the floor being watched: an office ('office'), the executive one or the archive (floors.js)
-  let floor = 'office';
-  let floorHover = null, floorSel = null;
   let mode = view === 'iso' ? 'iso' : 'flat';
   let theme = 'pixel';
   let last = performance.now();
@@ -2076,8 +1903,8 @@ export function createGame(canvas, { onSelect, onBoardClick, onRackClick, onRugC
     const r = canvas.getBoundingClientRect();
     return { width: r.width || canvas.width, height: r.height || canvas.height, pixelRatio: globalThis.devicePixelRatio || 1 };
   };
-  // the canvas's own renderer: the office when no other draws it, and always the shared floors
-  const own = createRenderer(getRenderer('canvas'), createHost(canvas, { ...size(), view: mode, theme, floors }));
+  // the canvas's own renderer: the office when no other draws it
+  const own = createRenderer(getRenderer('canvas'), createHost(canvas, { ...size(), view: mode, theme }));
   // another renderer of the SDK, on a canvas of its own laid over this one (it can ask it for WebGL)
   let other = null; // { id, spec, canvas, instance, view }
   function useRenderer(id) {
@@ -2106,7 +1933,7 @@ export function createGame(canvas, { onSelect, onBoardClick, onRackClick, onRugC
     return true;
   }
   /** The renderer drawing what is on screen now: another one draws only the office. */
-  const drawing = () => (other && floor === 'office' ? other.instance : own);
+  const drawing = () => (other ? other.instance : own);
 
   function resizeAll() {
     const s = size();
@@ -2119,10 +1946,7 @@ export function createGame(canvas, { onSelect, onBoardClick, onRackClick, onRugC
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     sim.step(dt, now);
-    floors.step(dt, now);
-    const office = floor === 'office';
-    scene = buildScene(sim, { now, floor, selected: office ? selected : floorSel, hover: office ? hover : floorHover, hovered: office ? hovered : null, services, covered });
-    if (other) other.canvas.hidden = !office;
+    scene = buildScene(sim, { now, selected, hover, hovered, services, sources, covered });
     try {
       drawing().draw(scene);
     } catch (e) {
@@ -2144,7 +1968,7 @@ export function createGame(canvas, { onSelect, onBoardClick, onRackClick, onRugC
     return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
   };
   // what the page does with each action (the SDK's actionOf): one without a handler is not offered
-  const HANDLED = { select: true, board: !!onBoardClick, services: !!onRackClick, lift: !!onFloorClick, rug: !!onRugClick };
+  const HANDLED = { select: true, board: !!onBoardClick, services: !!onRackClick, lift: !!onDoorClick, rug: !!onRugClick, archive: !!onArchiveClick, sources: !!onSwitchClick };
   /** What is under the pointer in the office, and what clicking it does (null: nothing). */
   function aim(e) {
     const target = pickWith(drawing(), scene, ...fractions(e));
@@ -2152,13 +1976,6 @@ export function createGame(canvas, { onSelect, onBoardClick, onRackClick, onRugC
     return action && HANDLED[action.type] ? { target, action } : { target: null, action: null };
   }
   canvas.addEventListener('mousemove', (e) => {
-    if (floor !== 'office') {
-      const hit = own.pick(...fractions(e));
-      floorHover = hit?.person || null;
-      if (hit?.prop === 'order') floors[floor]?.offer?.();
-      canvas.classList.toggle('hot', !!hit); // the game's pixel hand (style.css)
-      return;
-    }
     const was = hover;
     const { target, action } = aim(e);
     hovered = target;
@@ -2169,18 +1986,13 @@ export function createGame(canvas, { onSelect, onBoardClick, onRackClick, onRugC
   });
   canvas.addEventListener('mouseleave', () => { hover = null; hovered = null; onHover?.(null); });
   canvas.addEventListener('click', (e) => {
-    if (floor !== 'office') {
-      const hit = own.pick(...fractions(e));
-      floorSel = hit?.person || null;
-      if (hit?.person) floors[floor].intro(hit.person);
-      else if (hit?.prop) { if (hit.prop === 'order') floors[floor]?.offer?.(); onFloorClick?.(floor, hit.prop); }
-      return;
-    }
     const { action } = aim(e);
-    if (action?.type === 'lift') return onFloorClick('office', 'lift');
+    if (action?.type === 'lift') return onDoorClick();
     if (action?.type === 'board') return onBoardClick();
     if (action?.type === 'services') return onRackClick();
     if (action?.type === 'rug') return onRugClick({ x: e.clientX, y: e.clientY });
+    if (action?.type === 'archive') return onArchiveClick();
+    if (action?.type === 'sources') return onSwitchClick();
     selected = action?.person || null;
     onSelect?.(selected);
   });
@@ -2214,16 +2026,27 @@ export function createGame(canvas, { onSelect, onBoardClick, onRackClick, onRugC
       mode = v;
       own.setView(mode);
     },
-    /** The graphic theme: the people's drawing, and the shared floors' cast. */
+    /** The graphic theme: the people's drawing. */
     setTheme(id) {
       theme = id === 'anime' ? 'anime' : 'pixel';
-      floors.setTheme?.(theme);
       own.setTheme(theme);
       other?.instance.setTheme?.(theme);
     },
     get theme() { return theme; },
     /** The services left running in the background (server/services.js): the rack shows them. */
     setServices(list) { services = Array.isArray(list) ? list : []; },
+    /**
+     * The data sources (server/sources.js): a cable each on the switch. `read`: one was just read (its id
+     * and whether it went well): its LED blinks for a moment.
+     */
+    setSources(list) {
+      const before = new Map(sources.map((x) => [x.id, x]));
+      sources = (Array.isArray(list) ? list : []).map((x) => ({ ...x, ok: x.last ? x.last.ok !== false : true, blinkUntil: before.get(x.id)?.blinkUntil || 0 }));
+    },
+    sourceRead(id, ok = true) {
+      const x = sources.find((s) => s.id === id);
+      if (x) Object.assign(x, { ok, blinkUntil: performance.now() + 2500 });
+    },
     /** Where a point of the world lands on the canvas, as fractions of it (null: the renderer cannot say). */
     project(x, y, z = 0) { return drawing().project?.(x, y, z) || null; },
     /** Where the whiteboard is on the canvas, as fractions of it ({ x, y, w, h }), whatever draws it; null if it cannot say. */
@@ -2231,10 +2054,5 @@ export function createGame(canvas, { onSelect, onBoardClick, onRackClick, onRugC
       const r = drawing(), s = propOf('whiteboard').surface;
       return r.project ? boxOnScreen(r.project, { x0: s.x0, x1: s.x1, y0: s.y, y1: s.y, z0: s.z0, z1: s.z1 }) : null;
     },
-    /** The two shared floors (floors.js): what they show, what happens on them and who presides. */
-    floors,
-    /** 'office' (the office being watched), 'exec' (the executive floor) or 'archive'. */
-    get floor() { return floor; },
-    setFloor(f) { floor = ['exec', 'archive'].includes(f) ? f : 'office'; floorHover = null; floorSel = null; },
   };
 }

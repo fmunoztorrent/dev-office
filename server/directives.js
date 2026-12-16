@@ -329,7 +329,7 @@ export class DirectiveDesk extends EventEmitter {
    * not on the map and there is no answer for it, it does not go: { ok: false, needsAnswers, map } (ask: false skips that).
    * Returns { ok, directive, created } (also when some part could not be sent: it shows why).
    */
-  create({ text, title, offices, targets, systems, answers = [], ask = true, exact = false, from } = {}) {
+  create({ text, title, offices, targets, systems, answers = [], ask = true, exact = false, from, agent = null, model = null, bin = null } = {}) {
     text = String(text ?? '').trim();
     if (!text) return { ok: false, error: tr('err.taskEmpty') };
     if (text.length > TEXT_MAX) return { ok: false, error: tr('err.taskTooLong', { n: TEXT_MAX }) };
@@ -355,6 +355,8 @@ export class DirectiveDesk extends EventEmitter {
     const d = {
       id: `d${Date.now().toString(36)}${++this.seq}`, title: clip(title || text.split('\n')[0], 120), text, status: 'running',
       source: clip(from || tr('events.you'), 60), parts: [], createdAt: Date.now(), updatedAt: Date.now(),
+      // who you picked to run every part (else each project's own agent)
+      ...(agent ? { agent, model: model || null, bin: bin || null } : {}),
     };
     const names = pick.agents.map((a) => a.name);
     // what each project uses among the others (its artifacts' systems): it goes after them
@@ -486,7 +488,7 @@ export class DirectiveDesk extends EventEmitter {
   #send(d, part) {
     let out;
     const { text, reads } = this.#briefOf(d, part);
-    try { out = this.registry.run({ target: part.target, entry: 'prompt', text, title: `🏛 ${d.title}`, from: tr('exec.from'), reads }); } catch (err) { out = { ok: false, error: err.message }; }
+    try { out = this.registry.run({ target: part.target, entry: 'prompt', text, title: `🏛 ${d.title}`, from: tr('exec.from'), reads, agent: d.agent || null, model: d.model || null, bin: d.bin || null }); } catch (err) { out = { ok: false, error: err.message }; }
     if (out.ok && out.task) Object.assign(part, { kind: 'task', ref: out.task.id, status: ENDED.has(out.task.status) ? out.task.status : 'running', detail: out.task.detail || '' });
     else if (out.ok && out.run) Object.assign(part, { kind: 'run', ref: out.run.id, status: 'running', detail: out.run.detail || '' });
     else Object.assign(part, { status: 'failed', detail: out.error || tr('task.failedDefault') });

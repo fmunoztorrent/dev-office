@@ -106,7 +106,7 @@ Work out: from you to an agent
   server/clarify.js        the manager's review of a brief before it becomes work, and your answers
   server/guides.js         the company's standards and each department's and repository's instructions, over every brief
   server/asks.js           btw: side questions to the agent on duty
-  server/directives.js     the executive floor: one order for several departments, its impact first, its parts in order
+  server/directives.js     the map room's orders: one order for several departments, its impact first, its parts in order
   server/loops.js          a project's loop: steps with success criteria, sent one after the other
   server/standup.js        the daily: each character's report from the real log, and its minutes
   server/herdr.js          herdr: the agents and their activities in panes, through its CLI
@@ -137,7 +137,8 @@ The browser (public/)
   public/themes.js · anime.js  the graphic themes, and the anime cast drawn with vector strokes
   public/sprite.js         a character's portrait (sheet and settings)
   public/sky.js · clock.js · zones.js  what is seen through the glass, the office's time, each zone's country and city
-  public/floors.js · floors-ui.js  the executive floor and the archive: their scenes and their dialogs
+  public/maproom.js · floors-ui.js  the map room: its tabs, and its dialogs (orders, directives, the archive)
+  public/who.js            who runs it: the installed agents and their models, as a pair of selectors (brief and prompt)
   public/brief.js · targets.js · board-ui.js  the brief dialog, who a brief can go to, and the whiteboard's post-its
   public/impact.js · impact-ui.js  an order's impact as pictures (tree and graph) and the questions about what is not on the map
   public/architecture.js · architecture-ui.js  the architecture as a picture (each level, its layout) and ⚙ › Map

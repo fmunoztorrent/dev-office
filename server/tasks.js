@@ -37,6 +37,13 @@ export const AGENT_LABEL = { 'claude-code': 'Claude Code', opencode: 'OpenCode',
  * PATH (a CLI written in Node, like pi, starts even if the office was opened without Node on the PATH),
  * and the office's Playwright reporter ($PW_TEST_REPORTER), so its end-to-end tests show live.
  */
+/**
+ * What an agent's CLI prints about itself, not about the work: Claude Code's notice that it ignores a folder's
+ * permissions until you trust it interactively. It is not the agent's answer, so it stays out of the task's output
+ * (and out of the work it becomes).
+ */
+export const CLI_NOISE = /^Ignoring \d+ permissions\.allow entries? from /;
+
 export function childEnv(extra = {}) {
   // its Playwright runs tell the office what they do (the e2e screen: server/e2e.js)
   const env = { ...process.env, ...e2eEnv(), ...extra };
@@ -165,7 +172,9 @@ export class TaskHub extends EventEmitter {
     const archive = this.store?.listKnowledge ? contextBlock(this.store, text, { office: g.department?.id || office, project: g.project?.path || dir || null }) : '';
     // the development flow of its level (flow.js): the one you chose, or the one its words suggest
     const steps = flow ? flowLines(isLevel(level) ? level : levelOf(text).level).join('\n') : '';
-    return scoped(text, scope ? dir : null, [auto, steps, guideText(g), archive].filter(Boolean).join('\n'), reads);
+    // the data sources plugged into the switch that its agent may read (MCP read_source)
+    const plugged = this.sources?.briefBlock?.(g.department?.id || office) || '';
+    return scoped(text, scope ? dir : null, [auto, steps, guideText(g), archive, plugged].filter(Boolean).join('\n'), reads);
   }
 
   // ---------------------------------------------------------------- tareas
@@ -336,7 +345,7 @@ export class TaskHub extends EventEmitter {
     this.#set(task, 'running', tr('task.runningIn', { exe: path.basename(exe), dir: task.cwd.replace(os.homedir(), '~') }));
     const collect = (chunk) => {
       for (const line of chunk.toString('utf8').split(/\r?\n/)) {
-        if (!line.trim()) continue;
+        if (!line.trim() || CLI_NOISE.test(line)) continue;
         task.output.push(clip(line, 300));
         if (task.output.length > OUTPUT_LINES) task.output.shift();
       }
@@ -452,7 +461,7 @@ export class TaskHub extends EventEmitter {
 
   #public(t) {
     return {
-      id: t.id, text: t.title, agent: t.agent, agentId: t.agentId, entry: t.entry, session: t.session, mode: t.mode, cwd: t.cwd, command: t.command, status: t.status, detail: t.detail, office: t.office, pane: t.pane,
+      id: t.id, text: t.title, agent: t.agent, model: t.model || null, agentId: t.agentId, entry: t.entry, session: t.session, mode: t.mode, cwd: t.cwd, command: t.command, status: t.status, detail: t.detail, office: t.office, pane: t.pane,
       output: t.mode === 'launch' ? t.output.slice(-12) : undefined, from: t.from, createdAt: t.createdAt, updatedAt: t.updatedAt,
     };
   }

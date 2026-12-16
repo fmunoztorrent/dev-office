@@ -84,8 +84,8 @@ The phase is sent with its English alias or its canonical id (the office stores 
 | `frontend` | `ux` | Flows and wireframes | Works ✏️ |
 | `frontend` | `ui` | Visual UI and tokens | Works 🎨 |
 | `frontend` | `visual-review` · `revision-visual` | Reviews what was implemented | Goes to frontend's desk 👀 |
-| `devops` | `infra` (`infrastructure`, `ci`) | CI/CD, containers, infrastructure | Rafa comes up by the elevator and works 🏗️ at a hot desk |
-| `security` | `audit` · `audita` (`security-review`, `threat-model`, `hardening`) | Reviews the security | Inés comes up by the elevator and works 🛡️ at a hot desk |
+| `devops` | `infra` (`infrastructure`, `ci`) | CI/CD, containers, infrastructure | Rafa comes in by the office's door and works 🏗️ at a hot desk |
+| `security` | `audit` · `audita` (`security-review`, `threat-model`, `hardening`) | Reviews the security | Inés comes in by the office's door and works 🛡️ at a hot desk |
 | any | `blocked` · `bloqueado` | Cannot move forward | ⛔ and the manager comes over |
 
 An unknown phase is not dropped: it shows as generic work with its name in capitals.

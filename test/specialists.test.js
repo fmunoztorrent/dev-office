@@ -1,13 +1,13 @@
 // The visiting specialists (DevOps/SRE and security): they have no desk in the office. The server
 // knows which work is theirs (server/roles.js, the shared TEXT_RULES); in the game (public/sim.js)
-// they come up by the elevator to a hot desk while it lasts and leave, like the newcomers.
+// they come in by the office's door to a hot desk while it lasts and leave, like the newcomers.
 import './es.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Office } from '../server/office.js';
 import { roleForTool, roleForText, normRole, agentRole, AGENT_ROLE_IDS, normPhase } from '../server/roles.js';
 import { roleFromText, roleOfAgent, resolvePipeline, AGENT_ROLE_IDS as LIB_ROLES } from '../integrations/common/devteam.mjs';
-import { createSim, VISITORS, TEAM, HOT_DESKS, ELEVATOR, personOf, applyAppearance } from '../public/sim.js';
+import { createSim, VISITORS, TEAM, HOT_DESKS, ENTRANCE, personOf, applyAppearance } from '../public/sim.js';
 import { Standup } from '../server/standup.js';
 import { Screen } from '../tui/screen.js';
 import { computeLayout, drawFrame } from '../tui/view.js';
@@ -79,14 +79,14 @@ function office(seed = 5) {
   return { sim, run };
 }
 
-test('en el juego: el especialista sube por el ascensor cuando el trabajo es suyo, se sienta en un escritorio libre y se va al terminar el turno', () => {
+test('en el juego: el especialista entra por la puerta cuando el trabajo es suyo, se sienta en un escritorio libre y se va al terminar el turno', () => {
   const { sim, run } = office();
   sim.handle({ kind: 'tool_start', role: 'devops', session: 's1', tool: 'Bash', text: 'Construyendo la imagen' });
   const [rafa] = sim.ghosts;
   assert.ok(rafa, 'llega alguien');
   assert.equal(rafa.cfg.name, VISITORS.devops.name);
   assert.ok(rafa.specialist && rafa.ghost, 'es el especialista en persona (no un extra)');
-  assert.deepEqual([rafa.x, rafa.y], [ELEVATOR.spot.x, ELEVATOR.spot.y], 'por el ascensor');
+  assert.deepEqual([rafa.x, rafa.y], [ENTRANCE.spot.x, ENTRANCE.spot.y], 'por la puerta');
   assert.ok(sim.journal.some((j) => j.kind === 'visitor' && /Rafa, de DevOps\/SRE, sube a ayudar: Construyendo la imagen/.test(j.text)));
   assert.match(sim.agents.manager.bubble?.text || '', /Sube Rafa, de DevOps\/SRE/);
   run(25);
@@ -200,7 +200,7 @@ test('dos agentes con trabajo de backend a la vez: el backend toma la primera se
   sim.handle({ kind: 'tool_start', role: 'backend', session: 'b', tool: 'Edit', text: 'Editando el worker' });
   const [twin] = sim.ghosts;
   assert.ok(twin && twin.role === 'backend' && twin.session === 'b', 'otro de backend, para esa sesión');
-  assert.deepEqual([twin.x, twin.y], [ELEVATOR.spot.x, ELEVATOR.spot.y], 'por el ascensor');
+  assert.deepEqual([twin.x, twin.y], [ENTRANCE.spot.x, ENTRANCE.spot.y], 'por la puerta');
   sim.handle({ kind: 'tool_start', role: 'backend', session: 'b', tool: 'Edit', text: 'Sigue el worker' });
   assert.equal(sim.ghosts.length, 1, 'la misma persona para esa sesión');
   // the manager is never doubled

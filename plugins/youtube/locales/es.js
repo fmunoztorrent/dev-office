@@ -97,11 +97,13 @@ export default {
         "gallery": "🗂 Galería",
         "articles": "📰 Artículos"
       },
-      "noDept": "La empresa todavía no tiene I+D: la investigadora de YouTube trabaja ahí, con su agente.",
-      "createDept": "🔬 Abrir I+D",
-      "deptName": "I+D",
-      "created": "Departamento abierto: {name}.",
-      "dept": "{name} · su agente: {harness}",
+      "noDept": "La investigadora de YouTube todavía no tiene agente: elige uno de los que tienes instalados. Trabaja en una carpeta propia; no necesita un departamento.",
+      "pickAgent": "Su agente",
+      "loadingAgents": "Buscando agentes instalados…",
+      "noAgents": "No hay agentes instalados",
+      "useAgent": "Usar este agente",
+      "agentSet": "Listo: escribe con {agent}.",
+      "dept": "Escribe con {name} ({harness})",
       "notConnected": "Inicia sesión con tu cuenta de YouTube para ver tus playlists (también las privadas).",
       "needClient": "Antes, la app OAuth de Google Cloud: la ruta de su archivo JSON (client_secret_….json).",
       "clientFile": "El archivo JSON de Google (su ruta)",
@@ -299,6 +301,6 @@ export default {
     "archive": "🎞 {n} transcripción(es) de «{title}» al archivo"
   },
   "err": {
-    "noDept": "la empresa no tiene I+D con su agente: ábrelo en ⚙ › Empresa (tipo I+D); ahí trabaja la investigadora de YouTube"
+    "noDept": "la investigadora de YouTube no tiene agente: elige uno de los instalados en su escritorio o en ⚙ › Plugins"
   }
 };

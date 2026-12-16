@@ -19,13 +19,13 @@
 // meaning gets a new version. Its types are in public/sdk/index.d.ts and docs/rendering.md describes it.
 
 import {
-  W, H, LEFT, TEAM, BOARD, EASEL, CLOCK, GLASS, TV, SOFA, RACK, EXTINGUISHER, SPOT, PLANTS, HOT_DESKS, HALL, OFFICE_DOOR,
-  ELEVATOR, BATHROOM, CAFE, DINING, DINING_SEATS, PARTITION, ALARM, SIGN, daylight, gait,
+  W, H, LEFT, TEAM, BOARD, EASEL, CLOCK, GLASS, TV, SOFA, RACK, EXTINGUISHER, SPOT, PLANTS, HOT_DESKS, ENTRANCE, SWITCH,
+  ARCHIVE_ROOM, CAFE, CAFE_SEATS, PARTITION, ALARM, SIGN, daylight, gait,
 } from './sim.js';
 // (the props' `action` is what clicking them does: the SDK's actionOf, public/sdk/index.js)
 import { season } from './sky.js';
 
-export const SCENE_VERSION = 1;
+export const SCENE_VERSION = 2; // 2: the archive's room, the café and the door instead of the bathroom and the elevator
 
 /** A person, as a renderer needs them: who, how they look, where, in what pose and what shows over them. */
 function actorOf(a, kind) {
@@ -43,9 +43,9 @@ function actorOf(a, kind) {
     walking: !!a.walking, walkT: a.walkT || 0, seated: !!a.seated, perch: !!a.perch, back: !!a.back, hidden: !!a.hidden,
     gait: a.walking ? gait(a) : null,
     state: a.state, text: a.text || '', taskAt: a.taskAt ?? -Infinity,
-    // what they do with their body: a jump (until), shaking (until), dancing (waiting for the bathroom), a hand up
-    jumpUntil: a.jumpUntil || 0, shakeUntil: a.shakeUntil || 0, dance: !!a.dance, handUp: !!a.handUp,
-    carry: a.carry || false, food: a.food || null, diningSeat: a.diningSeat ? { ...a.diningSeat } : null,
+    // what they do with their body: a jump (until), shaking (until), a hand up
+    jumpUntil: a.jumpUntil || 0, shakeUntil: a.shakeUntil || 0, handUp: !!a.handUp,
+    carry: a.carry || false, food: a.food || null, cafeSeat: a.cafeSeat ? { ...a.cafeSeat } : null,
     // over their head: what they say, what their agent is doing (the badge), what they imagine
     bubble: a.bubble ? { ...a.bubble } : null, tag: a.tag ? { text: a.tag.text, until: a.tag.until } : null, badge: a.badge || null,
     dream: a.dream ? { ...a.dream } : null, subagents: a.badges?.size || 0,
@@ -61,23 +61,23 @@ const box = (id, kind, x, y, w, d, h, extra = {}) => ({ id, kind, x, y, w, d, h,
  * The world that does not move: its rooms, walls, doors, windows, furniture and the named spots people
  * walk to. Each prop: { id, kind, x, y (the middle of its footprint, on the floor), w, d (its footprint),
  * h (its height) }, in world units, and `action` if clicking it does something (select its owner, the
- * whiteboard, the services, the elevator, the rug).
+ * whiteboard, the services, the archive, the switch, the rug).
  */
 export const WORLD = Object.freeze({
   units: { perMeter: 36, wallHeight: 122, personHeight: 63 },
   bounds: { x0: LEFT, x1: W, y0: 0, y1: H },
   rooms: [
-    { id: 'office', x0: 0, x1: CAFE.x - 6, y0: 122, y1: H },
-    { id: 'cafe', x0: CAFE.x - 6, x1: W, y0: 122, y1: DINING.top },
-    { id: 'dining', x0: CAFE.x - 6, x1: W, y0: DINING.top + 14, y1: H },
-    { id: 'hall', x0: HALL.x0, x1: HALL.x1, y0: 122, y1: H },
-    { id: 'bathroom', x0: BATHROOM.x0, x1: BATHROOM.x1, y0: 122, y1: BATHROOM.front },
+    // the office takes the whole floor: its wing on the left (more desks) included
+    { id: 'office', x0: LEFT, x1: CAFE.x - 6, y0: 122, y1: H },
+    { id: 'archive', x0: ARCHIVE_ROOM.x - 6, x1: W, y0: 122, y1: ARCHIVE_ROOM.front },
+    { id: 'cafe', x0: CAFE.x - 6, x1: W, y0: CAFE.top + 14, y1: H },
   ],
   doors: [
-    { id: 'office', between: ['hall', 'office'], x: HALL.x1 + 4, y0: OFFICE_DOOR.y0, y1: OFFICE_DOOR.y1 },
-    { id: 'bathroom', between: ['bathroom', 'hall'], x: BATHROOM.x1 + 4, y0: BATHROOM.door.y0, y1: BATHROOM.door.y1 },
-    { id: 'dining', between: ['cafe', 'dining'], y: DINING.top + 7, x0: DINING.door.x0, x1: DINING.door.x1 },
-    { id: 'elevator', between: ['hall', 'lift'], wall: 'back', x0: ELEVATOR.x, x1: ELEVATOR.x + ELEVATOR.w },
+    // the glass door in the back wall, where everyone comes in and leaves
+    { id: 'entrance', between: ['outside', 'office'], wall: 'back', x0: ENTRANCE.x, x1: ENTRANCE.x + ENTRANCE.w },
+    // the gaps the café's planters leave, at the lower aisle and below
+    { id: 'cafe', between: ['office', 'cafe'], x: CAFE.x - 6, y0: PARTITION[0][1], y1: PARTITION[1][0] },
+    { id: 'cafe-front', between: ['office', 'cafe'], x: CAFE.x - 6, y0: PARTITION[1][1], y1: H },
   ],
   // the back wall is glass: the city, the sky and the weather behind it
   windows: [{ id: 'glass', wall: 'back', x0: GLASS.x0, x1: GLASS.x1, top: GLASS.top, bottom: GLASS.bottom }],
@@ -102,30 +102,35 @@ export const WORLD = Object.freeze({
     box('rug', 'rug', SPOT.table.x, SPOT.table.y + 11, 260, 126, 0, { action: 'rug' }),
     box('living-rug', 'rug', SOFA.x, (TV.feet + 586) / 2, 192, 606 - TV.feet, 0),
     ...PLANTS.map(([x, y], i) => box(`plant:${i}`, 'plant', x, y, 24, 24, 40)),
+    // the archive's room: clicking it (its shelves, its cabinets, its table) opens the archive
+    box('archive', 'room', (ARCHIVE_ROOM.x + W) / 2, (122 + ARCHIVE_ROOM.front) / 2, W - ARCHIVE_ROOM.x, ARCHIVE_ROOM.front - 122, 0, { action: 'archive' }),
+    ...ARCHIVE_ROOM.shelves.map((sh, i) => box(`shelf:${i}`, 'shelf', sh.x + sh.w / 2, 136, sh.w, 18, 100, { action: 'archive' })),
+    ...ARCHIVE_ROOM.cabinets.map((c, i) => box(`cabinet:${i}`, 'cabinet', c.x, c.y, 30, 22, 46, { action: 'archive' })),
+    box('reading-table', 'table', ARCHIVE_ROOM.table.x, ARCHIVE_ROOM.table.y, 96, 44, 24, { action: 'archive' }),
+    // the network switch on the wall: its cables are the data sources (server/sources.js)
+    box('switch', 'switch', SWITCH.x + SWITCH.w / 2, 0, SWITCH.w, 6, SWITCH.h, { wall: 'back', top: SWITCH.y, ports: SWITCH.ports, action: 'sources' }),
+    // the café: its counter against the archive's wall, the fridge, the espresso machine and the long table
     box('counter', 'counter', CAFE.counter.x + CAFE.counter.w / 2, CAFE.counter.top + 16, CAFE.counter.w, 32, 34),
     box('fridge', 'fridge', CAFE.fridge.x + CAFE.fridge.w / 2, CAFE.fridge.y + CAFE.fridge.h, CAFE.fridge.w, 24, CAFE.fridge.h),
     box('espresso', 'espresso', CAFE.espresso.x + CAFE.espresso.w / 2, CAFE.counter.top, CAFE.espresso.w, 20, 22),
-    box('bistro', 'table', CAFE.bistro.x, CAFE.bistro.y, 44, 44, 40, { shape: 'round' }),
-    box('dining-table', 'table', DINING.table.x, DINING.table.y + 24, DINING.table.w, 48, 24, { seats: [...DINING_SEATS.back, ...DINING_SEATS.front].map(({ x, y, row }) => ({ x, y, row })) }),
+    box('cafe-table', 'table', CAFE.table.x, CAFE.table.y + 24, CAFE.table.w, 48, 24, { seats: [...CAFE_SEATS.back, ...CAFE_SEATS.front].map(({ x, y, row }) => ({ x, y, row })) }),
     ...PARTITION.map(([y0, y1], i) => box(`planter:${i}`, 'planter', CAFE.x - 6, (y0 + y1) / 2, 10, y1 - y0, 30)),
-    ...BATHROOM.stalls.map((s, i) => box(`stall:${i}`, 'stall', s.x, 140, s.w, 60, 100, { index: i })),
-    box('sink', 'sink', BATHROOM.sink.x, BATHROOM.sink.y, BATHROOM.sink.w, 20, 34, { mirror: true }),
-    box('cooler', 'cooler', -212, 476, 16, 16, 44),
-    box('elevator', 'elevator', ELEVATOR.x + ELEVATOR.w / 2, 122, ELEVATOR.w, 6, 110, { action: 'lift' }),
+    // the office's door: clicking it, the building's floors (where to go)
+    box('entrance', 'door', ENTRANCE.x + ENTRANCE.w / 2, 0, ENTRANCE.w, 6, 104, { wall: 'back', top: 18, action: 'lift' }),
   ],
-  // where people go: the whiteboard, the coffee, the meeting table, next to the sofa, the elevator
-  spots: { ...Object.fromEntries(Object.entries(SPOT).map(([k, v]) => [k, { x: v.x, y: v.y }])), elevator: { ...ELEVATOR.spot } },
+  // where people go: the whiteboard, the coffee, the meeting table, next to the sofa, the office's door
+  spots: { ...Object.fromEntries(Object.entries(SPOT).map(([k, v]) => [k, { x: v.x, y: v.y }])), entrance: { ...ENTRANCE.spot } },
 });
 
 /**
  * The scene of a frame: everything a renderer needs to draw the office being watched, as plain data.
  * @param sim     the simulation (public/sim.js)
  * @param now     the simulation's clock, now (ms)
- * @param floor   the floor being watched: 'office' (this one), 'exec' or 'archive' (those draw their own: floors.js)
+ * @param floor   the floor being watched: always 'office' (kept in the scene for the SDK's renderers)
  * @param extra   what the viewer adds: who is selected and hovered, what is under the pointer (a target of the
  *                SDK: { person } or { prop }), the services left running (the rack)
  */
-export function buildScene(sim, { now = 0, floor = 'office', selected = null, hover = null, hovered = null, services = [], covered = [] } = {}) {
+export function buildScene(sim, { now = 0, floor = 'office', selected = null, hover = null, hovered = null, services = [], sources = [], covered = [] } = {}) {
   const date = sim.date();
   const weather = sim.weather;
   const team = Object.fromEntries(Object.entries(sim.agents).map(([id, a]) => [id, actorOf(a, 'team')]));
@@ -134,7 +139,6 @@ export function buildScene(sim, { now = 0, floor = 'office', selected = null, ho
     // the building's people on a break (sim.js, EXTRAS): office life, not work
     ...(sim.extras || []).map((e) => actorOf(e, 'extra')),
   ];
-  const bath = sim.bath;
   return {
     v: SCENE_VERSION,
     t: now,
@@ -150,13 +154,15 @@ export function buildScene(sim, { now = 0, floor = 'office', selected = null, ho
     board: sim.board ? { ...sim.board, todos: [...(sim.board.todos || [])] } : { title: '', todos: [] },
     banner: sim.banner ? { ...sim.banner } : null,
     fire: sim.fire ? { ...sim.fire } : null, extinguisher: sim.extinguisher, heat: sim.heat || 0,
-    bath: { stalls: [...bath.stalls], doorAt: [...bath.doorAt] },
-    elevator: { ...sim.elevator },
+    entrance: { ...sim.entrance },
     particles: sim.particles.map((p) => ({ ...p })),
     lunch: !!sim.lunch,
     // the latest thing that happened in the office, in words (the TV's ticker when there is no task)
     news: sim.journal.at(-1)?.text || '',
     services: (services || []).map((s) => ({ id: s.id, status: s.status, name: s.name || '' })),
+    // the switch's cables (the data sources): plugged or hanging, whether the last read went well, and until
+    // when its LED blinks (data going through, in the simulation's clock)
+    sources: (sources || []).slice(0, SWITCH.ports + 4).map((s) => ({ id: s.id, name: s.name || s.id, kind: s.kind, plugged: !!s.plugged, ok: s.ok !== false, blinkUntil: s.blinkUntil || 0, waiting: Math.max(0, Number(s.waiting) || 0) })),
     // the viewer's: who is selected (the green diamond), who is under the pointer (or whose desk) and what is
     // hovered: { person } or { prop } (the whiteboard and the rack light up)
     selected, hover, hovered: hovered ? { ...hovered } : null,

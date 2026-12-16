@@ -575,7 +575,7 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
           link(`${DOCS}#readme`, B('readme')), link(`${DOCS}/blob/main/docs/${getLanguage() === 'es' ? 'README.es.md' : 'README.md'}`, B('guides')),
           link(`${DOCS}/blob/main/CHANGELOG.md`, B('changelog')), link(`${DOCS}/issues/new/choose`, B('issue')))),
       card(B('keys'),
-        el('ul', { class: 'cfg-keys' }, ['t', 'a', 'w', 'd', 'c', 'v', 'o', 'pg', 'r', 'l', 'i', 'e', 'f', 'esc'].map((k) => el('li', {}, el('kbd', {}, k === 'pg' ? B('pgKey') : k === 'esc' ? 'Esc' : k), ` ${B(`key.${k}`)}`)))));
+        el('ul', { class: 'cfg-keys' }, ['t', 'm', 'k', 'a', 'w', 'd', 'c', 'v', 'o', 'pg', 'r', 'l', 'n', 'i', 'e', 'f', 'esc'].map((k) => el('li', {}, el('kbd', {}, k === 'pg' ? B('pgKey') : k === 'esc' ? 'Esc' : k), ` ${B(`key.${k}`)}`)))));
   }
 
   /** The auto-compaction: on or off, and its limit (in thousands of tokens, or a share of the window). */
@@ -751,7 +751,11 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
     const panel = panelOf('plugins');
     connCache.clear();
     const P = (k, v) => t(`settings.plugins.${k}`, v);
-    const [out, ag] = await Promise.all([api('GET', '/v1/plugins'), api('GET', '/v1/agents')]);
+    const [out, ag, lc] = await Promise.all([api('GET', '/v1/plugins'), api('GET', '/v1/agents'), api('GET', '/v1/launchers')]);
+    // the agent CLIs installed here: picking one gives the persona a folder of her own with that agent (cli:<id>)
+    const clis = (lc.ok ? lc.launchers : []).filter((l) => l.available);
+    const cliGroup = () => clis.length ? el('optgroup', { label: P('cliGroup') }, clis.map((l) => el('option', { value: `cli:${l.id}` }, P('cliOption', { agent: l.name || l.id })))) : null;
+    const agentGroup = (pick) => agents.length ? el('optgroup', { label: P('agentGroup') }, agents.map(pick)) : null;
     if (!out.ok) { put(panel, el('p', { class: 'hint' }, out.error)); return; }
     const agents = ag.ok ? ag.agents.filter((a) => a.registered) : [];
     const agentName = (id) => { const a = agents.find((x) => x.id === id); return a ? `${a.name} (${HARNESS_NAME[a.harness] || a.harness})` : id; };
@@ -773,16 +777,16 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
       const persona = x.persona && el('input', { type: 'text', value: x.persona.look?.name || '', maxlength: 40, 'aria-label': P('personaName') });
       // who does its work: the department's own agent (never a code repository by itself), or the one you pick
       const worker = el('select', { 'aria-label': P('worker'), onchange: (e) => save(x.id, { agent: e.target.value || null }) },
-        el('option', { value: '' }, P('workerAuto')),
-        agents.map((a) => el('option', { value: a.id, selected: x.agent === a.id }, `${a.name} · ${a.harness} · ${a.path}`)));
+        el('option', { value: '' }, P('workerAuto')), cliGroup(),
+        agentGroup((a) => el('option', { value: a.id, selected: x.agent === a.id }, `${a.name} · ${a.harness} · ${a.path}`)));
       // its own settings are a page of their own (#settings/plugins/<id>), drawn by the plugin
       const settable = x.running && plugins?.hasSettings?.(x.id);
       const page = settable ? el('a', { class: 'btn ghost', href: hashOf('plugins', x.id), onclick: (e) => { e.preventDefault(); pluginPersona = ''; go('plugins', x.id); } }, `⚙ ${P('configure')}`) : null;
       // its other personas: each one is her agent (it uses the MCP connections it already has)
       const others = (x.personas || []).filter((y) => y.slug);
       const addName = el('input', { type: 'text', maxlength: 40, placeholder: P('personaNamePh'), 'aria-label': P('personaName') });
-      const addAgent = el('select', { 'aria-label': P('worker') }, el('option', { value: '' }, P('personaPickAgent')),
-        agents.map((a) => el('option', { value: a.id }, `${a.name} · ${HARNESS_NAME[a.harness] || a.harness} · ${a.path}`)));
+      const addAgent = el('select', { 'aria-label': P('worker') }, el('option', { value: '' }, P('personaPickAgent')), cliGroup(),
+        agentGroup((a) => el('option', { value: a.id }, `${a.name} · ${HARNESS_NAME[a.harness] || a.harness} · ${a.path}`)));
       const addPersona = async () => {
         if (!addName.value.trim() || !addAgent.value) { msg(!addAgent.value ? t('plugin.err.personaAgent') : t('plugin.err.personaName')); return; }
         const r = await api('POST', `/v1/plugins/${encodeURIComponent(x.id)}/personas`, { name: addName.value.trim(), agent: addAgent.value });
@@ -795,7 +799,7 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
           const r = await api('PUT', `/v1/plugins/${encodeURIComponent(x.id)}/personas/${y.slug}`, { agent: e.target.value });
           msg(r.ok ? t('settings.saved') : r.error, !!r.ok);
           renderPlugins();
-        } }, agents.map((a) => el('option', { value: a.id, selected: y.agent === a.id }, `${a.name} · ${HARNESS_NAME[a.harness] || a.harness}`)));
+        } }, cliGroup(), agentGroup((a) => el('option', { value: a.id, selected: y.agent === a.id }, `${a.name} · ${HARNESS_NAME[a.harness] || a.harness}`)));
         return el('div', { class: 's-persona' },
           el('div', { class: 's-row' },
             el('b', {}, `${x.icon} ${y.name}`), setAgent,

@@ -477,13 +477,13 @@ test('por la API y el MCP: el estado, el inicio de sesión, cargar una playlist 
 });
 
 
-test('su persona trabaja en I+D: llega con el departamento, con su skill en su carpeta; apagada, se va con su skill y deja el juego igual', async () => {
+test('su persona trabaja sola o en I+D: con I+D llega con el departamento, con su skill en su carpeta; apagada, se va con su skill y deja el juego igual', async () => {
   const dir = tmp();
   const s = await startServer({ port: 0, socket: null, db: ':memory:', weather: false, places: false, standup: { every: 0 }, loops: { autostart: false }, departments: { dir }, ...opts({ fetch: fakeGoogle().fetch, env: {}, tokenFile: null }) });
   const call = (method, p, body) => fetch(`${s.url}${p}`, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) }).then(async (r) => ({ status: r.status, body: await r.json() }));
   try {
     let yt = (await call('GET', '/v1/plugins')).body.plugins.find((p) => p.id === 'youtube');
-    assert.deepEqual([yt.builtin, yt.enabled, yt.running, yt.departments, yt.kinds], [true, true, true, [], ['research']], 'viene encendido, y sin I+D no trabaja en ninguna parte');
+    assert.deepEqual([yt.builtin, yt.enabled, yt.running, yt.departments, yt.kinds], [true, true, true, ['main'], ['research']], 'viene encendido, y sin I+D trabaja sola en el primer piso (un agente suyo se lo das tú)');
     assert.equal(yt.persona.look.name, 'Sofía');
     // an R&D department: she works there, and her skill goes to its agent's folder
     const made = await call('POST', '/v1/offices', { name: 'I+D', kind: 'research', harness: 'claude-code', bin: path.join(dir, 'no-claude') });

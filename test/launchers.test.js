@@ -181,3 +181,40 @@ test('prompt directo: va tal cual al agente elegido; continúa su sesión abiert
   assert.deepEqual(resumeArgs('claude', 'x; rm -rf /'), [], 'sólo un id');
   store.close();
 });
+
+test('un encargo lo ejecuta el agente que elijas (con su modelo), en la carpeta del proyecto; sin elegir, el del proyecto', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dto-pick-'));
+  // the project's agent is Pi; Claude Code is "installed" as a script that does nothing (no real agent ever runs)
+  const claude = path.join(dir, 'claude');
+  fs.writeFileSync(claude, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  const pi = path.join(dir, 'pi');
+  fs.writeFileSync(pi, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  const findHere = (bin) => (bin === 'claude' ? claude : find(bin));
+  const server = await startServer({ port: 0, socket: null, db: ':memory:', weather: false, places: false, launchers: { find: findHere, run }, loops: { autostart: false } });
+  try {
+    const base = server.url;
+    server.setPrefs({ autonomy: { clarify: false } }); // no manager's review: it goes straight to work
+    const reg = await (await post(base, '/v1/agents', { path: dir, harness: 'pi', name: 'Tienda', bin: pi, office: 'main' })).json();
+    assert.equal(reg.ok, true, reg.error);
+    let res = await post(base, '/v1/briefs', { text: 'Agrega un botón de pago', office: 'main', agent: 'codex' });
+    assert.equal(res.status, 409, 'Codex no está instalado: no sale');
+    res = await post(base, '/v1/briefs', { text: 'Agrega un botón de pago', office: 'main', agent: 'claude-code', model: 'rm -rf /' });
+    assert.equal(res.status, 400, 'un modelo es una palabra');
+    res = await post(base, '/v1/briefs', { text: 'Agrega un botón de pago a Tienda', office: 'main', agent: 'claude-code', model: 'sonnet' });
+    const out = await res.json();
+    assert.equal(out.ok, true, out.error);
+    const tasks = async () => (await (await fetch(`${base}/v1/tasks`)).json()).tasks;
+    const task = (await tasks()).at(-1);
+    assert.ok(task, JSON.stringify(out));
+    assert.equal(task.agent, 'claude-code');
+    assert.equal(task.model, 'sonnet');
+    assert.equal(fs.realpathSync(task.cwd), fs.realpathSync(dir));
+    // without picking: the project's own agent
+    const own = await (await post(base, '/v1/briefs', { text: 'Cambia el color del botón de Tienda', office: 'main' })).json();
+    assert.equal(own.ok, true, own.error);
+    assert.equal((await tasks()).at(-1).agent, 'pi', JSON.stringify(own));
+  } finally { await server.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});

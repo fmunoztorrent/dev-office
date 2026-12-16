@@ -1,0 +1,15 @@
+{
+  "id": "product-owner",
+  "sdk": 1,
+  "version": "1.1.0",
+  "icon": "🧭",
+  "name": { "en": "Product owners", "es": "Product owners" },
+  "description": {
+    "en": "Your products (your website, an app, a chatbot…): each one a folder, the agent that works there and its own product owner at her desk. What you ask a PO goes straight to her product's agent, as you wrote it, without the manager's review. Martina, the head of product, keeps the list.",
+    "es": "Tus productos (tu sitio web, una app, un chatbot…): cada uno una carpeta, el agente que trabaja ahí y su propia product owner en su escritorio. Lo que le pides a una PO va directo al agente de su producto, tal como lo escribiste, sin la revisión del manager. Martina, la head of product, lleva la lista."
+  },
+  "persona": {
+    "look": { "name": "Martina", "sex": "f", "style": "concise", "shirt": "#2a9d8f", "hair": "#3b2416", "glasses": false }
+  },
+  "departments": { "kinds": ["dev"] }
+}

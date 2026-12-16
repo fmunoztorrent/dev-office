@@ -9,7 +9,7 @@ The game and what draws it are separate, and they only talk through the **render
               what happens)    ◄── action ◄── actionOf(target) ◄── target ◄── pick(x, y) · project · toWorld
 ```
 
-- **The simulation** (`public/sim.js`) decides what happens: who walks where, who sits, who talks, who comes up by the elevator, the fire, lunch, the weather. It knows nothing about pixels.
+- **The simulation** (`public/sim.js`) decides what happens: who walks where, who sits, who talks, who comes in by the office's door, the fire, lunch, the weather. It knows nothing about pixels.
 - **The scene** (`public/scene.js`) is what must be on screen in a frame, as **plain data**: no methods and no references to the simulation's objects. It can be sent over the network, saved or compared in a test.
 - **The SDK** (`public/sdk/index.js`, with its types in [`public/sdk/index.d.ts`](../public/sdk/index.d.ts)) is the contract: what a renderer is, what it gets (a host and each frame's scene), what it answers (what is under the pointer, where the world lands on its canvas), and the vocabulary for what can be clicked (targets) and what clicking does (actions).
 - **A renderer** draws the scene, and only the scene. It never reads the simulation, and the game never reads a renderer's insides.
@@ -19,7 +19,7 @@ The game and what draws it are separate, and they only talk through the **render
 
 | Id | What it is | How it answers the pointer |
 |---|---|---|
-| `canvas` | The game's own pixel art (`createCanvasRenderer`, `public/game.js`), in two views: front (`flat`) and isometric top-down (`iso`). Registered with the SDK like any other (`builtIn: true`); it also draws the two shared floors | Its own `pick` (people by their sprite, desks, the whiteboard, the rack, the rug, the elevator), plus `project` and `toWorld` |
+| `canvas` | The game's own pixel art (`createCanvasRenderer`, `public/game.js`), in two views: front (`flat`) and isometric top-down (`iso`). Registered with the SDK like any other (`builtIn: true`); it also draws the two shared floors | Its own `pick` (people by their sprite, desks, the whiteboard, the rack, the rug, the door, the archive, the switch), plus `project` and `toWorld` |
 | `plan` | The reference (`public/renderers/plan.js`): a plain top-down plan drawn only from the scene. Where a new renderer can start from. `?renderer=plan` | No pick: `project` and `toWorld`, and the SDK finds what is there |
 | `blocks` | A 3D one in plain WebGL (`public/renderers/blocks.js`): the world and the people as lit blocks, with two cameras, `orbit` and `top` (the `v` key). `?renderer=blocks` | No pick: `project` (through its camera) and `toWorld` (a ray onto the floor) |
 
@@ -83,7 +83,9 @@ The game asks the renderer about the pointer in **fractions** of the canvas, and
 | a person, or a desk (`desk:<role>`) | `{ type: 'select', person }` | Their card (a desk is its owner's) |
 | `whiteboard` | `{ type: 'board' }` | The expanded whiteboard, or a new brief |
 | `rack` | `{ type: 'services' }` | The services left running |
-| `elevator` | `{ type: 'lift' }` | The elevator's panel (the other floors) |
+| `entrance` | `{ type: 'lift' }` | The panel of the building's floors |
+| `archive`, `shelf:<n>`, `cabinet:<n>`, `reading-table` | `{ type: 'archive' }` | The archive |
+| `switch` | `{ type: 'sources' }` | The data sources: the switch's cables |
 | `rug`, `meeting-table` | `{ type: 'rug' }` | The daily or the retro |
 
 A renderer does not have to work targets out by itself. `pickWith(instance, scene, fx, fy)` (what the game uses) asks it the best way it can answer:
@@ -144,9 +146,9 @@ The types (`Scene`, `Actor`, `World`, `Prop`, `Host`, `RendererInstance`, `Rende
 
 | Field | What it is |
 |---|---|
-| `v` | The contract's version (`SCENE_VERSION`, now `1`). A field is added without changing it; one that changes meaning bumps it |
+| `v` | The contract's version (`SCENE_VERSION`, now `2`). A field is added without changing it; one that changes meaning bumps it |
 | `t` | The simulation's clock (ms): the time base of everything with an `until` (bubbles, jumps, dreams, badges) |
-| `floor` | The floor being watched: `office` (this scene), `exec` or `archive` (those two still draw from their own model, `public/floors.js`) |
+| `floor` | The floor being watched: always `office` (the company's orders and archive are the map room, a room of the office) |
 | `world` | The world that does not move (below). The same object every frame |
 | `date`, `zone` | The office's date and time, in its time zone (a Date-like object) |
 | `weather`, `light`, `season` | The weather outside (`{ kind, temp, … }`), the light it gives (`{ night, … }`, from `daylight()`) and the season |
@@ -156,10 +158,11 @@ The types (`Scene`, `Actor`, `World`, `Prop`, `Host`, `RendererInstance`, `Rende
 | `board` | The whiteboard: `{ title, todos: [{ id, content, status }], status, source }` |
 | `banner` | The banner at the bottom: `{ text, tone, until }` or `null` |
 | `fire`, `extinguisher`, `heat` | The server rack's fire (`{ phase, … }` or `null`), where the extinguisher is (`floor` or `carried`), how hot the rack runs (0–1.3) |
-| `bath`, `elevator` | Which stalls are taken (`stalls: [id \| null]`) and when each door opened; when the elevator's doors opened (`doorAt`) and its floor |
+| `entrance` | When the office's door last opened (`doorAt`): someone came in or left |
 | `particles` | Confetti, smoke, foam, drops, emotes: `{ x, y, kind, color, vx, vy, life, … }` |
 | `lunch`, `news` | Whether it is lunchtime; the latest thing that happened, in words (the TV's ticker) |
 | `services` | The services the agents left running (`{ id, status, name }`): the rack's lights |
+| `sources` | The data sources (`{ id, name, kind, plugged, ok, blinkUntil, waiting }`): the switch's cables, plugged in or hanging; its LED blinks until `blinkUntil` (data went through) and is red if `ok` is false; `waiting`: an antenna's requests waiting for you (a light over its port) |
 | `selected`, `hover`, `hovered` | The viewer's: who is selected (the green diamond), who is under the pointer (or whose desk), and what is under it if clicking it does something (a target: the whiteboard and the rack light up) |
 | `covered` | What the page lays over the canvas with its own interface (the waiting banner, the HUD, the dock, the card…): `[{ x, y, w, h }]` as fractions of the canvas. Keep labels out of there (`layoutLabels`' `avoid`) |
 
@@ -170,14 +173,14 @@ The types (`Scene`, `Actor`, `World`, `Prop`, `Host`, `RendererInstance`, `Rende
 | `id`, `role`, `kind` | Who: `kind` is `team`, `newcomer`, `visitor`, `expert` or `extra` (someone of the building on a break: office life when it is quiet, never anyone's work) |
 | `cfg` | Their card: `name`, `title`, `sex`, `shirt`, `pants`, `hair`, `skin` (colors `#rrggbb`), `long`, `beard`, `glasses`, `prop` (what is on their desk) and `seat` (their chair: `{ x, y }`) |
 | `x`, `y` | Where their feet are, on the floor (seated: their chair) |
-| `pose` | `stand`, `walk`, `sit`, `perch` (on a chair that is not theirs: lunch), `back` (from behind: on the sofa) or `hidden` (in the bathroom) |
+| `pose` | `stand`, `walk`, `sit`, `perch` (on a chair that is not theirs: lunch), `back` (from behind: on the sofa) or `hidden` (out of sight) |
 | `face`, `sideways` | Which way they look (`-1` left, `1` right) and whether they walk sideways |
 | `walking`, `walkT`, `gait` | The walk's details: its time and this frame's step (`{ frame, reach, lift, bob, swing }`, or `null`) |
 | `seated`, `perch`, `back`, `hidden` | The pose's flags (the 2D renderers use them as they are; `pose` sums them up) |
 | `state`, `text` | What they are doing (`idle`, `working`, `thinking`, `talking`, `blocked`, `waiting`, `done`, `coffee`, `red`, `alarm`) and in words |
 | `taskAt` | The last time they did real work (their screen stays on a while) |
-| `jumpUntil`, `shakeUntil`, `dance`, `handUp` | A jump, shaking, dancing (waiting for the bathroom), a hand up (they have a question for you) |
-| `carry`, `food`, `diningSeat` | What they carry (`true`: a card; `'ext'`: the extinguisher), what they eat, where they have lunch |
+| `jumpUntil`, `shakeUntil`, `handUp` | A jump, shaking, a hand up (they have a question for you) |
+| `carry`, `food`, `cafeSeat` | What they carry (`true`: a card; `'ext'`: the extinguisher), what they eat, where they have lunch |
 | `bubble`, `tag`, `badge` | What they say (`{ text, until, … }`), what their agent is doing (`{ text, until }`) and that badge if it is current (`🎓 pci-dss`, `✏️ cart.js`) |
 | `dream`, `subagents` | What they imagine (`{ kind, start, until }`), how many subagents they have assigned |
 | `ghost`, `specialist`, `expert`, `fade`, `leaving`, `gone`, `desk`, `project`, `session` | For the ones who come and go: how visible (`fade` 0–1), whether they are a person (`specialist`), which expert (`expert`: their id), their hot desk (`-1`: the meeting table), the project and session they came for |
@@ -189,19 +192,19 @@ The types (`Scene`, `Actor`, `World`, `Prop`, `Host`, `RendererInstance`, `Rende
 | Field | What it is |
 |---|---|
 | `units` | `perMeter` (36 world units are a meter), `wallHeight` and `personHeight` (≈ 63 units: about 1.7 m) |
-| `bounds` | `{ x0, x1, y0, y1 }`: the floor plane, from the bathroom on the left (`x0 < 0`) to the dining room (`x1`), from the back wall (`y0`) to the front (`y1`) |
-| `rooms` | `office`, `cafe`, `dining`, `hall`, `bathroom`: rectangles of floor |
-| `doors` | The office's (to the hall), the bathroom's, the dining room's and the elevator's (on the back wall) |
+| `bounds` | `{ x0, x1, y0, y1 }`: the floor plane, from the office's wing on the left (`x0 < 0`) to the café (`x1`), from the back wall (`y0`) to the front (`y1`) |
+| `rooms` | `office` (its wing included), `archive` and `cafe`: rectangles of floor |
+| `doors` | The office's glass door (`entrance`, on the back wall) and the café's gaps in the planters |
 | `windows` | The back wall's glass: the city, the sky and the weather behind it |
-| `props` | The furniture: `{ id, kind, x, y, w, d, h, action?, … }` — the middle of its footprint on the floor, its footprint, its height and, if clicking it does something, its `action`. A desk per character (`owner`), the hot desks (`index`), the whiteboard (`face`: its writable part in the front view's pixels; `surface`: the same in the world, the plane `y` from height `z0` to `z1`), the clock, the alarm, the sign, the TV, the sofa (`seats`), the rack, the extinguisher, the meeting table and its rug, the living room's rug, the plants, the café's counter, fridge and espresso machine, the high table, the dining table (`seats`), the planters, the stalls, the sink, the water cooler and the elevator |
-| `spots` | Where people go: `board`, `coffee`, `table`, `sofa`, `elevator` |
+| `props` | The furniture: `{ id, kind, x, y, w, d, h, action?, … }` — the middle of its footprint on the floor, its footprint, its height and, if clicking it does something, its `action`. A desk per character (`owner`), the hot desks (`index`), the whiteboard (`face`: its writable part in the front view's pixels; `surface`: the same in the world, the plane `y` from height `z0` to `z1`), the clock, the alarm, the sign, the TV, the sofa (`seats`), the rack, the extinguisher, the meeting table and its rug, the living room's rug, the plants, the archive's room, bookcases, filing cabinets and reading table, the switch (`ports`), the café's counter, fridge and espresso machine, its long table (`seats`), the planters and the office's door |
+| `spots` | Where people go: `board`, `coffee`, `table`, `sofa`, `entrance` |
 
 **Coordinates:** the floor is `x` (left → right) by `y` (back → front), in world units; height (`z`) goes up from the floor. A 3D renderer maps them to its own space, for example `X = x`, `Y = z`, `Z = y` (as `blocks.js` does), dividing by `perMeter` to work in meters.
 
 ## Versions
 
 - **`SDK_VERSION`** (now `1`): the shape of a spec, the host and an instance. A renderer says which one it was written for (`sdk`); an optional method can be added without changing it.
-- **`SCENE_VERSION`** (now `1`): the scene's and the world's fields. A field is added without changing it; one that changes meaning bumps it (and `docs/rendering.md` and `index.d.ts` with it).
+- **`SCENE_VERSION`** (now `2`: the archive's room, the café and the door replaced the bathroom, the dining room and the elevator): the scene's and the world's fields. A field is added without changing it; one that changes meaning bumps it (and `docs/rendering.md` and `index.d.ts` with it).
 
 ## Themes
 
@@ -209,5 +212,4 @@ How the people look is a theme (`prefs.theme`, public/themes.js): the pixel art 
 
 ## What is left out
 
-- The two shared floors (the executive one and the archive, `public/floors.js`) still draw from their own model: they are not in the scene yet, and the game's canvas draws them whatever renderer draws the office.
 - The text and the HUD (the log, the dialogs, the context bar) are the page's, not a renderer's.

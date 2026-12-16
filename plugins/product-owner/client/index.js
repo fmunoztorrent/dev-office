@@ -1,0 +1,148 @@
+// The product-owner plugin, in the browser. A click on Martina (the plugin's own persona, the head of product) opens
+// your products, each with its PO (name, folder, the agent that works there, whether it has a session open), and a new
+// product added by its folder and its agent. A click on a product's PO (another persona of the plugin, at her own desk)
+// opens her product: what you write goes straight to its agent. Everything of the office it uses comes in ctx; the
+// installed agents come from /v1/launchers.
+
+const el = (tag, attrs = {}, ...kids) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k.startsWith('on')) n[k] = v; else if (k === 'text') n.textContent = v; else n.setAttribute(k, v === true ? '' : v);
+  }
+  n.append(...kids.flat().filter((x) => x !== null && x !== undefined && x !== false));
+  return n;
+};
+const AGENTS = { pi: 'Pi', 'claude-code': 'Claude Code', opencode: 'OpenCode', codex: 'Codex' };
+
+export default {
+  activate(ctx) {
+    ctx.css('po.css');
+    const U = (k, v) => ctx.t(`ui.${k}`, v);
+    // view: '' (Martina: every product) or a PO's slug (her product). launchers: the installed agents, asked once per
+    // open and never waited for (listing models is slow)
+    let dialog = null, office = null, view = '', launchers = null, adding = false;
+
+    function make() {
+      const d = el('dialog', { id: 'po-dlg', class: 'brief po-dlg', 'aria-labelledby': 'po-title' },
+        el('div', { class: 'work-card' },
+          el('header', { class: 'brief-head' }, el('span', { class: 'pin', 'aria-hidden': 'true' }), el('h2', { id: 'po-title' }), el('button', { type: 'button', class: 'brief-x', 'aria-label': ctx.tr('settings.close'), onclick: () => d.close() }, '✕')),
+          el('div', { class: 'brief-body', id: 'po-body' })));
+      d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
+      document.body.append(d);
+      return d;
+    }
+
+    const agentLine = (p, installed, l) => [
+      el('span', { class: 'po-agent', text: `${AGENTS[p.harness] || p.harness}${p.live ? ` · ${U('live')}` : ''}` }),
+      el('span', { class: 'po-path', title: p.path, text: p.path }),
+      !p.exists ? el('span', { class: 'po-warn', text: U('gone') }) : !installed.has(p.harness) && l.launchers ? el('span', { class: 'po-warn', text: U('notInstalled', { agent: AGENTS[p.harness] || p.harness }) }) : null,
+    ];
+
+    async function draw() {
+      const box = dialog.querySelector('#po-body');
+      const title = dialog.querySelector('#po-title');
+      const s = await ctx.api('');
+      const l = launchers || {};
+      // what you had typed survives a redraw (the installed agents arrive after the first one)
+      const kept = Object.fromEntries([...box.querySelectorAll('[data-keep]')].map((f) => [f.dataset.keep, f.value]));
+      const focused = box.contains(document.activeElement) ? document.activeElement.dataset?.keep || null : null;
+      if (!s.ok) { box.replaceChildren(el('p', { class: 'hint', text: s.error || '?' })); return; }
+      const installed = new Set((l.launchers || []).filter((x) => x.available).map((x) => x.id));
+      const list = s.products || [];
+      const mine = view && list.find((p) => p.po.slug === view);
+      if (view && !mine) view = '';
+      const parts = mine ? product(mine, kept, installed, l) : products(list, s, kept, installed, l);
+      title.textContent = mine ? `🧭 ${U('poTitle', { name: mine.po.name, product: mine.name })}` : `🧭 ${U('title', { name: ctx.persona()?.look?.name || '' })}`;
+      box.replaceChildren(...parts.filter(Boolean));
+      const back = focused && box.querySelector(`[data-keep="${focused}"]`);
+      if (back) back.focus(); else if (mine && !focused) box.querySelector('[data-keep="text"]')?.focus();
+    }
+
+    /** A PO's view: her product, and what you ask her (straight to its agent). */
+    function product(p, kept, installed, l) {
+      const note = el('p', { class: 'hint', role: 'status' });
+      const tell = (text, bad = false) => { note.textContent = text; note.className = bad ? 'b-problem' : 'hint'; };
+      const text = el('textarea', { rows: '6', placeholder: U('placeholder'), 'aria-label': U('placeholder'), 'data-keep': 'text' });
+      text.value = kept.text || '';
+      const fresh = el('input', { type: 'checkbox' });
+      const go = el('button', { type: 'submit', class: 'btn', text: U('send') });
+      const ask = el('form', { class: 'po-ask', onsubmit: async (e) => {
+        e.preventDefault();
+        if (!text.value.trim()) { tell(U('empty'), true); return; }
+        go.disabled = true;
+        const out = await ctx.api(`/products/${encodeURIComponent(p.id)}/prompt`, { text: text.value, fresh: fresh.checked });
+        go.disabled = false;
+        if (!out.ok) { tell(out.error || '?', true); return; }
+        text.value = '';
+        tell(`✔ ${U('sent', { name: out.product })}`);
+      } },
+      el('label', { class: 'note' }, text),
+      el('div', { class: 's-row' }, el('label', { class: 's-check' }, fresh, ' ', U('fresh')), go));
+      text.onkeydown = (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) ask.requestSubmit(); };
+      return [
+        el('div', { class: 'po-card' }, el('b', { text: p.name }), ...agentLine(p, installed, l)),
+        el('p', { class: 'hint', text: U('poHint', { name: p.po.name, product: p.name }) }),
+        ask, note,
+        el('button', { type: 'button', class: 'btn ghost po-back', onclick: () => { view = ''; draw(); } }, `← ${U('all')}`),
+      ];
+    }
+
+    /** Martina's view: every product with its PO, and a new one. */
+    function products(list, s, kept, installed, l) {
+      const rows = list.map((p) => el('li', { class: 'po-item' },
+        el('button', { type: 'button', class: 'po-pick', title: U('open', { name: p.po.name }), onclick: () => { view = p.po.slug; draw(); } },
+          // its name and agent, its PO, its folder
+          ...((([agent, ...rest]) => [el('b', { text: p.name }), agent, el('span', { class: 'po-who', text: `PO · ${p.po.name}` }), ...rest])(agentLine(p, installed, l)))),
+        el('button', { type: 'button', class: 'btn ghost po-x', title: U('remove'), 'aria-label': U('remove'), onclick: async () => { if (!confirm(U('removeAsk', { name: p.name, po: p.po.name }))) return; await ctx.api(`/products/${encodeURIComponent(p.id)}`, undefined, 'DELETE'); draw(); } }, '✕')));
+
+      // a new product: its name, its folder, its agent (Pi by default) and, if you like, its PO's name
+      const field = (key, attrs) => { const f = el('input', { type: 'text', 'data-keep': key, ...attrs }); f.value = kept[key] || ''; return f; };
+      const pname = field('name', { placeholder: U('namePh'), maxlength: '60' });
+      const folder = field('folder', { placeholder: '/Users/…/my-product', spellcheck: 'false' });
+      const po = field('po', { placeholder: U('poPh'), maxlength: '40' });
+      const agent = el('select', { 'data-keep': 'agent' }, ...(s.harnesses || []).map((h) => el('option', { value: h, text: `${AGENTS[h] || h}${l.launchers && !installed.has(h) ? ` (${U('missing')})` : ''}` })));
+      agent.value = kept.agent || 'pi';
+      const addNote = el('p', { class: 'hint', role: 'status' });
+      const add = el('form', { class: 'po-add', onsubmit: async (e) => {
+        e.preventDefault();
+        const out = await ctx.api('/products', { name: pname.value, path: folder.value, harness: agent.value, po: po.value, office: office || undefined });
+        if (!out.ok) { addNote.textContent = out.error || '?'; addNote.className = 'b-problem'; return; }
+        pname.value = folder.value = po.value = '';
+        addNote.textContent = '';
+        adding = false;
+        draw();
+      } },
+      el('label', { class: 'b-field' }, el('span', { text: U('name') }), pname),
+      el('label', { class: 'b-field' }, el('span', { text: U('folder') }), folder),
+      el('label', { class: 'b-field' }, el('span', { text: U('agent') }), agent),
+      el('label', { class: 'b-field' }, el('span', { text: U('po') }), po),
+      el('div', { class: 's-row' }, el('button', { type: 'submit', class: 'btn ghost', text: `＋ ${U('add')}` })), addNote);
+
+      return [
+        el('p', { class: 'hint', text: U('hint') }),
+        list.length ? el('ul', { class: 'po-list' }, rows) : el('p', { class: 'hint', text: U('none') }),
+        // a new product's form stays open across a redraw (the installed agents arrive after the first one)
+        el('details', { class: 'po-new', open: adding || !list.length || Object.values(kept).some(Boolean), ontoggle: (e) => { adding = e.target.open; } }, el('summary', { text: U('new') }), add),
+      ];
+    }
+
+    return {
+      /** A click on Martina: every product; on a product's PO: her product. */
+      open(opts = {}) {
+        office = opts.office || null;
+        view = opts.persona || '';
+        adding = false;
+        dialog ||= make();
+        if (!dialog.open) dialog.showModal();
+        launchers = null;
+        fetch('/v1/launchers').then((r) => r.json()).then((out) => { launchers = out; if (dialog?.open) draw(); }).catch(() => {});
+        draw();
+      },
+      onState() { if (dialog?.open) draw(); },
+      // the PO who passed it on says so, at her desk
+      onEvent(ev = {}) { return ev.kind === 'sent' ? { say: ctx.t('said', { name: ev.product || '' }), ms: 4000, working: 6000, persona: ev.persona || '' } : null; },
+      deactivate() { dialog?.remove(); dialog = null; },
+    };
+  },
+};

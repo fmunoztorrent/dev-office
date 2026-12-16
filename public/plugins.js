@@ -163,6 +163,30 @@ export function createPlugins({ getOffices = () => [], hhmm = (ts) => new Date(t
           msg,
           works),
         el('footer', { className: 'brief-foot' }, send)));
+    // nobody does her work yet: pick one of the agent CLIs installed here (a folder of her own), right here
+    const idle = slug ? !who.worker : !(p.workers || []).length;
+    if (idle) {
+      const pick = el('select', {}, el('option', { value: '', textContent: B('loadingAgents') }));
+      pick.setAttribute('aria-label', B('pickAgent'));
+      const use = el('button', { type: 'button', className: 'btn ghost', textContent: B('useAgent'), disabled: true });
+      const box = el('div', { className: 'pb-agent' }, el('p', { className: 'b-problem', textContent: B('noAgent', { name }) }), el('div', { className: 's-row' }, pick, use));
+      fetch('/v1/launchers').then((r) => r.json()).then((out) => {
+        const ok = (out.launchers || []).filter((l) => l.available);
+        pick.replaceChildren(...(ok.length ? ok.map((l) => el('option', { value: l.id, textContent: l.name || l.id })) : [el('option', { value: '', textContent: B('noAgents') })]));
+        use.disabled = !ok.length;
+      }).catch(() => {});
+      use.onclick = async () => {
+        use.disabled = true;
+        const url = slug ? `/v1/plugins/${p.id}/personas/${slug}` : `/v1/plugins/${p.id}`;
+        const r = await fetch(url, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agent: `cli:${pick.value}` }) }).then((x) => x.json()).catch((err) => ({ ok: false, error: netError(err) }));
+        use.disabled = false;
+        if (!r.ok) { msg.textContent = r.error || '?'; return; }
+        if (slug) who.worker = r.persona?.agent || 'set'; else p.workers = r.plugin?.workers || ['set'];
+        box.remove();
+        onError(B('agentSet', { name, agent: pick.selectedOptions[0]?.textContent || pick.value }), true);
+      };
+      dlg.querySelector('.brief-body').prepend(box);
+    }
     close.onclick = () => dlg.close();
     dlg.addEventListener('close', () => { dlg.remove(); shown = null; });
     dlg.querySelector('form').onsubmit = async (e) => {

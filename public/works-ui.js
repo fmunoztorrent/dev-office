@@ -1,6 +1,7 @@
 // What a plugin's persona did, in the browser (server/works.js is the office's side): each work with what its agent
 // delivered (its text, its images and files), what came out of it (the works made from it) and who can go on from
-// it ("Next:": the actions of the plugins that are on that take its kind). Handing it over sends one brief to the
+// it ("Next:": the actions of the plugins that are on that take its kind). The persona dialog shows them as a gallery
+// (an image's thumbnail, or a post's or an article's card) and a click opens one with all of that. Handing it over sends one brief to the
 // next persona's agent with this work attached (POST /v1/works). The persona dialog (public/plugins.js) draws a
 // plugin's works here; a plugin's own dialog uses `nextSteps` for what it keeps elsewhere (the YouTube researcher's
 // articles, in the archive) and may add its own part to each of its works (`extra(box, work)`: the community
@@ -113,28 +114,65 @@ export function workCard(w, { office = null, extra = null, hhmm = (ts) => new Da
     text, toggle, files(w), kids, own, next);
 }
 
+/** A work's first image: its own, or one of what came out of it (a post's picture). */
+export function coverOf(w) {
+  const all = [...(w.files || []), ...(w.children || []).flatMap((c) => c.files || [])];
+  return all.find((f) => f.image) || null;
+}
+/** A work's text in one plain line (no Markdown marks), for its card in the gallery. */
+export function excerptOf(text = '', max = 140) {
+  const plain = String(text).replace(/```[\s\S]*?```/g, ' ').replace(/!\[[^\]]*\]\([^)]*\)/g, ' ').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/^#+\s*/gm, '').replace(/[*_`>#|-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return plain.length > max ? `${plain.slice(0, max - 1).trimEnd()}…` : plain;
+}
+
+/** One work in the gallery: its image (or its card: icon, excerpt), its title and how it is going. */
+function tile(w, onOpen) {
+  const cover = coverOf(w);
+  const status = t(`works.status.${w.status}`);
+  return el('li', {}, el('button', { type: 'button', class: `pw-tile ${w.status}${cover ? ' img' : ''}`, title: `${w.title} · ${status}`, onclick: () => onOpen(w.id) },
+    cover ? el('img', { src: cover.url, alt: w.title, loading: 'lazy' })
+      : el('span', { class: 'pw-tile-card' }, el('span', { class: 'pw-tile-icon', text: w.icon || '📄' }), el('span', { class: 'pw-tile-text', text: excerptOf(w.text) || kindName(w.kind) })),
+    el('span', { class: 'pw-tile-title', text: w.title }),
+    el('span', { class: `pw-dot ${w.status}`, 'aria-label': status })));
+}
+
 /**
- * A plugin's works, newest first (GET /v1/works?plugin=). `extra(w)` gives the part a work's plugin adds to it (or
- * null). Returns { refresh } so the dialog redraws them when one changes.
+ * A plugin's works, newest first (GET /v1/works?plugin=), as a gallery; a click on one opens it whole (workCard),
+ * with a way back. `extra(w)` gives the part a work's plugin adds to it (or null). Returns { refresh } so the dialog
+ * redraws them when one changes.
  */
-export function worksList(box, { plugin, persona, office = null, extra = () => null, hhmm, onSent = () => {}, limit = 8 } = {}) {
-  const list = el('ul', { class: 'pw-list' });
-  box.replaceChildren(el('h3', { class: 'pw-h', text: W('title') }), list);
-  let later = null;
+export function worksList(box, { plugin, persona, office = null, extra = () => null, hhmm, onSent = () => {}, limit = 30 } = {}) {
+  const grid = el('ul', { class: 'pw-grid' });
+  const detail = el('div', { class: 'pw-detail' });
+  box.replaceChildren(el('h3', { class: 'pw-h', text: W('title') }), grid, detail);
+  let later = null, works = [], opened = null;
   // while you write or tick something in it, a change waits (a redraw would take what you were doing)
   const busy = () => { const a = document.activeElement; return box.contains(a) && /^(TEXTAREA|SELECT|INPUT)$/.test(a?.tagName || ''); };
+  const openOne = (id) => { opened = id; draw(); };
+  function draw() {
+    const w = opened && works.find((x) => x.id === opened);
+    if (opened && !w) opened = null;
+    grid.hidden = !!w;
+    detail.hidden = !w;
+    if (w) {
+      detail.replaceChildren(
+        el('button', { type: 'button', class: 'link pw-back', text: `← ${W('gallery')}`, onclick: () => openOne(null) }),
+        el('ul', { class: 'pw-list' }, workCard(w, { office, extra: extra(w), hhmm, onChange: refresh, onSent: (r, step) => { onSent(r, step); refresh(); } })));
+      return;
+    }
+    grid.replaceChildren(...(works.length ? works.map((x) => tile(x, openOne)) : [el('li', { class: 'hint pw-none', text: W('none') })]));
+  }
   async function refresh() {
     clearTimeout(later);
     if (busy()) { later = setTimeout(refresh, 3000); return; }
     // one persona's (its own: ''), or all of the plugin's
     const out = await call('GET', `/v1/works?plugin=${encodeURIComponent(plugin)}${persona === undefined ? '' : `&persona=${encodeURIComponent(persona)}`}&limit=${limit}`);
     if (!box.isConnected) return;
-    if (!out.ok) { list.replaceChildren(el('li', { class: 'hint bad', text: out.error || '?' })); return; }
+    if (!out.ok) { grid.hidden = false; detail.hidden = true; grid.replaceChildren(el('li', { class: 'hint bad', text: out.error || '?' })); return; }
     // reading your channels or her tool's balance is the plugin's business, not something she made
-    const shown = out.works.filter((w) => !HOUSEKEEPING.has(w.kind));
-    list.replaceChildren(...(shown.length
-      ? shown.map((w) => workCard(w, { office, extra: extra(w), hhmm, onChange: refresh, onSent: (r, step) => { onSent(r, step); refresh(); } }))
-      : [el('li', { class: 'hint', text: W('none') })]));
+    works = out.works.filter((w) => !HOUSEKEEPING.has(w.kind));
+    draw();
   }
   refresh();
   return { refresh };

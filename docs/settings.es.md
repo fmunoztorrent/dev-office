@@ -4,7 +4,7 @@
 
 Todo lo que configuras en la oficina vive en un solo lugar: el **área de ajustes**. Se abre con **⚙** (arriba a la derecha del juego) o con `c`; `Esc` te devuelve a la oficina. Es una página propia, no un diálogo sobre el juego, y tiene dirección: `http://127.0.0.1:4317/#settings/<sección>` abre una sección directo (la página propia de un plugin: `#settings/plugins/<id>`). **←** vuelve una página, igual que el botón atrás del navegador: a la sección de donde venías (dice cuál), y desde la primera, a la oficina.
 
-**Los ajustes sólo configuran.** El trabajo se pide en la oficina: la pizarra (**Nuevo encargo**: sólo lo que necesitas; el manager decide adónde va), las acciones rápidas de una persona, la dirección. Ninguna sección manda un encargo.
+**Los ajustes sólo configuran.** El trabajo se pide en la oficina: la pizarra (**Nuevo encargo**: sólo lo que necesitas; el manager decide adónde va), las acciones rápidas de una persona, la sala de mapas (`m`). Ninguna sección manda un encargo.
 
 Son diez secciones; una sección puede tener varias partes, cada una bajo su título (General tiene las del juego; Modelos, todos los modelos).
 
@@ -45,7 +45,7 @@ Las direcciones de antes siguen funcionando y te llevan a donde está ahora su p
 | `lang` · `theme` | `en`\|`es` · `pixel`\|`anime` |
 | `timezone` · `city` | una zona IANA o `system` · una ciudad del país de esa zona, o `zone` (la ciudad de la zona) |
 | `weather` · `log.life` | `on`\|`off`: el clima real · la vida de la oficina en la bitácora de la terminal |
-| `view.office` · `view.mode` · `view.floor` | el departamento que miras · `flat`\|`iso` · `office`\|`exec`\|`archive` |
+| `view.office` · `view.mode` | el departamento que miras · `flat`\|`iso` |
 | `standards` · `capacity` | los estándares de la empresa (`-` los vacía) · encargos que toma a la vez un departamento de una directiva (1–20) |
 | `autonomy.clarify` · `autonomy.autonomous` | `on`\|`off`: el manager revisa cada encargo primero · los agentes trabajan hasta el final sin detenerse a preguntar |
 | `compact.auto` · `compact.at` | `on`\|`off` · el tope: tokens (`400k`) o una parte de la ventana (`80%`) |
@@ -96,7 +96,7 @@ Todo se guarda en una base **SQLite** (también desde la CLI: `dev-team-office c
 - `activity`: la bitácora de actividad, una fila por día y por cosa (lo que usaste, quién trabajó con qué, los turnos y cómo terminaron, las llamadas al modelo), para `dev-team-office activity`;
 - `prompts`: el historial de lo que les mandaste y cómo terminó;
 - `asks`: las preguntas al paso (btw) y sus respuestas;
-- `directives`: las órdenes del piso de la dirección y cómo fue cada parte;
+- `directives`: las órdenes de la sala de mapas y cómo fue cada parte;
 - `knowledge` (con `knowledge_chunks`, `knowledge_fts` y `knowledge_gaps`): el archivo, sus fragmentos para la búsqueda y las búsquedas que no encontraron nada;
 - `mine`: tus skills privadas y tus herramientas;
 - `systems`: los productos de antes (hoy son departamentos y relaciones; queda vacía);

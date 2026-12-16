@@ -4,7 +4,7 @@
 
 Everything you set up in the office lives in one place: the **settings area**. Open it with **⚙** (top right of the game) or `c`; `Esc` returns to the office. It is a page of its own, not a dialog over the game, and it has an address: `http://127.0.0.1:4317/#settings/<section>` opens a section directly (a plugin's own page: `#settings/plugins/<id>`). **←** goes back one page, like the browser's back button: to the section you came from (it says which), and from the first one to the office.
 
-**The settings only configure.** Work is asked for in the office: the board (**New brief**: only what you need; the manager decides where it goes), a persona's quick actions, the executive floor. No section sends a brief.
+**The settings only configure.** Work is asked for in the office: the board (**New brief**: only what you need; the manager decides where it goes), a persona's quick actions, the map room (`m`). No section sends a brief.
 
 They are ten sections; a section can hold several parts, each under its heading (General holds the game's; Models, every model).
 
@@ -45,7 +45,7 @@ The addresses of before still work and take you to where their part is now (`#se
 | `lang` · `theme` | `en`\|`es` · `pixel`\|`anime` |
 | `timezone` · `city` | an IANA zone or `system` · a city of that zone's country, or `zone` (the zone's city) |
 | `weather` · `log.life` | `on`\|`off`: the real weather · office life in the terminal log |
-| `view.office` · `view.mode` · `view.floor` | the department you watch · `flat`\|`iso` · `office`\|`exec`\|`archive` |
+| `view.office` · `view.mode` | the department you watch · `flat`\|`iso` |
 | `standards` · `capacity` | the company's standards (`-` empties them) · briefs a department takes at once from a directive (1–20) |
 | `autonomy.clarify` · `autonomy.autonomous` | `on`\|`off`: the manager reviews each brief first · the agents work to the end without stopping to ask |
 | `compact.auto` · `compact.at` | `on`\|`off` · the limit: tokens (`400k`) or a share of the window (`80%`) |
@@ -96,7 +96,7 @@ Everything is saved in an **SQLite** database (also from the CLI: `dev-team-offi
 - `activity`: the activity log, one row a day per thing (what you used, who worked with what, the turns and how they ended, the model calls), for `dev-team-office activity`;
 - `prompts`: the history of what you sent them and how it ended;
 - `asks`: the side questions (btw) and their answers;
-- `directives`: the executive floor's orders and how each part went;
+- `directives`: the map room's orders and how each part went;
 - `knowledge` (with `knowledge_chunks`, `knowledge_fts` and `knowledge_gaps`): the archive, its passages for the search, and the searches that found nothing;
 - `mine`: your private skills and your own tools;
 - `systems`: the products of before (their departments and relations now; it stays empty);

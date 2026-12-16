@@ -96,8 +96,8 @@ export function setup(ctx) {
     } else if (parsed?.kind === 'video' && !videos.length) videos = [parsed.id];
     if (!videos.length) return { ok: false, error: T('youtube.err.nothing') };
     if (videos.length > MAX_IMPORT) return { ok: false, error: T('youtube.err.tooMany', { n: MAX_IMPORT }) };
-    const office = b.office ? ctx.store.findOffice(b.office)?.id || null : null;
-    const out = await importVideos(youtube, ctx.archive, { videos, playlist, office, project: b.project || null, tags: b.tags || [], refresh: !!b.refresh, from: b.from || ctx.tr('events.you'), lang: b.lang });
+    const office = b.office ? ctx.office(b.office)?.id || null : null;
+    const out = await importVideos(youtube, ctx.knowledge, { videos, playlist, office, project: b.project || null, tags: b.tags || [], refresh: !!b.refresh, from: b.from || ctx.tr('events.you'), lang: b.lang });
     const n = out.saved.filter((x) => x.action !== 'there').length;
     if (n) {
       const title = playlist?.title || out.saved[0]?.title || '';

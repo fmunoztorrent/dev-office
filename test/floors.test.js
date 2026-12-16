@@ -184,9 +184,9 @@ test('una directiva va a cada proyecto elegido, sigue sus tareas y deja su acta 
   assert.equal(d.status, 'running');
   // each brief says it is a directive, who else works on it, and the text
   const brief = sent.find((m) => m.target === web.id);
-  assert.match(brief.text, /^🏛 Directiva de la dirección: «Que todas las APIs expongan \/health»\. También la trabajan: api, cli\./);
+  assert.match(brief.text, /^🏛 Directiva de la empresa: «Que todas las APIs expongan \/health»\. También la trabajan: api, cli\./);
   assert.match(brief.text, /\n\nQue todas las APIs expongan \/health$/);
-  assert.equal(brief.from, 'Dirección');
+  assert.equal(brief.from, 'La empresa');
   assert.equal(brief.title, '🏛 Que todas las APIs expongan /health', 'en la pizarra, sólo la orden');
 
   // the tasks end: the directive follows them
@@ -265,9 +265,11 @@ test('API: directivas a varias oficinas, el archivo y lo que cuentan los pisos',
     // the state viewers get carries both floors
     const st = server.fullState();
     assert.ok(Array.isArray(st.directives) && Array.isArray(st.overview) && st.archive.counts);
-    // the floor being watched is saved
-    assert.equal(server.setPrefs({ view: { floor: 'archive' } }).prefs.view.floor, 'archive');
-    assert.match(server.setPrefs({ view: { floor: 'sótano' } }).error, /view.floor/);
+    // there are no floors to watch any more (the executive floor is the map room): an old setting is ignored
+    const kept = server.setPrefs({ view: { floor: 'exec', mode: 'iso' } });
+    assert.equal(kept.ok, true);
+    assert.equal(kept.prefs.view.mode, 'iso');
+    assert.equal('floor' in kept.prefs.view, false);
   } finally {
     delete process.env.FAKE_CLAUDE_LOG;
     await server.close();
@@ -327,38 +329,24 @@ test('el monitor de la terminal cuenta las directivas en curso y lo que guarda e
 test('la sesión que recibe su parte de una directiva se titula con la orden, sin el encabezado', async () => {
   const { Office } = await import('../server/office.js');
   const office = new Office();
-  office.ingest('pi', { session: 's1', cwd: tmp(), kind: 'task', text: '🏛 Directiva de la dirección: «Agregar /health». También la trabajan: web. Haz la parte de este proyecto.\n\nAgregar /health a la API' });
+  office.ingest('pi', { session: 's1', cwd: tmp(), kind: 'task', text: '🏛 Directiva de la empresa: «Agregar /health». También la trabajan: web. Haz la parte de este proyecto.\n\nAgregar /health a la API' });
   assert.equal(office.sessions.get('s1').title, '🏛 Agregar /health a la API');
 });
 
-test('en la vista cenital los pisos compartidos tienen el pasillo de la oficina: un clic en su ascensor abre el panel de pisos', async () => {
-  const { createFloors, floorHit } = await import('../public/floors.js');
-  const { isoCamera, BACK } = await import('../public/iso.js');
-  const { ELEVATOR } = await import('../public/sim.js');
-  const cam = isoCamera();
-  const floors = createFloors({ clock: () => 0 });
-  for (const kind of ['exec', 'archive']) {
-    const [x, y] = cam.proj(ELEVATOR.x + ELEVATOR.w / 2, BACK, 60); // the middle of its doors, on the back wall
-    assert.deepEqual(floorHit(floors[kind], x, y, { iso: true, cam }), { what: 'lift' }, kind);
-    assert.equal(floorHit(floors[kind], ELEVATOR.x + ELEVATOR.w / 2, 60, { iso: false }), null, 'en la vista frontal no hay pasillo');
+test('la dirección ya no es un piso: es la sala de mapas, una sala de la oficina con sus pestañas', async () => {
+  const { MAP_TABS } = await import('../public/maproom.js');
+  const { WORLD, actionOf } = await import('../public/scene.js').then(async (m) => ({ ...m, ...(await import('../public/sdk/index.js')) }));
+  assert.deepEqual(MAP_TABS, ['orders', 'directives', 'archive', 'map', 'daily']);
+  // a click on the room (its shelves, its cabinets, its reading table) opens it
+  for (const id of ['archive', 'shelf:0', 'cabinet:0', 'reading-table']) {
+    const prop = WORLD.props.find((x) => x.id === id);
+    assert.equal(actionOf({ prop: prop.id })?.type, 'archive', id);
   }
-});
-
-test('en el archivo, las estanterías de la sala también abren el archivo, en las dos vistas (no sólo el estante del fondo)', async () => {
-  const { createFloors, floorHit, ARCHIVE } = await import('../public/floors.js');
-  const { isoCamera } = await import('../public/iso.js');
-  const cam = isoCamera();
-  const floors = createFloors({ clock: () => 0 });
-  for (const p of Object.values(floors.archive.people)) p.hidden = true; // nobody in front
-  for (const r of ARCHIVE.rows) {
-    const cx = (r.x0 + r.x1) / 2;
-    assert.deepEqual(floorHit(floors.archive, cx, r.y - 30, { iso: false }), { what: 'knowledge' }, `vista frontal, fila ${r.y}`);
-    assert.deepEqual(floorHit(floors.archive, ...cam.proj(cx, r.y, 37), { iso: true, cam }), { what: 'knowledge' }, `cenital, su frente (fila ${r.y})`);
-    assert.deepEqual(floorHit(floors.archive, ...cam.proj(cx, r.y - 20, 74), { iso: true, cam }), { what: 'knowledge' }, `cenital, su techo (fila ${r.y})`);
-  }
-  // in between the rows (the aisle) is nothing, and the executive floor has no shelves
-  assert.equal(floorHit(floors.archive, 180, 300, { iso: false }), null);
-  assert.equal(floorHit(floors.exec, 180, ARCHIVE.rows[0].y - 30, { iso: false }), null);
+  // nothing is left of the floor: its module, its people and its elevator
+  await assert.rejects(import('../public/floors.js'));
+  const sim = await import('../public/sim.js');
+  assert.equal(sim.ELEVATOR, undefined);
+  assert.equal(sim.BATHROOM, undefined);
 });
 
 test('la salud de cada departamento en dirección: errores de la última hora, el contexto que le queda y cuánto te espera', async () => {
@@ -473,7 +461,7 @@ test('la orden del CEO: sólo palabras; la planificación ve qué áreas toca y 
     assert.ok(out.ok, out.error);
     assert.deepEqual(out.directive.parts.map((p) => p.target), [cobros.id], 'nadie elegido a mano: va a lo que toca');
     assert.deepEqual(sent.map((m) => m.target), [cobros.id]);
-    assert.match(sent[0].text, /^🏛 Directiva de la dirección: «Que cobros reintente los pagos fallidos»/);
+    assert.match(sent[0].text, /^🏛 Directiva de la empresa: «Que cobros reintente los pagos fallidos»/);
     assert.deepEqual(asked, ['Que cobros reintente los pagos fallidos']);
     assert.deepEqual(plan, [['read', null], ['think', false]]);
     assert.deepEqual(created, ['Que cobros reintente los pagos fallidos']);
@@ -502,48 +490,8 @@ test('API: POST /v1/orders reparte la orden sola (422 si no encuentra a qué ár
   } finally { await s.close(); }
 });
 
-test('la dirección: el tablero muestra las directivas (los estándares), la planificadora no se puede apretar y tú das la orden', async () => {
-  const { createFloors, floorHit, EXEC } = await import('../public/floors.js');
+test('las directivas de la sala de mapas: los estándares de la empresa, uno por línea, sin sus marcas', async () => {
   const { directivesOf } = await import('../public/floors-ui.js');
   assert.deepEqual(directivesOf('- No fragmentes por rol\n\n* Usa skills\n3) Preserva el contexto\nSin marca'), ['No fragmentes por rol', 'Usa skills', 'Preserva el contexto', 'Sin marca']);
   assert.deepEqual(directivesOf(''), []);
-  let now = 0;
-  const floors = createFloors({ clock: () => now });
-  const exec = floors.exec;
-  const run = (ms) => { for (const end = now + ms; now < end; now += 50) exec.step(0.05, now); };
-  floors.setData({ standards: ['Una', 'Dos'] });
-  assert.deepEqual(exec.data.standards, ['Una', 'Dos']);
-  assert.deepEqual(floorHit(exec, EXEC.board.x + 20, EXEC.board.y + 40), { what: 'directives' });
-  // the planner: not playable (a click goes through her, and she never introduces herself)
-  const pl = exec.people.planner;
-  assert.equal(pl.cfg.npc, true);
-  assert.equal(pl.seated, false, 'trabaja de pie, junto a la pantalla de la empresa');
-  assert.notDeepEqual(floorHit(exec, pl.x, pl.y - 33), { person: 'planner' });
-  assert.equal(exec.intro('planner'), null);
-  // you, the CEO: a click on you is the order
-  const ceo = exec.people.ceo;
-  assert.deepEqual(floorHit(exec, ceo.x, ceo.y + 14 - 33), { what: 'order' });
-  // the boardroom table and its rug: a new order too; the company's screen only shows
-  assert.deepEqual(floorHit(exec, 500, 340), { what: 'order' }, 'la mesa');
-  assert.deepEqual(floorHit(exec, EXEC.rug.x + 12, EXEC.rug.y + EXEC.rug.h - 12), { what: 'order' }, 'la alfombra');
-  assert.equal(floorHit(exec, EXEC.screen.x + 40, EXEC.screen.y + 50), null, 'la pantalla de la empresa sólo muestra');
-  exec.offer();
-  assert.equal(ceo.bubble?.text, 'Nueva tarea');
-  // the others still say who they are
-  const cto = exec.people.cto;
-  assert.deepEqual(floorHit(exec, cto.x, cto.y + 14 - 33), { person: 'cto' });
-  // the order's planning: she reads it at the screen, and says where it goes (or that it goes nowhere)
-  floors.handle({ floor: 'exec', kind: 'plan', stage: 'read', text: 'Pinten la oficina' });
-  floors.handle({ floor: 'exec', kind: 'plan', stage: 'none', text: 'Pinten la oficina' });
-  assert.ok(pl.queue.length, 'camina a la pantalla');
-  await sleep(1000); // her reading line was due now: what she found takes its place
-  run(4000);
-  assert.match(pl.bubble?.text || '', /No encontré a qué área va «Pinten la oficina»/);
-  run(20000);
-  assert.equal(pl.seated, false);
-  assert.deepEqual([pl.x, pl.y], [pl.cfg.seat.x, pl.cfg.seat.y], 'y vuelve a su lugar');
-  floors.handle({ floor: 'exec', kind: 'directive', text: 'X', offices: ['Pagos'], total: 1 });
-  await sleep(1600);
-  run(100);
-  assert.match(pl.bubble?.text || '', /Pagos/);
 });

@@ -324,3 +324,48 @@ const j = await r.json(); console.log(JSON.stringify({ type: 'result', result: j
     assert.equal((await call('GET', `/v1/works/${id}`)).status, 404);
   } finally { await s.close(); }
 });
+
+test('cambiar de herramienta: lo que la oficina escribió para la anterior se va de la carpeta; lo tuyo se queda', async () => {
+  const c = company();
+  const host = await hostOf(c);
+  const api = (method, p, body) => host.route('social-media', { method, path: p, query: new URLSearchParams(), body: async () => body || {} });
+  try {
+    assert.ok(c.store.createAgent({ path: c.dept, harness: 'claude-code', office: 'main', bin: path.join(c.dept, 'no-claude') }).ok);
+    // yours, before the office: an MCP server and a permission
+    fs.writeFileSync(path.join(c.dept, '.mcp.json'), JSON.stringify({ mcpServers: { mine: { type: 'http', url: 'https://example.test/mcp' } } }));
+    fs.mkdirSync(path.join(c.dept, '.claude'), { recursive: true });
+    fs.writeFileSync(path.join(c.dept, '.claude/settings.json'), JSON.stringify({ permissions: { allow: ['Bash(ls:*)'] } }));
+    assert.equal((await api('PUT', '', { tool: 'buffer' })).json.ok, true);
+    const mcp = () => JSON.parse(fs.readFileSync(path.join(c.dept, '.mcp.json'), 'utf8')).mcpServers;
+    const allow = () => JSON.parse(fs.readFileSync(path.join(c.dept, '.claude/settings.json'), 'utf8')).permissions.allow;
+    assert.deepEqual(Object.keys(mcp()).sort(), ['buffer', 'mine']);
+    assert.ok(allow().includes('mcp__buffer') && allow().includes('Bash(ls:*)'));
+    // Buffer from your Claude account: nothing to install, so the office's buffer server and its permission go
+    assert.equal((await api('PUT', '', { tool: 'buffer-claude' })).json.ok, true);
+    assert.deepEqual(Object.keys(mcp()), ['mine'], 'el suyo se va, el tuyo no');
+    assert.ok(!allow().includes('mcp__buffer') && allow().includes('Bash(ls:*)') && allow().includes('mcp__claude_ai_Buffer'));
+    // a server you changed by hand is yours now: it stays
+    assert.equal((await api('PUT', '', { tool: 'buffer' })).json.ok, true);
+    const changed = { ...mcp(), buffer: { ...mcp().buffer, headers: { 'X-Mine': '1' } } };
+    fs.writeFileSync(path.join(c.dept, '.mcp.json'), JSON.stringify({ mcpServers: changed }));
+    assert.equal((await api('PUT', '', { tool: 'off' })).json.ok, true);
+    assert.deepEqual(Object.keys(mcp()).sort(), ['buffer', 'mine']);
+  } finally { await host.stop(); c.store.close(); }
+});
+
+test('lo que Claude Code dice de sí mismo (que ignora los permisos de una carpeta sin confiar) no es la respuesta', async () => {
+  const { CLI_NOISE } = await import('../server/tasks.js');
+  assert.ok(CLI_NOISE.test('Ignoring 11 permissions.allow entries from .claude/settings.json: this workspace has not been trusted.'));
+  assert.ok(!CLI_NOISE.test('Te pedí que respondiera solo "OK".'));
+});
+
+test('la galería de lo que hizo: la imagen de cada trabajo (la suya o la de lo que salió de él) y su texto en una línea', async () => {
+  const { coverOf, excerptOf } = await import('../public/works-ui.js');
+  const img = { name: 'a.png', url: '/v1/works/w1/files/a.png', image: true };
+  assert.equal(coverOf({ files: [{ name: 'notas.txt' }, img] }), img);
+  assert.equal(coverOf({ files: [], children: [{ files: [img] }] }), img, 'el post: la imagen que le hizo la diseñadora');
+  assert.equal(coverOf({ text: 'sin archivos' }), null);
+  assert.equal(excerptOf('# Lanzamiento\n\n**Nuevo** perfume: [mira](https://x.y) `ya`'), 'Lanzamiento Nuevo perfume: mira ya');
+  assert.equal(excerptOf('x'.repeat(300), 20).length, 20);
+  assert.equal(excerptOf(''), '');
+});

@@ -3,9 +3,10 @@ import { applyAppearance, DREAMS, teamNames, setExperts, expertPerson, setTheme 
 import { AGENT_NAME, TASK_STATUS } from './targets.js';
 import { createSettings } from './settings-ui.js';
 import { createServices } from './services-ui.js';
+import { createSources } from './sources-ui.js';
 import { createBoardView } from './board-ui.js';
 import { createPrompts } from './prompts-ui.js';
-import { createDirectivesUi, createOrderUi, createArchiveUi, directivesOf } from './floors-ui.js';
+import { createDirectivesUi, createOrderUi, createArchiveUi } from './floors-ui.js';
 import { createPlugins } from './plugins.js';
 import { createLoops } from './loops-ui.js';
 import { createCuration } from './curation-ui.js';
@@ -15,6 +16,8 @@ import { skillButton } from './skill-ui.js';
 import { createPulse } from './pulse-ui.js';
 import { createE2E } from './e2e-ui.js';
 import { createTour } from './tour.js';
+import { createMapRoom } from './maproom.js';
+import { fillWho, installedOf } from './who.js';
 import { createActivity } from './activity.js';
 import './renderers/plan.js'; // the reference renderer of the SDK (public/sdk/index.js): ?renderer=plan
 import './renderers/blocks.js'; // a 3D one, in WebGL: ?renderer=blocks
@@ -44,7 +47,7 @@ let herdr = { available: false, panes: [] };
 let services = []; // the services the agents left running in the background (the rack, the ▶ chip)
 let asking = [];   // what the agents ask you on their screens (inside herdr): the ✋ chip
 let clarifications = []; // the analyst's reviews of your briefs (server/clarify.js): her questions wait for you
-// the two shared floors: the executive one (directives, how each office is doing) and the archive
+// the map room: your latest orders and how each department is doing
 let directives = [];
 let overview = [];
 let loops = []; // the projects' loops (server/loops.js): the 🔁 chip and its dialog
@@ -61,15 +64,13 @@ const game = createGame($('office'), {
   onRackClick: () => servicesUi.open(),
   // the meeting table's rug: a daily or a retro
   onRugClick: (at) => rugMenu(at),
+  // the map room (top right): orders, directives, the archive, the map; the switch on the wall: the data sources
+  onArchiveClick: () => mapRoom.open(),
+  onSwitchClick: () => sourcesUi.open(),
   // over someone (or their desk): what they are on now and what you can do with them
   onHover: (id, at) => deskTip(id, at),
-  // the shared floors: the board (the company's directives), you, the table and its rug (a new order),
-  // the shelves, the rack and the patch panel (the archive), the elevator
-  onFloorClick: (floor, what) => {
-    if (what === 'lift') return openLift();
-    if (floor === 'exec') return what === 'directives' ? directivesUi.open() : orderUi.open();
-    return archiveUi.open({ kind: what === 'knowledge' ? '' : what });
-  },
+  // the office's door: the departments (where to go)
+  onDoorClick: () => openLift(),
 });
 const boardView = createBoardView({
   getBoard: () => game.sim.board,
@@ -116,7 +117,7 @@ let served = null; // the office version this page was loaded from
 function connect() {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   ws = new WebSocket(`${proto}://${location.host}/v1/ws`);
-  ws.onopen = () => { setConn(true); ws.send(JSON.stringify({ type: 'client', app: 'web' })); };
+  ws.onopen = () => { setConn(true); ws.send(JSON.stringify({ type: 'client', app: 'web' })); sourcesUi.load(); };
   ws.onclose = () => { setConn(false); setTimeout(connect, 1500); };
   ws.onmessage = (m) => {
     let msg;
@@ -159,6 +160,9 @@ function connect() {
     if (msg.type === 'e2e') e2eUi.update(msg.runs);
     if (msg.type === 'experts') { onExperts(msg.experts); settings?.expertsChanged?.(msg.experts); }
     if (msg.type === 'services' && msg.office === office?.id) onServices(msg.services);
+    if (msg.type === 'sources') sourcesUi.set(msg.sources);
+    if (msg.type === 'source-read') game.sourceRead(msg.id, msg.ok);
+    if (msg.type === 'antenna') sourcesUi.setRequests(msg.requests);
     if (msg.type === 'prompts' && msg.office === office?.id) onPrompts(msg.prompts);
     if (msg.type === 'clarify' && msg.clarify?.office === office?.id) onClarify(msg.clarify);
     if (msg.type === 'snapshot' || msg.type === 'appearance') { applyAppearance((msg.state || msg).appearance || {}); renderTeam(); renderSheet(true); settings?.appearanceChanged?.(); }
@@ -176,6 +180,8 @@ const send = (obj) => ws?.readyState === 1 && ws.send(JSON.stringify(obj));
 
 // ---------------------------------------------------------------- the services in the background
 
+// the switch's cables: the data sources (the game draws one per source on the office's wall)
+const sourcesUi = createSources({ getOffices: () => offices, onChange: (list) => game.setSources(list) });
 const servicesUi = createServices({ getServices: () => services, getHerdr: () => herdr, who: (role) => personOf(role)?.name || '', hhmm: (ts) => hhmm(ts) });
 
 function onServices(list) {
@@ -471,7 +477,7 @@ $('attention-all').onclick = () => { renderInbox(); if (!$('inbox').open) $('inb
 
 /**
  * 🗣 (or d): the daily on demand, to be told the latest. In an office, its daily (the team also gathers
- * at the table); on the executive floor or the archive, the company's: every department's at once.
+ * at the table); on the executive floor, the company's: every department's at once.
  * Each one tells what happened since the previous daily, and what they are on now.
  */
 /** The rug's menu, next to the pointer: call a daily, or a retro of the last task. */
@@ -534,9 +540,9 @@ async function openRetro() {
   text.focus();
 }
 
-async function openDaily() {
+/** The daily: this department's (d, 🗣) or the company's, every department at once (the map room). */
+async function openDaily({ company = false } = {}) {
   const dlg = $('daily');
-  const company = game.floor !== 'office';
   const id = office?.id || 'main';
   $('daily-title').textContent = company ? t('ui.dailyCompany') : `${t('ui.daily')} · ${office?.name || id}`;
   $('daily-body').replaceChildren(el('p', 'quiet', '…'));
@@ -652,8 +658,7 @@ $('ask-chip').onclick = () => promptsUi.open();
 
 function onPrefs(p) {
   prefs = p;
-  // the company's directives (its standards): on the executive floor's board and in its dialog
-  game.floors.setData({ standards: directivesOf(p.standards) });
+  // the company's directives (its standards): in the map room
   directivesUi.refresh();
   // the graphic theme: another cast (all women in the anime one) and another drawing of the people
   if (setTheme(p.theme) || game.theme !== (p.theme || 'pixel')) {
@@ -666,7 +671,6 @@ function onPrefs(p) {
   $('feed-life').checked = feed.life;
   // the office view: front (the usual one) or isometric top-down, as saved in the settings
   game.setView(p.view?.mode === 'iso' ? 'iso' : 'flat');
-  if (p.view?.floor && p.view.floor !== game.floor) setFloor(p.view.floor, { save: false });
   $('view-mode').setAttribute('aria-pressed', String(game.view === 'iso'));
   $('screen').dataset.view = game.view;
   setLanguage(p.lang);
@@ -688,15 +692,13 @@ function onOffices(list, current) {
   settings?.refresh?.();
 }
 
-/** The selector, top left: the building's floors, from the executive one to the archive. */
+/** The selector, top left: the company's departments (the office you watch). */
 function renderOffices() {
   const sel = $('office-select');
   sel.innerHTML = '';
-  sel.append(new Option(t('floors.name.exec'), FLOOR_VALUE.exec));
   for (const o of offices) sel.append(new Option(`🏢 ${o.name}`, o.id));
-  sel.append(new Option(t('floors.name.archive'), FLOOR_VALUE.archive));
-  sel.value = game.floor === 'office' ? office?.id || '' : FLOOR_VALUE[game.floor];
-  // each floor's icon in pixel art, in front of the selector (an option only draws text)
+  sel.value = office?.id || '';
+  // its icon in pixel art, in front of the selector (an option only draws text)
   selectIcons(sel, $('office-pick-icon'));
 }
 // the office asked for, until its snapshot arrives (the elevator does not wait for it)
@@ -707,46 +709,51 @@ function viewOffice(id) {
   send({ type: 'view', office: id });
 }
 $('office-select').onchange = (e) => { selectIcons(e.target, $('office-pick-icon')); pickFloor(e.target.value); };
-/** o: the next floor going down (and from the archive, back to the executive floor). */
+/** o: the next department (after the last one, the first again). */
 function nextOffice() { moveFloor(1); }
 
-// ---------------------------------------------------------------- the building's floors
+// ---------------------------------------------------------------- the map room
 
 const directivesUi = createDirectivesUi({ getStandards: () => prefs?.standards || '' });
-const orderUi = createOrderUi({ getDirectives: () => directives, getOffices: () => offices, getOverview: () => overview, getPlanner: () => game.floors.exec.people.planner?.cfg.name || '', hhmm: (ts) => hhmm(ts) });
+const orderUi = createOrderUi({ getDirectives: () => directives, getOffices: () => offices, getOverview: () => overview, hhmm: (ts) => hhmm(ts), onSent: (d) => tour.start(d, offices) });
 const archiveUi = createArchiveUi({ getOffices: () => offices, hhmm: (ts) => `${new Date(ts).toLocaleDateString(getLanguage())} ${hhmm(ts)}` });
-const FLOOR_VALUE = { exec: '@exec', archive: '@archive' }; // in the selector, next to the offices' ids
+const mapRoom = createMapRoom({
+  orders: () => orderUi.open(),
+  directives: () => directivesUi.open(),
+  archive: () => archiveUi.open({ kind: '' }),
+  map: () => settings.open('architecture'),
+  daily: () => openDaily({ company: true }),
+});
 
 function onFloors({ directives: d, overview: o, archive: a } = {}) {
   if (d) { directives = d; orderUi.refresh(); }
   if (o) { overview = o; orderUi.refresh(); }
   if (a) archiveUi.refresh();
-  game.floors.setData({ directives: d, overview: o, archive: a });
 }
 
-// ---------------------------------------------------------------- the tour: from the executive floor to the offices
+// ---------------------------------------------------------------- the tour: from the map room to the offices
 
-// an order you give on the executive floor: off to the offices that took it, one after the other (public/tour.js)
+// an order you give in the map room: off to the offices that took it, one after the other (public/tour.js)
 const tour = createTour({
   go: (id) => {
-    game.sim.elevator.doorAt = performance.now(); // down the elevator
-    setFloor('office'); // saved: the settings that come back must not send you up again
+    game.sim.entrance.doorAt = performance.now(); // in through the office's door
     viewOffice(id);
   },
   sign: (title) => {
     $('tour-title').textContent = title || '';
     $('tour-title').title = title || '';
     $('tour').hidden = !title;
-    if (title && $('directives').open) $('directives').close(); // the order is sent: watch it go
+    if (title) for (const id of ['order', 'directives']) if ($(id).open) $(id).close(); // the order is sent: watch it go
   },
 });
 $('tour-stop').onclick = () => tour.stop();
 
-/** What happens on the shared floors: the game animates it and the log tells it. */
+/**
+ * What happens in the map room (the company's orders and its archive): the manager tells the archive's news
+ * by its glass, and the log tells it all.
+ */
 function onFloorEvent(ev = {}) {
-  game.floors.handle(ev);
-  // an order given while you are on the executive floor: off to the offices that took it
-  if (ev.kind === 'directive' && game.floor === 'exec') tour.start(ev, offices);
+  if (ev.floor === 'archive') archiveNews(ev);
   if (ev.kind === 'directive_end') tour.end(ev.id);
   const kind = (k) => t(`knowledgeKind.${k || 'note'}`);
   const line = {
@@ -763,39 +770,37 @@ function onFloorEvent(ev = {}) {
   if (line) sysLine(line, `sys floor-${ev.floor}`);
 }
 
-/** Watches a floor: 'exec', 'archive' or 'office' (the office chosen). It is saved in the settings. */
-function setFloor(f, { save = true } = {}) {
-  f = ['exec', 'archive'].includes(f) ? f : 'office';
-  if (f === game.floor) return;
-  game.setFloor(f);
-  document.body.dataset.floor = f;
-  if (save && f !== 'office') activity.track(`floor:${f}`);
-  if (f !== 'office' && selected) select(null);
-  renderOffices();
-  renderContext();
-  if (save) send({ type: 'prefs', prefs: { view: { floor: f } } });
-  sysLine(t('floors.going', { name: f === 'office' ? office?.name || '' : t(`floors.name.${f}`) }));
+/** What came into the archive, told in the office by its glass (sim.archiveNews). */
+function archiveNews(ev) {
+  const text = String(ev.text || ''), kind = t(`knowledgeKind.${ev.entryKind || 'note'}`);
+  const said = {
+    saved: () => (ev.entryKind === 'minute' ? null : [t('floors.archive.react.saved', { title: text, kind }), '📄']),
+    read: () => [t('floors.archive.react.read', { title: text })],
+    search: () => [t('floors.archive.react.search', { title: text })],
+    installed: () => (ev.count ? [t('floors.archive.react.installed', { name: text, n: ev.count })] : null),
+    generate: () => [t('floors.archive.react.generate', { text, kind })],
+    incorporated: () => [t('floors.archive.react.incorporated', { title: text, n: ev.n || 0 }), ev.n ? '🎉' : null],
+    say: () => [text, ev.icon, ev.n || 1],
+    removed: () => [t('floors.archive.react.removed', { title: text })],
+  }[ev.kind]?.();
+  if (said) game.sim.archiveNews(...said);
 }
-/** The elevator: up (-1) or down (+1) through the executive floor, the offices and the archive. */
+
+/** The door's panel and PageUp/PageDown: the previous (-1) or next (+1) department. */
 function moveFloor(step) {
-  const stops = [FLOOR_VALUE.exec, ...offices.map((o) => o.id), FLOOR_VALUE.archive];
-  const here = game.floor === 'office' ? wanted || office?.id : FLOOR_VALUE[game.floor];
-  const i = Math.max(0, stops.indexOf(here));
-  const next = stops[(i + step + stops.length) % stops.length];
-  pickFloor(next);
+  const stops = offices.map((o) => o.id);
+  if (!stops.length) return;
+  const i = Math.max(0, stops.indexOf(wanted || office?.id));
+  pickFloor(stops[(i + step + stops.length) % stops.length]);
 }
 /**
- * The elevator: clicking it (on any floor) opens its panel, a button per floor — the executive floor
- * on top, each office, the archive in the basement — and takes you to the one you press.
+ * The company's departments: clicking the office's door opens this panel, a button per department, and takes
+ * you to the one you press (in through its door).
  */
 function openLift() {
   const dlg = $('lift');
-  const here = game.floor === 'office' ? wanted || office?.id : FLOOR_VALUE[game.floor];
-  const stops = [
-    { value: FLOOR_VALUE.exec, label: t('floors.name.exec'), mark: '▲' },
-    ...offices.map((o, i) => ({ value: o.id, label: `🏢 ${o.name}`, mark: String(offices.length - i) })),
-    { value: FLOOR_VALUE.archive, label: t('floors.name.archive'), mark: '▼' },
-  ];
+  const here = wanted || office?.id;
+  const stops = offices.map((o, i) => ({ value: o.id, label: `🏢 ${o.name}`, mark: String(offices.length - i) }));
   const ol = $('lift-floors');
   ol.innerHTML = '';
   for (const st of stops) {
@@ -804,7 +809,7 @@ function openLift() {
     b.type = 'button';
     b.append(el('span', 'lift-dot', st.mark), el('span', 'lift-name', st.label), ...(on ? [el('span', 'lift-here', t('floors.lift.here'))] : []));
     if (on) b.setAttribute('aria-current', 'true');
-    b.onclick = () => { dlg.close(); if (!on) { game.sim.elevator.doorAt = performance.now(); pickFloor(st.value); } };
+    b.onclick = () => { dlg.close(); if (!on) { game.sim.entrance.doorAt = performance.now(); pickFloor(st.value); } };
     const li = el('li');
     li.append(b);
     ol.append(li);
@@ -817,9 +822,6 @@ $('lift').onclick = (e) => { if (e.target === $('lift')) $('lift').close(); }; /
 
 function pickFloor(value) {
   tour.stop(); // you chose where to go: the tour is over
-  if (value === FLOOR_VALUE.exec) return setFloor('exec');
-  if (value === FLOOR_VALUE.archive) return setFloor('archive');
-  setFloor('office');
   viewOffice(value);
 }
 
@@ -919,7 +921,6 @@ function renderContext() {
   const s = cur?.context?.max > 0 || focus ? cur : [...sessions.values()].filter((x) => x.context?.max > 0).sort((a, b) => b.lastAt - a.lastAt)[0];
   const c = s?.context?.max > 0 ? s.context : null;
   const bar = $('ctx-bar');
-  bar.hidden = game.floor !== 'office';
   bar.classList.toggle('none', !c);
   bar.classList.toggle('compacted', !!c?.compacted);
   $('ctx-mark').hidden = true;
@@ -1297,8 +1298,7 @@ function renderFlow(s) {
 }
 
 function moodOf(a) {
-  if (a.hidden) return t('ui.mood.bath');
-  if (a.dance) return t('ui.mood.bathWait');
+  if (a.hidden) return t('ui.mood.away');
   if (a.dream) return t('ui.mood.dream', { dream: DREAMS[a.dream.kind].label, emoji: DREAMS[a.dream.kind].emoji });
   if (a.lunch) return t('ui.mood.lunch', { food: a.food || '🍽️' });
   if (a.state === 'alarm') return t('ui.mood.fire');
@@ -1621,12 +1621,18 @@ function onTargets(list) {
 }
 
 /** «New brief»: what you need, for the department you are in; the manager decides where it goes (server: 'brief'). */
+// who runs the brief: each project's own agent, or the one you pick (with its model); asked again on every open
+let briefWho = () => ({ agent: '', model: '' });
 function openBrief() {
   const dlg = $('brief');
   if (!dlg.open) dlg.showModal();
   $('brief-title').textContent = t('brief.for', { name: office?.name || t('offices.main') });
   $('b-problem').textContent = '';
   $('b-text').focus();
+  const keep = briefWho();
+  fetch('/v1/launchers').then((r) => r.json()).then((out) => {
+    briefWho = fillWho($('b-agent'), $('b-model'), installedOf(out), { auto: t('who.auto'), keep });
+  }).catch(() => {});
 }
 $('b-text').oninput = () => { $('b-problem').textContent = ''; };
 $('b-text').onkeydown = (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('brief-form').requestSubmit(); };
@@ -1649,7 +1655,7 @@ $('brief-form').onsubmit = async (e) => {
   const text = $('b-text').value.trim();
   if (!text) { $('b-problem').textContent = t('brief.pWrite'); return; }
   $('brief-go').disabled = true;
-  const out = await fetch('/v1/briefs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, office: office?.id || 'main', from: 'Web' }) })
+  const out = await fetch('/v1/briefs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, office: office?.id || 'main', from: 'Web', ...Object.fromEntries(Object.entries(briefWho()).filter(([, v]) => v)) }) })
     .then((r) => r.json()).catch((err) => ({ ok: false, error: netError(err) }));
   $('brief-go').disabled = false;
   // the manager answers: which repo, if he cannot tell (or why not)
@@ -1726,13 +1732,15 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'd') { e.preventDefault(); openDaily(); }
   else if (k === 'p') { e.preventDefault(); openWork(); }
   else if (k === 'k') { e.preventDefault(); promptUi.open(); }
-  else if (k === 't') { e.preventDefault(); if (game.floor === 'exec') orderUi.open(); else if (game.floor === 'archive') archiveUi.open({ create: true }); else openBrief(); }
+  else if (k === 't') { e.preventDefault(); openBrief(); }
+  else if (k === 'm') { e.preventDefault(); mapRoom.open(); }
   else if (e.key === 'PageUp' || e.key === 'PageDown') { e.preventDefault(); moveFloor(e.key === 'PageUp' ? -1 : 1); }
   else if (k === 'c') { e.preventDefault(); settings.open(); }
   else if (k === 'f') { e.preventDefault(); toggleFullscreen(); }
   else if (k === 'v') { e.preventDefault(); toggleView(); }
   else if (k === 'o') { e.preventDefault(); nextOffice(); }
   else if (k === 'l') { e.preventDefault(); servicesUi.open(); }
+  else if (k === 'n') { e.preventDefault(); sourcesUi.open(); }
   else if (k === 'i') { e.preventDefault(); loopsUi.open(); }
   else if (k === 'e' && e2eUi.any) { e.preventDefault(); e2eUi.open(); }
   else if (k === 'r') { if (promptsUi.open()) e.preventDefault(); }

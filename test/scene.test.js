@@ -70,13 +70,21 @@ test('la escena de un cuadro: datos planos con todo lo que se dibuja (la gente, 
 });
 
 test('el mundo que no se mueve: salas, puertas, la pared de vidrio, los muebles (un escritorio por personaje) y los lugares', () => {
-  assert.deepEqual(WORLD.rooms.map((r) => r.id), ['office', 'cafe', 'dining', 'hall', 'bathroom']);
-  assert.ok(WORLD.doors.some((d) => d.id === 'elevator'));
+  // the office takes the whole floor (its wing of desks on the left); the archive and the café on the right
+  assert.deepEqual(WORLD.rooms.map((r) => r.id), ['office', 'archive', 'cafe']);
+  assert.equal(WORLD.rooms[0].x0, WORLD.bounds.x0);
+  assert.ok(WORLD.doors.some((d) => d.id === 'entrance' && d.wall === 'back'));
+  // the archive's room opens the archive, the switch the data sources, the door the building's floors
+  const act = (kind) => WORLD.props.filter((p) => p.kind === kind).map((p) => p.action);
+  assert.deepEqual([...new Set([...act('room'), ...act('shelf'), ...act('cabinet')])], ['archive']);
+  assert.deepEqual(act('switch'), ['sources']);
+  assert.deepEqual(act('door'), ['lift']);
+  for (const gone of ['stall', 'sink', 'cooler', 'elevator']) assert.ok(!WORLD.props.some((p) => p.kind === gone), gone);
   for (const role of Object.keys(TEAM)) assert.ok(WORLD.props.some((p) => p.kind === 'desk' && p.owner === role), role);
   assert.equal(WORLD.props.filter((p) => p.kind === 'hotdesk').length, HOT_DESKS.length);
   for (const p of WORLD.props) for (const k of ['x', 'y', 'w', 'd', 'h']) assert.ok(Number.isFinite(p[k]), `${p.id}.${k}`);
   assert.ok(WORLD.units.perMeter > 0);
-  assert.ok(WORLD.spots.elevator && WORLD.spots.board);
+  assert.ok(WORLD.spots.entrance && WORLD.spots.board);
   assert.ok(Object.isFrozen(WORLD));
 });
 

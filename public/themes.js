@@ -30,26 +30,16 @@ export const ANIME_VISITORS = {
   security: f('Hikari', { personality: 'focused', style: 'normal', shirt: '#22223a', pants: '#14141f', hair: '#151515', skin: '#f0d3c0', long: true, glasses: true, hairstyle: 'wavy', outfit: 'suit', eyes: '#c0392b' }),
 };
 export const ANIME_EXPERT = f('Mio', { personality: 'calm', style: 'teacher', shirt: '#8e7dbe', pants: '#2b2d42', hair: '#7a4a2a', skin: '#f3d2bc', long: true, glasses: true, hairstyle: 'braid', outfit: 'sweater', eyes: '#7a4a2a' });
-/** The people of the shared floors (floors.js), in the anime cast: the executive floor and the archive. */
-export const ANIME_FLOORS = {
-  coo: f('Ayame', { shirt: '#264653', pants: '#1d2a33', hair: '#3b2a5c', skin: '#f2cdb4', long: true, hairstyle: 'bun', outfit: 'suit', eyes: '#6a4c93' }),
-  cto: f('Kyoko', { shirt: '#3a86ff', pants: '#222b3a', hair: '#1b1b2f', skin: '#c98e62', long: true, glasses: true, hairstyle: 'hime', outfit: 'turtleneck', eyes: '#3a86ff' }),
-  assistant: f('Emi', { shirt: '#e9c46a', pants: '#3a3a48', hair: '#f28482', skin: '#fde2d0', long: true, hairstyle: 'twintails', outfit: 'blouse', eyes: '#e05a6a' }),
-  planner: f('Rin', { shirt: '#7b2cbf', pants: '#2b2540', hair: '#2b1d16', skin: '#f3d2bc', long: true, glasses: true, hairstyle: 'ponytail', outfit: 'blouse', eyes: '#7b2cbf' }),
-  archivist: f('Haruka', { shirt: '#9b5de5', pants: '#2e2a3d', hair: '#d9d9e6', skin: '#f0c8a8', long: true, glasses: true, hairstyle: 'braid', outfit: 'sweater', eyes: '#7b5ea7' }),
-  skills: f('Momo', { shirt: '#06a77d', pants: '#22302b', hair: '#ff9ec7', skin: '#f6d8c4', long: false, hairstyle: 'bob', outfit: 'crop', eyes: '#e0607e' }),
-  connectors: f('Sora', { shirt: '#f15bb5', pants: '#2b2d42', hair: '#4cc9f0', skin: '#8d5a3b', long: true, hairstyle: 'side', outfit: 'jacket', eyes: '#4cc9f0' }),
-};
 
 const hash = (s) => [...String(s ?? '')].reduce((h, ch) => ((h * 31) + ch.charCodeAt(0)) >>> 0, 7);
 
 /**
- * How a person is drawn in the anime theme: { hairstyle, outfit, eyes }. From their cast entry (by role or
- * by the floor person's id), otherwise chosen from their id (a newcomer, an expert): always the same one.
+ * How a person is drawn in the anime theme: { hairstyle, outfit, eyes }. From their cast entry (by role),
+ * otherwise chosen from their id (a newcomer, an expert): always the same one.
  * A short-haired look without a cast style gets a short style.
  */
 export function animeStyle(id, cfg = {}) {
-  const cast = ANIME_TEAM[id] || ANIME_VISITORS[id] || ANIME_FLOORS[id] || (id === 'sme' ? ANIME_EXPERT : null);
+  const cast = ANIME_TEAM[id] || ANIME_VISITORS[id] || (id === 'sme' ? ANIME_EXPERT : null);
   const h = hash(id);
   const shortOnes = ['bob', 'short'];
   const longOnes = HAIRSTYLES.filter((x) => !shortOnes.includes(x));

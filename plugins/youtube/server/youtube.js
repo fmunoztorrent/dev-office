@@ -425,7 +425,7 @@ export async function importVideos(yt, archive, { videos, playlist = null, offic
   for (const v of videos) {
     const id = typeof v === 'string' ? parseYouTube(v)?.id : v.id;
     if (!id) { out.failed.push({ id: String(v), title: String(v), error: t('youtube.err.notVideo', { ref: String(v) }) }); continue; }
-    const was = archive.store.findKnowledgeByOrigin?.(watchUrl(id));
+    const was = (archive.byOrigin?.(watchUrl(id)) ?? archive.store?.findKnowledgeByOrigin?.(watchUrl(id)));
     if (was && !refresh) { out.saved.push({ id, entry: was.id, title: was.title, action: 'there' }); continue; }
     const tr = await yt.transcript(id, { lang });
     if (!tr.ok) {

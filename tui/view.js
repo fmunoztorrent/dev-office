@@ -2,7 +2,7 @@
 // framebuffer: the terminal is one more renderer of the same scene as the browser's canvas.
 // The 960×600 world is scaled to the available pixels; the text goes in cells on top.
 
-import { W, H, LEFT, WORLD_W, BATHROOM, HALL, OFFICE_DOOR, ELEVATOR, TEAM, personOf, SPOT, BOARD, PLANTS, STATUS_ICON, PHASE_COLOR, phaseInfo, DREAMS, DREAM_PALETTE, CAFE, DINING, DINING_SEATS, PARTITION, RACK, EXTINGUISHER, daylight, GLASS, EASEL, CLOCK, TV, SOFA, ALARM, SIGN, tvChannel, HOT_DESKS, gait, screenLines, screenMode, expertPerson } from '../public/sim.js';
+import { W, H, LEFT, WORLD_W, ENTRANCE, SWITCH, ARCHIVE_ROOM, TEAM, personOf, SPOT, BOARD, PLANTS, STATUS_ICON, PHASE_COLOR, phaseInfo, DREAMS, DREAM_PALETTE, CAFE, CAFE_SEATS, PARTITION, RACK, EXTINGUISHER, daylight, GLASS, EASEL, CLOCK, TV, SOFA, ALARM, SIGN, tvChannel, HOT_DESKS, gait, screenLines, screenMode, expertPerson } from '../public/sim.js';
 import { outdoor, lightning, weatherIcon } from '../public/sky.js';
 import { buildScene } from '../public/scene.js';
 import { hex, mix, fit, wrap, strWidth } from './screen.js';
@@ -74,13 +74,14 @@ export function drawFrame(scr, L, sceneOrSim, model, now) {
     items.push({ y: HOT_DESKS[a.desk].y - 1, fn: () => g.rect(HOT_DESKS[a.desk].x - 14, HOT_DESKS[a.desk].y - 36, 28, 30, C.chair) });
     items.push({ y: HOT_DESKS[a.desk].y + 1, fn: () => drawHotDesk(g, scene, a.desk, now) });
   }
-  items.push({ y: BATHROOM.front - 1, fn: () => drawBathFront(g) });
   for (const a of scene.visitors) if (a.fade > 0.2) items.push({ y: a.seated ? a.cfg.seat.y : a.y, fn: () => drawPerson(g, ghostly(a), scene, model, now) });
-  items.push({ y: CAFE.bistro.y, fn: () => drawBistro(g) });
-  items.push({ y: DINING.top + 13, fn: () => drawDiningWall(g) });
-  items.push({ y: DINING.table.y - 1, fn: () => drawDiningBackChairs(g) });
-  items.push({ y: DINING.table.y + 1, fn: () => drawDiningTable(g, scene) });
-  for (const s of DINING_SEATS.front) items.push({ y: s.y + 1, fn: () => drawDiningFrontChair(g, s) });
+  for (const c of ARCHIVE_ROOM.cabinets) items.push({ y: c.y, fn: () => drawCabinet(g, c) });
+  items.push({ y: ARCHIVE_ROOM.table.y, fn: () => drawReadingTable(g) });
+  items.push({ y: CAFE.top + 13, fn: () => drawCafeWall(g) });
+  items.push({ y: CAFE.counter.top + 32, fn: () => drawCafeCounter(g, now) });
+  items.push({ y: CAFE.table.y - 1, fn: () => drawCafeBackChairs(g) });
+  items.push({ y: CAFE.table.y + 1, fn: () => drawCafeTable(g, scene) });
+  for (const s of CAFE_SEATS.front) items.push({ y: s.y + 1, fn: () => drawCafeFrontChair(g, s) });
   items.push({ y: 242, fn: () => drawProps(g, scene, now, model) });
   items.push({ y: TV.feet, fn: () => drawTV(g, scene, now) });
   items.push({ y: SOFA.y + 8, fn: () => drawSofa(g) });
@@ -162,11 +163,11 @@ function drawRoom(g, scene, now, light, date) {
   }
   rect(GLASS.x0, 0, GLASS.x1 - GLASS.x0, GLASS.top, hex('#262c42'));
   rect(GLASS.x0, GLASS.bottom, GLASS.x1 - GLASS.x0, 116 - GLASS.bottom, hex('#3a4158'));
-  // a block of solid wall between the glass and the café, with a poster
+  // a block of solid wall between the glass and the archive, with the network switch
   rect(GLASS.x1, 0, CAFE.x - GLASS.x1, 122, C.wall);
-  rect(GLASS.x1 + 14, 34, 40, 52, C.frame); rect(GLASS.x1 + 17, 37, 34, 46, C.paper); rect(GLASS.x1 + 22, 44, 24, 18, C.blue);
   rect(0, 116, CAFE.x, 6, C.baseboard);
-  drawLeftSide(g, scene, now);
+  drawSwitch(g, scene, now);
+  drawWing(g, scene, now);
   // the sign, in vinyl on the glass
   rect(SIGN.x - 39, SIGN.y, 78, 44, C.frame);
   const r = g.row(SIGN.y + 22);
@@ -176,44 +177,38 @@ function drawRoom(g, scene, now, light, date) {
   // the rack's alarm, hanging from the beam
   const alarm = scene.fire && ['burning', 'fighting'].includes(scene.fire.phase);
   rect(ALARM.x, ALARM.y + 3, 10, 8, alarm && Math.floor(now / 150) % 2 ? hex('#ff3b3b') : hex('#7a1f2b'));
-  // the café: tiles, neon, shelf, fridge, counter and espresso machine
-  rect(CAFE.x, 0, W - CAFE.x, 122, C.tile);
-  for (let y = 0; y < 116; y += 16) rect(CAFE.x, y, W - CAFE.x, 1, C.grout);
-  rect(782, 22, 14, 14, C.neonCyan); rect(785, 25, 8, 8, C.tile);
-  g.centered(840, g.row(30), t('scene.cafe'), C.neon, C.tile);
-  rect(818, 72, 138, 4, C.tableEdge);
-  [C.accent, C.err, C.ok, C.white].forEach((c, i) => rect(826 + i * 12, 64, 8, 8, c));
-  rect(886, 54, 12, 18, C.leaf2);
-  const f = CAFE.fridge;
-  rect(f.x, f.y, f.w, f.h, C.fridge); rect(f.x + 3, f.y + 4, f.w - 6, f.h - 18, C.fridgeIn);
-  for (let i = 0; i < 4; i++) [C.err, C.accent, C.ok].forEach((c, j) => rect(f.x + 6 + j * 6, f.y + 10 + i * 18, 3, 8, c));
-  const k = CAFE.counter;
-  rect(k.x, k.top, k.w, 9, C.marble); rect(k.x, k.top + 9, k.w, 23, C.counter);
-  const e = CAFE.espresso.x;
-  rect(e, 80, 42, 32, C.chrome); rect(e + 4, 90, 34, 6, C.ink); rect(e + 8, 100, 8, 6, C.ink); rect(e + 26, 100, 8, 6, C.ink);
-  rect(e + 7, 92, 3, 3, Math.floor(now / 700) % 2 ? C.err : C.ok);
-  rect(822, 102, 30, 14, hex('#f4a3c4')); rect(860, 104, 18, 12, hex('#f4f1de'));
-  // floors: tiles in the office, oak planks in the café, ceramic in the dining room
-  const fy0 = Y(122), fy1 = Y(H), fx0 = X(0), fx1 = X(W), cafeX = X(CAFE.x), dineY = Y(DINING.top + 14);
+  // the archive: its back wall of bookcases full of binders, with its plate
+  const AR = ARCHIVE_ROOM;
+  rect(AR.x, 0, W - AR.x, 122, hex('#3b2f2a'));
+  const binders = [C.blue, C.err, C.accent, C.ok, hex('#8e7dbe'), hex('#ff7a45')];
+  AR.shelves.forEach((sh, k) => {
+    rect(sh.x, 16, sh.w, 106, hex('#5d3b20')); rect(sh.x + 3, 19, sh.w - 6, 100, hex('#2a1f18'));
+    for (let row = 0; row < 4; row++) for (let bx = sh.x + 5, n = 0; bx < sh.x + sh.w - 7; bx += 6, n++) rect(bx, 26 + row * 25, 5, 16, binders[(n + row * 3 + k * 2) % binders.length]);
+  });
+  if (g.s > 0.12) g.centered((AR.x + W) / 2, g.row(8), ` ${t('scene.archive')} `, hex('#2a201a'), hex('#c9a227'));
+  // floors: tiles in the office (its wing included), the archive's carpet, ceramic in the café
+  const fy0 = Y(122), fy1 = Y(H), fx0 = X(LEFT), fx1 = X(W), cafeX = X(CAFE.x), dineY = Y(CAFE.top + 14);
   for (let y = fy0; y < fy1; y++) for (let x = fx0; x < fx1; x++) {
     const wx2 = (x - g.L.ox) / g.s + LEFT, wy2 = (y - g.L.oy) / g.s;
-    if (x < cafeX) {
+    const strip = wy2 >= AR.front && wy2 < CAFE.top + 14; // the office's floor between the archive and the café
+    if (x < cafeX || strip) {
       // white porcelain: 40-px tiles with their grout (the last pixel row of each tile)
       const tx = Math.floor(wx2 / 40), ty = Math.floor((wy2 - 126) / 40);
       const grout = Math.floor((wx2 + 1 / g.s) / 40) !== tx || Math.floor((wy2 - 126 + 1 / g.s) / 40) !== ty;
       scr.pset(x, y, grout ? C.floorGrout : (tx * 3 + ty * 7) % 4 ? C.floor1 : C.floor2);
     }
     else if (y >= dineY) scr.pset(x, y, (Math.floor(wx2 / 16) + Math.floor(wy2 / 16)) % 2 ? C.dine1 : C.dine2);
-    else {
-      const row = Math.floor((wy2 - 122) / 10), col = Math.floor((wx2 + (row % 3) * 22) / 66);
-      scr.pset(x, y, [C.oak1, C.oak2, C.oak3][(row + col) % 3]);
-    }
+    else scr.pset(x, y, Math.floor(wx2 / 12) % 2 ? hex('#2f4a43') : hex('#34514a'));
   }
-  // the dining room's rug and lamps
-  const tb = DINING.table;
+  // the café's rug and lamps, and the archive's glass wall on the office's side
+  const tb = CAFE.table;
   rect(tb.x - tb.w / 2 - 14, tb.y - 40, tb.w + 28, 112, C.dineRug);
-  for (const lx of [tb.x - 34, tb.x + 34]) { rect(lx, DINING.top + 14, 1, tb.y - 74 - DINING.top - 14, C.ink); rect(lx - 12, tb.y - 72, 25, 7, hex('#3d405b')); }
-  rect(0, 122, W, 4, C.floorEdge);
+  for (const lx of [tb.x - 34, tb.x + 34]) { rect(lx, CAFE.top + 14, 1, tb.y - 74 - CAFE.top - 14, C.ink); rect(lx - 12, tb.y - 72, 25, 7, hex('#3d405b')); }
+  g.blend(AR.x - 8, 122, 8, AR.front - 122, hex('#b4dcff'), 0.25);
+  rect(AR.x - 2, 122, 2, AR.front - 122, C.chrome);
+  g.blend(AR.x - 8, AR.front - 26, W - AR.x + 8, 26, hex('#b4dcff'), 0.25); rect(AR.x - 8, AR.front - 2, W - AR.x + 8, 4, C.woodFront); // its front glass
+  rect(LEFT, 122, W - LEFT, 4, C.floorEdge);
+  rect(ENTRANCE.x + 8, 127, ENTRANCE.w - 16, 12, hex('#6c4f3a')); // the doormat
   rect(SPOT.table.x - 130, SPOT.table.y - 52, 260, 126, C.rug1);
   rect(SPOT.table.x - 122, SPOT.table.y - 44, 244, 110, C.rug2);
   rect(SOFA.x - 96, TV.feet - 10, 192, 600 - TV.feet + 6, hex('#5b7a8c'));
@@ -222,91 +217,86 @@ function drawRoom(g, scene, now, light, date) {
   for (const [y0, y1] of PARTITION) { rect(CAFE.x - 13, y0, 14, y1 - y0, C.planter); rect(CAFE.x - 15, y0 + 2, 18, y1 - y0 - 6, C.leaf1); rect(CAFE.x - 11, y0 + 6, 10, y1 - y0 - 14, C.leaf2); }
 }
 
-// Left of the office: the bathroom (tiles, two stalls, the sink and its mirror), the hallway with
-// the elevator at its end, their floors and their low walls, with the doors and their signs.
-function drawLeftSide(g, scene, now) {
-  const { rect } = g, B = BATHROOM;
-  rect(B.x0, 0, B.x1 - B.x0, 122, hex('#d3e3e9'));
-  B.stalls.forEach((st, i) => {
-    const x0 = st.x - st.w / 2, open = now - scene.bath.doorAt[i] < 650;
-    rect(x0 - 2, 32, st.w + 4, 90, hex('#8d99ae'));
-    rect(x0, 36, st.w, 82, open ? C.doorDark : hex('#eef1f4'));
-    rect(st.x - 5, 22, 10, 7, scene.bath.stalls[i] ? C.err : C.ok);
-  });
-  const sk = B.sink;
-  rect(sk.x - sk.w / 2 + 3, 36, sk.w - 6, 50, hex('#cfeaf2')); rect(sk.x - sk.w / 2, 96, sk.w, 26, hex('#adb5bd'));
-  rect(B.x1, 0, HALL.x0 - B.x1, 122, C.baseboard);
-  rect(HALL.x0, 0, HALL.x1 - HALL.x0, 122, hex('#3b4262'));
-  const e = ELEVATOR, dt = now - scene.elevator.doorAt, open = dt >= 0 && dt < 2800;
-  rect(e.x, 24, e.w, 98, hex('#9aa3ae'));
-  rect(e.x + 8, 34, e.w - 16, 88, open ? hex('#ffe8a3') : hex('#c3cad3'));
-  if (!open) rect(e.x + e.w / 2, 34, 1, 88, hex('#868e96'));
-  rect(e.x + e.w / 2 - 18, 8, 36, 13, C.frame);
-  if (g.s > 0.12) g.centered(e.x + e.w / 2, g.row(14), `▲ ${scene.elevator.floor}`, C.err, C.frame);
-  rect(HALL.x1, 0, -HALL.x1, 122, C.baseboard);
+// The office's wing, left of the glass: its paneled wall, two pictures and the glass door everyone comes in by.
+function drawWing(g, scene, now) {
+  const { rect } = g, { x, w } = ENTRANCE;
+  rect(LEFT, 0, -LEFT, 122, C.wall);
   rect(LEFT, 116, -LEFT, 6, C.baseboard);
-  // floors: the hallway's carpet (and the lobby) and the bathroom's small tiles
-  const carpet = hex('#4a5578');
-  rect(HALL.x0, 122, HALL.x1 - HALL.x0, H - 122, carpet);
-  rect(B.x0, B.front, HALL.x0 - B.x0, H - B.front, carpet);
-  rect(HALL.spine - 24, 122, 48, H - 122, hex('#5b6891'));
-  for (let y = 126, row = 0; y < B.front; y += 14, row++) for (let x = B.x0, col = 0; x < B.x1; x += 14, col++) rect(x, y, 14, 14, (row + col) % 2 ? hex('#eef3f6') : hex('#e2eaef'));
-  // the low walls, seen from above, with their doors
-  const wall = hex('#9aa3ae');
-  rect(HALL.x1, 122, -HALL.x1, OFFICE_DOOR.y0 - 122, wall); rect(HALL.x1, OFFICE_DOOR.y1, -HALL.x1, H - OFFICE_DOOR.y1, wall);
-  rect(B.x1, 122, HALL.x0 - B.x1, B.door.y0 - 122, wall); rect(B.x1, B.door.y1, HALL.x0 - B.x1, B.front - B.door.y1, wall);
-  if (g.s > 0.12) {
-    g.centered(-4, g.row(OFFICE_DOOR.y0 - 14), ` ${t('scene.exit')} `, C.white, hex('#1e7f4a'));
-    g.centered(B.x1 + 4, g.row(B.door.y0 - 14), ` ${t('scene.wc')} `, C.white, C.frame);
-  }
-}
-// The bathroom's front wall: low, like the dining room's.
-function drawBathFront(g) {
-  const y = BATHROOM.front - 14;
-  g.rect(BATHROOM.x0, y, HALL.x0 - BATHROOM.x0, 14, hex('#9aa3ae'));
-  g.rect(BATHROOM.x0, y, HALL.x0 - BATHROOM.x0, 3, hex('#c9ced6'));
+  rect(-150, 34, 44, 34, C.frame); rect(-147, 37, 38, 28, C.paper);
+  rect(-84, 30, 52, 40, C.frame); rect(-81, 33, 46, 34, C.blue); rect(-70, 44, 24, 14, C.accent);
+  const dt = now - (scene.entrance?.doorAt ?? -Infinity), open = dt >= 0 && dt < 2300;
+  rect(x - 4, 16, w + 8, 106, C.chrome);
+  rect(x, 20, w, 102, hex('#151a2b'));
+  g.blend(x + 2, 20, open ? 10 : w - 4, 102, hex('#aad7ff'), 0.32);
+  if (g.s > 0.12) g.centered(x + w / 2, g.row(12), ` ${t('scene.entrance')} `, C.white, hex('#1e7f4a'));
 }
 
-// The café's high table.
-function drawBistro(g) {
-  const { x, y } = CAFE.bistro;
-  for (const sx of [x - 30, x + 30]) { g.rect(sx - 7, y - 22, 14, 4, C.ink); g.rect(sx - 1, y - 18, 2, 18, C.chrome); }
-  g.rect(x - 2, y - 28, 4, 28, C.chrome);
-  g.ellipse(x, y - 30, 20, 7, C.marble);
+// The network switch: a port per data source; a plugged cable goes down to the duct, an unplugged one hangs.
+const CABLE = { sqlite: '#ffd166', http: '#3f73f0', command: '#06d6a0', mcp: '#c86bfa', file: '#ff7a45', relay: '#7fe7ff' };
+function drawSwitch(g, scene, now) {
+  const { rect } = g, { x, y, w, h, ports } = SWITCH;
+  rect(x - 6, 104, w + 12, 10, hex('#1f2438'));
+  rect(x - 2, y - 2, w + 4, h + 4, C.frame); rect(x, y, w, h, hex('#3a3f58'));
+  for (let i = 0; i < ports; i++) rect(x + 3 + i * 6.5, y + 9, 5, 6, hex('#11131c'));
+  (scene.sources || []).slice(0, ports).forEach((src, i) => {
+    const px = x + 3 + i * 6.5, color = hex(CABLE[src.kind] || '#e9ecf5');
+    if (src.plugged) {
+      rect(px, y + 4, 2, 2, src.blinkUntil > now && Math.floor(now / 70) % 2 ? C.accent : src.ok ? C.ok : C.err);
+      rect(px, y + 9, 5, 5, color); rect(px + 1.5, y + h, 2, 104 - (y + h), color);
+      if (src.waiting > 0 && Math.floor(now / 400) % 2) rect(px, y - 6, 5, 4, hex('#ffb703')); // an antenna's requests
+    } else {
+      rect(px + 1.5, 104 - 30 - (i % 3) * 5, 2, 30 + (i % 3) * 5, color);
+    }
+  });
 }
 
-// The wall between the café and the dining room: glass over a wooden skirting, with its door.
-function drawDiningWall(g) {
-  const top = DINING.top, { x0: d0, x1: d1 } = DINING.door;
-  for (const [a, b] of [[CAFE.x, d0], [d1, W]]) {
-    g.blend(a, top - 32, b - a, 32, hex('#b4dcff'), 0.25);
-    g.rect(a, top - 32, b - a, 2, C.chrome);
-    g.rect(a, top, b - a, 14, C.woodFront);
-    g.rect(a, top, b - a, 3, C.marble);
-  }
-  g.rect(d0 - 3, top - 34, 3, 48, C.chrome); g.rect(d1, top - 34, 3, 48, C.chrome);
-  if (g.s > 0.12) g.centered((CAFE.x + d0) / 2, g.row(top - 16), t('scene.dining'), C.accent, -1);
+// The archive's furniture: a filing cabinet and the reading table.
+function drawCabinet(g, c) {
+  g.rect(c.x - 15, c.y - 48, 30, 48, hex('#5c636e'));
+  for (let k = 0; k < 4; k++) { g.rect(c.x - 12, c.y - 44 + k * 11, 24, 9, hex('#6c757d')); g.rect(c.x - 4, c.y - 42 + k * 11, 8, 2, C.white); }
+}
+function drawReadingTable(g) {
+  const { x, y } = ARCHIVE_ROOM.table;
+  g.rect(x - 48, y - 22, 96, 12, C.woodFront); g.rect(x - 44, y - 10, 3, 14, C.woodEdge); g.rect(x + 41, y - 10, 3, 14, C.woodEdge);
+  g.rect(x - 30, y - 30, 26, 8, C.paper); g.rect(x + 24, y - 50, 14, 6, C.accent); g.rect(x + 30, y - 44, 2, 22, C.ink);
 }
 
-// The dining room's long table: back chairs, the top with its tablecloth (and what the back ones eat)
-// and the front chairs, which cover the back of whoever sits there.
-function drawDiningBackChairs(g) {
+// The café (where the dining room was): its glass wall against the archive with the neon, the fridge, the counter.
+function drawCafeWall(g) {
+  const top = CAFE.top;
+  g.blend(CAFE.x, top - 32, W - CAFE.x, 32, hex('#b4dcff'), 0.25);
+  g.rect(CAFE.x, top - 32, W - CAFE.x, 2, C.chrome);
+  g.rect(CAFE.x, top, W - CAFE.x, 14, C.woodFront);
+  g.rect(CAFE.x, top, W - CAFE.x, 3, C.marble);
+  g.rect(CAFE.x + 24, top - 22, 10, 10, C.neonCyan);
+  if (g.s > 0.12) g.centered(CAFE.x + 70, g.row(top - 17), t('scene.cafe'), C.neon, -1);
+}
+function drawCafeCounter(g, now) {
+  const f = CAFE.fridge, k = CAFE.counter, e = CAFE.espresso.x, dy = k.top - 116;
+  g.rect(f.x, f.y, f.w, f.h, C.fridge); g.rect(f.x + 3, f.y + 4, f.w - 6, f.h - 18, C.fridgeIn);
+  for (let i = 0; i < 4; i++) [C.err, C.accent, C.ok].forEach((c, j) => g.rect(f.x + 6 + j * 6, f.y + 10 + i * 18, 3, 8, c));
+  g.rect(e, 80 + dy, 42, 32, C.chrome); g.rect(e + 4, 90 + dy, 34, 6, C.ink);
+  g.rect(e + 7, 92 + dy, 3, 3, Math.floor(now / 700) % 2 ? C.err : C.ok);
+  g.rect(822, 102 + dy, 30, 14, hex('#f4a3c4'));
+  g.rect(k.x, k.top, k.w, 9, C.marble); g.rect(k.x, k.top + 9, k.w, 23, C.counter);
+}
+function drawCafeBackChairs(g) {
   const colors = [C.accent, C.ok, C.err, hex('#118ab2')];
-  DINING_SEATS.back.forEach((s, i) => g.rect(s.x - 11, s.y - 36, 22, 24, colors[i % 4]));
+  CAFE_SEATS.back.forEach((s, i) => g.rect(s.x - 11, s.y - 36, 22, 24, colors[i % 4]));
 }
-function drawDiningTable(g, scene) {
-  const { x, y, w } = DINING.table;
+function drawCafeTable(g, scene) {
+  const { x, y, w } = CAFE.table;
   g.rect(x - w / 2 + 8, y + 18, 3, 22, C.woodEdge); g.rect(x + w / 2 - 11, y + 18, 3, 22, C.woodEdge);
   g.rect(x - w / 2, y - 14, w, 28, hex('#f4f1ea'));
   g.rect(x - w / 2, y + 14, w, 7, hex('#e1d9c9'));
   if (g.s < 0.14) return;
   for (const a of Object.values(scene.team)) {
-    if (!a.perch || !a.food || a.diningSeat?.row !== 'back') continue;
+    if (!a.perch || !a.food || a.cafeSeat?.row !== 'back') continue;
     const col = g.X(a.x) - 1;
     g.scr.text(col, g.row(y - 6), a.food, C.white, -1, g.L.ox + g.L.pw - col);
   }
 }
-function drawDiningFrontChair(g, s) {
+function drawCafeFrontChair(g, s) {
   g.rect(s.x - 12, s.y - 24, 24, 4, C.woodEdge);
   g.rect(s.x - 11, s.y - 20, 22, 18, C.woodFront);
 }
@@ -525,7 +515,6 @@ function drawPerson(g, a, scene, model, now) {
   else top = Y(a.y) - sh;
   if (now < a.jumpUntil) top -= Math.round(Math.abs(Math.sin(now / 120)) * 2);
   if (now < a.shakeUntil) fx += Math.round(Math.sin(now / 25));
-  if (a.dance && !a.walking) fx += Math.round(Math.sin(now / 55)); // waiting for the bathroom
   const x0 = fx - Math.floor(sw / 2);
   const P = (dx, dy, col) => scr.pset(x0 + dx, top + dy, col);
   const rowsToDraw = sitting ? (big ? 7 : 4) : sh;
@@ -628,7 +617,7 @@ function drawDream(g, a, now) {
 }
 
 /** Light: at night the color barely cools down (the lights stay on) and the neon, the monitors,
- *  the bathroom and the fire glow faintly. */
+ *  the switch and the fire glow faintly. */
 function drawLights(g, scene, now, light) {
   const { scr, L } = g;
   const [sr, sg, sb] = light.shade;
@@ -639,14 +628,13 @@ function drawLights(g, scene, now, light) {
     }
   }
   const n = light.night;
-  g.tint(840, 30, 56, C.neon, 0.1 + n * 0.1);
-  BATHROOM.stalls.forEach((st, i) => g.tint(st.x, 25, 10, scene.bath.stalls[i] ? C.err : C.ok, 0.2));
-  for (const y of [220, 420, 620]) if (n > 0.3) g.tint(HALL.spine, y, 60, C.accent, n * 0.08);
+  g.tint(CAFE.x + 60, CAFE.top - 17, 50, C.neon, 0.1 + n * 0.1);
+  if ((scene.sources || []).some((x) => x.plugged)) g.tint(SWITCH.x + SWITCH.w / 2, SWITCH.y + 6, 22, C.ok, 0.05 + n * 0.05);
   for (const a of Object.values(scene.team)) {
     const busy = ['working', 'thinking', 'red'].includes(a.state);
     if (busy || n > 0.3) g.tint(a.cfg.seat.x + 34, a.cfg.seat.y - 34, 32, a.state === 'red' ? C.err : C.blue, (busy ? 0.06 : 0.02) + n * 0.06);
   }
-  for (const lx of [DINING.table.x - 34, DINING.table.x + 34]) if (n > 0.3) g.tint(lx, DINING.table.y - 52, 64, C.accent, n * 0.1);
+  for (const lx of [CAFE.table.x - 34, CAFE.table.x + 34]) if (n > 0.3) g.tint(lx, CAFE.table.y - 52, 64, C.accent, n * 0.1);
   g.tint(CLOCK.x + CLOCK.w / 2, CLOCK.y + CLOCK.h / 2, 40, hex('#ff3b30'), 0.04 + n * 0.05);
   const f = scene.fire;
   if (f?.level > 0) g.tint(RACK.x + RACK.w / 2, RACK.y + 10, 70 + 120 * f.level, C.fire2, (0.25 + 0.05 * Math.sin(now / 70)) * f.level);

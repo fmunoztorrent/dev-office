@@ -34,7 +34,7 @@ const KINDS = ['task', 'phase', 'phase_end', 'todos', 'waiting', 'error', 'turn_
 const INSTRUCTIONS = `Dev Team Office is a live pixel-art office that shows what coding agents do: each character is someone of a dev team. The user gives the orders; the manager is the orchestrator, always in the office, and you and your subagents are the workers, who come in when there is work: backend, frontend, qa, devops and security.
 To add yourself and this project to the office in one step, call join_office (or the user runs the \`join\` prompt): it starts the office if needed, registers the project and returns which character plays each subagent.
 Use these tools to: register the current project (register_project) so the office can send it work; see what a project's harness brings (detect_project); tell the office which role and phase you are in while you work (report_activity: task → phase … → done); send a prompt to another registered agent (send_task); see which agent CLIs are installed (list_agents) and relay an instruction to the one and the model you pick (relay_instruction); and open herdr panes for side activities (open_pane).
-The company has two shared floors. The archive keeps what the company knows: before starting a task, search it (search_knowledge, then get_knowledge for the whole entry) for decisions, docs, skills and connectors that apply; when you settle something worth keeping (a decision, a convention, how something works), save it (save_knowledge). The executive floor gives orders that cover several offices or projects at once (send_directive, list_directives); when a brief starts with 🏛 it is your part of one: do only this project's part.
+Every office has the company's map room. Its archive keeps what the company knows: before starting a task, search it (search_knowledge, then get_knowledge for the whole entry) for decisions, docs, skills and connectors that apply; when you settle something worth keeping (a decision, a convention, how something works), save it (save_knowledge). Its orders cover several offices or projects at once (send_directive, list_directives); when a brief starts with 🏛 it is your part of one: do only this project's part.
 Before a change that crosses repositories or touches shared infrastructure, read the company's architecture (get_architecture): which repositories each department has, which project uses what, who publishes to or consumes each queue and topic, and what a change of yours reaches.
 A company groups its repos in systems (a product: "Payments" = its core, its bff and its web; list_systems; the office's settings call them projects): a brief whose header says other artifacts use yours goes before theirs, so when you finish, call handoff with what they need to know (what changed in what you expose). A brief that carries "What X left" is the handoff of an artifact you use: build on it.
 When a brief asks you to create infrastructure (🆕 a queue, a topic, a database, a scheduler…), declare it with declare_resource once it exists, so the company's map knows where it lives and who uses it.
@@ -318,7 +318,7 @@ const TOOLS = [
   {
     name: 'send_directive',
     title: 'Send a directive',
-    description: "The executive floor: one order for several offices or projects at once (\"every API exposes /health\"). First the office maps its impact (map_impact): the departments, projects and components it names, plus the projects or offices you pick (ids or paths, see list_projects; office ids or names, \"all\" for every registered project). If the order names something that is not on the map (\"the notifications service\"), it does not go: ask the user, for each one, whether it exists and where (project and folder), whether it must be created (in which project), or whether it is a new department, then call again with `answers`. Each project's agent gets a brief with its part and the components it touches; when all end, its minutes go to the archive.",
+    description: "The map room's orders: one order for several offices or projects at once (\"every API exposes /health\"). First the office maps its impact (map_impact): the departments, projects and components it names, plus the projects or offices you pick (ids or paths, see list_projects; office ids or names, \"all\" for every registered project). If the order names something that is not on the map (\"the notifications service\"), it does not go: ask the user, for each one, whether it exists and where (project and folder), whether it must be created (in which project), or whether it is a new department, then call again with `answers`. Each project's agent gets a brief with its part and the components it touches; when all end, its minutes go to the archive.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -466,7 +466,7 @@ const TOOLS = [
   {
     name: 'list_directives',
     title: 'List directives',
-    description: 'The latest directives of the executive floor, with how each project is doing, and what each office is doing right now.',
+    description: 'The latest orders of the map room, with how each project is doing, and what each office is doing right now.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: false },
   },
@@ -484,6 +484,28 @@ const TOOLS = [
       additionalProperties: false,
     },
     annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: 'list_sources',
+    title: 'List the data sources',
+    description: "The data sources the user plugged into the office's switch and shares with agents (a database, a REST API, a command such as psql, an MCP server, a file): their ids, names and kinds. Read one with read_source.",
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: 'read_source',
+    title: 'Read a data source',
+    description: "Reads a data source of the office's switch (list_sources) and returns its data raw, as it comes (JSON, rows, CSV or text, capped at 256 KB / 500 rows). Use it as input for your work; what to do with it is up to your brief. A source the user unplugged, or does not share with agents, says so.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'The source id (from list_sources or the 🔌 line of your brief)' },
+        query: { type: 'object', description: 'Optional, by kind: { params } for a URL, { query, params } for SQLite, { args } for a command, { tool, arguments } for an MCP server', additionalProperties: true },
+      },
+      required: ['id'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: true },
   },
   {
     name: 'get_knowledge',
@@ -1060,6 +1082,20 @@ export function createMcp({ base = 'http://127.0.0.1:4317', socket = null, versi
       return { text: entries.length ? entries.map(line).join('\n') : `Nothing in the archive${query ? ` for "${query}"` : ''}.`, data: { entries } };
     },
 
+    async list_sources() {
+      need(await running(), 'the office is not running (office_start opens it)');
+      const list = ((await api('/v1/sources'))?.sources || []).filter((s) => s.plugged && s.share?.agents);
+      if (!list.length) return { text: 'No data sources are plugged in for agents.', data: { sources: [] } };
+      return { text: list.map((s) => `${s.id}: ${s.name} (${s.kind})${s.office ? ` · for ${s.office}` : ''}${s.note ? ` · ${s.note}` : ''}`).join('\n'), data: { sources: list.map(({ id, name, kind, office }) => ({ id, name, kind, office })) } };
+    },
+    async read_source({ id, query = {} } = {}) {
+      need(id, 'pass the source id (list_sources)');
+      need(await running(), 'the office is not running (office_start opens it)');
+      const out = await api(`/v1/sources/${encodeURIComponent(String(id))}/read?from=agent`, query && typeof query === 'object' ? query : {}, 'POST', { timeout: 20_000 });
+      need(out?.ok, out?.error || 'no answer from the office');
+      const body = typeof out.data === 'string' ? out.data : JSON.stringify(out.rows || out.data, null, 2);
+      return { text: `${out.source.name} (${out.source.kind}, ${out.type || 'text/plain'})${out.truncated ? ' · truncated' : ''}\n\n${body}` };
+    },
     async get_knowledge({ id, name, kind } = {}) {
       need(id || name, 'pass an id (from search_knowledge) or a skill/connector name');
       if (id) id = String(id).trim().replace(/^\[|\]$/g, '').replace(/§\d+$/, ''); // a citation ([k12§3]) is its entry

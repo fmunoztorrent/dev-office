@@ -9,7 +9,7 @@
 // hands it a host (its canvas, its size, the view and the theme) and, every frame, the scene; it asks the
 // renderer what is under the pointer and where a point of the world lands on the canvas, and turns what
 // is pointed at into an action with actionOf (select someone, open the whiteboard, the services, the
-// elevator, the rug). Nothing else crosses: a renderer never reads the simulation, and the game never
+// archive, the switch, the door, the rug). Nothing else crosses: a renderer never reads the simulation, and the game never
 // reads a renderer's internals.
 //
 // The types are in ./index.d.ts; the contract and a walk-through in docs/rendering.md; a renderer can be
@@ -106,7 +106,8 @@ export const INTERACTIVE = Object.freeze(WORLD.props.filter((p) => p.action));
 
 /**
  * What the game does with a target: { type: 'select', person } (their card; a desk is its owner's),
- * { type: 'board' } (the whiteboard), { type: 'services' } (the rack), { type: 'lift' } (the elevator),
+ * { type: 'board' } (the whiteboard), { type: 'services' } (the rack), { type: 'lift' } (the office's door: the floors),
+ * { type: 'archive' } (the archive's room), { type: 'sources' } (the switch: the data sources),
  * { type: 'rug' } (the meeting table: the daily and the retro), or null.
  */
 export function actionOf(target) {

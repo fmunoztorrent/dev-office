@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { startServer, DEFAULT_PORT, DEFAULT_HOST, VERSION, defaultSocketPath } from '../server/server.js';
 import { listTeams, installTeam, installTeamSkills, removeTeamAgents } from './team.js';
-import { openStore } from '../server/store.js';
+import { openStore, dbFile } from '../server/store.js';
 import { detectHarness } from '../integrations/common/devteam.mjs';
 import { t, has, setLanguage, getLanguage } from '../public/i18n.js';
 import { systemZone, countryName, zoneInfo } from '../public/clock.js';
@@ -443,7 +443,7 @@ async function cityLocation(name, timezone) {
 // The general settings (dev-team-office config [key] [value]).
 // Every setting `config` reads and writes: the general ones (⚙ in the game), one value each.
 const CONFIG_KEYS = [
-  'lang', 'theme', 'timezone', 'city', 'weather', 'view.office', 'view.mode', 'view.floor', 'log.life',
+  'lang', 'theme', 'timezone', 'city', 'weather', 'view.office', 'view.mode', 'log.life',
   'standards', 'capacity', 'autonomy.clarify', 'autonomy.autonomous', 'compact.auto', 'compact.at',
   'archive.push', 'archive.embeddings', 'archive.model', 'archive.url',
   'intelligence.provider', 'intelligence.harness', 'intelligence.model', 'intelligence.url', 'intelligence.timeout',
@@ -852,6 +852,33 @@ async function cmdPlugins() {
     console.log(`${x.enabled ? '●' : '○'} ${x.icon} ${x.id.padEnd(14)} ${x.name} · v${x.version}${x.builtin ? '' : ` · ${t('cli.pluginsYours')}`}${x.error ? ` · ✖ ${x.error}` : ''}`);
     console.log(`    ${t('cli.pluginsIn', { where: x.chosen ? where : `${where} (${t('cli.pluginsAuto', { kinds: x.kinds.join(', ') || '—' })})` })}${x.persona ? ` · ${x.persona.look.name}` : ''}`);
   };
+  // a new plugin of yours, from the SDK's template, and the contract checked on a folder
+  if (sub === 'new' || sub === 'create') {
+    if (!id) fail(t('cli.pluginsUsage'));
+    const { scaffold } = await import('../plugin-sdk/scaffold.js');
+    const root = path.join(path.dirname(dbFile()), 'plugins');
+    const out = scaffold(root, id, { name: rest.join(' ') || undefined });
+    if (!out.ok) fail(t('cli.couldNot', { error: out.error }));
+    console.log(t('cli.pluginsNew', { id, dir: out.dir.replace(os.homedir(), '~') }));
+    return;
+  }
+  if (sub === 'check') {
+    const { checkPlugin } = await import('../plugin-sdk/index.js');
+    const { BUILTIN_DIR } = await import('../server/plugins.js');
+    const mine = path.join(path.dirname(dbFile()), 'plugins');
+    const dirs = id ? [fs.existsSync(id) ? path.resolve(id) : [mine, BUILTIN_DIR].map((d) => path.join(d, id)).find((d) => fs.existsSync(d)) || path.resolve(id)]
+      : [BUILTIN_DIR, mine].flatMap((d) => (fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }).filter((x) => x.isDirectory()).map((x) => path.join(d, x.name)) : []));
+    let bad = 0;
+    for (const dir of dirs) {
+      const r = await checkPlugin(dir);
+      if (!r.ok) bad++;
+      console.log(`${r.ok ? '✔' : '✖'} ${path.basename(dir)}  ${dir.replace(os.homedir(), '~')}`);
+      for (const e of r.errors) console.log(`    ✖ ${e}`);
+      for (const w of r.warnings) console.log(`    · ${w}`);
+    }
+    if (bad) process.exit(1);
+    return;
+  }
   if (sub === 'list' || sub === 'ls') {
     const list = live ? (await api('/v1/plugins'))?.plugins : await local(async (h) => h.list());
     if (!list?.length) { console.log(t('cli.pluginsNone')); return; }
@@ -983,6 +1010,28 @@ async function cmdE2e() {
   child.on('exit', (code, signal) => process.exit(signal ? 1 : code ?? 0));
 }
 
+// `dev-team-office relay`: the antenna's relay (integrations/relay/relay.mjs), to run on a machine on the internet:
+// Claude Duet connects to it as a remote MCP connector, remote sessions send it their hooks, and the office takes
+// it all from the inside (a `relay` cable in the switch). `relay keys` makes its three keys and says where each goes.
+async function cmdRelay() {
+  const { serveRelay, newKey } = await import('../integrations/relay/relay.mjs');
+  const sub = args._[1];
+  if (sub === 'keys') {
+    const url = String(args.url || 'https://relay.example.com').replace(/\/+$/, '');
+    const keys = { office: newKey(), connector: newKey(), events: newKey() };
+    return console.log(t('cli.relayKeys', { url, ...keys, ref: '${DTO_RELAY_OFFICE_KEY}' }));
+  }
+  if (sub && sub !== 'serve') fail(t('cli.relayUsage'));
+  const env = process.env;
+  const keys = { office: env.DTO_RELAY_OFFICE_KEY, connector: env.DTO_RELAY_CONNECTOR_KEY, events: env.DTO_RELAY_EVENTS_KEY };
+  if (!keys.office || !keys.connector || !keys.events) fail(t('cli.relayNoKeys'));
+  const r = await serveRelay({ port: Number(args.port || env.PORT) || 8787, host: args.host || env.HOST || '0.0.0.0', keys, log: args.quiet ? () => {} : (line) => console.log(`${new Date().toISOString()} ${line}`) });
+  console.log(t('cli.relayListening', { url: r.url }));
+  const stop = () => r.close().then(() => process.exit(0));
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
+}
+
 // The MCP server (stdio): Claude Code, Codex, OpenCode, Gemini or Cursor register it via `setup`.
 async function cmdMcp() {
   const { runMcp, startOfficeDetached } = await import('../server/mcp.js');
@@ -1002,7 +1051,7 @@ if (args.version) { console.log(VERSION); process.exit(0); }
 const commands = {
   open: () => cmdOpen({ game: !!args.game }), game: () => cmdOpen({ game: true }), monitor: () => cmdOpen(), serve: cmdServe, start: cmdStart, stop: cmdStop, restart: () => (args['if-outdated'] || args['if-running'] ? cmdRefresh() : cmdRestart()), watch: () => cmdWatch(args._[1]), status: cmdStatus,
   demo: cmdDemo, send: cmdSend, task: cmdTask, tasks: cmdTasks, install: cmdSetup, setup: cmdSetup, uninstall: cmdUninstall, doctor: cmdDoctor, update: cmdUpdate, agents: cmdAgents, offices: cmdOffices, departments: cmdOffices, character: cmdCharacter, config: cmdConfig,
-  pane: cmdPane, follow: cmdFollow, join: cmdJoin, prompt: cmdPrompt, team: cmdTeam, mcp: cmdMcp, btw: cmdBtw, daily: cmdDaily, standup: cmdDaily, architecture: cmdArchitecture, map: cmdArchitecture, e2e: cmdE2e, plugins: cmdPlugins, plugin: cmdPlugins, archive: cmdArchive, activity: cmdActivity, settings: cmdSettings, help: () => console.log(HELP()),
+  pane: cmdPane, follow: cmdFollow, join: cmdJoin, prompt: cmdPrompt, team: cmdTeam, mcp: cmdMcp, btw: cmdBtw, daily: cmdDaily, standup: cmdDaily, architecture: cmdArchitecture, map: cmdArchitecture, e2e: cmdE2e, plugins: cmdPlugins, plugin: cmdPlugins, relay: cmdRelay, archive: cmdArchive, activity: cmdActivity, settings: cmdSettings, help: () => console.log(HELP()),
 };
 const cmd = commands[args._[0] || 'open'];
 if (!cmd) fail(`${t('cli.unknownCommand', { cmd: args._[0] })}\n\n${HELP()}`);

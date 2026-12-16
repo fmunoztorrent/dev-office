@@ -1,0 +1,282 @@
+// The plugin SDK's types: the whole contract between Dev Team Office and a plugin. A plugin uses only what is
+// here; anything else it could reach (ctx.store, ctx.archive…) is the office's inside and may change.
+// test/plugin-sdk.test.js checks that the host gives every port listed in PluginContext.
+
+export const SDK_VERSION: 1;
+
+// ------------------------------------------------------------------------------------------------- plugin.json
+
+/** A text in the office's languages, or one text for all. */
+export type Localized = string | { en?: string; es?: string; [lang: string]: string | undefined };
+
+export interface Look {
+  name: string;
+  sex?: 'f' | 'm';
+  style?: string;
+  shirt?: string;
+  hair?: string;
+  skin?: string;
+  glasses?: boolean;
+  beard?: boolean;
+  personality?: string;
+  title?: string;
+}
+
+export interface Action {
+  /** a-z, 0-9 and -: what the work is called (POST /v1/works { plugin, action }). */
+  id: string;
+  label: Localized;
+  /** What its persona's agent is asked; the work's text goes after it. */
+  prompt: Localized;
+  /** The kinds of work it can start from (article, image, post…). */
+  takes?: string[];
+  /** The kind of work it makes. */
+  makes?: string;
+  /** Whether you say how many (images, variants…). */
+  count?: boolean;
+}
+
+export interface Manifest {
+  id: string;
+  /** The contract it was written for (1 if missing). An office refuses a plugin of a newer one. */
+  sdk?: number;
+  /** semver: the browser loads its client again when it changes. */
+  version: string;
+  icon?: string;
+  name: Localized;
+  description?: Localized;
+  /** Its character: the skill it brings (skills/<skill>/SKILL.md) and how it looks. */
+  persona?: { skill?: string; look: Look };
+  /** The departments it works in by default (their kinds: dev, research, marketing). */
+  departments?: { kinds: string[] };
+  /** Words of the orders that are its work (the executive floor sends them to its department). */
+  duties?: string[];
+  actions?: Action[];
+  /** Its own defaults, merged with the office's options for it (ctx.options). */
+  options?: Record<string, unknown>;
+}
+
+// ------------------------------------------------------------------------------------------------- the server part
+
+export interface Request {
+  method: string;
+  /** The path under its routes: /v1/plugins/<id>/api<path>. */
+  path: string;
+  query: URLSearchParams;
+  body(): Promise<any>;
+}
+export interface Response { status?: number; json: unknown }
+
+/** One of its MCP tools (the office's MCP server offers it to every agent). */
+export interface Tool {
+  /** a-z, 0-9 and _ */
+  name: string;
+  title?: string;
+  description?: string;
+  inputSchema?: object;
+  run(args: Record<string, unknown>, meta: { from?: string }): Promise<{ text?: string; data?: unknown }> | { text?: string; data?: unknown };
+}
+
+/** A tool its persona's agent uses (a CLI, a REST call or an MCP server): the kit tells it how. */
+export interface ToolSpec {
+  via: 'cli' | 'rest' | 'mcp';
+  [key: string]: unknown;
+}
+
+/** A work: one of its personas' briefs as a thing with a result that passes to the next one. */
+export interface Work {
+  id: string;
+  plugin: string;
+  persona: string;
+  action: string;
+  kind: string;
+  status: 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
+  title: string;
+  text: string;
+  result: string | null;
+  files: string[];
+  data: Record<string, unknown> | null;
+  source: { work?: string; knowledge?: number } | null;
+  at: number;
+}
+
+export interface Agent { id: string; path: string; harness: string; office: string | null; name?: string }
+export interface Office { id: string; name: string; kind?: string }
+export interface Knowledge { id: number; kind: string; title: string; body: string; tags: string[]; office?: string | null; origin?: string | null }
+
+export interface State {
+  get<T = unknown>(key: string, fallback?: T): T;
+  set<T>(key: string, value: T): T;
+}
+
+/** One of its personas. Its own is as(''). */
+export interface Persona {
+  slug: string;
+  persona(): { id: string; look: Look; title?: string } | null;
+  state: State;
+  agentOf(office: string | Office | null): Agent | null;
+  departments(): string[];
+}
+
+/** What a data source gives (server/sources.js): the raw data, and what it is. */
+export interface SourceRead {
+  ok: boolean;
+  error?: string;
+  /** text/plain, application/json, text/csv… */
+  type?: string;
+  data?: unknown;
+  /** Rows, when it is a table. */
+  rows?: Record<string, unknown>[];
+  truncated?: boolean;
+}
+
+/** A registered project: a folder and the agent CLI that works there (harness: claude-code, pi, opencode, codex). */
+export interface RegisteredAgent { id: string; name: string; path: string; harness: string; office: string; exists: boolean; available: boolean; live: boolean }
+
+export interface PluginContext {
+  id: string;
+  dir: string;
+  manifest: Manifest;
+  options: Record<string, unknown>;
+  /** Its texts (plugins.<id>.<key>). */
+  t(key: string, vars?: Record<string, unknown>): string;
+  /** The office's texts. */
+  tr(key: string, vars?: Record<string, unknown>): string;
+  /** Its own key → JSON table (its own persona's settings). */
+  state: State;
+  /** Its own folder for files (null with a database in memory). */
+  dataDir: string | null;
+  /** SQLite: its own tables are plugin_<id>_… (purge drops them). */
+  db: { exec(sql: string): void; prepare(sql: string): any };
+  personas(): Array<{ slug: string; id: string; name: string; look: Look; agent: string | null; departments: string[] }>;
+  /** Another persona of its own (her agent cannot be another persona's of the plugin), and removing one. */
+  addPersona(o: { name: string; agent: string; look?: Partial<Look>; departments?: string[] | null; slug?: string }): { ok: boolean; persona?: { slug: string; id: string; name: string; look: Look; agent: string | null; departments: string[] }; status?: number; error?: string };
+  removePersona(slug: string): { ok: boolean; status?: number; error?: string };
+  as(slug?: string): Persona | null;
+  persona(): { id: string; look: Look } | null;
+  departments(): string[];
+  agentOf(office: string | Office | null): Agent | null;
+  works: {
+    create(o: { action: string; text?: string; office?: string | null; source?: Work['source']; persona?: string; from?: string; count?: number }): { ok: boolean; work?: Work; error?: string };
+    get(id: string): Work | null;
+    list(o?: { persona?: string; kind?: string; limit?: number }): Work[];
+  };
+  /** The archive: what the company knows. */
+  knowledge: {
+    save(entry: Partial<Knowledge> & { kind: string; title: string }, opts?: { source?: string }): { ok: boolean; entry?: Knowledge; error?: string };
+    get(id: number): Knowledge | null;
+    list(q?: { kind?: string; office?: string; limit?: number }): Knowledge[];
+    byOrigin(origin: string): Knowledge | null;
+  };
+  office(idOrName: string): Office | null;
+  offices(): Office[];
+  /** The agents: the registered projects, registering one, a prompt to one (straight to it), and the tasks the office follows. */
+  agents: {
+    list(): RegisteredAgent[];
+    register(o: { name: string; path: string; harness: string; office?: string }): { ok: boolean; agent?: RegisteredAgent; error?: string };
+    run(o: { target: string; entry?: 'prompt'; text: string; title?: string; from?: string; session?: string | null; agent?: string; model?: string }): { ok: boolean; task?: { id: string }; error?: string };
+    tasks(): Array<{ id: string; status: string; title: string }>;
+  };
+  /** The data sources you plugged into the switch: raw input for an action. */
+  sources: {
+    list(): Array<{ id: string; kind: string; name: string; plugged: boolean }>;
+    read(id: string, query?: Record<string, unknown>): Promise<SourceRead>;
+  };
+  /** Its folder files changed: written again in its departments' folders. */
+  resync(): unknown[];
+  kit: { cleanTool(v: unknown, presets?: object): any; toolOf(...a: any[]): any; howTo(tool: ToolSpec, o?: object): string };
+  say(text: string, extra?: object): void;
+  send(event: object): void;
+  changed(): void;
+  log(text: string): void;
+  floor(where: string, kind: string, extra?: object): void;
+  url(sub?: string): string;
+}
+
+/** What setup(ctx) returns: every hook is optional. */
+export interface ServerHooks {
+  route?(req: Request): Promise<Response | null> | Response | null;
+  tools?: Tool[];
+  /** What its browser part gets (ctx.state() there) when something changes. */
+  snapshot?(): unknown;
+  importUrl?(url: string, opts?: object): Promise<unknown | null>;
+  onKnowledge?(entry: Knowledge, created: boolean): void;
+  onWork?(work: Work): void;
+  /** What its tools need in a department's folder: the doc its skill reads, and the tools. */
+  folder?(agent: Agent, persona: Persona | null): { doc: string; tools?: ToolSpec[] } | null;
+  /** Data source drivers it brings (one of its kinds in the switch). */
+  sources?: SourceDriver[];
+  stop?(): void | Promise<void>;
+}
+
+export interface ServerPart {
+  setup(ctx: PluginContext): ServerHooks | void | Promise<ServerHooks | void>;
+  migrate?(ctx: PluginContext, o: { first: boolean }): void | Promise<void>;
+}
+
+// ------------------------------------------------------------------------------------------------- the browser part
+
+export interface ClientContext {
+  id: string;
+  t(key: string, vars?: Record<string, unknown>): string;
+  tr(key: string, vars?: Record<string, unknown>): string;
+  /** Its own routes: api('/desk') → GET /v1/plugins/<id>/api/desk. */
+  api(sub: string, body?: unknown, method?: string): Promise<any>;
+  lib: Record<string, Function>;
+  offices(): Office[];
+  persona(): { id: string; look: Look } | null;
+  state(): unknown;
+  hhmm(ts: number): string;
+  css(file: string): void;
+}
+
+export interface ClientHooks {
+  settings?(el: HTMLElement, o?: { slug?: string }): void;
+  open?(o?: object): void;
+  work?(el: HTMLElement, work: Work): void;
+  tip?(slug?: string): string[] | null;
+  onState?(state: unknown): void;
+  onWork?(work: Work): void;
+  onEvent?(event: object): void;
+  deactivate?(): void;
+}
+
+export interface ClientPart { activate(ctx: ClientContext): ClientHooks | void | Promise<ClientHooks | void> }
+
+// ------------------------------------------------------------------------------------------------- data sources
+
+export interface SourceField {
+  key: string;
+  label: Localized;
+  type?: 'text' | 'url' | 'secret' | 'number' | 'textarea' | 'select';
+  options?: string[];
+  placeholder?: string;
+  required?: boolean;
+}
+
+/** How one kind of source is read: SQLite, HTTP, a command, an MCP server… or one a plugin brings. */
+export interface SourceDriver {
+  kind: string;
+  label?: Localized;
+  icon?: string;
+  fields?: SourceField[];
+  /** null when the configuration is good, or what is wrong. */
+  check?(config: Record<string, unknown>): string | null;
+  read(config: Record<string, unknown>, query: Record<string, unknown>, io: { env: Record<string, string | undefined>; fetch: typeof fetch; signal: AbortSignal; limit: number }): Promise<SourceRead>;
+}
+
+// ------------------------------------------------------------------------------------------------- the checks
+
+export interface Check { ok: boolean; errors: string[]; warnings: string[] }
+export function definePlugin(server: ServerPart): ServerPart;
+export function defineClient(client: ClientPart): ClientPart;
+export function defineSource(driver: SourceDriver): SourceDriver;
+export function checkManifest(m: unknown, o?: { dir?: string | null }): Check;
+export function checkServer(mod: unknown): Check;
+export function checkHooks(live: unknown, known?: string[]): Check;
+export function checkClient(mod: unknown): Check;
+export function checkSource(driver: unknown): Check;
+export function checkPlugin(dir: string): Promise<Check>;
+export const SERVER_HOOKS: string[];
+export const CLIENT_HOOKS: string[];
+export const PLUGIN_ID: RegExp;

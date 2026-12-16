@@ -8,19 +8,19 @@ The office comes with three: the **YouTube researcher** for R&D, and the **graph
 
 ## Departments and their floors
 
-The company is made of **departments**, each one a floor of the building with its people. Three are always there and cannot be removed: the **executive floor** (🏛), the **archive** (📚) and **Development** (🏢, the company's software department: its kind does not change). Every department you add (⚙ › Company › ＋ Add department: software, R&D or marketing) adds its own floor, and you reach it from the floor selector or the elevator. Plugins work in departments: their persona is on the floor of each department it works in.
+The company is made of **departments**, each one a floor of the building with its people. **Development** (🏢, the company's software department: its kind does not change) is always there and cannot be removed; every office has the **map room** (🗺: your orders, the company's directives and the archive), which is not a department. Every department you add (⚙ › Company › ＋ Add department: software, R&D or marketing) adds its own floor, and you reach it from the floor selector or the office's door. Plugins work in departments: their persona is on the floor of each department it works in.
 
 ## Turning them on and off
 
 **⚙ › Plugins** lists every plugin with its persona, version and where it comes from (*comes with the office* or *yours*):
 
 - **On / off.** A plugin that comes with the office is on the first time the office meets it; one of yours starts off. Turning one off stops it: its persona leaves the floors, its skills leave the folders of its departments' agents, its routes answer `409` and its MCP tools are no longer listed. Its data stays, for when it comes back.
-- **Where it works.** *Automatic*: every department of its kinds (the YouTube researcher: the R&D ones, also the ones you add later). Untick it to pick the departments yourself.
+- **Where it works.** *Automatic*: every department of its kinds (the YouTube researcher: the R&D ones, also the ones you add later). **A plugin needs no department:** with none of its kinds, it works by itself on the company's first floor. Untick it to pick the departments yourself.
 - **Its persona.** Rename her (her look comes with the plugin).
 - **Its data.** The tables it keeps (`plugin_<id>_…`). A plugin that is off can **🗑 Delete its data**: its tables and its folder go, and it starts from zero next time.
 - **Its own settings**: **⚙ Configure** opens its own page (`#settings/plugins/<id>`), drawn by the plugin itself while it is on (the YouTube researcher: your YouTube account and the transcription tool; the designer and the community manager: their tool). **←** brings you back to the list.
-- **Who does its work.** *The department's agent* (the default): the agent of the department's own folder (`departments/<id>/`, next to the database) or, in an R&D or marketing department, its first agent; **never a code repository by itself**. Or pick one of your registered agents (the one with your Buffer connector, say). Its skills and `tools/<id>.md` go only to that agent's folder; the copies a plugin left before in other folders (marked as its own) are removed.
-- **Its quick actions.** Click its persona on her floor: a plugin with no desk of its own opens a small brief with its actions (the designer: *Generate image*, *Images for the post*, *Three variations*) and a box for your words; it goes to the agent that does its work. Under it, **what she made** ([below](#one-plugins-work-is-the-next-ones-input)).
+- **Who does its work.** *The department's agent* (the default): the agent of the department's own folder (`departments/<id>/`, next to the database) or, in an R&D or marketing department, its first agent; **never a code repository by itself**. Or **pick an agent installed on your computer** (Pi, Claude Code, OpenCode…): the office makes the persona a folder of her own (`plugin-agents/<id>`, or `<id>.<persona>` for another persona, next to the database) and registers that agent there; her desk and her dialog offer the same choice when she has nobody yet (`PUT /v1/plugins/<id>` or `/personas/<slug>` with `{ "agent": "cli:pi" }`). Or pick one of your registered agents (the one with your Buffer connector, say). Its skills and `tools/<id>.md` go only to that agent's folder; the copies a plugin left before in other folders (marked as its own) are removed.
+- **Its quick actions.** Click its persona on her floor: a plugin with no desk of its own opens a small brief with its actions (the designer: *Generate image*, *Images for the post*, *Three variations*) and a box for your words; it goes to the agent that does its work. Under it, **what she made**: a gallery of tiles (the image itself, or the first lines of a text), with a dot for how it is going; a click on one opens all of it (its text, its files, who can go on from it) and *← The whole gallery* takes you back ([below](#one-plugins-work-is-the-next-ones-input)).
 
 From the terminal (with the office running or not):
 
@@ -37,7 +37,7 @@ Through the API: `GET /v1/plugins`, `PUT /v1/plugins/<id>` `{ enabled, departmen
 
 ## The YouTube researcher
 
-The plugin `youtube` (`plugins/youtube/`). It brings Sofía, her skill `youtube-research`, her desk, her settings (your YouTube account), her MCP tools (`youtube_videos`, `import_youtube`) and the words that send an order of the executive floor to her department ("an article from the playlist…", "YouTube videos…").
+The plugin `youtube` (`plugins/youtube/`). It brings Sofía, her skill `youtube-research`, her desk, her settings (your YouTube account), her MCP tools (`youtube_videos`, `import_youtube`) and the words that send an order from the map room to her department ("an article from the playlist…", "YouTube videos…").
 
 **A YouTube playlist (or video) goes into the archive as its transcripts:** one document per video (kind *doc*) with its URL as origin and the tags `youtube`, `transcript` and `playlist-<id>`, indexed like any other document, so every agent finds what was said in it. The text comes from the video's own captions (the manual ones first, then the automatic ones; in the brief's language, Spanish or English), with its minute every paragraph (`[12:30]`), and costs nothing. They load by themselves when you ask R&D's YouTube researcher for an article (below), and with `dev-team-office archive import <url>`, with `POST /v1/knowledge/import` and the MCP tool `import_youtube`.
 
@@ -72,6 +72,16 @@ Two expert plugins for marketing (`plugins/graphic-design/`, `plugins/social-med
 Their routes, under `/v1/plugins/<id>/api` while on: `GET` → `{ tool, departments }`, `PUT { tool }` (a preset's id, `off`, or the tool as an object) → `{ tool, written }`. The community manager also has `GET /channels` → `{ list: [{ id, service, name }], at, error, reading }`, `POST /channels` (`202 { work }`: read them again) and `POST /posts/<work>/publish` `{ channels: [id], when: queue | schedule | draft | now, at? }` → `202 { work }` (`at`: an ISO date for `schedule`, at least 2 minutes ahead and within a year; `409` without a tool or before reading the channels; `400` for a channel that is not yours or a bad `at`). The designer has `GET /balance` → `{ credits, plan, note, at, checking }` and `POST /balance` (`202 { work }`: her agent reads her tool's balance, spending nothing): her settings page and her card when you hover her show it, and an image whose delivery says the balance keeps it current.
 
 **The designer's prompt gallery** (her settings page, ⚙ › Plugins › Graphic designer): the prompts you keep for a kind of image, say an isometric infographic for a technical article. They go after her tool in `tools/graphic-design.md`: when a brief names one («its name») or asks for that kind of image, she starts from it, fills its `[BRACKETED]` parts from the post and says which one she used. Each image she delivers carries the exact prompt she sent, which you read in the gallery of works. Routes: `GET /prompts` → `{ prompts: [{ id, name, text, at }] }`, `PUT /prompts` `{ name, text, id? }` (`id`: the one you edit; `409` for a name already there), `DELETE /prompts/<id>`.
+
+## Product owners
+
+The plugin `product-owner` (`plugins/product-owner/`), on by default in the software departments. Each of **your products** (your website, an app, a chatbot…) is **a folder, the agent that works there** (Pi by default) **and its own product owner**, who has her desk in the department: Camila for one, Ignacio for the next (the first free name, or the one you give her), with the product in her title. **Martina**, the head of product, keeps the list.
+
+- **Click Martina** to see every product with its PO, its folder and its agent, and to **add one**: its name, its folder (the full path), its agent and, if you like, its PO's name. It is registered in the office as a project of the department where you clicked her (the same folder with the same agent is the same project, never a second one), and its PO arrives. Nothing is written in its folder.
+- **Click a product's PO** (or the product in Martina's list) and write what it needs: it goes **straight to that product's agent**, as you wrote it, without the manager's review: to its open session there, or a new one (*In a new session* asks for one). The PO says she passed it on, at her desk, and the log says so.
+- **✕** in Martina's list removes a product: its PO leaves the office; the project stays registered (⚙ › Repositories removes it).
+
+Each PO is [another persona of the plugin](#one-plugin-several-personas) whose agent is her product's project: ⚙ › Plugins lists them too. A product whose folder is gone, or whose agent is not installed here, says so. Agents have them too: `list_products` and `product_prompt` (MCP). The routes, under `/v1/plugins/product-owner/api`: `GET` → `{ products: [{ id, name, path, harness, office, exists, available, live, po: { slug, name, look } }], harnesses }`, `POST /products` `{ name, path, harness, office?, po? }` → `201 { product }` (`400`: a path that is not absolute or does not exist, an unknown agent), `DELETE /products/<id>` (its PO leaves), `POST /products/<id>/prompt` `{ text, fresh? }` → `202 { task, product, po }`.
 
 ## One plugin's work is the next one's input
 
@@ -109,7 +119,7 @@ Under `/v1/plugins/youtube/api` while the plugin is on (`409` when it is off):
 | `GET` | `/v1/plugins/youtube/api/playlists` | | `{ ok, playlists: [{ id, title, count, url }] }` (needs the sign-in) |
 | `GET` | `/v1/plugins/youtube/api/videos?playlist=` | | `{ ok, playlist: { id, title, channel, url }, videos: [{ id, title, url, seconds, duration, captions, addedAt, entry, state }], quote }`: `entry`, the archive entry with its transcript, if there is one; `state`, where its transcript stands (`yes`, `likely`, `unknown`, `no`); `quote`, the minutes of the ones in `no` and the transcription tool (the sign-in or an API key) |
 | `POST` | `/v1/plugins/youtube/api/import` | `{ url? , playlist?, videos?: [id \| URL], lang?, office?, project?, tags?, refresh? }` | `201 { ok, playlist, saved: [{ id, entry, title, action: there \| created \| updated }], missing: [{ id, title, seconds, url }], failed: [{ id, title, error, code }] }`: one doc per video (at most 200). `missing`: the ones without captions. Also through `POST /v1/knowledge/import` with a YouTube `url` |
-| `GET` | `/v1/plugins/youtube/api/desk` | | The desk of R&D's YouTube researcher: `{ ok, department: { office, agent }, articles, working, latest, templates, connected }` |
+| `GET` | `/v1/plugins/youtube/api/desk` | | The desk of the YouTube researcher: `{ ok, department: { office, agent }, articles, working, latest, templates, connected }` |
 | `GET` | `/v1/plugins/youtube/api/templates` | | `{ ok, presets: [{ id: "builtin:…", name, description, body, target? }], custom: [...] }`: the gallery |
 | `POST` | `/v1/plugins/youtube/api/templates` | `{ name, description?, body }` | `201 { ok, template }` (name ≤ 80, description ≤ 200, body ≤ 4000) |
 | `PUT` · `DELETE` | `/v1/plugins/youtube/api/templates/<id>` | `{ name?, description?, body? }` | `{ ok, template }` · `{ ok }`; a `builtin:` one answers `400` |
@@ -148,24 +158,36 @@ A work, a brief and `POST /v1/works` take `persona`; `GET /v1/works?persona=` li
 
 ## Writing your own
 
+Plugins have a **standard, decoupled interface**: the **plugin SDK** (`plugin-sdk/` in the installation), like the renderers' one. It is the contract between a plugin and the office: what a plugin may ask for (its **ports**, `PluginContext`), what it may hand back (its **hooks**) and how both are checked. A plugin never imports the office's modules: everything it uses comes through its ports, so it keeps working across versions.
+
+**Start one:**
+
+```bash
+dev-team-office plugins new acme-reports "Acme reports"
+```
+
+It writes a working plugin in `~/.dev-team-office/plugins/acme-reports/` (next to the database: the **plugins folder**): its `plugin.json`, its server part with an MCP tool, its browser part, its texts in English and Spanish, a skill and its own tests, which run with the SDK's test kit. Turn it on in ⚙ › Plugins. `dev-team-office plugins check [id|folder]` checks one (or every one) against the contract, and `node scripts/check-plugin.mjs` does it from the code.
+
 A plugin is a folder whose name is its id (`a-z`, `0-9` and `-`):
 
 ```text
 my-plugin/
-  plugin.json              { id, version, name: { en, es }, description: { en, es }, icon,
+  plugin.json              { id, sdk: 1, version, name: { en, es }, description: { en, es }, icon,
                              persona: { skill, look: { name, sex, style, shirt, hair, glasses… } },
                              departments: { kinds: ["research"] }, duties: [words], options: {…},
                              actions: [{ id, label: { en, es }, prompt: { en, es },
                                          takes?: [kind], makes?: kind, count?: { max, prompt: { en, es } } }] }
-  server/index.js          export default { migrate(ctx), setup(ctx) → { route, tools, snapshot, importUrl, onKnowledge, folder, stop } }
-  client/index.js          export default { activate(ctx) → { open, onState, onEvent, settings, deactivate } }
+  server/index.js          export default { migrate(ctx), setup(ctx) → { route, tools, snapshot, importUrl, onKnowledge, onWork, folder, sources, stop } }
+  client/index.js          export default { activate(ctx) → { open, work, tip, settings, onState, onWork, onEvent, deactivate } }
   client/*.css, assets/    what the browser part needs (served at /plugins/<id>/…)
   locales/en.js, es.js     its texts (ctx.t('key') reads plugins.<id>.key)
   skills/<name>/SKILL.md   installed in its departments' agents' folders while it is on
   test/*.test.js           its tests (npm test runs them)
 ```
 
-Every part is optional. On the office's side, `setup(ctx)` receives what the office lends it:
+Every part is optional. `sdk` is the contract version it was written for: a newer one than the office's is refused, with a message. The office refuses a plugin whose `plugin.json` or hooks do not pass the checks, and says why.
+
+**Its ports** (`setup(ctx)` receives them; the types are in `plugin-sdk/index.d.ts`):
 
 | `ctx.` | What it is |
 |---|---|
@@ -175,17 +197,34 @@ Every part is optional. On the office's side, `setup(ctx)` receives what the off
 | `dataDir` | Its folder for files (`plugin-data/<id>/` next to the database) |
 | `departments()`, `agentOf(office)`, `persona()` | Where it works, the agent that does its work in a department, and its persona |
 | `personas()`, `as(slug)` | Its personas, and one of them: `{ slug, persona(), state, agentOf(office), departments() }` (`as('')`: its own). `folder(agent, persona)` and its routes (`?persona=`) use hers; a setting she does not have can fall back to its own persona's |
-| `works.create({ action?, kind?, title?, text?, brief?, from?: { work \| knowledge }, data?, office? })`, `works.get(id)`, `works.list(filter)` | Its works: a brief to its agent that comes back delivered ([above](#one-plugins-work-is-the-next-ones-input)) |
-| `store`, `archive`, `registry`, `hub`, `company` | The office's database, archive, agents, tasks and offices, to read and to send work through |
+| `works.create(…)`, `works.get(id)`, `works.list(filter)` | Its works: a brief to its agent that comes back delivered ([above](#one-plugins-work-is-the-next-ones-input)) |
+| `knowledge.save(entry)`, `.get(id)`, `.list(query)`, `.byOrigin(origin)` | The archive: what the company knows |
+| `office(id)`, `offices()` | The company's departments |
+| `agents.list()`, `agents.register({ name, path, harness, office? })` | The registered projects (`{ id, name, path, harness, office, exists, available, live }`), and registering one (a folder and the agent CLI that works there: `pi`, `claude-code`, `opencode`, `codex`). Registering writes nothing in the folder |
+| `addPersona({ name, agent, look?, departments?, slug? })`, `removePersona(slug)` | Another persona of its own, made by the plugin (the product owners: one per product), with the same checks as ⚙ › Plugins (her agent cannot be another persona's); and removing one |
+| `agents.run({ target, text, title, session?, agent?, model? })`, `agents.tasks()` | A prompt straight to a registered project (its open session, or a new one; `session: null`: a new one; `agent`/`model`: another installed agent), without the manager's review; and the tasks the office follows |
+| `sources.list()`, `sources.read(id, query)` | The [data sources](sources.md) you plugged into the switch and share with plugins: their data, raw, as input for an action |
 | `kit` (`cleanTool`, `toolOf`, `howTo`), `resync()` | The tool kit (a preset, none, or one by CLI, REST or MCP; and how to use it, for the agent), and writing its folders again after a change |
-| `say(text)`, `send(event)`, `changed()` | Its persona says something on its floors; anything for its browser part; its state changed |
-| `log(text)`, `floor(floor, kind, data)`, `url(sub)` | A line in the office's log; a reaction on a shared floor; the full URL of one of its routes |
+| `say(text)`, `send(event)`, `changed()` | Its persona says something; anything for its browser part; its state changed |
+| `log(text)`, `floor(floor, kind, data)`, `url(sub)` | A line in the office's log; a reaction to your orders or in the archive; the full URL of one of its routes |
 
-What `setup` returns: `route({ method, path, query, body })` answers its routes (`{ json, status }`, `{ redirect }` or `{ page }`); `tools` are MCP tools (`{ name, description, inputSchema, run(args) → { text, data } }`); `snapshot()` is what the browser gets; `importUrl(url, opts)` takes a URL for `archive import`; `onKnowledge(entry)` hears the archive; `folder(agent)` is what its departments' folders need, `{ doc, tools }` (`doc` goes to `tools/<id>.md`; each tool's MCP server and permissions are installed; a tool with `server` is one the agent already has, and only its permission is written); `onWork(work)` hears its works change; `stop()` cleans up when it is turned off.
+(`ctx` still lends the office's internals, `store`, `archive`, `registry`, `hub` and `company`, to the plugins that come with it; they are not part of the contract and may change.)
+
+**Its hooks** (what `setup` returns): `route({ method, path, query, body })` answers its routes (`{ json, status }`, `{ redirect }` or `{ page }`); `tools` are MCP tools (`{ name, description, inputSchema, run(args) → { text, data } }`); `snapshot()` is what the browser gets; `importUrl(url, opts)` takes a URL for `archive import`; `onKnowledge(entry)` hears the archive; `onWork(work)` hears its works change; `folder(agent)` is what its departments' folders need, `{ doc, tools }` (`doc` goes to `tools/<id>.md`; each tool's MCP server and permissions are installed, and taken back when they are no longer wanted; a tool with `server` is one the agent already has, and only its permission is written); `sources` are new kinds of [data source](sources.md) (`{ kind, icon, label, fields, check(config), read(config, query, io) }`); `stop()` cleans up when it is turned off.
 
 In the browser, `activate(ctx)` receives `id`, `t`, `tr`, `api(path, body, method)` (its own routes), `css(file)`, `offices()`, `persona()`, `state()`, `hhmm(ts)` and `lib` (`netError`, `renderMarkdown`, `silencesOffice`, `toolPicker`, `toolError`, `cleanTool`, `howTo`). `lib` also has `nextSteps(box, { kind, source, office, next })`, the *Next:* buttons for what it keeps elsewhere. It returns what a click on its persona opens (`open({ office })`; without it, the brief with its `actions` and its works), its part under each of its works (`work(box, work)`: the community manager's *Publish on your networks*), what it does with its news (`onEvent(event) → { say, ms, working }`, `onWork(work)`), its settings page (`settings(box, { card, msg })`, reached from ⚙ › Plugins › Configure) and `deactivate()`.
 
-A plugin never imports the office's modules: everything comes in `ctx`, so it keeps working across versions. To try yours, put it in `~/.dev-team-office/plugins/<id>/` and turn it on in ⚙ › Plugins.
+**Testing it:** `plugin-sdk/testing.js` gives a `fakeContext(manifest)` with every port in memory (what it did is in `ctx.calls`), `setupWith(serverPart, manifest)` (it runs `migrate` and `setup` and checks the hooks: `{ ctx, live }`) and `request(method, path, body)` for its routes. The scaffold's own test shows how.
+
+```js
+// (the scaffold writes the import's path to the SDK for you)
+import { setupWith, request } from '…/plugin-sdk/testing.js';
+import server from '../server/index.js';
+
+const { live, ctx } = await setupWith(server, manifest);
+const out = await live.route(request('GET', '/hello'));
+// ctx.calls: what it did through its ports (say, send, log…)
+```
 
 ## Where everything is kept
 

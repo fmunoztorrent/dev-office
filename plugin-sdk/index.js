@@ -1,0 +1,163 @@
+// The plugin SDK: the one contract between Dev Team Office and its plugins. A plugin is a folder (plugin.json, a
+// server part, a browser part, its texts and skills) that talks to the office only through this contract: the
+// manifest it declares, the hooks it returns and the ports of the context it receives (index.d.ts has their types).
+// Nothing here imports the office, and a plugin never needs to: its tests use ./testing.js instead.
+//
+// What is here:
+//   SDK_VERSION                       the contract's version; a plugin says which one it was written for (plugin.json `sdk`)
+//   definePlugin / defineClient /     identity helpers: they only give an editor the types (index.d.ts)
+//   defineSource
+//   checkManifest(manifest, { dir })  is plugin.json a valid one? { ok, errors, warnings }
+//   checkServer(module) /             does a server part, a browser part, a data source driver keep the contract?
+//   checkClient(module) /             { ok, errors } (the host refuses one that does not, and says why)
+//   checkSource(driver)
+//   checkPlugin(dir)                  all of a folder at once (scripts/check-plugin.mjs, `dev-team-office plugins check`)
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+/** The contract's version. A plugin.json without `sdk` is taken as written for version 1. */
+export const SDK_VERSION = 1;
+export const PLUGIN_ID = /^[a-z][a-z0-9-]{1,39}$/;
+/** What a server part may return from setup(ctx). Anything else is ignored (and checkServer warns). */
+export const SERVER_HOOKS = ['route', 'tools', 'snapshot', 'importUrl', 'onKnowledge', 'onWork', 'folder', 'sources', 'stop'];
+/** What a browser part may return from activate(ctx). */
+export const CLIENT_HOOKS = ['settings', 'open', 'work', 'tip', 'onState', 'onWork', 'onEvent', 'deactivate'];
+/** What a data source driver must have, and what it may. */
+export const SOURCE_REQUIRED = ['kind', 'read'];
+export const SOURCE_OPTIONAL = ['label', 'fields', 'check', 'describe', 'probe'];
+const LANGS = ['en', 'es'];
+
+export const definePlugin = (server) => server;
+export const defineClient = (client) => client;
+export const defineSource = (driver) => driver;
+
+const isText = (v) => typeof v === 'string' && v.trim().length > 0;
+const localized = (v) => isText(v) || (v && typeof v === 'object' && Object.values(v).some(isText));
+
+/**
+ * Checks a plugin.json. `dir`: its folder, whose name must be its id.
+ * @returns {{ ok: boolean, errors: string[], warnings: string[] }}
+ */
+export function checkManifest(m, { dir = null } = {}) {
+  const errors = [], warnings = [];
+  if (!m || typeof m !== 'object' || Array.isArray(m)) return { ok: false, errors: ['plugin.json: not an object'], warnings };
+  if (!PLUGIN_ID.test(String(m.id || ''))) errors.push(`id "${m.id}": a-z, 0-9 and -, 2 to 40 characters, starting with a letter`);
+  if (dir && m.id && m.id !== path.basename(dir)) errors.push(`id "${m.id}" is not its folder's name (${path.basename(dir)})`);
+  const sdk = m.sdk ?? 1;
+  if (!Number.isInteger(sdk) || sdk < 1) errors.push(`sdk ${JSON.stringify(m.sdk)}: the contract's version, a whole number`);
+  else if (sdk > SDK_VERSION) errors.push(`sdk ${sdk}: written for a newer office (this one speaks ${SDK_VERSION})`);
+  if (m.version !== undefined && !/^\d+\.\d+\.\d+/.test(String(m.version))) errors.push(`version "${m.version}": semver (1.0.0)`);
+  if (m.version === undefined) warnings.push('version: without one, the browser may keep an old copy of its client');
+  if (!localized(m.name)) errors.push('name: its name, as text or { en, es }');
+  for (const k of ['name', 'description']) {
+    if (m[k] && typeof m[k] === 'object') for (const l of LANGS) if (!isText(m[k][l])) warnings.push(`${k}.${l}: missing (the office speaks ${LANGS.join(' and ')})`);
+  }
+  if (m.persona !== undefined) {
+    const p = m.persona;
+    if (!p || typeof p !== 'object') errors.push('persona: an object { skill, look }');
+    else {
+      if (p.skill !== undefined && !/^[a-z0-9][a-z0-9-]{0,59}$/.test(String(p.skill))) errors.push(`persona.skill "${p.skill}": a skill's name`);
+      if (!p.look || !isText(p.look.name)) errors.push('persona.look.name: her name');
+    }
+  }
+  if (m.departments !== undefined && (!m.departments || !Array.isArray(m.departments.kinds))) errors.push('departments: { kinds: [...] }');
+  if (m.duties !== undefined && (!Array.isArray(m.duties) || !m.duties.every(isText))) errors.push('duties: a list of words');
+  if (m.actions !== undefined) {
+    if (!Array.isArray(m.actions)) errors.push('actions: a list');
+    else {
+      const ids = new Set();
+      for (const [i, a] of m.actions.entries()) {
+        const at = `actions[${i}]`;
+        if (!a || typeof a !== 'object') { errors.push(`${at}: an object`); continue; }
+        if (!/^[a-z][a-z0-9-]{0,39}$/.test(String(a.id || ''))) errors.push(`${at}.id "${a.id}"`);
+        else if (ids.has(a.id)) errors.push(`${at}.id "${a.id}" twice`);
+        ids.add(a.id);
+        if (!localized(a.label)) errors.push(`${at}.label: its button's text`);
+        if (!localized(a.prompt)) errors.push(`${at}.prompt: what it asks her agent`);
+        if (a.takes !== undefined && (!Array.isArray(a.takes) || !a.takes.every(isText))) errors.push(`${at}.takes: the kinds of work it starts from`);
+        if (a.makes !== undefined && !isText(a.makes)) errors.push(`${at}.makes: the kind of work it makes`);
+      }
+    }
+  }
+  return { ok: !errors.length, errors, warnings };
+}
+
+/** Checks a server part's module (`export default { setup(ctx), migrate?(ctx) }`) without running it. */
+export function checkServer(mod) {
+  const errors = [], warnings = [];
+  const def = mod?.default ?? mod;
+  if (!def || typeof def !== 'object') return { ok: false, errors: ['server/index.js: export default { setup(ctx) }'], warnings };
+  if (typeof def.setup !== 'function') errors.push('server: setup(ctx) is missing');
+  if (def.migrate !== undefined && typeof def.migrate !== 'function') errors.push('server: migrate must be a function');
+  return { ok: !errors.length, errors, warnings };
+}
+
+/** Checks what setup(ctx) returned: only known hooks, each of the right type. */
+export function checkHooks(live, known = SERVER_HOOKS) {
+  const errors = [], warnings = [];
+  if (live == null) return { ok: true, errors, warnings };
+  if (typeof live !== 'object') return { ok: false, errors: ['setup(ctx) returns an object of hooks (or nothing)'], warnings };
+  for (const [k, v] of Object.entries(live)) {
+    if (!known.includes(k)) { warnings.push(`hook "${k}" is not in the contract: the office ignores it`); continue; }
+    if (k === 'tools' || k === 'sources') { if (!Array.isArray(v)) errors.push(`${k}: a list`); continue; }
+    if (typeof v !== 'function') errors.push(`${k}: a function`);
+  }
+  return { ok: !errors.length, errors, warnings };
+}
+
+/** Checks a browser part's module (`export default { activate(ctx) }`). */
+export function checkClient(mod) {
+  const def = mod?.default ?? mod;
+  const errors = [];
+  if (!def || typeof def !== 'object' || typeof def.activate !== 'function') errors.push('client/index.js: export default { activate(ctx) }');
+  return { ok: !errors.length, errors, warnings: [] };
+}
+
+/**
+ * Checks a data source driver: { kind, read(config, query, io) → { ok, data, ... } }, plus its form (`fields`) and
+ * an optional `check(config)` of the configuration.
+ */
+export function checkSource(d) {
+  const errors = [], warnings = [];
+  if (!d || typeof d !== 'object') return { ok: false, errors: ['a source driver is an object'], warnings };
+  if (!/^[a-z][a-z0-9-]{1,39}$/.test(String(d.kind || ''))) errors.push(`kind "${d.kind}": a-z, 0-9 and -`);
+  if (typeof d.read !== 'function') errors.push('read(config, query, io) is missing');
+  if (d.check !== undefined && typeof d.check !== 'function') errors.push('check must be a function');
+  if (d.fields !== undefined) {
+    if (!Array.isArray(d.fields)) errors.push('fields: a list of { key, label, type }');
+    else for (const f of d.fields) if (!f || !/^[a-zA-Z][\w]{0,39}$/.test(String(f.key || ''))) errors.push(`fields: key "${f?.key}"`);
+  }
+  if (!localized(d.label)) warnings.push('label: how it is called in the switch');
+  return { ok: !errors.length, errors, warnings };
+}
+
+/** Checks a whole plugin folder (it imports its modules, but runs nothing). */
+export async function checkPlugin(dir) {
+  const out = { ok: true, errors: [], warnings: [] };
+  const add = (r, where = '') => { out.errors.push(...r.errors.map((e) => `${where}${e}`)); out.warnings.push(...r.warnings.map((e) => `${where}${e}`)); };
+  let manifest;
+  try { manifest = JSON.parse(fs.readFileSync(path.join(dir, 'plugin.json'), 'utf8')); } catch (err) { return { ok: false, errors: [`plugin.json: ${err.message}`], warnings: [] }; }
+  add(checkManifest(manifest, { dir }), 'plugin.json: ');
+  const server = path.join(dir, 'server', 'index.js');
+  if (fs.existsSync(server)) {
+    try { add(checkServer(await import(pathToFileURL(server).href))); } catch (err) { out.errors.push(`server/index.js: ${err.message}`); }
+  }
+  const client = path.join(dir, 'client', 'index.js');
+  if (fs.existsSync(client)) {
+    // a browser module may touch `document` when it loads: only its shape is read, as text
+    const text = fs.readFileSync(client, 'utf8');
+    if (!/export\s+default\b/.test(text) || !/\bactivate\s*\(/.test(text)) out.errors.push('client/index.js: export default { activate(ctx) }');
+  }
+  for (const l of LANGS) if (!fs.existsSync(path.join(dir, 'locales', `${l}.js`))) out.warnings.push(`locales/${l}.js: missing`);
+  const skills = path.join(dir, 'skills');
+  if (fs.existsSync(skills)) {
+    for (const s of fs.readdirSync(skills, { withFileTypes: true }).filter((d) => d.isDirectory())) {
+      if (!fs.existsSync(path.join(skills, s.name, 'SKILL.md'))) out.errors.push(`skills/${s.name}: no SKILL.md`);
+    }
+  }
+  if (manifest?.persona?.skill && !fs.existsSync(path.join(skills, manifest.persona.skill, 'SKILL.md'))) out.warnings.push(`persona.skill "${manifest.persona.skill}": not in skills/`);
+  out.ok = !out.errors.length;
+  return out;
+}
