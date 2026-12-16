@@ -268,3 +268,28 @@ test('quien no está trabajando no tiene nada que contar: te dice con quién hab
     assert.deepEqual([ack.ok, ack.code], [false, 'idle'], 'el juego recibe la guía como respuesta de su pregunta');
   } finally { ws.close(); }
 }));
+
+test('«Nuevo encargo» es sólo el texto: el manager decide adónde va (el repo que nombra, o pregunta cuál)', () => withServer(async (server) => {
+  server.store.setPrefs({ autonomy: { clarify: false } }); // the department's review is clarify.test.js's
+  const a = tmp('dto-brf-a-'), b = tmp('dto-brf-b-');
+  server.store.createOffice({ name: 'Loyalty' });
+  server.company.load();
+  const post = (body) => fetch(`${server.url}/v1/briefs`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json());
+  let r = await post({ office: 'loyalty', text: 'Agrega un endpoint de canje' });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /todavía no tiene repositorios/, 'a department with no repos says so');
+  server.store.createAgent({ path: a, harness: 'claude-code', name: 'loyalty-bff', office: 'loyalty', bin: '/nonexistent/claude' });
+  server.company.load();
+  r = await post({ office: 'loyalty', text: 'Agrega un endpoint de canje' });
+  assert.equal(r.target, 'loyalty-bff', 'its only repo takes it');
+  assert.match(r.error || '', /\/nonexistent\/claude/, 'and it went to launch it (its CLI does not exist here)');
+  server.store.createAgent({ path: b, harness: 'claude-code', name: 'loyalty-core', office: 'loyalty', bin: '/nonexistent/claude' });
+  server.company.load();
+  r = await post({ office: 'loyalty', text: 'Agrega un endpoint de canje' });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /¿Cuál repositorio\? Nómbralo: loyalty-bff, loyalty-core/, 'two and the words reach neither: the manager asks which');
+  r = await post({ office: 'loyalty', text: 'En loyalty-core, agrega un endpoint de canje' });
+  assert.equal(r.target, 'loyalty-core', 'the one it names');
+  r = await post({ office: 'loyalty', text: '   ' });
+  assert.match(r.error, /Escribe/);
+}));

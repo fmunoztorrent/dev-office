@@ -40,6 +40,7 @@ import { insideDir, realDir } from './paths.js';
 import { roleForPath } from './roles.js';
 import { projectSkills } from './experts.js';
 import { KIND_ROLE } from './systems.js';
+import { silencesOffice } from '../public/purpose.js';
 
 const TEXT_MAX = 4000;
 const PARTS_MAX = 20;
@@ -112,7 +113,7 @@ export class DirectiveDesk extends EventEmitter {
   }
 
   /** The company's map, with each department's name as the game says it. */
-  #map() { return companyMap(this.store, { name: (o) => this.company?.info?.(o.id)?.name || o.name || o.id }); }
+  #map() { return companyMap(this.store, { name: (o) => this.company?.info?.(o.id)?.name || o.name || o.id, duties: (id) => this.duties?.(id) || [] }); }
 
   /** The impact of a text on the map (with the model's latest analysis of it, if there is one). */
   #impact(text, targets) {
@@ -165,7 +166,7 @@ export class DirectiveDesk extends EventEmitter {
   }
 
   /**
-   * The impact with the model's judgment (⚙ › Intelligence): the plan, then what the model says on top.
+   * The impact with the model's judgment (⚙ › Models): the plan, then what the model says on top.
    * Returns the plan plus { insight: { ok, model, ms, error? } } (without a model: { ok: false, error: 'off' }).
    */
   async think(args = {}) {
@@ -332,6 +333,8 @@ export class DirectiveDesk extends EventEmitter {
     text = String(text ?? '').trim();
     if (!text) return { ok: false, error: tr('err.taskEmpty') };
     if (text.length > TEXT_MAX) return { ok: false, error: tr('err.taskTooLong', { n: TEXT_MAX }) };
+    // no order can stop the office from seeing the work (public/purpose.js)
+    if (silencesOffice(text)) return { ok: false, purpose: true, error: tr('purpose.refused') };
     const first = this.plan({ text, offices, targets, systems });
     if (!first.ok) return first;
     const missing = first.map.unknown.filter((u) => !(answers || []).some((x) => x && (x.key === u.key || x.phrase === u.phrase || x.name === u.phrase || x.name === u.name)));
@@ -394,6 +397,41 @@ export class DirectiveDesk extends EventEmitter {
   }
 
   #sending = false;
+
+  /**
+   * The CEO's order (the executive floor): only words, nobody picked by hand. The planning reads it and
+   * routes it: the impact map of its words (and the model's analysis, ⚙ › Models, if there is one)
+   * says the departments and projects it touches, and it goes to those, in their order. What is not on
+   * the map is not asked: it is said back (`ignored`). Its steps are told as 'plan' events
+   * { stage: read | think | none, text, … } (the planner on the executive floor); a sent order is the
+   * usual 'created'. Nothing it touches: { ok: false, noArea: true } and nothing is sent.
+   */
+  async order({ text, from } = {}) {
+    text = String(text ?? '').trim();
+    if (!text) return { ok: false, error: tr('err.taskEmpty') };
+    if (text.length > TEXT_MAX) return { ok: false, error: tr('err.taskTooLong', { n: TEXT_MAX }) };
+    this.emit('plan', { stage: 'read', text });
+    if (silencesOffice(text)) {
+      this.emit('plan', { stage: 'refused', text });
+      return { ok: false, purpose: true, error: tr('purpose.refused') };
+    }
+    let insight = { ok: false, error: 'off' };
+    if (this.intel?.enabled) {
+      const thought = await this.think({ text });
+      insight = thought.insight || insight;
+      this.emit('plan', { stage: 'think', text, ok: !!insight.ok, total: thought.map?.targets?.length || 0 });
+    }
+    const first = this.plan({ text });
+    if (!first.ok) return { ...first, insight };
+    const ignored = first.map.unknown.map((u) => u.phrase);
+    if (!first.map.targets.length) {
+      this.emit('plan', { stage: 'none', text });
+      return { ok: false, noArea: true, error: tr('exec.noArea'), ignored, insight };
+    }
+    const out = this.create({ text, ask: false, from });
+    if (!out.ok) this.emit('plan', { stage: 'none', text });
+    return { ...out, ignored, insight };
+  }
 
   /**
    * What each project uses among these (by the systems their artifacts are in): Map(project id → Set of

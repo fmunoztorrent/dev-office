@@ -31,7 +31,7 @@ export const WORLD_W = W - LEFT;
 
 // The manager (top row) is always there: the orchestrator. The workers (bottom row) come when there
 // is work of theirs and leave after a while without any: their desks wait for them.
-// The job title comes from the game's language, unless customized in ⚙ › Characters.
+// The job title comes from the game's language, unless customized in ⚙ › Company › Characters.
 export const TEAM = {
   manager: { name: 'Marco', title: 'Manager', sex: 'm', personality: 'chatty', style: 'normal', shirt: '#3f73f0', pants: '#2a2d3a', hair: '#8d8d8d', skin: '#e8b98f', seat: { x: 710, y: 228 }, prop: 'phone' },
   frontend: { name: 'Lucía', title: 'Frontend', sex: 'f', personality: 'focused', style: 'normal', shirt: '#ff7a45', pants: '#2d3a4f', hair: '#b8322a', skin: '#f5d0b0', long: true, seat: { x: 110, y: 418 }, prop: 'dual' },
@@ -42,7 +42,7 @@ export const TEAM = {
 // is theirs (a deploy, a container, a CI pipeline; an audit, a scanner, a key) one of them comes up by
 // the elevator, sits at a hot desk while it lasts and leaves when it is over, like the newcomers. They
 // are people, not extras: always the same one, drawn solid. Like the team, they can be customized in
-// ⚙ › Characters; their title comes from the game's language.
+// ⚙ › Company › Characters; their title comes from the game's language.
 export const VISITORS = {
   devops: { name: 'Rafa', title: 'DevOps/SRE', sex: 'm', personality: 'calm', style: 'normal', shirt: '#118ab2', pants: '#26313a', hair: '#3d2817', skin: '#d9a273', long: false, beard: true, glasses: false, prop: 'laptop', icon: '🛠️' },
   security: { name: 'Inés', title: 'Seguridad', sex: 'f', personality: 'focused', style: 'normal', shirt: '#ffd166', pants: '#2b2d42', hair: '#151515', skin: '#f0c8a8', long: true, beard: false, glasses: true, prop: 'laptop', icon: '🛡️' },
@@ -68,7 +68,7 @@ export function expertPerson(ref) {
 }
 /** A role's person: the team's character or the visiting specialist (null if neither). */
 export const personOf = (role) => TEAM[role] || VISITORS[role] || null;
-/** A role's default look (before ⚙ › Characters): the team's, or the visiting specialist's. */
+/** A role's default look (before ⚙ › Company › Characters): the team's, or the visiting specialist's. */
 export const defaultLook = (role) => (theme === 'anime' ? ANIME_DEFAULTS[role] : null) || DEFAULT_TEAM[role] || DEFAULT_VISITORS[role];
 export const TECH = ['backend', 'frontend', 'qa'];      // the workers: they come when their agent has work
 export const WORKERS = TECH;
@@ -121,7 +121,7 @@ export const DEFAULT_VISITORS = defaults(VISITORS);
 const ANIME_DEFAULTS = { ...defaults(ANIME_TEAM), ...defaults(ANIME_VISITORS) };
 
 // ------------------------------------------------------------------------------------ the theme
-// The graphic theme (⚙ › The game › Style): pixel art (the default) or anime. It decides the default
+// The graphic theme (⚙ › General › Style): pixel art (the default) or anime. It decides the default
 // cast, and in the anime one there are no men: every look is a woman's (her face, her titles).
 let theme = 'pixel';
 export const currentTheme = () => theme;
@@ -247,6 +247,15 @@ const NEWCOMER_NAMES = ['Nico', 'Sam', 'Alex', 'Robin', 'Fran', 'Dani', 'Cami', 
 // in the anime theme the newcomers are women too
 const ANIME_NEWCOMER_NAMES = ['Yui', 'Aoi', 'Miyu', 'Riko', 'Saki', 'Nao', 'Kana', 'Shiori', 'Chika', 'Eri', 'Mana', 'Tomoe', 'Ayaka', 'Fumi'];
 const FADE_MS = 900;
+/**
+ * The building's people (extras): when the office is quiet or nearly empty, people of other areas come up
+ * by the elevator to give it life (TV, a coffee, a chat, the bathroom) and leave when the team comes or
+ * their break is over. They never sit at a desk nor do an agent's work: only office life. `crowd`: how many
+ * people the office should have, counting them; `max`: never more extras than this.
+ */
+export const EXTRAS = Object.freeze({ crowd: 4, max: 3, firstMs: 15_000, everyMs: [20_000, 40_000], stayMs: [150_000, 330_000] });
+// where two of them chat standing: at the café's high table, next to the sofa, by the window, by the meeting table
+const CHAT_SPOTS = [{ x: CAFE.bistro.x, y: CAFE.bistro.y + 30 }, SPOT.sofa, { x: 200, y: 160 }, { x: 700, y: 600 }];
 // how long the badge of what their agent does stays without news (the end of the turn takes it away first)
 export const TAG_MS = 120_000;
 /** How long an open turn counts as working without any event from it (a stuck session does not work forever). */
@@ -378,7 +387,7 @@ export const NEEDS = ['social', 'coffee', 'bladder', 'dream', 'doubt'];
 export const needsOf = (id) => { const r = traitsOf(id); return NEEDS.filter((k) => k !== 'dream' || r.dream).filter((k) => k !== 'doubt' || r.doubt).map((k) => [k, t(`needs.${k}`)]); };
 
 /**
- * How `id` behaves with the personality chosen for them (⚙ › Characters): their role's rhythm
+ * How `id` behaves with the personality chosen for them (⚙ › Company › Characters): their role's rhythm
  * (PERSONALITY) scaled by how their personality differs from the role's default one, so the
  * defaults behave as always and a different one shows (a chatty QA chats, a focused PO barely does).
  *   social, coffee, bladder, doubt, dream, breaks: seconds for each need to fill up (doubt and
@@ -704,7 +713,7 @@ const pathLength = (pts, from) => pts.reduce((acc, p) => { const d = Math.hypot(
  * @param present true: the workers start in the office (the tests of office life); otherwise they come with work
  * @param linger how long a worker stays without work before going home (ms)
  */
-export function createSim({ clock = () => performance.now(), random = Math.random, wall = () => Date.now(), zone = null, present = false, linger = LINGER_MS } = {}) {
+export function createSim({ clock = () => performance.now(), random = Math.random, wall = () => Date.now(), zone = null, present = false, linger = LINGER_MS, extras: withExtras = true } = {}) {
   let simNow = clock();
   const now_ = () => simNow;
   const R = (a, b) => a + random() * (b - a);
@@ -717,6 +726,10 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
   // the workers start out of the office: they come when their agent has work (arrive)
   if (!present) for (const id of WORKERS) Object.assign(agents[id], { offsite: true, hidden: true, seated: false, x: ELEVATOR.spot.x, y: ELEVATOR.spot.y });
   const ghosts = new Map(); // subId → the newcomer doing that subagent's work (a translucent extra employee)
+  const extras = new Map(); // id → someone of the building giving the quiet office life (EXTRAS)
+  let nextExtra = simNow + EXTRAS.firstMs, extraN = 0;
+  /** Anyone in the office by id: a team character or an extra (the conversations take both). */
+  const person = (id) => agents[id] || extras.get(id);
   // subId → the role's own character doing that subagent's work: they were free, so no newcomer was needed
   const lent = new Map();
   /** Is a character busy with work (a subagent's task, a turn of their session, a red test, a question)? */
@@ -1308,7 +1321,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     const sc = { kind, members: [...members], lines: [], end: 0, after };
     if (spot) {
       members.forEach((id, i) => {
-        const a = agents[id];
+        const a = person(id);
         const off = members.length === 1 ? 0 : (i - (members.length - 1) / 2) * 44;
         const pt = { x: Math.max(LEFT + 30, Math.min(W - 30, spot.x + off)), y: spot.y + (i % 2 ? 6 : 0) };
         const from = { x: a.x, y: a.y };
@@ -1320,9 +1333,9 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     for (const [who, text] of lines) { sc.lines.push({ who, text, at }); at += gap; }
     sc.end = at + 600;
     for (const id of members) {
-      const a = agents[id];
+      const a = person(id);
       a.scene = sc;
-      if (spot) a.until(sc.end).goHome();
+      if (spot) { a.until(sc.end); if (!a.extra) a.goHome(); }
     }
     scenes.push(sc);
     if (!quiet) note(kind, members[0], { with: members.slice(1) });
@@ -1451,6 +1464,9 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
    */
   function expert(ev) {
     if (!ev.expert?.id) return null;
+    // an expert who works here every day does it at their own desk
+    const resident = ghosts.get(residentKey(ev.expert.id));
+    if (resident) return resident;
     const key = `visit:${ev.session || ''}:sme:${ev.expert.id}`;
     const g = ghosts.get(key);
     if (g && !g.leaving) return g;
@@ -1473,9 +1489,28 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     return v;
   }
 
+  /**
+   * The experts who work in this office every day (R&D's YouTube researcher): always at their own desk, never
+   * leaving with a turn or a task, and the way in to what they do (a click on them: public/main.js). The
+   * viewer says who they are for the office it watches; [] sends them home.
+   */
+  const residentKey = (id) => `resident:sme:${id}`;
+  function setResidents(list = []) {
+    const want = new Map((Array.isArray(list) ? list : []).filter((x) => x?.id).map((x) => [residentKey(x.id), x]));
+    for (const [k, g] of ghosts) if (g.resident && !want.has(k)) ghosts.delete(k);
+    for (const [k, x] of want) {
+      if (ghosts.has(k)) continue;
+      const door = elevator.doorAt;
+      const g = hire({ role: EXPERT_ROLE }, k, { look: expertPerson(x), solid: true });
+      elevator.doorAt = door; // they were already here: nobody came up
+      if (!g) continue;
+      Object.assign(g, { resident: true, expert: x.id, specialist: true, queue: [], x: g.cfg.seat.x, y: g.cfg.seat.y, seated: true, fade: 1 });
+    }
+  }
+
   /** Its subtask is done: says goodbye, walks to the elevator and fades away (its desk goes with it). */
   function farewell(g) {
-    if (!g || g.leaving) return;
+    if (!g || g.leaving || g.resident) return;
     g.leaving = true;
     g.badges.clear();
     g.queue = [];
@@ -1483,6 +1518,123 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     g.jumpUntil = simNow + 700;
     g.say(T('sim.newcomer.bye'), 2600);
     g.wait(1600).goTo(ELEVATOR.spot).then((x) => { elevator.doorAt = simNow; x.gone = true; });
+  }
+
+  // ---------------------------------------------------------------- the building's people (extras)
+
+  /** A sofa seat nobody (of the team or the extras) has taken: its index, or -1. */
+  function freeSofaSeat() {
+    const taken = new Set([...Object.values(agents), ...extras.values()].map((o) => o.tvSeat).filter((i) => i != null));
+    return SOFA.seats.findIndex((_, i) => !taken.has(i));
+  }
+  /** How many are in the office, the extras apart: the team that came, the newcomers, the visitors, the residents. */
+  const peopleHere = () => Object.values(agents).filter((a) => !a.offsite).length + [...ghosts.values()].filter((g) => !g.gone && !g.leaving).length;
+  /** How many extras the office wants now: enough to have EXTRAS.crowd people (none on fire). */
+  const extrasWanted = () => (!withExtras || fire ? 0 : Math.max(0, Math.min(EXTRAS.max, EXTRAS.crowd - peopleHere())));
+
+  /** Someone of another area comes up by the elevator, on a break. */
+  function extraArrives() {
+    const used = new Set([...ghosts.values(), ...extras.values()].map((g) => g.cfg.name));
+    const sex = theme === 'anime' ? 'f' : P(['f', 'm']);
+    const id = `extra:${++extraN}`;
+    const name = P((theme === 'anime' ? ANIME_NEWCOMER_NAMES : NEWCOMER_NAMES).filter((n) => !used.has(n))) || `#${extraN}`;
+    const cfg = themed({ name, title: P(L('sim.extras.titles')), sex, ...randomLook(sex, random), prop: null, seat: { ...ELEVATOR.spot } });
+    const e = new Agent(id, cfg, now_, random);
+    Object.assign(e, { extra: true, ghost: true, specialist: true, role: 'extra', desk: -1, x: ELEVATOR.spot.x, y: ELEVATOR.spot.y, seated: false, fade: 0, leaving: false, gone: false, breakEnds: simNow + R(...EXTRAS.stayMs) });
+    elevator.doorAt = simNow;
+    extras.set(id, e);
+    e.say(P(L('sim.extras.hello')), 2200);
+    return e;
+  }
+
+  /** What an extra does next: TV, a coffee, a chat (with another extra or the free manager) or the bathroom. */
+  function extraNext(e) {
+    const mates = [...extras.values()].filter((o) => o !== e && !o.leaving && !o.queue.length && !o.scene && !o.hidden);
+    const boss = agents.manager;
+    if (boss && !boss.offsite && boss.free && boss.state === 'idle' && !lunch && chance(0.25)) mates.push(boss);
+    const options = ['coffee', 'coffee'];
+    if (freeSofaSeat() >= 0) options.push('tv', 'tv');
+    if (mates.length) options.push('chat', 'chat', 'chat');
+    if (!bath.line.length && bath.stalls.includes(null)) options.push('bath');
+    const what = P(options);
+    if (what === 'tv') return extraTV(e);
+    if (what === 'chat') return extraChat(e, P(mates));
+    if (what === 'bath') return bathroom(e, false, () => {});
+    return extraCoffee(e);
+  }
+
+  /** On the sofa, with their back to us, watching TV for a while. */
+  function extraTV(e) {
+    const seat = freeSofaSeat();
+    if (seat < 0) return extraCoffee(e);
+    const pt = { x: SOFA.seats[seat], y: SOFA.y };
+    e.tvSeat = seat;
+    e.goTo(SOFA.side).walk(pt)
+      .then((x) => { x.perch = true; x.back = true; if (chance(0.6)) x.say(P(tvLines()), 3000); })
+      .wait(R(14_000, 26_000))
+      .then((x) => { if (chance(0.4)) x.say(P(tvLines()), 3000); })
+      .wait(R(5000, 10_000))
+      .walk(SOFA.side)
+      .then((x) => { x.tvSeat = null; });
+    return true;
+  }
+
+  /** A coffee at the counter (a free spot of it), and a word about it. */
+  function extraCoffee(e) {
+    const taken = new Set([...extras.values()].map((o) => o.coffeeAt).filter((i) => i != null));
+    const i = COUNTER_SPOTS.findIndex((_, k) => !taken.has(k));
+    if (i < 0) { e.wait(R(3000, 6000)); return false; } // the counter is full: they wait their turn where they are
+    e.coffeeAt = i;
+    e.goTo(COUNTER_SPOTS[i])
+      .then((x) => { x.setState('coffee', 9000); if (chance(0.7)) x.say(P(L('sim.extras.coffee')), 2600); })
+      .wait(R(7000, 12_000))
+      .then((x) => { x.coffeeAt = null; });
+    return true;
+  }
+
+  /** Two of them chat standing somewhere of the office (a spot no other chat took). */
+  function extraChat(e, mate) {
+    const busy = new Set(scenes.filter((x) => x.kind === 'extrachat').map((x) => x.spot));
+    const spot = P(CHAT_SPOTS.filter((p) => !busy.has(p))) || CHAT_SPOTS[0];
+    const lines = [[e.id, P(L('sim.extras.chat'))], [mate.id, P(L('sim.extras.replies'))]];
+    if (chance(0.5)) lines.push([e.id, P(L('sim.extras.chat'))], [mate.id, P(L('sim.extras.replies'))]);
+    const sc = scene('extrachat', [e.id, mate.id], lines, { spot, gap: 2600, quiet: true });
+    sc.spot = spot;
+    if (!mate.extra) mate.setState('talking', 9000);
+    return true;
+  }
+
+  /** Their break is over (or the team came): back to the elevator, finishing in the bathroom if they are inside a stall. */
+  function extraLeaves(e) {
+    if (e.leaving || bath.stalls.includes(e.id)) return false;
+    e.leaving = true;
+    if (bath.line.includes(e.id)) bath.line = bath.line.filter((id) => id !== e.id);
+    e.dance = false;
+    e.queue = e.queue.filter((j) => j.bath);
+    if (e.scene) {
+      const sc = e.scene;
+      sc.members = sc.members.filter((id) => id !== e.id);
+      sc.lines = sc.lines.filter((l) => l.who !== e.id || l.said);
+      e.scene = null;
+    }
+    if (e.tvSeat != null) { e.walk(SOFA.side); e.tvSeat = null; }
+    e.coffeeAt = null;
+    e.say(P(L('sim.extras.bye')), 2200);
+    e.goTo(ELEVATOR.spot).then((x) => { elevator.doorAt = simNow; x.gone = true; });
+    return true;
+  }
+
+  /** Every half second: one more extra if the office is quiet, one less if it filled up, and what each one does. */
+  function extrasTick() {
+    const here = [...extras.values()].filter((e) => !e.leaving);
+    const want = extrasWanted();
+    if (here.length > want) extraLeaves(here.find((e) => !bath.stalls.includes(e.id)) || here[0]);
+    else if (here.length < want && simNow >= nextExtra) { extraArrives(); nextExtra = simNow + R(...EXTRAS.everyMs); }
+    for (const e of here) {
+      if (e.leaving) continue;
+      if (simNow > e.breakEnds) { if (extraLeaves(e)) nextExtra = Math.max(nextExtra, simNow + R(...EXTRAS.everyMs)); continue; }
+      if (!e.queue.length && !e.scene && !e.hidden) extraNext(e);
+    }
   }
 
   /** The answer to a line: about the work if the line was about the work. */
@@ -1599,8 +1751,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
   /** Sits on the sofa to watch TV for a while (with their back to us). */
   function watchTV(a, { cause, line } = {}) {
     if (!a.free) return false;
-    const taken = new Set(Object.values(agents).map((o) => o.tvSeat).filter((i) => i != null));
-    const seat = SOFA.seats.findIndex((_, i) => !taken.has(i));
+    const seat = freeSofaSeat();
     if (seat < 0) return false;
     const pt = { x: SOFA.seats[seat], y: SOFA.y };
     const from = { x: a.x, y: a.y };
@@ -1681,7 +1832,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
    * at the mirror (where, if someone else is there, they whisper) and go back. With both stalls
    * taken, they wait in the hallway (restless).
    */
-  function bathroom(a, urgent = false) {
+  function bathroom(a, urgent = false, after = (x) => x.goHome()) {
     if (bath.line.includes(a.id) || bath.stalls.includes(a.id) || a.hidden) return false;
     bath.line.push(a.id);
     const place = bath.line.length - 1;
@@ -1711,7 +1862,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
         for (const j of jobs) j.bath = true;
         x.queue.unshift(...jobs);
       })
-      .then((x) => { if (!x.queue.length) x.goHome(); });
+      .then((x) => { if (!x.queue.length) after(x); });
     return true;
   }
 
@@ -2122,7 +2273,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
   function extend(sc, end) {
     if (end <= sc.end) return;
     sc.end = end;
-    for (const m of sc.members) agents[m].queue = agents[m].queue.map((j) => (j.t === 'until' ? { ...j, at: sc.end } : j));
+    for (const m of sc.members) { const a = person(m); if (a) a.queue = a.queue.map((j) => (j.t === 'until' ? { ...j, at: sc.end } : j)); }
   }
 
   /**
@@ -2135,16 +2286,16 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
       const next = sc.lines.filter((l) => !l.said).sort((a, b) => a.at - b.at)[0];
       if (!next || simNow < next.at || simNow < (sc.free || 0)) continue;
       next.said = true;
-      const who = agents[next.who];
+      const who = person(next.who);
       if (!who) continue;
-      for (const id of sc.members) if (id !== next.who) agents[id]?.hush();
+      for (const id of sc.members) if (id !== next.who) person(id)?.hush();
       who.say(next.text, 2600);
       sc.free = simNow + readMs(next.text, 2600) * 0.85 + 250;
       const left = sc.lines.filter((l) => !l.said).length;
       extend(sc, Math.max(sc.free, ...sc.lines.filter((l) => !l.said).map((l) => l.at)) + left * 1800 + 600);
     }
     for (const sc of scenes.filter((x) => simNow >= x.end)) {
-      for (const id of sc.members) if (agents[id].scene === sc) agents[id].scene = null;
+      for (const id of sc.members) { const a = person(id); if (a?.scene === sc) a.scene = null; }
       sc.after?.();
     }
     scenes = scenes.filter((x) => simNow < x.end);
@@ -2176,6 +2327,11 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
       if (!g.leaving && now - g.lastActive > 10 * 60_000) farewell(g);
       if (g.gone && g.fade <= 0) ghosts.delete(id);
     }
+    for (const [id, e] of extras) {
+      e.update(dt, now);
+      e.fade = e.gone ? Math.max(0, e.fade - dt * 1000 / FADE_MS) : Math.min(1, e.fade + dt * 1000 / FADE_MS);
+      if (e.gone && e.fade <= 0) extras.delete(id);
+    }
     runScenes();
     if (timers.length) {
       const due = timers.filter((t) => now >= t.at);
@@ -2184,7 +2340,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     }
     heat = agents.backend.state === 'working' ? Math.min(1, heat + dt / 120) : Math.max(0, heat - dt / 300);
     if (fire) fireTick(dt);
-    if (now >= nextOffice) { officeTick(Math.max(dt, 0.5)); nextOffice = now + 500; }
+    if (now >= nextOffice) { officeTick(Math.max(dt, 0.5)); extrasTick(); nextOffice = now + 500; }
     if (now < celebrateUntil && random() < dt * 8) emit(R(0, W), -10, 3, 'confetti');
     for (const p of particles) {
       p.life -= dt;
@@ -2209,8 +2365,13 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     get turn() { return turn; },
     get turnPhase() { return turnPhase; },
     get journal() { return journal; },
+    /** The building's people giving the quiet office life (EXTRAS): never at a desk, never an agent's work. */
+    get extras() { return [...extras.values()]; },
     /** The newcomers: one per running subagent (translucent, at the hot desks), while they last. */
     get ghosts() { return [...ghosts.values()]; },
+    setResidents,
+    /** A resident expert by their id (null if they do not work in this office). */
+    resident: (id) => ghosts.get(residentKey(id)) || null,
     get scenes() { return scenes; },
     get fire() { return fire; },
     get lunch() { return lunch; },
@@ -2242,7 +2403,13 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
         a.badges.clear();
         if (WORKERS.includes(a.id) && !present) offsite(a);
       }
-      ghosts.clear();
+      // the residents stay (back at their desk); every other newcomer goes
+      for (const [k, g] of ghosts) {
+        if (!g.resident) { ghosts.delete(k); continue; }
+        Object.assign(g, { queue: [], seated: true, x: g.cfg.seat.x, y: g.cfg.seat.y, state: 'idle', bubble: null, nextLine: null, tag: null });
+        g.badges.clear();
+      }
+      extras.clear(); nextExtra = simNow + EXTRAS.firstMs;
       banner = null; particles = []; board = { title: '', todos: [] }; turn = turnPhase = lastDev = lastBlocked = null;
       scenes = []; timers = []; memory.task = ''; memory.lastError = memory.lastGreen = null; memory.fails = []; memory.work = {}; memory.doing = {};
       bath = freshBath();

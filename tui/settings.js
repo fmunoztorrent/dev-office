@@ -46,7 +46,7 @@ const placeName = (location) => parsePlace(location)?.name || String(location ||
  * @param office  () => the office being watched (the characters' one)
  * @param onView  (id) => watch another office
  */
-export function createSettings({ http, onSaved, onPrompt, office = () => 'main', onView }) {
+export function createSettings({ http, onSaved, office = () => 'main', onView }) {
   const s = {
     tab: 'general', focus: 0, msg: '', msgOk: false, loading: true, data: null, targets: [], offices: [], prefs: null, herdr: null,
     form: { path: '', harness: 'claude-code', name: '', office: '' }, looks: null, role: 'manager',
@@ -241,7 +241,6 @@ export function createSettings({ http, onSaved, onPrompt, office = () => 'main',
         const flags = [a.sessions.some((x) => x.live) && t('settings.repos.open'), !a.exists && t('settings.repos.missing'), a.exists && !a.available && t('settings.repos.notInstalled')].filter(Boolean).join(' ');
         f.push({ type: 'info', text: `  ${a.name} · ${HARNESS_NAME[a.harness]}${a.kinds.length ? ` · ${a.kinds.join(' + ')}` : ''}${s.offices.length > 1 ? ` · 🧩 ${officeName(a.office)}` : ''} ${flags}`, color: C.ink });
         f.push({ type: 'info', text: `    ${tilde(a.path)} · ${a.entries.map((e) => e.label).join(', ')}` });
-        f.push({ type: 'action', label: '', value: () => t('settings.repos.promptTo', { name: a.name }), run: () => onPrompt?.(a.id) });
         f.push({ type: 'action', label: '', value: () => t('settings.repos.removeOne', { name: a.name }), run: () => removeRepo(a) });
       }
       f.push({ type: 'heading', text: t('settings.repos.add') });

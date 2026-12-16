@@ -37,7 +37,7 @@ test('el archivo: notas, skills y conectores validados; una skill con el mismo n
   for (const [bad, rx] of [
     [{ kind: 'meme', title: 'x' }, /tipo desconocido/], [{ kind: 'note' }, /ponle un título/],
     [{ kind: 'connector', name: 'jira', title: 'Jira' }, /un comando .* o una URL/], [{ kind: 'connector', name: 'x', title: 'X', url: 'ftp://x' }, /http/],
-    [{ kind: 'note', title: 'x', office: 'nada' }, /proyecto desconocido/],
+    [{ kind: 'note', title: 'x', office: 'nada' }, /departamento desconocido/],
   ]) assert.match(store.createKnowledge(bad).error, rx, JSON.stringify(bad));
 
   const s1 = store.createKnowledge({ kind: 'skill', name: 'Deploy Staging', title: 'Desplegar a staging', body: '1. npm run deploy' });
@@ -174,7 +174,7 @@ test('una directiva va a cada proyecto elegido, sigue sus tareas y deja su acta 
   desk.on('ended', (d) => ended.push(d));
 
   assert.match(desk.create({ text: 'x' }).error, /elige al menos/);
-  assert.match(desk.create({ text: 'x', offices: ['marte'] }).error, /proyecto desconocido/);
+  assert.match(desk.create({ text: 'x', offices: ['marte'] }).error, /departamento desconocido/);
   assert.match(desk.create({ text: '' }).error, /vacía/);
 
   const out = desk.create({ text: 'Que todas las APIs expongan /health', offices: ['Pagos'], targets: [api.id] });
@@ -393,7 +393,7 @@ test('operaciones no satura un departamento: toma hasta `capacity` encargos abie
   const desk = new DirectiveDesk({ store, registry, hub, archive: null, company: null });
   const d = desk.create({ text: 'Logger nuevo en todos lados', offices: ['Pagos'] }).directive;
   assert.deepEqual(d.parts.map((p) => p.status), ['running', 'waiting', 'waiting', 'waiting'], 'una cabe (ya tenía uno abierto)');
-  assert.match(d.parts[1].detail, /^el proyecto tiene 2 encargo\(s\) abiertos$/);
+  assert.match(d.parts[1].detail, /^el departamento tiene 2 encargo\(s\) abiertos$/);
   // one ends: the next one goes
   hub.tasks.get('t0').status = 'done';
   hub.emit('change');
@@ -418,7 +418,7 @@ test('los estándares de la empresa (del CTO) y la autonomía de cada departamen
   store.setPrefs({ standards: 'Commits convencionales.\nCada endpoint en OpenAPI.' });
   const g = guideFor(store, dir);
   assert.equal(g.office, 'pagos');
-  assert.equal(guideText(g), '📋 Estándares de la empresa (los del CTO):\n│ Commits convencionales.\n│ Cada endpoint en OpenAPI.\n📋 Indicaciones del proyecto «Pagos»:\n│ Montos en centavos.');
+  assert.equal(guideText(g), '📋 Estándares de la empresa (los del CTO):\n│ Commits convencionales.\n│ Cada endpoint en OpenAPI.\n📋 Indicaciones del departamento «Pagos»:\n│ Montos en centavos.');
   assert.equal(unguided(`📁 x\n${guideText(g)}\n\nLa tarea`), 'La tarea');
   // autonomy: the company's, unless the department has its own
   assert.deepEqual(autonomyOf(store, 'pagos'), { clarify: true, autonomous: true, level: null });
@@ -449,4 +449,101 @@ test('el flujo de cada departamento en 7 días: encargos, hechos, fallidos y la 
   const flow = store.flowByOffice();
   assert.deepEqual(flow.pagos, { briefs: 3, done: 2, failed: 1, leadMin: 20 });
   assert.deepEqual(flow.main, { briefs: 1, done: 1, failed: 0, leadMin: 1 });
+});
+
+test('la orden del CEO: sólo palabras; la planificación ve qué áreas toca y la reparte (sin área, no sale)', async () => {
+  const store = openStore(':memory:');
+  store.createOffice({ name: 'Pagos' });
+  store.createOffice({ name: 'Tienda' });
+  const cobros = store.createAgent({ path: tmp(), harness: 'claude-code', name: 'cobros', office: 'Pagos', bin: '/no/existe/claude' }).agent;
+  store.createAgent({ path: tmp(), harness: 'claude-code', name: 'web', office: 'Tienda', bin: '/no/existe/claude' });
+  const hub = Object.assign(new EventEmitter(), { tasks: new Map() });
+  const sent = [];
+  let n = 0;
+  const registry = { run(msg) { sent.push(msg); const task = { id: `t${++n}`, status: 'running', detail: '' }; hub.tasks.set(task.id, task); return { ok: true, task }; } };
+  // the model is asked when there is one (⚙ › Intelligence); here it fails, and the words' map still routes it
+  const asked = [];
+  const intel = { enabled: true, analyzeImpact: async (x) => { asked.push(x.order); return { ok: false, model: 'falso', ms: 1, error: 'sin red' }; } };
+  const desk = new DirectiveDesk({ store, registry, hub, archive: null, intel, company: { info: (id) => ({ name: id === 'pagos' ? 'Pagos' : 'Tienda' }) } });
+  const plan = [], created = [];
+  desk.on('plan', (x) => plan.push([x.stage, x.ok ?? null]));
+  desk.on('created', (d) => created.push(d.title));
+  try {
+    const out = await desk.order({ text: 'Que cobros reintente los pagos fallidos' });
+    assert.ok(out.ok, out.error);
+    assert.deepEqual(out.directive.parts.map((p) => p.target), [cobros.id], 'nadie elegido a mano: va a lo que toca');
+    assert.deepEqual(sent.map((m) => m.target), [cobros.id]);
+    assert.match(sent[0].text, /^🏛 Directiva de la dirección: «Que cobros reintente los pagos fallidos»/);
+    assert.deepEqual(asked, ['Que cobros reintente los pagos fallidos']);
+    assert.deepEqual(plan, [['read', null], ['think', false]]);
+    assert.deepEqual(created, ['Que cobros reintente los pagos fallidos']);
+    // nothing on the map: nobody gets it, and the planner says so
+    plan.length = 0;
+    const none = await desk.order({ text: 'Pinten la oficina de azul' });
+    assert.equal(none.ok, false);
+    assert.equal(none.noArea, true);
+    assert.match(none.error, /No encontré a qué área va esta orden/);
+    assert.equal(sent.length, 1);
+    assert.deepEqual(plan.map((x) => x[0]), ['read', 'think', 'none']);
+    assert.equal((await desk.order({ text: '  ' })).ok, false);
+  } finally { store.close(); }
+});
+
+test('API: POST /v1/orders reparte la orden sola (422 si no encuentra a qué área va), y la dirección lo cuenta', async () => {
+  const s = await startServer({ port: 0, socket: null, db: ':memory:', weather: false, places: false, standup: { every: 0 }, loops: { autostart: false } });
+  const events = [];
+  s.bus.on('floor', (e) => events.push(e));
+  try {
+    const none = await call(s.url, 'POST', '/v1/orders', { text: 'Pinten la oficina de azul' });
+    assert.equal(none.status, 422);
+    assert.equal(none.body.noArea, true);
+    assert.equal((await call(s.url, 'POST', '/v1/orders', {})).status, 400);
+    assert.deepEqual(events.filter((e) => e.floor === 'exec').map((e) => [e.kind, e.stage]), [['plan', 'read'], ['plan', 'none']]);
+  } finally { await s.close(); }
+});
+
+test('la dirección: el tablero muestra las directivas (los estándares), la planificadora no se puede apretar y tú das la orden', async () => {
+  const { createFloors, floorHit, EXEC } = await import('../public/floors.js');
+  const { directivesOf } = await import('../public/floors-ui.js');
+  assert.deepEqual(directivesOf('- No fragmentes por rol\n\n* Usa skills\n3) Preserva el contexto\nSin marca'), ['No fragmentes por rol', 'Usa skills', 'Preserva el contexto', 'Sin marca']);
+  assert.deepEqual(directivesOf(''), []);
+  let now = 0;
+  const floors = createFloors({ clock: () => now });
+  const exec = floors.exec;
+  const run = (ms) => { for (const end = now + ms; now < end; now += 50) exec.step(0.05, now); };
+  floors.setData({ standards: ['Una', 'Dos'] });
+  assert.deepEqual(exec.data.standards, ['Una', 'Dos']);
+  assert.deepEqual(floorHit(exec, EXEC.board.x + 20, EXEC.board.y + 40), { what: 'directives' });
+  // the planner: not playable (a click goes through her, and she never introduces herself)
+  const pl = exec.people.planner;
+  assert.equal(pl.cfg.npc, true);
+  assert.equal(pl.seated, false, 'trabaja de pie, junto a la pantalla de la empresa');
+  assert.notDeepEqual(floorHit(exec, pl.x, pl.y - 33), { person: 'planner' });
+  assert.equal(exec.intro('planner'), null);
+  // you, the CEO: a click on you is the order
+  const ceo = exec.people.ceo;
+  assert.deepEqual(floorHit(exec, ceo.x, ceo.y + 14 - 33), { what: 'order' });
+  // the boardroom table and its rug: a new order too; the company's screen only shows
+  assert.deepEqual(floorHit(exec, 500, 340), { what: 'order' }, 'la mesa');
+  assert.deepEqual(floorHit(exec, EXEC.rug.x + 12, EXEC.rug.y + EXEC.rug.h - 12), { what: 'order' }, 'la alfombra');
+  assert.equal(floorHit(exec, EXEC.screen.x + 40, EXEC.screen.y + 50), null, 'la pantalla de la empresa sólo muestra');
+  exec.offer();
+  assert.equal(ceo.bubble?.text, 'Nueva tarea');
+  // the others still say who they are
+  const cto = exec.people.cto;
+  assert.deepEqual(floorHit(exec, cto.x, cto.y + 14 - 33), { person: 'cto' });
+  // the order's planning: she reads it at the screen, and says where it goes (or that it goes nowhere)
+  floors.handle({ floor: 'exec', kind: 'plan', stage: 'read', text: 'Pinten la oficina' });
+  floors.handle({ floor: 'exec', kind: 'plan', stage: 'none', text: 'Pinten la oficina' });
+  assert.ok(pl.queue.length, 'camina a la pantalla');
+  await sleep(1000); // her reading line was due now: what she found takes its place
+  run(4000);
+  assert.match(pl.bubble?.text || '', /No encontré a qué área va «Pinten la oficina»/);
+  run(20000);
+  assert.equal(pl.seated, false);
+  assert.deepEqual([pl.x, pl.y], [pl.cfg.seat.x, pl.cfg.seat.y], 'y vuelve a su lugar');
+  floors.handle({ floor: 'exec', kind: 'directive', text: 'X', offices: ['Pagos'], total: 1 });
+  await sleep(1600);
+  run(100);
+  assert.match(pl.bubble?.text || '', /Pagos/);
 });

@@ -57,6 +57,8 @@ El orden de resolución de un subagente es fijo:
 
 Dicho de otro modo: si un harness declara `role: frontend`, ese subagente cae en frontend **aunque el texto de la tarea mencione un endpoint** (que la heurística leería como `backend`). La declaración es autoritativa.
 
+Si el harness no tiene ningún subagente para un rol, `join` le da la skill de ese rol del equipo de la oficina: un agente hace toda la tarea con su contexto, y el personaje sale cuando se hace su tipo de trabajo (ver [installation.es.md](installation.es.md#si-tu-agente-no-trae-equipo-el-equipo-como-skills)).
+
 ## Instalación
 
 ### Paso común: instalar y conectar
@@ -243,7 +245,7 @@ Todos observados durante la verificación.
 
 - **Síntoma:** corriste `dev-team-office setup` y el mapa de roles queda vacío; ningún subagente cae en su personaje.
 - **Causa:** `setup` deja la librería común, las skills y la integración de cada harness (extensión, plugin o hook). Los archivos `.md` de tus agentes no son asunto suyo. Si no están en los directorios que se revisan (`~/.pi/agent/agents/`, etc.), `detectHarness` no encuentra ninguno y `roles` sale `{}`.
-- **Qué hacer:** corre el paso de sincronización del propio harness para exponer sus agentes (por ejemplo, con enlaces simbólicos en `~/.pi/agent/agents/`), o corre `join` para que la oficina complete los roles que faltan con su propio equipo.
+- **Qué hacer:** corre el paso de sincronización del propio harness para exponer sus agentes (por ejemplo, con enlaces simbólicos en `~/.pi/agent/agents/`), o corre `join` para que la oficina complete los roles que faltan con las skills de su equipo.
 
 ### 2. `detectHarness` sólo anuncia `pi` si el repo tiene `.pi/`
 

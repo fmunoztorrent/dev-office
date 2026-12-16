@@ -19,6 +19,7 @@ Dev Team Office shows your coding agents at work as a pixel-art development team
 | [Getting work done](work.md) | Briefs, direct tasks, autonomy, the executive floor and its directives, sizing an order, the archive and loops |
 | [The knowledge loop](curation.md) | The office's own memory: conclusions of the finished work, and the knowledge and guidelines it proposes when it is idle, for you to approve or discard |
 | [The company](company.md) | Departments, repositories, components, projects, infrastructure, and the architecture map |
+| [Plugins](plugins.md) | Characters who bring a whole feature (the YouTube researcher): turning them on and off, where they work, and writing your own |
 | [Settings](settings.md) | Every section of the settings area, and where everything is kept |
 | [herdr](herdr.md) | The agent in a pane, and each subagent in its own |
 | [E2E tests](e2e.md) | Your Playwright tests, watched as they run |

@@ -7,7 +7,6 @@ import { outdoor, lightning, weatherIcon } from '../public/sky.js';
 import { buildScene } from '../public/scene.js';
 import { hex, mix, fit, wrap, strWidth } from './screen.js';
 import { AGENT_NAME, TASK_STATUS } from '../public/targets.js';
-import { briefOptions, briefProblem, targetLabel, briefTargetList } from '../public/brief.js';
 import { t, timeOf } from '../public/i18n.js';
 
 const C = Object.fromEntries(Object.entries({
@@ -1084,84 +1083,37 @@ const CB = Object.fromEntries(Object.entries({
   cork: '#b9895a', corkDot: '#8f6640', paper: '#fdfcf6', note: '#ffe08a', pin: '#ef476f', gate: '#9b5d1d', err: '#c1121f', shadow: '#0a0b14', soft: '#6c757d',
 }).map(([k, v]) => [k, hex(v)]));
 
-/** The whiteboard dialog: a cork board with a pinned sheet, as in the web view. */
+/** The whiteboard dialog: a cork board with a pinned sheet, as in the web view. Only what you need, for the
+ * department being watched; the manager decides where it goes. */
 function drawBrief(scr, L, model) {
   const b = model.brief;
-  const opts = briefOptions({ targets: briefTargetList(model.targets || [], model.systems || []), models: model.prefs?.models }, b.sel);
   const w = Math.min(L.cols - 2, 88);
   const iw = w - 8; // usable width inside the sheet
-  const labelW = 10;
   const rows = []; // each row: (row, col) => void
-
   const text = (str, fg, bg = CB.paper) => (row, col) => scr.text(col, row, fit(str, iw), fg, bg);
-  const field = (name, label, value) => (row, col) => {
-    const focus = b.field === name;
-    scr.text(col, row, label.padEnd(labelW), focus ? C.ink : CB.soft, CB.paper);
-    const v = fit(value || '—', iw - labelW - 4);
-    if (focus) scr.text(col + labelW, row, ` ◂ ${v} ▸ `, C.accent, C.ink);
-    else scr.text(col + labelW, row, `   ${v}`, C.ink, CB.paper);
-  };
 
   rows.push((row, col) => {
-    scr.text(col, row, t('brief.title'), C.ink, CB.paper);
+    scr.text(col, row, fit(t('brief.for', { name: model.office?.name || t('offices.main') }), iw - 8), C.ink, CB.paper);
     const x = t('brief.close');
     scr.text(col + iw - strWidth(x), row, x, CB.soft, CB.paper);
   });
   rows.push(text('┄'.repeat(iw), CB.soft));
-  rows.push(field('target', t('brief.agent'), opts.target ? targetLabel(opts.target) : t('brief.noAgent')));
-  rows.push(field('entry', t('brief.pipeline'), opts.entry?.label));
-  const desc = opts.entry ? [opts.entry.description, opts.entry.source && opts.entry.source !== 'agente' ? `(${opts.entry.source})` : ''].filter(Boolean).join(' ')
-    : t('brief.registerHint');
-  for (const line of wrap(desc, iw - labelW - 3, 2)) rows.push((row, col) => scr.text(col + labelW + 3, row, line, CB.soft, CB.paper));
-  rows.push(field('session', t('brief.session'), opts.session?.label));
-  if (opts.profiles.length > 1) rows.push(field('profile', t('brief.models'), `${opts.profile?.label || ''}${opts.profileNote ? ` · ${opts.profileNote}` : ''}`));
   // the task, on a yellow note
-  const focusTask = b.field === 'task';
-  const noteW = iw - labelW;
-  const noteLines = b.text ? wrap(b.text, noteW - 3, 3) : [''];
+  const noteLines = b.text ? wrap(b.text, iw - 3, 5) : [''];
+  while (noteLines.length < 3) noteLines.push('');
+  const last = b.text ? wrap(b.text, iw - 3, 5).length - 1 : 0;
   noteLines.forEach((line, i) => rows.push((row, col) => {
-    scr.text(col, row, i === 0 ? t('brief.prompt').padEnd(labelW) : ' '.repeat(labelW), focusTask ? C.ink : CB.soft, CB.paper);
-    scr.fill(col + labelW, row, noteW, CB.note);
-    if (!b.text) scr.text(col + labelW + 1, row, fit(t('brief.placeholder'), noteW - 3), CB.soft, CB.note);
-    else scr.text(col + labelW + 1, row, line, C.ink, CB.note);
-    if (focusTask && i === noteLines.length - 1) scr.text(col + labelW + 1 + (b.text ? strWidth(line) : 0), row, '▌', C.ink, CB.note);
+    scr.fill(col, row, iw, CB.note);
+    if (!b.text && i === 0) scr.text(col + 1, row, fit(t('brief.placeholder'), iw - 3), CB.soft, CB.note);
+    else scr.text(col + 1, row, line, C.ink, CB.note);
+    if (i === last) scr.text(col + 1 + (b.text ? strWidth(line) : 0), row, '▌', C.ink, CB.note);
   }));
-
-  // etapas
-  const stages = opts.stages;
-  const fixedBelow = 3; // problema + regla + ayuda
-  const room = L.rows - 4 - rows.length - fixedBelow - 2;
-  if (stages.length && room > 2) {
-    rows.push(text('', C.ink));
-    rows.push(text(t('brief.stages', { who: t(opts.entry?.devteam ? 'brief.bySession' : 'brief.byHarness') }), CB.soft));
-    const withGates = room - 1 >= stages.length + stages.filter((s) => s.check).length;
-    let left = room - 1;
-    for (const [i, st] of stages.entries()) {
-      if (left <= 0) { rows.push(text(t('brief.more', { n: stages.length - i }), CB.soft)); break; }
-      left--;
-      rows.push((row, col) => {
-        let c = col + scr.text(col, row, `${String(i + 1).padStart(2)} `, CB.soft, CB.paper);
-        c += scr.text(c, row, '■ ', hex(TEAM[st.role]?.shirt || '#888888'), CB.paper);
-        const who = `${TEAM[st.role]?.name || st.role} · ${phaseInfo(st.phase).label} — ${st.name}`;
-        const how = [st.agent, st.model].filter(Boolean).join(' · ');
-        const howW = Math.min(strWidth(how), Math.floor(iw * 0.45));
-        c += scr.text(c, row, fit(who, col + iw - c - howW - 2), C.ink, CB.paper);
-        scr.text(col + iw - howW, row, fit(how, howW), CB.soft, CB.paper);
-      });
-      if (st.check && withGates) {
-        left--;
-        const gate = t('brief.gate', { run: st.check.run, expect: t(st.check.expect === 'pass' ? 'brief.pass' : 'brief.fail'), loop: st.onFail ? t('brief.loop', { goto: st.onFail.goto, max: st.onFail.max }) : '' });
-        rows.push((row, col) => scr.text(col + 5, row, fit(gate, iw - 5), CB.gate, CB.paper));
-      }
-    }
-  }
-
-  const problem = b.error || (b.text.trim() ? briefProblem(opts, b.text) : '');
-  rows.push(text(problem ? `✖ ${problem}` : '', CB.err));
+  for (const line of wrap(t('brief.manager'), iw, 2)) rows.push(text(line, CB.soft));
+  rows.push(text(b.error ? `✖ ${b.error}` : '', CB.err));
   rows.push(text('┄'.repeat(iw), CB.soft));
   rows.push((row, col) => {
     let c = col;
-    for (const [k, label] of [['tab', t('brief.keyField')], ['◂▸', t('brief.keyCycle')], ['Enter', t('brief.go')], ['Esc', t('brief.cancel')]]) {
+    for (const [k, label] of [['Enter', t('brief.go')], ['Esc', t('brief.cancel')]]) {
       c += scr.text(c, row, k, C.ink, CB.paper);
       c += scr.text(c, row, ` ${label}   `, CB.soft, CB.paper);
     }

@@ -61,6 +61,24 @@ export const HARNESSES = {
   codex: { id: 'codex', label: 'Codex', bin: 'codex', ext: '.toml', dirs: (p) => [[path.join(p, '.codex', 'agents'), 'project'], [path.join(os.homedir(), '.codex', 'agents'), 'user']] },
 };
 export const HARNESS_IDS = Object.keys(HARNESSES);
+
+// Each character is a kind of work, not a separate agent: one agent keeps the whole task in its own
+// context, and the office shows who would be doing what it does now (its files, its commands, its
+// tools). The office's team comes as skills (teams/example/skills), and using one brings out the
+// character of that work. TEAM_SKILLS: each team skill's character; SKILL_DIRS: where each harness
+// reads a project's skills (<project>/<dir>/<name>/SKILL.md).
+export const TEAM_SKILLS = { 'team-plan': 'manager', 'team-backend': 'backend', 'team-frontend': 'frontend', 'team-qa': 'qa', 'team-devops': 'devops', 'team-security': 'security' };
+export const SKILL_DIRS = { pi: ['.pi', 'skills'], 'claude-code': ['.claude', 'skills'], opencode: ['.opencode', 'skills'], codex: ['.agents', 'skills'] };
+const SKILL_TOOL = new Set(['skill', 'skills', 'use_skill', 'load_skill', 'read_skill']);
+const TEAM_SKILL_PATH = /[/\\]skills[/\\](team-[a-z]+)[/\\]/i;
+/** The character of the office team's skill a tool uses (its skill tool, or reading its SKILL.md), or null. */
+export function teamSkillRole(tool = '', input = {}) {
+  const t = String(tool || '').toLowerCase();
+  const name = SKILL_TOOL.has(t)
+    ? String(input?.skill ?? input?.name ?? input?.command ?? '').trim().toLowerCase().split(':').pop().replace(/^\/+/, '')
+    : (String(input?.file_path || input?.filePath || input?.path || '').match(TEAM_SKILL_PATH)?.[1] || '').toLowerCase();
+  return TEAM_SKILLS[name] || null;
+}
 export const harnessId = (h) => ({ claude: 'claude-code', 'claude-code': 'claude-code', pi: 'pi', opencode: 'opencode', codex: 'codex' }[String(h || '').toLowerCase()] || null);
 
 const clip = (s, n) => { s = String(s ?? '').trim(); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
@@ -501,7 +519,7 @@ export function modelArgs(harness, model) {
 // them in a background session (`claude -p`), and the briefs ask for them (the handoff of a project's
 // artifact, a loop step's criteria, a resource it created, the archive). Never the ones that send work
 // or change the company: those stay the user's.
-export const OFFICE_MCP_TOOLS = ['report_activity', 'handoff', 'loop_report', 'declare_resource', 'search_knowledge', 'get_knowledge', 'save_knowledge', 'youtube_videos', 'import_youtube', 'report_spend', 'get_architecture', 'get_instructions', 'list_systems', 'list_projects', 'list_offices', 'list_loops', 'office_status'];
+export const OFFICE_MCP_TOOLS = ['report_activity', 'handoff', 'deliver_work', 'get_work', 'loop_report', 'declare_resource', 'search_knowledge', 'get_knowledge', 'save_knowledge', 'add_to_archive', 'youtube_videos', 'import_youtube', 'get_activity', 'get_architecture', 'get_instructions', 'list_systems', 'list_projects', 'list_offices', 'list_loops', 'office_status'];
 
 /**
  * Claude Code's permissions for a session the office launches: the office's MCP tools (registered by

@@ -139,10 +139,16 @@ test('un agente que te pregunta con su herramienta de preguntas, o que espera tu
   const server = await startServer({ port: 0, socket: null, db: ':memory:', weather: false, places: false });
   try {
     const cc = (body) => server.company.ingest('claude-code', { session_id: 'w1', cwd: '/tmp', ...body });
-    cc({ hook_event_name: 'PreToolUse', tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: '¿Postgres o SQLite?' }] } });
+    cc({ hook_event_name: 'PreToolUse', tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: '¿Postgres o SQLite?', options: [{ label: 'Postgres', description: 'x' }, { label: 'SQLite' }] }] } });
     let s = server.company.session('w1');
     assert.equal(s.status, 'waiting');
-    assert.equal(s.waiting.question, true);
+    assert.deepEqual([s.waiting.question, s.waiting.text, s.waiting.choices], [true, '¿Postgres o SQLite?', ['Postgres', 'SQLite']], 'the question itself and its options, for the banner');
+    // Claude Code's notice while it shows you the question is the same wait: the question stays on screen
+    const before = server.office.log.length;
+    cc({ hook_event_name: 'Notification', notification_type: 'permission_prompt', message: 'Claude needs your permission to use AskUserQuestion' });
+    s = server.company.session('w1');
+    assert.deepEqual([s.status, s.waiting.text, s.waiting.choices.length], ['waiting', '¿Postgres o SQLite?', 2]);
+    assert.equal(server.office.log.length, before, 'nothing about a permission in the log');
     cc({ hook_event_name: 'PostToolUse', tool_name: 'AskUserQuestion', tool_input: {}, tool_response: {} });
     s = server.company.session('w1');
     assert.equal(s.status, 'active');

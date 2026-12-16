@@ -1,5 +1,5 @@
 // A skill's instructions (its SKILL.md) in a modal: from an expert's card (the 📞 phone and the sheet of
-// one who is visiting) and from their editor in ⚙ › Experts. The text is fetched when it is opened
+// one who is visiting) and from their editor in ⚙ › Plugins. The text is fetched when it is opened
 // (GET /v1/skills/:name) and shown as safe Markdown.
 
 import { t } from './i18n.js';

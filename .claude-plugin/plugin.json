@@ -4,7 +4,7 @@
   "displayName": "Dev Team Office",
   "version": "0.34.0",
   "license": "MIT",
-  "description": "A live pixel-art office for your coding agent: each subagent is a character of a dev team. Hooks that animate the office, an MCP server to register projects and report phases, and skills.",
+  "description": "A live pixel-art office for your coding agent: each character of a dev team is a kind of work, shown as it is done. Hooks that animate the office, an MCP server to register projects and report phases, and skills.",
   "author": { "name": "Fabián Muñoz", "url": "https://github.com/fmunoztorrent" },
   "homepage": "https://github.com/fmunoztorrent/dev-office",
   "repository": "https://github.com/fmunoztorrent/dev-office",

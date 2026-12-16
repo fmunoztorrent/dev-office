@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { startServer } from '../server/server.js';
 import { openStore } from '../server/store.js';
 import { createMcp, harnessOfClient, PROTOCOL_VERSIONS } from '../server/mcp.js';
+import { installTeam } from '../bin/team.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const BIN = path.join(here, '..', 'bin', 'dev-team-office.js');
@@ -253,43 +254,52 @@ test('join_office en una carpeta sin subagentes: la oficina le da su equipo y to
     const { call } = await session(mcp, 'claude-code');
     let r = await call('join_office');
     assert.equal(r.error, false, r.text);
-    assert.match(r.text, /✓ It had no subagents with a role, so the office gave it its team \(Example Team\): 6 subagent\(s\) in \.claude\/agents\/\. Restart Claude Code to load them/);
-    assert.deepEqual(fs.readdirSync(path.join(dir, '.claude', 'agents')).sort(), ['ex-architect.md', 'ex-backend.md', 'ex-devops.md', 'ex-frontend.md', 'ex-qa.md', 'ex-security.md']);
+    // the team comes as skills: one agent keeps the whole task in its context
+    assert.match(r.text, /✓ The office gave it its team \(Example Team\) as skills: 6 in \.claude\/skills\/\. Restart Claude Code to load them/);
+    assert.match(r.text, /do the whole task in your own context \(no subagents by role\)/);
+    assert.deepEqual(fs.readdirSync(path.join(dir, '.claude', 'skills')).sort(), ['team-backend', 'team-devops', 'team-frontend', 'team-plan', 'team-qa', 'team-security']);
+    assert.ok(!fs.existsSync(path.join(dir, '.claude', 'agents')), 'ningún subagente por rol');
     assert.equal(r.json.given.fresh, true);
-    const by = Object.fromEntries(r.json.team.map((x) => [x.name, [x.role, x.character]]));
-    assert.deepEqual(by['ex-qa'], ['qa', 'Andrés']);
-    assert.deepEqual(by['ex-architect'], ['manager', 'Marco']);
-    assert.match(r.text, /ex-backend → Diego \(Backend\)\n/);
-    assert.match(r.text, /ex-devops → Rafa \(DevOps\/SRE\)\n.*\n.*\n  ex-security → Inés \(Seguridad\)\n/, 'los especialistas de visita también');
-    // the session that asked and the one already open know who is who
-    const sessions = server.company.get('main').sessions;
-    assert.equal(sessions.get('cc-20')?.agentRoles?.['ex-qa'], 'qa');
-    assert.equal(sessions.get('cc-21')?.agentRoles?.['ex-frontend'], 'frontend');
-    const [sub] = server.company.ingest('claude-code', { hook_event_name: 'PreToolUse', session_id: 'cc-21', cwd: dir, tool_name: 'Task', tool_use_id: 't2', tool_input: { subagent_type: 'ex-qa', description: 'Escribe los tests' } });
-    assert.equal(sub.role, 'qa');
-    // the game also sees it on the registered agent
-    assert.equal(server.registry.target(r.json.project.id).roles['ex-qa'], 'qa');
-    // again: it already has a team, it is not installed again
+    assert.equal(r.json.given.as, 'skills');
+    assert.match(r.text, /No subagents: you do the whole task with your context/);
+    // using a team skill is that character's work, in the main session (no subagent needed)
+    const [qa] = server.company.ingest('claude-code', { hook_event_name: 'PreToolUse', session_id: 'cc-21', cwd: dir, tool_name: 'Skill', tool_use_id: 't2', tool_input: { skill: 'team-qa' } });
+    assert.equal(qa.role, 'qa');
+    assert.equal(qa.subId ?? null, null);
+    // and so is the kind of work it does: a test file is QA's, a component the frontend's
+    const [ui] = server.company.ingest('claude-code', { hook_event_name: 'PreToolUse', session_id: 'cc-21', cwd: dir, tool_name: 'Edit', tool_use_id: 't3', tool_input: { file_path: path.join(dir, 'src', 'components', 'Cart.tsx') } });
+    assert.equal(ui.role, 'frontend');
+    // again: it already has the team, it is not installed again
     r = await call('join_office');
     assert.ok(!/gave it its team/.test(r.text), r.text);
     assert.equal(r.json.given, null);
 
-    // a half team (only QA): the office adds the missing roles; the folder already existed,
-    // so Claude Code sees them without restarting
+    // a team of its own (only QA): the office adds the skills of the missing roles; the folder already
+    // existed, so Claude Code sees them without restarting
     const half = path.join(tmp(), 'media');
     fs.mkdirSync(path.join(half, '.claude', 'agents'), { recursive: true });
+    fs.mkdirSync(path.join(half, '.claude', 'skills'), { recursive: true });
     fs.mkdirSync(path.join(half, '.git'));
     fs.writeFileSync(path.join(half, '.claude', 'agents', 'tester.md'), '---\nname: tester\nrole: qa\ndescription: tests\n---\nhola\n');
     r = await call('join_office', { path: half });
-    assert.match(r.text, /✓ It had no subagent for Manager, Backend, Frontend, so the office added ex-architect, ex-backend, ex-frontend from its team \(Example Team\) in \.claude\/agents\/\. Claude Code loads them in a few seconds\./);
-    assert.ok(!fs.existsSync(path.join(half, '.claude', 'agents', 'ex-qa.md')));
+    assert.match(r.text, /✓ Its subagents did not cover Manager, Backend, Frontend, so the office added those skills of its team \(Example Team\): team-plan, team-backend, team-frontend in \.claude\/skills\/\. Claude Code loads them in a few seconds\./);
+    assert.ok(!fs.existsSync(path.join(half, '.claude', 'skills', 'team-qa')));
     assert.match(r.text, /tester → Andrés \(QA\)/);
+
+    // the role subagents the office left before: not counted, reported (never removed by join)
+    const old = path.join(tmp(), 'vieja');
+    fs.mkdirSync(path.join(old, '.git'), { recursive: true });
+    installTeam({ team: 'example', harness: 'claude', project: old });
+    r = await call('join_office', { path: old });
+    assert.equal(r.json.legacy.length, 6);
+    assert.match(r.text, /6 role subagent\(s\) the office left before are still in this project .*`dev-team-office team remove --agent claude --project /);
+    assert.equal(fs.readdirSync(path.join(old, '.claude', 'agents')).length, 6);
 
     // --no-team (team: "none"): another folder stays without a team, as it was
     const bare = path.join(tmp(), 'sola');
     fs.mkdirSync(path.join(bare, '.git'), { recursive: true });
     r = await call('join_office', { path: bare, team: 'none' });
-    assert.match(r.text, /No subagents found/);
+    assert.match(r.text, /No subagents: you do the whole task/);
     assert.ok(!fs.existsSync(path.join(bare, '.claude')));
     // a pack that does not exist is an error, not silence
     r = await call('join_office', { path: bare, team: 'no-existe' });
@@ -310,8 +320,9 @@ test('POST /v1/agents/:id/team: lo que usa el /office de Pi', async () => {
     const { agent } = await post('/v1/agents', { path: dir, harness: 'pi' });
     let out = await post(`/v1/agents/${agent.id}/team`, {});
     assert.equal(out.installed, true, JSON.stringify(out));
-    assert.equal(out.dir, path.join(dir, '.pi', 'agents'));
-    assert.equal(out.agent.roles['ex-architect'], 'manager');
+    assert.equal(out.as, 'skills');
+    assert.equal(out.dir, path.join(dir, '.pi', 'skills'));
+    assert.deepEqual(out.skills.map((x) => x.role).sort(), ['backend', 'devops', 'frontend', 'manager', 'qa', 'security']);
     out = await post(`/v1/agents/${agent.id}/team`, {});
     assert.deepEqual([out.installed, out.reason], [false, 'has-team']);
     assert.equal((await fetch(`${server.url}/v1/agents/nadie/team`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status, 404);
@@ -354,11 +365,12 @@ test('`dev-team-office join` desde la terminal: lo mismo que join_office', async
     });
     assert.equal(out.code, 0, out.text);
     // in the user's language (the MCP answers the agents in English; the terminal is the user's)
-    assert.match(out.text, /✓ Registrado: api — pi en .* \(proyecto pagos\)/);
+    assert.match(out.text, /✓ Registrado: api — pi en .* \(departamento pagos\)/);
     assert.match(out.text, /power-sync → Diego \(Backend\)/);
-    // the subagents it brings are Claude Code's: Pi gets the office team in .pi/agents
-    assert.match(out.text, /le dio su equipo \(Example Team\): 6 subagente\(s\) en \.pi\/agents\/\. Pi los usa desde la próxima llamada a un subagente/);
-    assert.equal(fs.readdirSync(path.join(dir, '.pi', 'agents')).length, 6);
+    // the subagents it brings are Claude Code's: Pi gets the office team, as skills, in .pi/skills
+    assert.match(out.text, /La oficina le dio su equipo \(Example Team\) como skills: 6 en \.pi\/skills\/\. El agente hace toda la tarea con su contexto.*En Pi, \/reload las carga\./);
+    assert.equal(fs.readdirSync(path.join(dir, '.pi', 'skills')).length, 6);
+    assert.ok(!fs.existsSync(path.join(dir, '.pi', 'agents')));
     assert.ok(!out.text.includes('"team"'), 'sin el JSON de la herramienta');
     assert.deepEqual(server.store.listAgents().map((a) => [a.path, a.harness, a.office]), [[dir, 'pi', 'pagos']]);
     // and in English, for a user who chose it
@@ -371,7 +383,7 @@ test('`dev-team-office join` desde la terminal: lo mismo que join_office', async
     });
     assert.equal(es.code, 0, es.text);
     assert.match(es.text, /🏢 Dev Team Office is running at http/);
-    assert.match(es.text, /✓ Already registered: api — pi at .* \(project pagos\)/);
+    assert.match(es.text, /✓ Already registered: api — pi at .* \(department pagos\)/);
     assert.match(es.text, /power-sync → Diego \(Backend\)/);
     assert.match(es.text, /Watch it: open http/);
   } finally {
@@ -388,7 +400,7 @@ test('daily: el agente te cuenta lo último (lo que hizo cada uno desde la anter
     const { call } = await session(mcp, 'claude-code');
     let r = await call('daily');
     assert.equal(r.error, false, r.text);
-    assert.match(r.text, /^🗣 Daily · Oficina principal · \d{4}-\d{2}-\d{2}\n- \*\*Diego \(Backend\)\*\*: Ayer: editando el carrito \(1 paso\)\./);
+    assert.match(r.text, /^🗣 Daily · Desarrollo · \d{4}-\d{2}-\d{2}\n- \*\*Diego \(Backend\)\*\*: Ayer: editando el carrito \(1 paso\)\./);
     assert.equal(r.json.reports[0].office, 'main');
     r = await call('daily', { all: true });
     assert.match(r.text, /Nada nuevo desde la última daily/, 'la segunda: desde la anterior');

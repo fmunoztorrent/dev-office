@@ -19,7 +19,7 @@ import { t } from '../public/i18n.js';
 import { realDir, insideDir } from './paths.js';
 import { consumersOf, detectKind } from './systems.js';
 import { detectInfra, namedInfra, knownResources, findResource, resourceLabel } from './resources.js';
-import { dutyKinds } from './departments.js';
+import { dutyKinds, saysDuty } from './departments.js';
 
 const CACHE_MS = 60_000;
 const COMPONENTS_MAX = 60;
@@ -91,12 +91,14 @@ export function detectComponents(dir, { now = Date.now() } = {}) {
  * Departments → projects → components (detected and declared). `who`: the office's name for the
  * main one ('' in the store).
  */
-export function companyMap(store, { name = (o) => o.name } = {}) {
+export function companyMap(store, { name = (o) => o.name, duties = () => [] } = {}) {
   const agents = store.listAgents();
   const declared = store.listComponents();
   const systems = store.listSystems?.() || [];
   return store.listOffices().map((o) => ({
     id: o.id, name: name(o), area: o.area, kind: o.kind || 'dev',
+    // the words of its plugins' duties (server/plugins.js `dutyWords`): an order that says them is its work
+    duties: duties(o.id),
     projects: agents.filter((a) => a.office === o.id).map((a) => {
       const own = declared.filter((c) => c.project === realDir(a.path)).map((c) => ({ id: c.id, name: c.name, path: c.path, description: c.description, declared: true }));
       const auto = detectComponents(a.path).filter((c) => !own.some((x) => x.path && x.path === c.path) && !own.some((x) => words(x.name) === words(c.name)));
@@ -185,7 +187,7 @@ export function mapImpact(map, text, { targets = [], resources = [], footprint =
   const duties = dutyKinds(text);
   const departments = map.map((o) => {
     const deptNamed = !!o.name && o.id !== 'main' && says(flat, o.name);
-    const duty = duties.has(o.kind);
+    const duty = duties.has(o.kind) || saysDuty(text, o.duties || []);
     for (const p of parts) if (o.name && knows(p.key, o.name)) known.add(p.key);
     const projects = o.projects.map((a) => {
       const projNamed = says(flat, a.name) || says(flat, path.basename(a.path));

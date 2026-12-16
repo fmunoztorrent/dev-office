@@ -30,7 +30,7 @@ const rgbOf = (hex) => { const n = parseInt(hex.slice(1), 16); return `${(n >> 1
 //
 // The world is x LEFT..W by y 0..H (the office, and left of it the hallway with the elevator and the
 // bathroom); the canvas is drawn at an integer multiple of that size so that in full screen
-// the "pixels" stay crisp. There are two views of the same office, to choose from (⚙ › The game,
+// the "pixels" stay crisp. There are two views of the same office, to choose from (⚙ › General,
 // the ◇ button or the v key): the usual front view (the default) and the isometric top-down view
 // (the floor as a rhombus, the back and left walls, furniture as volumes and people standing,
 // sorted by depth; see iso.js). The back wall is glass: behind it you see the city with the real
@@ -1957,7 +1957,8 @@ export function createCanvasRenderer(host) {
   /** Who is at a point of the canvas (its own pixels): a person, or nobody there but their desk (a desk is its owner's). */
   function personAt(mx, my) {
     let best = null, bestD = iso ? 40 * SP : 40;
-    for (const a of [...Object.values(scene.team), ...scene.visitors.filter((g) => g.fade > 0.3 && !g.gone)]) {
+    // (the building's people on a break are not anyone's work: a click goes through them)
+    for (const a of [...Object.values(scene.team), ...scene.visitors.filter((g) => g.fade > 0.3 && !g.gone && g.kind !== 'extra')]) {
       if (a.hidden) continue;
       const [hx, hy] = apply(personM(a), a.x, feetY(a) - 33);
       const d = Math.hypot(mx - hx, my - hy);
@@ -2153,6 +2154,7 @@ export function createGame(canvas, { onSelect, onBoardClick, onRackClick, onRugC
     if (floor !== 'office') {
       const hit = own.pick(...fractions(e));
       floorHover = hit?.person || null;
+      if (hit?.prop === 'order') floors[floor]?.offer?.();
       canvas.classList.toggle('hot', !!hit); // the game's pixel hand (style.css)
       return;
     }
@@ -2170,7 +2172,7 @@ export function createGame(canvas, { onSelect, onBoardClick, onRackClick, onRugC
       const hit = own.pick(...fractions(e));
       floorSel = hit?.person || null;
       if (hit?.person) floors[floor].intro(hit.person);
-      else if (hit?.prop) onFloorClick?.(floor, hit.prop);
+      else if (hit?.prop) { if (hit.prop === 'order') floors[floor]?.offer?.(); onFloorClick?.(floor, hit.prop); }
       return;
     }
     const { action } = aim(e);

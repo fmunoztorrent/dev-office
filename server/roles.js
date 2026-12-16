@@ -2,7 +2,7 @@
 
 import { t } from '../public/i18n.js';
 import { humanizeCommand, humanizeTool, myToolOf } from './humanize.js';
-import { TEXT_RULES, VISITOR_ROLES, ROLE_IDS, RETIRED, isRetired, normRole as libNormRole } from '../integrations/common/devteam.mjs';
+import { TEXT_RULES, VISITOR_ROLES, ROLE_IDS, RETIRED, isRetired, normRole as libNormRole, teamSkillRole } from '../integrations/common/devteam.mjs';
 import { KIND_ROLE } from './systems.js';
 
 // The team (the manager, always there, and whoever does the work) and what the retired roles (the PO,
@@ -108,6 +108,9 @@ export function filePathOf(input = {}) {
 /** `kind`: the kind of artifact it works in (a frontend repo's code is the frontend's). */
 function roleForToolOf(tool = '', input = {}, kind = null) {
   const t = tool.toLowerCase();
+  // the office team's skills: loading one is that character's work (team-qa → QA)
+  const team = teamSkillRole(tool, input);
+  if (team) return team;
   if (t.startsWith('mcp__') || t.includes('_mcp_')) {
     if (/snyk|semgrep|security|vuln|secret/.test(t)) return 'security';
     if (/sentry|datadog|grafana|pagerduty|cloudflare|vercel|netlify|docker|kubernetes|k8s|terraform|aws|gcp|azure|github__actions/.test(t)) return 'devops';

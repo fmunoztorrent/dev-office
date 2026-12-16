@@ -131,7 +131,7 @@ test('la CLI: settings export a un archivo y settings import en otra máquina (s
     assert.match(r.stdout, /Ajustes exportados a/);
     r = cli(homes[1], 'settings', 'import', file);
     assert.equal(r.status, 0, r.stderr);
-    assert.match(r.stdout, /Ajustes importados: \d+ ajustes, 1 áreas, 2 proyectos, 0 personajes, 1 repositorios, 0 relaciones, 0 skills privadas, 1 skills instaladas, 0 herramientas, 0 expertos, 0 de infraestructura\./);
+    assert.match(r.stdout, /Ajustes importados: \d+ ajustes, 1 áreas, 2 departamentos, 0 personajes, 1 repositorios, 0 relaciones, 0 skills privadas, 1 skills instaladas, 0 herramientas, 0 expertos, 0 de infraestructura\./);
     assert.match(r.stdout, /✓ skill revisar-pr en ~\/\.claude\/skills\/revisar-pr/);
     assert.equal(fs.readFileSync(path.join(homes[1], '.claude', 'skills', 'revisar-pr', 'SKILL.md'), 'utf8'), '---\nname: revisar-pr\n---\nMira los tests.\n');
     assert.equal(cli(homes[1], 'settings', 'import', file, '--skills', 'otra').status, 1, 'sólo global, repos o none');

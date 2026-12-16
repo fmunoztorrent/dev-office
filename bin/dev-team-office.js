@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { startServer, DEFAULT_PORT, DEFAULT_HOST, VERSION, defaultSocketPath } from '../server/server.js';
-import { listTeams, installTeam } from './team.js';
+import { listTeams, installTeam, installTeamSkills, removeTeamAgents } from './team.js';
 import { openStore } from '../server/store.js';
 import { detectHarness } from '../integrations/common/devteam.mjs';
 import { t, has, setLanguage, getLanguage } from '../public/i18n.js';
@@ -450,15 +450,14 @@ const CONFIG_KEYS = [
   'narrator.provider', 'narrator.harness', 'narrator.model', 'narrator.url', 'narrator.timeout',
   'curation.enabled', 'curation.interval', 'curation.useModel', 'curation.minGaps',
   'herdr.launch', 'herdr.subagents', 'herdr.direction', 'herdr.startAgent',
-  'tools.image', 'tools.publish', 'tools.transcribe', 'spend.ask', 'youtube.clientFile',
+  'activity.record', 'activity.keep',
 ];
-const CONFIG_BOOLS = ['weather', 'log.life', 'autonomy.clarify', 'autonomy.autonomous', 'compact.auto', 'archive.push', 'herdr.launch', 'herdr.subagents', 'curation.enabled', 'curation.useModel', 'spend.ask'];
-const CONFIG_NUMBERS = ['capacity', 'intelligence.timeout', 'narrator.timeout', 'curation.interval', 'curation.minGaps'];
+const CONFIG_BOOLS = ['weather', 'log.life', 'autonomy.clarify', 'autonomy.autonomous', 'compact.auto', 'archive.push', 'herdr.launch', 'herdr.subagents', 'curation.enabled', 'curation.useModel', 'activity.record'];
+const CONFIG_NUMBERS = ['capacity', 'activity.keep', 'intelligence.timeout', 'narrator.timeout', 'curation.interval', 'curation.minGaps'];
 /** A setting as `config` shows it: on/off, the limit with its unit, a long text cut. */
 function configShown(key, value, prefs) {
   if (typeof value === 'boolean') return value ? 'on' : 'off';
   // a department's tool: its preset, or how it is reached and its name
-  if (key.startsWith('tools.')) return value ? (value.preset || `${value.via} ${value.name}`) : 'off';
   if (key === 'compact.at') return prefs.compact.unit === 'pct' ? `${value}%` : `${Math.round(value / 1000)}k`;
   const s = String(value ?? '');
   return s.length > 60 ? `${s.slice(0, 59).replace(/\s+/g, ' ')}…` : s;
@@ -475,12 +474,6 @@ async function configPatch(store, key, raw) {
   if (key === 'timezone' && (!raw || raw === 'system')) value = null;
   if (key === 'city') value = !raw || raw === 'zone' ? null : await cityLocation(raw, store.getPrefs().timezone || systemZone());
   if (key === 'standards') value = raw === '-' ? '' : raw;
-  if (key === 'youtube.clientFile') value = !raw || raw === '-' || raw === 'off' ? '' : path.resolve(raw.replace(/^~(?=$|\/)/, os.homedir()));
-  // a tool: a preset (antigravity, comfyui, buffer…), off, or its definition as JSON
-  if (key.startsWith('tools.')) {
-    if (!raw || raw === 'off') value = null;
-    else if (raw.startsWith('{')) { try { value = JSON.parse(raw); } catch { fail(t('cli.configJson', { key })); } }
-  }
   // the auto-compaction limit: 400k (tokens) or 80% (of the model's window)
   if (key === 'compact.at') {
     const m = /^(\d+(?:\.\d+)?)\s*(k|%)?$/i.exec(raw.trim());
@@ -502,7 +495,7 @@ async function cmdConfig() {
       const zone = p.timezone || systemZone();
       for (const k of CONFIG_KEYS) {
         const v = get(k);
-        const shown = (v === null || v === undefined) && !k.startsWith('tools.') ? (k === 'city' ? `zone (${zoneInfo(zone).city || zone})` : `system (${systemZone()})`) : configShown(k, v, p);
+        const shown = (v === null || v === undefined) ? (k === 'city' ? `zone (${zoneInfo(zone).city || zone})` : `system (${systemZone()})`) : configShown(k, v, p);
         console.log(`  ${k.padEnd(23)}${shown === '' ? '—' : shown}`);
       }
       return;
@@ -513,11 +506,9 @@ async function cmdConfig() {
     const patch = made.patch || made;
     const out = live ? await api('/v1/settings', { prefs: patch }, 'PUT') : store.setPrefs(patch);
     if (!out?.ok) fail(t('cli.couldNot', { error: out?.error || t('cli.noAnswer') }));
-    // offline, the departments' folders get their tools here (a running office does it itself)
-    if (!live && (key.startsWith('tools.') || key === 'spend.ask')) (await import('../server/tools.js')).applyTools({ store });
     if (key === 'lang') setLanguage(made.value);
     const now = key.split('.').reduce((o, x) => o?.[x], out.prefs);
-    const shown = (now === null || now === undefined) && !key.startsWith('tools.') ? 'system' : configShown(key, now, out.prefs);
+    const shown = (now === null || now === undefined) ? 'system' : configShown(key, now, out.prefs);
     console.log(t('cli.configSaved', { key, value: shown === '' ? '—' : shown }));
   } finally { store.close(); }
 }
@@ -582,6 +573,7 @@ function joinText(d) {
     d.running ? J(d.started ? 'started' : 'running', { url: d.url }) : J('notRunning', { what: J(p.registered ? 'registered' : 'saved') }),
     J(p.registered ? 'added' : 'already', { name: p.name, harness: p.harness, path: tilde(p.path), office: p.office }),
     ...(g ? [`${g.whole ? J('wholeTeam', { team: g.team, n: g.files.length, dir: path.relative(p.path, g.dir) || g.dir }) : J('someTeam', { roles: g.agents.map((x) => role(x.role)).join(', '), names: g.agents.map((x) => x.name).join(', '), team: g.team, dir: path.relative(p.path, g.dir) || g.dir })} ${reload(p.harness, g.fresh)}`] : []),
+    ...(d.legacy?.length ? [J('legacy', { n: d.legacy.length, list: d.legacy.map((f) => path.basename(f)).join(', '), harness: p.harness === 'claude-code' ? 'claude' : p.harness, dir: tilde(p.path) })] : []),
     d.team.length ? `${J('team', { n: mine, global: global ? J('global', { n: global }) : '' })}\n${d.team.slice(0, 30).map(line).join('\n')}` : J('none'),
     ...(d.roleIssues?.length ? [J('issues', { list: d.roleIssues.join('; ') })] : []),
     d.running ? `${J('watch', { url: d.url })}${process.env.HERDR_ENV === '1' ? J('watchHerdr') : ''}` : '',
@@ -722,7 +714,7 @@ async function cmdTeam() {
     console.log(t('cli.teams'));
     for (const tm of teams) {
       console.log(`${tm.name}${tm.description ? ` — ${tm.description}` : ''}`);
-      for (const [role, r] of Object.entries(tm.roles)) console.log(`  ${role.padEnd(10)} ${r.agent}`);
+      for (const [role, r] of Object.entries(tm.roles)) console.log(`  ${role.padEnd(10)} ${r.skill || ''}${r.agent ? ` · ${r.agent}` : ''}`);
     }
     return;
   }
@@ -735,6 +727,22 @@ async function cmdTeam() {
     const out = installTeam({ team, harness, project, from: str(args.from) });
     if (!out.ok) fail(out.error);
     for (const l of out.lines) console.log(l);
+    return;
+  }
+  // the team as skills (what `join` gives), or taking away the role subagents the office left before
+  if (sub === 'skills' || sub === 'remove') {
+    const harness = str(args.agent);
+    const project = path.resolve(str(args.project) || process.cwd());
+    if (!harness) fail(t('cli.teamUsage'));
+    if (sub === 'remove') {
+      const { removed } = removeTeamAgents({ dir: project, harness, team: rest[0] || undefined, from: str(args.from) });
+      console.log(removed.length ? t('cli.teamRemoved', { n: removed.length, list: removed.map((f) => path.relative(project, f)).join(', ') }) : t('cli.teamNothing'));
+      return;
+    }
+    const out = installTeamSkills({ team: rest[0] || 'example', harness, project, from: str(args.from) });
+    if (!out.ok) fail(out.error);
+    for (const f of out.files) console.log(`✓ ${path.relative(project, f)}`);
+    for (const f of out.kept) console.log(t('cli.teamKept', { file: path.relative(project, f) }));
     return;
   }
   fail(t('cli.teamUsage'));
@@ -828,64 +836,71 @@ async function cmdArchitecture() {
   }));
 }
 
-// `dev-team-office youtube …`: YouTube for the archive (server/youtube.js): your account, your playlists, a
-// playlist's videos and their transcripts into the archive. Signing in needs the running office (Google sends
-// you back to it); the rest asks it, or works on the database when it is off.
-async function cmdYoutube() {
-  const [, sub, ref] = args._;
+// `dev-team-office plugins …`: the persona plugins (server/plugins.js): which are there, on or off, the departments
+// each one works in, its data, and its tools. Asks the running office; with it off, works on the database (the
+// change is seen when it opens).
+async function cmdPlugins() {
+  const [, sub = 'list', id, ...rest] = args._;
   const live = await runningOffice();
   const local = async (fn) => {
-    const { YouTube } = await import('../server/youtube.js');
+    const { PluginHost } = await import('../server/plugins.js');
     const store = openStore();
-    try { return await fn(new YouTube({ store }), store); } finally { store.close(); }
+    try { const host = new PluginHost({ store }); await host.discover(); return await fn(host, store); } finally { store.close(); }
   };
-  const status = () => (live ? api('/v1/youtube') : local(async (yt) => ({ ok: true, ...yt.status() })));
-  if (!sub || sub === 'status') {
-    const s = await status();
-    console.log(t('cli.youtubeStatus', { state: s.connected ? t('cli.youtubeConnected', { channel: s.channel?.title || '—' }) : s.configured ? t('cli.youtubeNot') : t('cli.youtubeNoClient') }));
-    if (s.key) console.log(`  + ${t('cli.youtubeKey')}`);
+  const show = (x) => {
+    const where = x.departments.length ? x.departments.join(', ') : t('cli.pluginsNowhere');
+    console.log(`${x.enabled ? '●' : '○'} ${x.icon} ${x.id.padEnd(14)} ${x.name} · v${x.version}${x.builtin ? '' : ` · ${t('cli.pluginsYours')}`}${x.error ? ` · ✖ ${x.error}` : ''}`);
+    console.log(`    ${t('cli.pluginsIn', { where: x.chosen ? where : `${where} (${t('cli.pluginsAuto', { kinds: x.kinds.join(', ') || '—' })})` })}${x.persona ? ` · ${x.persona.look.name}` : ''}`);
+  };
+  if (sub === 'list' || sub === 'ls') {
+    const list = live ? (await api('/v1/plugins'))?.plugins : await local(async (h) => h.list());
+    if (!list?.length) { console.log(t('cli.pluginsNone')); return; }
+    list.forEach(show);
     return;
   }
-  if (sub === 'login') {
+  const put = async (patch) => {
+    if (!id) fail(t('cli.pluginsUsage'));
+    const out = live ? await api(`/v1/plugins/${encodeURIComponent(id)}`, patch, 'PUT') : await local(async (h, store) => {
+      if (!h.found.has(id)) return { ok: false, error: t('plugin.err.unknown', { id }) };
+      if (patch.departments !== undefined) { const r = h.setDepartments(id, patch.departments); if (!r.ok) return r; }
+      if (patch.enabled !== undefined) store.savePlugin(id, { enabled: patch.enabled });
+      return { ok: true, plugin: h.list().find((x) => x.id === id) };
+    });
+    if (!out?.ok) fail(t('cli.couldNot', { error: out?.error || t('cli.noAnswer') }));
+    show(out.plugin);
+  };
+  if (sub === 'on' || sub === 'enable') return put({ enabled: true });
+  if (sub === 'off' || sub === 'disable') return put({ enabled: false });
+  if (sub === 'departments' || sub === 'in') return put({ departments: !rest.length || rest[0] === 'auto' ? null : rest.flatMap((x) => x.split(',')).filter(Boolean) });
+  if (sub === 'purge') {
+    if (!id) fail(t('cli.pluginsUsage'));
+    const out = live ? await api(`/v1/plugins/${encodeURIComponent(id)}/data`, undefined, 'DELETE') : await local(async (h) => h.purge(id));
+    if (!out?.ok) fail(t('cli.couldNot', { error: out?.error || t('cli.noAnswer') }));
+    console.log(t('cli.pluginsPurged', { id, n: out.dropped.length }));
+    return;
+  }
+  if (sub === 'tools') {
     if (!live) fail(t('cli.noOfficeOpen', { base }));
-    const s = await api('/v1/youtube');
-    if (!s.configured) fail(t('cli.youtubeNoClient'));
-    const url = `${base}/v1/youtube/login`;
-    console.log(t('cli.youtubeLogin', { url }));
-    const { openBrowser } = await import('../tui/console.js');
-    openBrowser(url);
-    console.log(t('cli.youtubeWaiting'));
-    for (let i = 0; i < 150; i++) {
-      await new Promise((r) => setTimeout(r, 2000));
-      const now = await api('/v1/youtube');
-      if (now?.connected) { console.log(t('cli.youtubeStatus', { state: t('cli.youtubeConnected', { channel: now.channel?.title || '—' }) })); return; }
-    }
-    fail(t('cli.youtubeStatus', { state: t('cli.youtubeNot') }));
-  }
-  if (sub === 'logout') {
-    if (live) await api('/v1/youtube/logout', {}); else await local((yt) => yt.logout());
-    console.log(t('cli.youtubeOut'));
+    const out = await api('/v1/plugins/tools');
+    for (const x of out?.tools || []) console.log(`${x.name.padEnd(22)} ${x.plugin.padEnd(12)} ${x.title}`);
     return;
   }
-  if (sub === 'playlists') {
-    const out = live ? await api('/v1/youtube/playlists', undefined, 'GET', { timeout: 60_000 }) : await local(async (yt) => { try { return { ok: true, playlists: await yt.playlists() }; } catch (err) { return { ok: false, error: err.message }; } });
+  // a plugin's tool, by its name: `plugins run import_youtube url=https://…` (or --json '{…}')
+  if (sub === 'run') {
+    if (!id) fail(t('cli.pluginsUsage'));
+    if (!live) fail(t('cli.noOfficeOpen', { base }));
+    let input = {};
+    if (args.json) { try { input = JSON.parse(String(args.json)); } catch { fail(t('cli.configJson', { key: '--json' })); } }
+    for (const kv of rest) { const at = kv.indexOf('='); if (at > 0) input[kv.slice(0, at)] = kv.slice(at + 1); }
+    const out = await api(`/v1/plugins/tools/${encodeURIComponent(id)}`, { args: input, from: 'CLI' }, 'POST', { timeout: 20 * 60_000 });
     if (!out?.ok) fail(t('cli.couldNot', { error: out?.error || t('cli.noAnswer') }));
-    for (const p of out.playlists) console.log(`${p.id}  ${p.title} (${p.count})\n  ${p.url}`);
+    console.log(out.text);
     return;
   }
-  if (sub === 'videos') {
-    if (!ref) fail(t('cli.youtubeUsage'));
-    const out = live ? await api(`/v1/youtube/videos?playlist=${encodeURIComponent(ref)}`, undefined, 'GET', { timeout: 120_000 }) : await local(async (yt, store) => { try { const r = await yt.playlist(ref); for (const v of r.videos) v.entry = store.findKnowledgeByOrigin(v.url)?.id || null; return { ok: true, ...r }; } catch (err) { return { ok: false, error: err.message }; } });
-    if (!out?.ok) fail(t('cli.couldNot', { error: out?.error || t('cli.noAnswer') }));
-    console.log(`${out.playlist.title} · ${out.playlist.url}`);
-    for (const v of out.videos) console.log(`  ${v.captions ? 'CC' : '--'} ${v.duration.padStart(8)}  ${v.title}${v.entry ? `  📘 ${v.entry}` : ''}`);
-    return;
-  }
-  if (sub === 'import') return cmdArchiveImport(ref);
-  fail(t('cli.youtubeUsage'));
+  fail(t('cli.pluginsUsage'));
 }
 
-/** A file or a URL (a YouTube video or playlist: its transcripts) into the archive. */
+/** A file or a URL into the archive (a URL a plugin takes, like a YouTube playlist's: its transcripts). */
 async function cmdArchiveImport(ref) {
   if (!ref) fail(t('cli.archiveUsage'));
   const live = await runningOffice();
@@ -904,27 +919,24 @@ async function cmdArchiveImport(ref) {
   // a playlist's transcripts take a while (one request per video): up to 20 minutes
   if (live) out = await api('/v1/knowledge/import', { ...body, office, tags, from: 'CLI' }, 'POST', { timeout: 20 * 60_000 });
   else {
-    const { parseYouTube, YouTube, importVideos } = await import('../server/youtube.js');
     const { fromFile, fromUrl } = await import('../server/ingest.js');
+    const { PluginHost } = await import('../server/plugins.js');
     const store = openStore();
+    const archive = new Archive({ store, registry: null });
+    const plugins = new PluginHost({ store, services: { archive } });
     try {
-      const archive = new Archive({ store, registry: null });
-      const yt = isUrl && parseYouTube(ref);
-      if (yt) {
-        const y = new YouTube({ store });
-        let videos = [ref], playlist = null;
-        if (yt.kind === 'playlist') { try { const r = await y.playlist(yt.id); videos = r.videos; playlist = r.playlist; } catch (err) { fail(err.message); } }
-        out = await importVideos(y, archive, { videos, playlist, office: office && store.findOffice(office)?.id, tags: tags ? tags.split(',') : [], from: 'CLI' });
-      } else {
+      // a URL a plugin that is on takes (a YouTube playlist's), with the plugins started here; else the page
+      if (isUrl) { await plugins.start(); out = await plugins.importUrl(ref, { office, tags: tags ? tags.split(',') : [], from: 'CLI' }); }
+      if (!out) {
         const doc = isUrl ? await fromUrl(ref) : fromFile(body);
         out = doc.ok ? archive.save({ kind: 'doc', title: doc.title, body: doc.text, origin: doc.origin, office: office && store.findOffice(office)?.id, tags }, { source: 'CLI' }) : doc;
       }
-    } finally { store.close(); }
+    } finally { await plugins.stop(); store.close(); }
   }
   if (!out?.ok && !out?.missing?.length) fail(t('cli.couldNot', { error: out?.error || t('cli.noAnswer') }));
   if (out.entry) { console.log(t('cli.archiveImported', { id: out.entry.id, title: out.entry.title })); return; }
-  console.log(t('cli.youtubeImported', { n: out.saved.filter((x) => x.action !== 'there').length, there: out.saved.filter((x) => x.action === 'there').length, missing: out.missing.length }));
-  for (const x of out.missing) console.log(t('cli.youtubeMissing', { title: x.title, min: Math.round((x.seconds || 0) / 60) }));
+  console.log(t('cli.importedMany', { n: out.saved.filter((x) => x.action !== 'there').length, there: out.saved.filter((x) => x.action === 'there').length, missing: out.missing.length }));
+  for (const x of out.missing) console.log(t('cli.importedMissing', { title: x.title, min: Math.round((x.seconds || 0) / 60) }));
   for (const x of out.failed) console.log(`  ✖ ${x.title}: ${x.error}`);
 }
 
@@ -935,7 +947,7 @@ async function cmdArchive() {
   if (sub === 'article') {
     if (!ref) fail(t('cli.archiveUsage'));
     if (!(await runningOffice())) fail(t('cli.noOfficeOpen', { base }));
-    const out = await api('/v1/knowledge/generate', { kind: 'article', playlist: ref, text: rest.join(' ').trim() || undefined, from: 'CLI' });
+    const out = await api('/v1/knowledge/generate', { kind: 'article', tag: ref, text: rest.join(' ').trim() || undefined, from: 'CLI' });
     if (!out?.ok) fail(t('cli.couldNot', { error: out?.error || t('cli.noAnswer') }));
     console.log(t('cli.articleAsked'));
     return;
@@ -943,17 +955,15 @@ async function cmdArchive() {
   fail(t('cli.archiveUsage'));
 }
 
-// `dev-team-office spend`: what the paid tools spent (the spend ledger, ⚙ › Spend).
-async function cmdSpend() {
+// `dev-team-office activity`: what happened in the office (server/activity.js): the work by department, role, tool
+// and expert, where it fails, what you used and what you never touched. --json: as it is.
+async function cmdActivity() {
   const days = Number(args.days) || 30;
-  let out;
-  if (await runningOffice()) out = await api(`/v1/spend?days=${days}`);
-  else { const store = openStore(); try { out = { ok: true, ...store.listSpend({ since: Date.now() - days * 86400_000 }) }; } finally { store.close(); } }
+  if (!(await runningOffice())) fail(t('cli.activityOff'));
+  const out = await api(`/v1/activity?days=${days}`);
   if (!out?.ok) fail(t('cli.couldNot', { error: out?.error || t('cli.noAnswer') }));
-  if (!out.n) { console.log(t('cli.spendNone', { days })); return; }
-  const usd = (x) => `US$ ${Number(x || 0).toFixed(2)}`;
-  console.log(t('cli.spendTitle', { days, total: usd(out.total), unknown: out.unknown ? t('cli.spendUnknown', { n: out.unknown }) : '' }));
-  for (const g of out.byTool) console.log(`  ${(g.key || '—').padEnd(28)} ${String(g.n).padStart(4)}×  ${g.unit ? `${Math.round(g.units * 100) / 100} ${g.unit}`.padEnd(16) : ''.padEnd(16)} ${usd(g.usd)}`);
+  if (args.json) { const { text, ok, ...data } = out; console.log(JSON.stringify(data, null, 2)); return; }
+  console.log(out.text);
 }
 
 // `dev-team-office e2e -- <command>`: the end-to-end tests with the office watching: its Playwright
@@ -992,7 +1002,7 @@ if (args.version) { console.log(VERSION); process.exit(0); }
 const commands = {
   open: () => cmdOpen({ game: !!args.game }), game: () => cmdOpen({ game: true }), monitor: () => cmdOpen(), serve: cmdServe, start: cmdStart, stop: cmdStop, restart: () => (args['if-outdated'] || args['if-running'] ? cmdRefresh() : cmdRestart()), watch: () => cmdWatch(args._[1]), status: cmdStatus,
   demo: cmdDemo, send: cmdSend, task: cmdTask, tasks: cmdTasks, install: cmdSetup, setup: cmdSetup, uninstall: cmdUninstall, doctor: cmdDoctor, update: cmdUpdate, agents: cmdAgents, offices: cmdOffices, departments: cmdOffices, character: cmdCharacter, config: cmdConfig,
-  pane: cmdPane, follow: cmdFollow, join: cmdJoin, prompt: cmdPrompt, team: cmdTeam, mcp: cmdMcp, btw: cmdBtw, daily: cmdDaily, standup: cmdDaily, architecture: cmdArchitecture, map: cmdArchitecture, e2e: cmdE2e, youtube: cmdYoutube, archive: cmdArchive, spend: cmdSpend, settings: cmdSettings, help: () => console.log(HELP()),
+  pane: cmdPane, follow: cmdFollow, join: cmdJoin, prompt: cmdPrompt, team: cmdTeam, mcp: cmdMcp, btw: cmdBtw, daily: cmdDaily, standup: cmdDaily, architecture: cmdArchitecture, map: cmdArchitecture, e2e: cmdE2e, plugins: cmdPlugins, plugin: cmdPlugins, archive: cmdArchive, activity: cmdActivity, settings: cmdSettings, help: () => console.log(HELP()),
 };
 const cmd = commands[args._[0] || 'open'];
 if (!cmd) fail(`${t('cli.unknownCommand', { cmd: args._[0] })}\n\n${HELP()}`);

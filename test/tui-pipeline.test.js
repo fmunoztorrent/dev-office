@@ -21,7 +21,7 @@ const until = async (fn, ms = 8000) => {
   throw new Error('timeout');
 };
 
-test('desde la terminal: clic en la pizarra → elegir el pipeline del agente → lo ejecuta su sesión de Pi', async () => {
+test('desde la terminal: clic en la pizarra → sólo lo que necesitas → el manager se lo da a la sesión de Pi abierta', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dto-tui-'));
   fs.cpSync(path.join(here, '..', 'examples', 'tienda'), dir, { recursive: true });
   fs.writeFileSync(path.join(dir, '.devteam', 'pipelines', 'a-corto.json'), JSON.stringify({
@@ -44,30 +44,15 @@ test('desde la terminal: clic en la pizarra → elegir el pipeline del agente �
     const col = L.ox + Math.round((BOARD.x - LEFT + BOARD.w / 2) * L.s) + 1;
     const row = Math.floor((L.oy + Math.round((BOARD.y + BOARD.h / 2) * L.s)) / 2) + 1;
     type(`\x1b[<0;${col};${row}M`); // click on the whiteboard
-    await until(() => stdout.out.includes('Nuevo encargo') && stdout.out.includes('● abierta'));
-    // fields: Agent, Pipeline, Session, Models, Prompt (the focus starts on the prompt)
-    type('\x1b[A'); // ↑ to «Models»
-    type('\x1b[A'); // ↑ to «Session»
-    type('\x1b[A'); // ↑ a «Pipeline»
-    const target = server.registry.targets().find((t) => t.sessions.some((x) => x.session === 'pi-tui'));
-    const steps = target.entries.findIndex((e) => e.id === 'devteam:a-corto');
-    for (let i = 0; i < steps; i++) type('\x1b[C'); // ▸ up to the "Corto" pipeline
-    await sleep(80);
+    // no agent, pipeline, session or models to pick: only what you need, for the department you watch
+    await until(() => stdout.out.includes('Encargo a'));
+    assert.doesNotMatch(stdout.out.slice(stdout.out.lastIndexOf('Encargo a')), /Pipeline|Sesión|Modelos/);
     type('Endpoint de cupones');
-    await sleep(120);
-    assert.match(stdout.out, /Pipeline · Corto/);
-    assert.match(stdout.out, /Etapas \(las corre la sesión del agente\)/);
-    assert.match(stdout.out, /Diego · Implementa — api/);
-    assert.match(stdout.out, /Pi · sesión abierta/); // goes to the session open in that path
     type('\r');
-    const run = await until(() => server.pipelines.snapshot().runs.find((r) => r.status === 'done'));
-    assert.equal(run.pipeline.name, 'Corto');
-    assert.equal(run.task, 'Endpoint de cupones');
-    assert.equal(run.session, 'pi-tui');
-    assert.deepEqual(run.stages.map((s) => s.status), ['done', 'done']);
-    assert.deepEqual(agent.received.filter((m) => m.type === 'stage').map((m) => m.id), ['plan', 'api']);
-    await sleep(120);
-    assert.match(stdout.out, /PIPELINES/); // the panel shows the pipeline
+    // the manager: the department's only agent, in its open session
+    const task = await until(() => agent.received.find((m) => m.type === 'task'));
+    assert.match(task.text, /Endpoint de cupones$/);
+    assert.equal(task.session, 'pi-tui');
   } finally {
     type('\x1b'); // closes the dialog if it was left open
     type('q');

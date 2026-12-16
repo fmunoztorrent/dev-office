@@ -1,0 +1,22 @@
+{
+  "id": "graphic-design",
+  "version": "1.0.0",
+  "icon": "🎨",
+  "name": { "en": "Graphic designer", "es": "Diseñadora gráfica" },
+  "description": {
+    "en": "She writes the art brief and makes the image with the image tool you pick here (Antigravity, ComfyUI, OpenAI, Gemini… or your own command, REST API or MCP server). Social posts, banners, illustrations and variations.",
+    "es": "Escribe el brief de arte y hace la imagen con la herramienta de imágenes que elijas aquí (Antigravity, ComfyUI, OpenAI, Gemini… o tu propio comando, API REST o servidor MCP). Posts, banners, ilustraciones y variaciones."
+  },
+  "persona": {
+    "skill": "graphic-design",
+    "look": { "name": "Valentina", "sex": "f", "style": "normal", "shirt": "#d9488f", "hair": "#2b1d16", "glasses": false }
+  },
+  "departments": { "kinds": ["marketing"] },
+  "duties": ["imagen para un post", "imagen para redes", "image for a post", "image for social", "ilustracion para", "illustration for", "banner para", "banner for", "flyer", "nano banana"],
+  "actions": [
+    { "id": "image", "makes": "image", "label": { "en": "Generate an image", "es": "Generar imagen" }, "prompt": { "en": "Use the graphic-design skill (\"Generate image\" action): generate an image of ", "es": "Usa la skill graphic-design (acción «Generate image»): genera una imagen de " } },
+    { "id": "post", "takes": ["post", "article"], "makes": "image", "label": { "en": "Images for the post", "es": "Imágenes para el post" }, "prompt": { "en": "Use the graphic-design skill (\"Post image\" action): the image for the post about ", "es": "Usa la skill graphic-design (acción «Post image»): la imagen para el post sobre " },
+      "count": { "max": 4, "prompt": { "en": "Make {n} images, each one different (composition, framing or palette), all of them for this post.", "es": "Haz {n} imágenes, distintas entre sí (composición, encuadre o paleta), todas para este post." } } },
+    { "id": "variations", "takes": ["image"], "makes": "image", "label": { "en": "Three variations", "es": "Tres variaciones" }, "prompt": { "en": "Use the graphic-design skill (\"Variations\" action): three variations of ", "es": "Usa la skill graphic-design (acción «Variations»): tres variaciones de " } }
+  ]
+}

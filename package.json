@@ -3,7 +3,7 @@
   "version": "0.34.0",
   "license": "MIT",
   "author": "Fabián Muñoz (https://github.com/fmunoztorrent)",
-  "description": "A live pixel-art office for your coding agent (Claude Code, Codex, OpenCode, Pi…): every subagent is a character of a development team. Zero dependencies, MCP server included.",
+  "description": "A live pixel-art office for your coding agent (Claude Code, Codex, OpenCode, Pi…): each character of a development team is a kind of work, shown as it is done. Zero dependencies, MCP server included.",
   "keywords": [
     "ai",
     "agents",
@@ -38,6 +38,8 @@
     "public",
     "integrations",
     "skills",
+    "plugins",
+    "!plugins/*/test",
     "docs",
     "teams",
     "install.sh",
@@ -50,7 +52,7 @@
     "dev": "node --watch server/index.js",
     "demo": "node scripts/demo.js",
     "send": "node scripts/send.js",
-    "test": "node --test \"test/*.test.js\""
+    "test": "node --test \"test/*.test.js\" \"plugins/*/test/*.test.js\""
   },
   "engines": {
     "node": ">=22.13"

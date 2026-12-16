@@ -33,7 +33,7 @@ import { chunkText } from './chunks.js';
 import { RESOURCE_KINDS, RESOURCE_LINKS } from '../public/impact.js';
 import { THEMES } from '../public/themes.js';
 import { DEPT_KINDS, deptKind } from './departments.js';
-import { cleanTool } from '../public/tools.js';
+import { silencesOffice } from '../public/purpose.js';
 
 const HARNESS_IDS = ['claude-code', 'opencode', 'pi', 'codex'];
 const ASKS_KEEP = 500;
@@ -50,9 +50,8 @@ const KNOWLEDGE_MAX = 5000;
 export const KNOWLEDGE_KINDS = ['note', 'decision', 'doc', 'term', 'minute', 'skill', 'connector', 'paper', 'article'];
 /** What the knowledge loop proposes (server/curation.js): knowledge entries, plus a guideline (an instruction). */
 export const SUGGESTION_KINDS = ['note', 'decision', 'doc', 'term', 'guideline'];
-/** What a paid tool's use is counted in (the spend ledger, ⚙ › Spend). */
-export const SPEND_KINDS = ['transcribe', 'image', 'publish', 'model', 'other'];
-export const SPEND_UNITS = ['minute', 'image', 'post', 'token', 'call'];
+/** What the activity log keeps (⚙ › General › Activity): your use of the office, the agents' work, the models. */
+export const ACTIVITY_KINDS = ['ui', 'work', 'model'];
 /** Where a paper's proposal goes: the company's standards, a department (its id) or a project (its folder). */
 const PROPOSALS_MAX = 12;
 const NAMED = new Set(['skill', 'connector']); // they are installed in a project by their name
@@ -104,15 +103,9 @@ export const DEFAULT_PREFS = {
   // (its answers are proposals too); off: only by rules. `minGaps`: how many times a gap must repeat
   // before it is proposed.
   curation: { enabled: true, interval: 30, useModel: true, minGaps: 2 },
-  // the tools of the departments that are not software (public/tools.js): what marketing makes its images
-  // and publishes with. null: none (its skills say so and stop); a CLI command, a REST call or an MCP server
-  tools: { image: null, publish: null, transcribe: null },
-  // YouTube (server/youtube.js): the JSON file Google Cloud gives your OAuth app (a path: its secret is never
-  // copied here). The app's credentials may also come from the environment; your tokens are in their own file
-  youtube: { clientFile: '' },
-  // spending (⚙ › Spend): ask before a paid tool is used (each department's TOOLS.md says so), until you
-  // untick it
-  spend: { ask: true },
+  // the activity log (server/activity.js): what you use of the office, what the agents work on and how it
+  // ends, and what the models are asked; kept `keep` days, to see what is useful and what to improve
+  activity: { record: true, keep: 90 },
 };
 
 // The default language (until one is chosen in ⚙): $DEV_TEAM_OFFICE_LANG, otherwise English.
@@ -409,7 +402,65 @@ const MIGRATIONS = [
      origin    TEXT                           -- a URL or an archive entry, if any
    );
    CREATE INDEX IF NOT EXISTS spend_by_at ON spend (at DESC);`,
+  // 18 → 19: the persona plugins (server/plugins.js): on or off, the departments each one works in (null: the
+  // ones of its kinds) and its persona's look if you changed it. A plugin's own data is in its own tables.
+  `CREATE TABLE IF NOT EXISTS plugins (
+     id          TEXT PRIMARY KEY,
+     enabled     INTEGER NOT NULL DEFAULT 0,
+     departments TEXT,
+     persona     TEXT,
+     created_at  INTEGER NOT NULL,
+     updated_at  INTEGER NOT NULL
+   );`,
+  // 19 → 20: no spend ledger any more (a tool's cost is its plugin's business): its table goes.
+  'DROP TABLE IF EXISTS spend;',
+  // 20 → 21: the activity log (server/activity.js): what you use of the office (ui), what the agents work on and
+  // how it ends (work) and what the office asks its models (model). `what` is the feature or the department's
+  // work in a word; `detail` its JSON; one row a day per what (`day`, `n` counts) so it stays small.
+  `CREATE TABLE IF NOT EXISTS activity (
+     id        INTEGER PRIMARY KEY AUTOINCREMENT,
+     day       TEXT NOT NULL,                 -- YYYY-MM-DD (the office's time zone)
+     kind      TEXT NOT NULL,                 -- ui | work | model
+     what      TEXT NOT NULL,                 -- the feature (settings:plugins, dialog:brief…) or the work (role, tool…)
+     office_id TEXT,
+     n         INTEGER NOT NULL DEFAULT 1,
+     ms        INTEGER NOT NULL DEFAULT 0,    -- time spent (work)
+     fails     INTEGER NOT NULL DEFAULT 0,    -- how many ended badly (work)
+     units     INTEGER NOT NULL DEFAULT 0,    -- tokens (model)
+     last_at   INTEGER NOT NULL
+   );
+   CREATE UNIQUE INDEX IF NOT EXISTS activity_by_day ON activity (day, kind, what, IFNULL(office_id, ''));`,
+  // 21 → 22: the plugins' work and how it passes from one persona to the next (server/works.js): each work is
+  // a brief to the agent that does a plugin's work (`plugins.agent`: the one you chose), what it delivered (its
+  // text, its files, its data) and where it came from (`parent`: another work; `source`: an archive entry).
+  // (a function: adding a column cannot say IF NOT EXISTS, and a migration may run twice)
+  (db) => {
+    if (!db.prepare('PRAGMA table_info(plugins)').all().some((c) => c.name === 'agent')) db.exec('ALTER TABLE plugins ADD COLUMN agent TEXT');
+    db.exec(`CREATE TABLE IF NOT EXISTS works (
+     id         TEXT PRIMARY KEY,
+     plugin     TEXT NOT NULL,
+     action     TEXT,
+     kind       TEXT NOT NULL,                 -- what it makes: post, image, article, channels…
+     title      TEXT NOT NULL DEFAULT '',
+     status     TEXT NOT NULL,                 -- working | done | failed
+     office_id  TEXT,
+     agent_id   TEXT,
+     task_id    TEXT,
+     parent     TEXT,                          -- the work it was made from
+     source     TEXT,                          -- JSON: { knowledge: id } (an archive entry it was made from)
+     text       TEXT NOT NULL DEFAULT '',
+     files      TEXT NOT NULL DEFAULT '[]',    -- JSON: [absolute path]
+     data       TEXT,                          -- JSON: what it delivered for the plugin (channels, published…)
+     error      TEXT NOT NULL DEFAULT '',
+     created_at INTEGER NOT NULL,
+     updated_at INTEGER NOT NULL
+   );
+   CREATE INDEX IF NOT EXISTS works_by_plugin ON works (plugin, created_at DESC);
+   CREATE INDEX IF NOT EXISTS works_by_parent ON works (parent);`);
+  },
 ];
+/** Runs one migration: its SQL, or what its function does. */
+const migrate = (db, m) => (typeof m === 'function' ? m(db) : db.exec(m));
 
 let shape = null;
 /** The tables (and their columns) this code needs: what MIGRATIONS make of an empty database. Built once. */
@@ -417,7 +468,7 @@ export function schemaShape() {
   if (shape) return shape;
   const db = new DatabaseSync(':memory:');
   try {
-    for (const m of MIGRATIONS) db.exec(m);
+    for (const m of MIGRATIONS) migrate(db, m);
     shape = new Map(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all()
       .map(({ name }) => [name, db.prepare(`PRAGMA table_info("${name}")`).all().map((c) => c.name)]));
   } finally { db.close(); }
@@ -533,7 +584,7 @@ export function openStore(file = dbFile()) {
   const version = db.prepare('PRAGMA user_version').get().user_version;
   for (let v = version; v < MIGRATIONS.length; v++) {
     db.exec('BEGIN');
-    try { db.exec(MIGRATIONS[v]); db.exec(`PRAGMA user_version = ${v + 1}`); db.exec('COMMIT'); } catch (err) { db.exec('ROLLBACK'); throw err; }
+    try { migrate(db, MIGRATIONS[v]); db.exec(`PRAGMA user_version = ${v + 1}`); db.exec('COMMIT'); } catch (err) { db.exec('ROLLBACK'); throw err; }
   }
   const gaps = schemaGaps(db);
   if (gaps.length) {
@@ -613,6 +664,8 @@ export class Store {
       const current = this.getOffice(id);
       if (!current) return { ok: false, error: t('err.unknownOffice', { office: id }), status: 404 };
       const o = this.#cleanOffice(patch, current);
+      // Development (the main one) comes with the company: it is always its software department
+      if (current.id === MAIN_OFFICE && o.kind !== 'dev') fail(t('err.mainKind'));
       this.db.prepare('UPDATE offices SET name = ?, timezone = ?, location = ?, instructions = ?, autonomy = ?, area_id = ?, kind = ?, updated_at = ? WHERE id = ?').run(o.name, o.timezone, o.location, o.instructions || null, o.autonomy, o.area, o.kind === 'dev' ? null : o.kind, Date.now(), current.id);
       return { ok: true, office: this.getOffice(current.id) };
     });
@@ -633,7 +686,7 @@ export class Store {
     return { ok: true };
   }
 
-  // ---------------------------------------------------------------- starting over (⚙ › Backup)
+  // ---------------------------------------------------------------- starting over (⚙ › System)
 
   /**
    * Starts over the parts you choose, in one transaction (nothing half done):
@@ -662,7 +715,7 @@ export class Store {
         run("UPDATE areas SET name = '', instructions = '' WHERE id = ?", DEFAULT_AREA);
         run("DELETE FROM settings WHERE key LIKE 'appearance:%'");
       }
-      if (want.has('activity')) { for (const tb of ['prompts', 'asks', 'work_log', 'suggestions']) run(`DELETE FROM ${tb}`); run("DELETE FROM settings WHERE key LIKE 'standup:%' OR key LIKE 'standupAt:%'"); }
+      if (want.has('activity')) { for (const tb of ['prompts', 'asks', 'work_log', 'suggestions', 'activity']) run(`DELETE FROM ${tb}`); run("DELETE FROM settings WHERE key LIKE 'standup:%' OR key LIKE 'standupAt:%'"); }
       if (want.has('archive')) for (const tb of ['knowledge_fts', 'knowledge_chunks', 'knowledge_gaps', 'knowledge']) run(`DELETE FROM ${tb}`);
       this.db.exec('COMMIT');
     } catch (err) { this.db.exec('ROLLBACK'); return { ok: false, error: t('err.saveFailed', { error: err.message }) }; }
@@ -1414,31 +1467,21 @@ export class Store {
             next.compact.at = next.compact.unit === 'pct' ? Math.round(next.compact.at) : Math.round(next.compact.at / 1000) * 1000;
             break;
           }
-          case 'youtube':
+          case 'activity':
             if (!isObj(v)) fail(t('err.prefValue', { key: k }));
-            for (const [yk, yv] of Object.entries(v)) {
-              if (yk !== 'clientFile') fail(t('err.pref', { key: `youtube.${yk}` }));
-              const file = String(yv ?? '').trim();
-              // a path to Google's JSON (never its contents: the secret stays in that file)
-              if (file && (file.length > 500 || file.trimStart().startsWith('{'))) fail(t('err.prefValue', { key: 'youtube.clientFile' }));
-              next.youtube.clientFile = file;
+            for (const [ak, av] of Object.entries(v)) {
+              if (ak === 'record') next.activity.record = bool('activity.record', av);
+              else if (ak === 'keep') {
+                const n = Number(av);
+                if (!Number.isInteger(n) || n < 7 || n > 3650) fail(t('err.prefValue', { key: 'activity.keep' }));
+                next.activity.keep = n;
+              } else fail(t('err.pref', { key: `activity.${ak}` }));
             }
             break;
-          case 'spend':
-            if (!isObj(v)) fail(t('err.prefValue', { key: k }));
-            for (const [sk, sv] of Object.entries(v)) {
-              if (sk === 'ask') next.spend.ask = bool('spend.ask', sv);
-              else fail(t('err.pref', { key: `spend.${sk}` }));
-            }
-            break;
-          case 'tools':
-            // { image, publish, transcribe }: each one a preset's id, 'off'/null or a definition (public/tools.js)
-            if (!isObj(v)) fail(t('err.prefValue', { key: k }));
-            for (const [cap, tv] of Object.entries(v)) {
-              const r = cleanTool(cap, tv);
-              if (!r.ok) fail(r.error);
-              next.tools[cap] = r.tool;
-            }
+          // retired: each tool is its plugin's now (⚙ › Plugins), and there is no spend ledger (an old settings file
+          // that still has them goes in without them)
+          case 'tools': case 'spend': case 'youtube':
+            delete next[k];
             break;
           case 'models': {
             // a whole set ({ active, profiles }) or just which one is active ({ active })
@@ -1459,9 +1502,82 @@ export class Store {
     });
   }
 
+  // ---------------------------------------------------------------- the persona plugins (server/plugins.js)
+
+  /** What the host keeps of a plugin: { id, enabled, departments: [id] | null, persona: {look} | null, known } or null. */
+  getPlugin(id) {
+    const r = this.db.prepare('SELECT * FROM plugins WHERE id = ?').get(String(id));
+    return r ? { id: r.id, enabled: !!r.enabled, departments: json(r.departments, null), persona: json(r.persona, null), agent: r.agent || null, known: true } : null;
+  }
+  listPlugins() { return this.db.prepare('SELECT id FROM plugins ORDER BY id').all().map((r) => this.getPlugin(r.id)); }
+  /** Changes some of it (the rest stays). */
+  savePlugin(id, patch = {}) {
+    const cur = this.getPlugin(id) || { enabled: false, departments: null, persona: null, agent: null };
+    const next = { ...cur, ...patch };
+    const now = Date.now();
+    this.db.prepare(`INSERT INTO plugins (id, enabled, departments, persona, agent, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (id) DO UPDATE SET enabled = excluded.enabled, departments = excluded.departments, persona = excluded.persona, agent = excluded.agent, updated_at = excluded.updated_at`)
+      .run(String(id), next.enabled ? 1 : 0, next.departments === null ? null : JSON.stringify(next.departments), next.persona ? JSON.stringify(next.persona) : null, next.agent || null, now, now);
+    return this.getPlugin(id);
+  }
+
+  // ---------------------------------------------------------------- the plugins' work (server/works.js)
+
+  #work(r) {
+    return r ? {
+      id: r.id, plugin: r.plugin, action: r.action || null, kind: r.kind, title: r.title, status: r.status, office: r.office_id || null,
+      agent: r.agent_id || null, taskId: r.task_id || null, parent: r.parent || null, source: json(r.source, null), text: r.text,
+      files: json(r.files, []), data: json(r.data, null), error: r.error, createdAt: r.created_at, updatedAt: r.updated_at,
+    } : null;
+  }
+  getWork(id) { return this.#work(this.db.prepare('SELECT * FROM works WHERE id = ?').get(String(id))); }
+  /** Newest first: a plugin's, a work's children, or any (`limit`, 50 by default). */
+  listWorks({ plugin = null, parent = null, status = null, limit = 50 } = {}) {
+    const where = [], args = [];
+    if (plugin) { where.push('plugin = ?'); args.push(String(plugin)); }
+    if (parent) { where.push('parent = ?'); args.push(String(parent)); }
+    if (status) { where.push('status = ?'); args.push(String(status)); }
+    const sql = `SELECT * FROM works${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY created_at DESC, rowid DESC LIMIT ?`;
+    return this.db.prepare(sql).all(...args, Math.max(1, Math.min(500, Number(limit) || 50))).map((r) => this.#work(r));
+  }
+  createWork(w) {
+    const now = Date.now();
+    this.db.prepare(`INSERT INTO works (id, plugin, action, kind, title, status, office_id, agent_id, task_id, parent, source, text, files, data, error, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(w.id, w.plugin, w.action || null, w.kind, w.title || '', w.status || 'working', w.office || null, w.agent || null, w.taskId || null, w.parent || null,
+        w.source ? JSON.stringify(w.source) : null, w.text || '', JSON.stringify(w.files || []), w.data ? JSON.stringify(w.data) : null, w.error || '', now, now);
+    return this.getWork(w.id);
+  }
+  /** Changes some of it: status, text, files, data, error, title, taskId. */
+  updateWork(id, patch = {}) {
+    const cur = this.getWork(id);
+    if (!cur) return null;
+    const n = { ...cur, ...patch };
+    this.db.prepare('UPDATE works SET title = ?, status = ?, task_id = ?, text = ?, files = ?, data = ?, error = ?, updated_at = ? WHERE id = ?')
+      .run(n.title || '', n.status, n.taskId || null, n.text || '', JSON.stringify(n.files || []), n.data ? JSON.stringify(n.data) : null, n.error || '', Date.now(), cur.id);
+    return this.getWork(cur.id);
+  }
+  /** A work and the ones made from it. */
+  deleteWork(id) {
+    const kids = this.db.prepare('SELECT id FROM works WHERE parent = ?').all(String(id));
+    for (const k of kids) this.deleteWork(k.id);
+    return this.db.prepare('DELETE FROM works WHERE id = ?').run(String(id)).changes > 0;
+  }
+
   /** The day (in the office's zone) each office had its last standup (server/standup.js). */
   getStandupDay(office) { return this.#get(`standup:${office}`, null); }
   setStandupDay(office, day) { this.#put(`standup:${office}`, String(day)); }
+
+  /**
+   * What a department's kit already offered it (server/departments.js `refreshDepartments`): the names of its
+   * skills and `expert:<skill>` of its experts. A new kit item is added once; one you removed stays removed.
+   * null: never recorded (a department made before this existed).
+   */
+  getKitOffered(office) { const v = this.#get(`kit:${office}`, null); return Array.isArray(v) ? v.map(String) : null; }
+  setKitOffered(office, list) {
+    if (list === null) { this.db.prepare('DELETE FROM settings WHERE key = ?').run(`kit:${office}`); return; } // as never recorded
+    this.#put(`kit:${office}`, [...new Set(list.map(String))]);
+  }
   /** When the office's last daily was (ms): the next one tells what happened since then. */
   getStandupAt(office) { const v = Number(this.#get(`standupAt:${office}`, 0)); return Number.isFinite(v) && v > 0 ? v : null; }
   setStandupAt(office, at) { this.#put(`standupAt:${office}`, String(Math.round(at))); }
@@ -1693,6 +1809,8 @@ export class Store {
     const append = (cur, text) => (cur.includes(text) ? null : `${cur.trim()}${cur.trim() ? '\n' : ''}${text}`);
     proposals.forEach((p, index) => {
       if (pick && !pick.has(index)) return;
+      // what would stop the office from seeing the work is never incorporated (public/purpose.js)
+      if (silencesOffice(p.text)) { results.push({ index, target: p.target, ref: p.ref, ok: false, action: 'purpose' }); return; }
       const cur = p.target === 'company' ? this.getPrefs().standards || '' : p.target === 'office' ? this.getOffice(p.ref)?.instructions ?? null : this.getProjectInstructions(p.ref);
       if (cur === null) { results.push({ index, target: p.target, ref: p.ref, ok: false, action: 'gone' }); return; }
       const next = append(cur, p.text);
@@ -1748,48 +1866,6 @@ export class Store {
   /** The entry that came from this URL or file (a video's transcript, a page), or null. */
   findKnowledgeByOrigin(origin) { return this.#knowledge(this.db.prepare('SELECT * FROM knowledge WHERE origin = ? ORDER BY updated_at DESC LIMIT 1').get(String(origin))); }
 
-  // ---------------------------------------------------------------- the spend ledger (⚙ › Spend)
-
-  /** A use of a paid tool: { kind, tool, what, units, unit, usd, office, source, origin }. */
-  addSpend(e = {}) {
-    const kind = SPEND_KINDS.includes(e.kind) ? e.kind : fail(t('err.prefValue', { key: 'kind' }));
-    const unit = e.unit === undefined || e.unit === null || e.unit === '' ? 'call' : SPEND_UNITS.includes(e.unit) ? e.unit : fail(t('err.prefValue', { key: 'unit' }));
-    const units = e.units === undefined || e.units === null || e.units === '' ? 1 : Number(e.units);
-    if (!Number.isFinite(units) || units < 0) fail(t('err.prefValue', { key: 'units' }));
-    const usd = e.usd === undefined || e.usd === null || e.usd === '' ? null : Number(e.usd);
-    if (usd !== null && (!Number.isFinite(usd) || usd < 0 || usd > 100000)) fail(t('err.prefValue', { key: 'usd' }));
-    const office = e.office ? this.findOffice(e.office)?.id || null : null;
-    const r = this.db.prepare('INSERT INTO spend (at, kind, tool, what, units, unit, usd, office_id, source, origin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(Number(e.at) || Date.now(), kind, String(e.tool ?? '').trim().slice(0, 80), String(e.what ?? '').trim().replace(/\s+/g, ' ').slice(0, 300), units, unit, usd, office, String(e.source ?? '').slice(0, 60), e.origin ? String(e.origin).slice(0, 500) : null);
-    return { ok: true, entry: this.#spendRow(this.db.prepare('SELECT * FROM spend WHERE id = ?').get(Number(r.lastInsertRowid))) };
-  }
-
-  #spendRow(r) { return r && { id: r.id, at: r.at, kind: r.kind, tool: r.tool, what: r.what, units: r.units, unit: r.unit, usd: r.usd, office: r.office_id, source: r.source, origin: r.origin }; }
-
-  /**
-   * The spend since a moment (default: 30 days): { since, entries (newest first), total (USD, the known ones),
-   * unknown (how many have no price), byKind, byTool, byOffice: [{ key, usd, units, unit, n }] }.
-   */
-  listSpend({ since, office = null, limit = 200 } = {}) {
-    const from = Number.isFinite(Number(since)) && since !== null && since !== '' ? Number(since) : Date.now() - 30 * 86400_000;
-    const rows = this.db.prepare('SELECT * FROM spend WHERE at >= ? ORDER BY at DESC').all(from).map((r) => this.#spendRow(r)).filter((x) => !office || x.office === office);
-    const group = (key) => {
-      const m = new Map();
-      for (const x of rows) {
-        const k = key(x) || '';
-        const g = m.get(k) || { key: k, usd: 0, priced: 0, units: 0, unit: x.unit, n: 0 };
-        g.usd += x.usd || 0; g.n++; if (x.usd !== null) g.priced++; if (g.unit === x.unit) g.units += x.units; else g.unit = null;
-        m.set(k, g);
-      }
-      // a group none of whose uses has a price says so (null), not US$ 0
-      return [...m.values()].map(({ priced, ...g }) => ({ ...g, usd: priced ? g.usd : null })).sort((a, b) => (b.usd || 0) - (a.usd || 0) || b.n - a.n);
-    };
-    return {
-      since: from, entries: rows.slice(0, Math.max(1, Math.min(1000, Number(limit) || 200))),
-      total: rows.reduce((s, x) => s + (x.usd || 0), 0), unknown: rows.filter((x) => x.usd === null).length, n: rows.length,
-      byKind: group((x) => x.kind), byTool: group((x) => x.tool), byOffice: group((x) => x.office),
-    };
-  }
 
   /** A skill or connector by its name. */
   findKnowledge(kind, name) { return this.#knowledge(this.db.prepare('SELECT * FROM knowledge WHERE kind = ? AND name = ?').get(String(kind), slug(String(name), ''))); }
@@ -1819,6 +1895,40 @@ export class Store {
       if (hits) scored.push([score * (hits / words.length), r]);
     }
     return scored.sort((a, b) => b[0] - a[0] || b[1].updated_at - a[1].updated_at).slice(0, n).map(([, r]) => this.#knowledge(r));
+  }
+
+
+  // ---------------------------------------------------------------- the activity log (server/activity.js)
+
+  /** The day a moment falls on, in the company's time zone (YYYY-MM-DD). */
+  #day(at) {
+    const tz = this.getPrefs().timezone;
+    try { return new Intl.DateTimeFormat('en-CA', { timeZone: tz || undefined, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(at)); } catch { return new Date(at).toISOString().slice(0, 10); }
+  }
+
+  /**
+   * Counts one activity (while prefs.activity.record is on): one row a day per kind, what and department, whose
+   * `n` grows (and its time, its failures and its units). Returns true if it was counted.
+   */
+  addActivity({ kind, what, office = null, ms = 0, fail = false, units = 0, at = Date.now() } = {}) {
+    if (!ACTIVITY_KINDS.includes(kind) || !what) return false;
+    if (!this.getPrefs().activity.record) return false;
+    const w = String(what).slice(0, 120);
+    this.db.prepare(`INSERT INTO activity (day, kind, what, office_id, n, ms, fails, units, last_at) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)
+      ON CONFLICT (day, kind, what, IFNULL(office_id, '')) DO UPDATE SET n = n + 1, ms = ms + excluded.ms, fails = fails + excluded.fails, units = units + excluded.units, last_at = excluded.last_at`)
+      .run(this.#day(at), kind, w, office ? String(office) : null, Math.max(0, Math.round(Number(ms) || 0)), fail ? 1 : 0, Math.max(0, Math.round(Number(units) || 0)), at);
+    return true;
+  }
+
+  /** The activity since a day (YYYY-MM-DD, inclusive): its rows, newest first. */
+  listActivity({ since = '0000-00-00', kind = null } = {}) {
+    const rows = this.db.prepare(`SELECT * FROM activity WHERE day >= ? ${kind ? 'AND kind = ?' : ''} ORDER BY day DESC, n DESC`).all(...[since, ...(kind ? [kind] : [])]);
+    return rows.map((r) => ({ day: r.day, kind: r.kind, what: r.what, office: r.office_id, n: r.n, ms: r.ms, fails: r.fails, units: r.units, lastAt: r.last_at }));
+  }
+
+  /** Forgets the activity older than `keep` days (prefs.activity.keep). Returns how many rows went. */
+  pruneActivity(keep = this.getPrefs().activity.keep, now = Date.now()) {
+    return Number(this.db.prepare('DELETE FROM activity WHERE day < ?').run(this.#day(now - keep * 86400_000)).changes);
   }
 
   // ---------------------------------------------------------------- the archive as a RAG (server/rag.js)

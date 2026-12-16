@@ -180,37 +180,43 @@ El personaje de cada subagente sale, en este orden, de:
 
 Los que no calzan con nada se listan para que les agregues `role:`. Desde ese momento, cada sesión que trabaje en esa carpeta ya sabe qué subagente es qué personaje, aunque su agente no lo diga.
 
-### Si tu agente no trae equipo
+### Si tu agente no trae equipo: el equipo como skills
 
-`join` mira qué roles cubren los subagentes de tu agente, en el proyecto y en tu carpeta de usuario (`~/.claude/agents`, `~/.pi/agent/agents`…). Los que falten los pone el equipo de la oficina, en el proyecto. Si no trae ninguno, recibe los seis:
+Cada personaje es **un tipo de trabajo**, no un agente aparte: planificar, backend, frontend, QA, DevOps, seguridad. La oficina muestra a quien estaría haciendo lo que el agente hace ahora (sus archivos, sus comandos, sus herramientas), así que **un agente que hace toda la tarea con su propio contexto** ya hace salir a cada personaje a su turno. Así se usan hoy los agentes: un contexto compartido por toda la tarea, skills para el conocimiento especializado, y subagentes sólo donde convienen (una búsqueda amplia de sólo lectura, investigar en paralelo, una verificación independiente con contexto limpio). Dividir una tarea en subagentes por rol cuesta contexto y tokens, y la oficina no lo pide.
 
-| Subagente | Personaje | Qué hace |
+Por eso `join` le da a tu agente el equipo de la oficina **como skills**, en el proyecto. Mira qué roles cubren los subagentes propios de tu agente (en el proyecto y en tu carpeta de usuario: `~/.claude/agents`, `~/.pi/agent/agents`…); esos se respetan. Los roles que falten reciben su skill; si no trae ninguno, recibe las seis:
+
+| Skill | Personaje | Para qué es |
 |---|---|---|
-| `ex-architect` | Marco (Manager) | Planifica antes de implementar; sólo lee |
-| `ex-backend` | Diego (Backend) | Implementa con TDD |
-| `ex-frontend` | Lucía (Frontend) | Implementa la interfaz con TDD |
-| `ex-qa` | Andrés (QA) | Tests y escenarios, sin tocar el código |
-| `ex-devops` | Rafa (DevOps/SRE, de visita) | CI/CD, contenedores, infraestructura y despliegues; nunca aplica en ambientes compartidos sin tu OK |
-| `ex-security` | Inés (Seguridad, de visita) | Revisión de seguridad con severidad y evidencia; sólo lee |
+| `team-plan` | Marco (Manager) | Planificar antes de implementar: unidades de trabajo, cada una con su verificación |
+| `team-backend` | Diego (Backend) | Trabajo de backend con TDD |
+| `team-frontend` | Lucía (Frontend) | Trabajo de interfaz con TDD, todos sus estados y accesibilidad |
+| `team-qa` | Andrés (QA) | Verificar el trabajo terminado; con un subagente de contexto limpio cuando conviene |
+| `team-devops` | Rafa (DevOps/SRE, de visita) | CI/CD, contenedores, infraestructura y despliegues; nunca aplica en ambientes compartidos sin tu OK |
+| `team-security` | Inés (Seguridad, de visita) | Revisión de seguridad con severidad y evidencia; sólo lee |
 
-Los dos especialistas de visita sólo van a un proyecto cuyo equipo es el de la oficina (uno que ya tenía los cuatro los recibe en su próximo `join`). A un proyecto que trae su propio equipo se le completa sin ellos; Rafa e Inés igual suben a la oficina cuando el trabajo del agente es suyo.
+Cuando el agente carga una (la herramienta de skills de Claude Code y de OpenCode, o leer su `SKILL.md` en Pi y Codex), su personaje es el que trabaja, en la sesión principal. Los dos especialistas de visita sólo van a un proyecto cuyo equipo es el de la oficina; Rafa e Inés igual suben a la oficina cuando el trabajo del agente es suyo.
 
-Cada uno queda en el formato de tu agente:
+| Agente | Dónde | ¿Hay que reiniciarlo? |
+|---|---|---|
+| Claude Code | `.claude/skills/<nombre>/SKILL.md` | Sí, si la carpeta `.claude/skills` no existía (`claude --continue` sigue la conversación) |
+| OpenCode | `.opencode/skills/<nombre>/SKILL.md` | Sí |
+| Pi | `.pi/skills/<nombre>/SKILL.md` | `/reload` |
+| Codex | `.agents/skills/<nombre>/SKILL.md` | Abre una sesión nueva |
 
-| Agente | Dónde | Formato | ¿Hay que reiniciarlo? |
-|---|---|---|---|
-| Claude Code | `.claude/agents/*.md` | `tools: Read, Grep, Glob…`, `effort` | Sí, si la carpeta `.claude/agents` no existía (`claude --continue` sigue la conversación) |
-| OpenCode | `.opencode/agents/*.md` | `mode: subagent`; lo de sólo lectura, como `permission` | Sí |
-| Pi (gentle-pi) | `.pi/agents/*.md` | Tal cual | No: los usa desde el próximo subagente |
-| Codex | `.codex/agents/*.toml` | `developer_instructions`; el rol, en un comentario | Abre una sesión nueva |
-
-Por ejemplo, gentle-pi trae exploración, implementación, verificación y revisores (el manager, backend y QA): `/office` le agrega sólo `ex-frontend`.
-
-Son archivos tuyos: cámbialos, súbelos al repositorio o bórralos. `join` no pisa un archivo que ya existe y, con todos los roles cubiertos, no instala nada. Para otro pack: `dev-team-office join --team <pack>`; para ninguno: `--no-team`. A mano, en cualquier agente:
+Son archivos tuyos: cámbialos, súbelos al repositorio o bórralos. `join` no pisa una skill que ya existe y, con todos los roles cubiertos, no instala nada. Para otro pack: `dev-team-office join --team <pack>`; para ninguno: `--no-team`. A mano, en cualquier agente:
 
 ```bash
-dev-team-office team install example --agent claude --project .
+dev-team-office team skills --agent claude --project .
 ```
+
+**Antes de esta versión, `join` instalaba un subagente por rol** (`ex-architect`, `ex-backend`…). Ya no cuentan como que cubren un rol, y `join` te avisa si siguen ahí; nunca los borra. Para quitar los que no cambiaste:
+
+```bash
+dev-team-office team remove --agent claude --project .
+```
+
+Si de verdad quieres el equipo como subagentes, uno por rol, `dev-team-office team install example --agent claude --project .` todavía los instala.
 
 ## 6. Comprobar que funciona
 
@@ -221,7 +227,7 @@ dev-team-office demo --pi   # una sesión de ejemplo: el equipo se mueve
 
 En el navegador, `http://127.0.0.1:4317` muestra la oficina. Dos atajos útiles:
 
-- **⚙ › General** elige el idioma, la zona horaria, la **ciudad** (para el clima, el sol y la luna: una zona horaria abarca muchas ciudades), y **⚙ › El juego**, la **vista**: la **frontal** de siempre o la **cenital (isométrica)**. También se cambia con el botón ◇ o con `v`.
+- **⚙ › General** elige el idioma, la zona horaria, la **ciudad** (para el clima, el sol y la luna: una zona horaria abarca muchas ciudades), y **⚙ › General**, la **vista**: la **frontal** de siempre o la **cenital (isométrica)**. También se cambia con el botón ◇ o con `v`.
 - **⚙ › Repositorios** muestra lo que quedó registrado.
 
 Si un agente instalado en tu máquina no está conectado (le falta su integración o sus hooks), la oficina lo dice al arrancar y arriba en el juego, con el comando que lo conecta (`dev-team-office setup --only <agente>`); hasta entonces su trabajo no se ve.

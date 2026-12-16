@@ -22,7 +22,7 @@ process.env.HOME = HOME; // os.homedir() honors $HOME (darwin/linux): isolates t
 // $HOME. It is deliberately NOT skipped: a skip that passes silently is worse than this failure.
 assert.equal(os.homedir(), HOME, 'os.homedir() ignoró $HOME: el aislamiento del install no rige en esta plataforma');
 
-const { listTeams, installTeam, provisionTeam } = await import('../bin/team.js');
+const { listTeams, installTeam, provisionTeam, removeTeamAgents } = await import('../bin/team.js');
 const { detectHarness, parseAgentFile, parseAgentToml } = await import('../integrations/common/devteam.mjs');
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -154,64 +154,77 @@ test('installTeam(overwrite: false): no pisa un agente que ya existe con otro co
   assert.match(fs.readFileSync(mine, 'utf8'), /el mío/);
 });
 
-test('provisionTeam: un agente sin subagentes con rol recibe el equipo de la oficina, una sola vez', () => {
+const SKILLS = ['team-backend', 'team-devops', 'team-frontend', 'team-plan', 'team-qa', 'team-security'];
+const skillsIn = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((n) => fs.existsSync(path.join(dir, n, 'SKILL.md'))).sort() : []);
+
+test('provisionTeam: un agente sin subagentes con rol recibe el equipo de la oficina como skills (no como subagentes), una sola vez', () => {
   const project = newProject();
   const first = provisionTeam({ dir: project, harness: 'claude' });
   assert.equal(first.installed, true, JSON.stringify(first));
+  assert.equal(first.as, 'skills');
   assert.equal(first.team, 'Example Team');
   assert.equal(first.whole, true, 'no tenía ninguno: el pack entero');
-  assert.equal(first.fresh, true, 'la carpeta de agentes no existía: Claude Code tiene que reiniciarse');
-  assert.equal(first.dir, path.join(project, '.claude', 'agents'));
-  assert.deepEqual(rolesOf(project, 'claude-code'), declared);
-  // again: it already has a team
-  assert.deepEqual(provisionTeam({ dir: project, harness: 'claude' }), { installed: false, reason: 'has-team', have: 6 });
-  // the team is per harness: Pi does not have its own yet (without the one another test left in ~/.pi)
-  fs.rmSync(USER_DEST, { recursive: true, force: true });
-  assert.equal(provisionTeam({ dir: project, harness: 'pi' }).installed, true);
-  assert.equal(fs.readdirSync(path.join(project, '.pi', 'agents')).length, 6);
+  assert.equal(first.fresh, true, 'la carpeta de skills no existía: Claude Code tiene que reiniciarse');
+  assert.equal(first.dir, path.join(project, '.claude', 'skills'));
+  assert.deepEqual(skillsIn(first.dir), SKILLS);
+  assert.ok(!fs.existsSync(path.join(project, '.claude', 'agents')), 'ningún subagente por rol');
+  assert.deepEqual(first.skills.map((x) => x.role).sort(), ['backend', 'devops', 'frontend', 'manager', 'qa', 'security']);
+  // each one is a skill of the Agent Skills format: its name and when to use it, and the office's character
+  const qa = fs.readFileSync(path.join(first.dir, 'team-qa', 'SKILL.md'), 'utf8');
+  assert.match(qa, /^---\nname: team-qa\ndescription: "[^"\n]+"\nmetadata:\n {2}dev-team-office-role: qa\n---\n/);
+  assert.match(qa, /fresh context/, 'la verificación independiente sí va con contexto limpio');
+  // again: it already has the team
+  assert.deepEqual(provisionTeam({ dir: project, harness: 'claude' }), { installed: false, reason: 'has-team', have: 0, legacy: [] });
+  // each harness reads its own folder
+  assert.equal(provisionTeam({ dir: project, harness: 'pi' }).dir, path.join(project, '.pi', 'skills'));
+  assert.equal(provisionTeam({ dir: project, harness: 'opencode' }).dir, path.join(project, '.opencode', 'skills'));
+  assert.equal(provisionTeam({ dir: project, harness: 'codex' }).dir, path.join(project, '.agents', 'skills'));
+  // a skill of that name with other content is never overwritten
+  const other = newProject();
+  const mine = path.join(other, '.claude', 'skills', 'team-qa');
+  fs.mkdirSync(mine, { recursive: true });
+  fs.writeFileSync(path.join(mine, 'SKILL.md'), '---\nname: team-qa\ndescription: la mía\n---\nhola\n');
+  const res = provisionTeam({ dir: other, harness: 'claude' });
+  assert.equal(res.skills.length, 5);
+  assert.equal(fs.readFileSync(path.join(mine, 'SKILL.md'), 'utf8'), '---\nname: team-qa\ndescription: la mía\n---\nhola\n');
 });
 
-test('provisionTeam: los especialistas de visita llegan a quien ya tenía el equipo de la oficina, no a quien trae el suyo', () => {
-  // a project that got the office team before (the four of then): the next join adds the two specialists
+test('provisionTeam: los subagentes por rol que dejó antes la oficina no cuentan; se avisan y `removeTeamAgents` los quita (sólo los que no cambiaste)', () => {
   const project = newProject();
-  const dir = path.join(project, '.claude', 'agents');
-  assert.equal(installTeam({ team: 'example', harness: 'claude', project, roles: ['manager', 'backend', 'frontend', 'qa'] }).ok, true);
+  assert.equal(installTeam({ team: 'example', harness: 'claude', project }).ok, true);
+  const agents = path.join(project, '.claude', 'agents');
+  fs.appendFileSync(path.join(agents, 'ex-qa.md'), '\nMy own rule.\n'); // you changed this one
   const out = provisionTeam({ dir: project, harness: 'claude' });
   assert.equal(out.installed, true, JSON.stringify(out));
-  assert.deepEqual(out.agents.map((x) => x.role).sort(), ['devops', 'security']);
-  assert.deepEqual(rolesOf(project, 'claude-code'), declared);
-  // a project with a team of its own (a reviewer of its own): it is completed, but without the specialists
-  const other = newProject();
-  const mine = path.join(other, '.claude', 'agents');
-  fs.mkdirSync(mine, { recursive: true });
-  fs.writeFileSync(path.join(mine, 'reviewer.md'), '---\nname: reviewer\ndescription: Reviews every pull request\n---\nhola\n');
-  const res = provisionTeam({ dir: other, harness: 'claude' });
-  assert.deepEqual(res.agents.map((x) => x.role).sort(), ['frontend', 'manager', 'qa'], 'su reviewer ya es el backend');
-  assert.ok(!fs.existsSync(path.join(mine, 'ex-devops.md')) && !fs.existsSync(path.join(mine, 'ex-security.md')));
-  assert.ok(fs.existsSync(dir));
+  assert.equal(out.whole, true);
+  assert.deepEqual(skillsIn(out.dir), SKILLS);
+  assert.deepEqual(out.legacy.map((f) => path.basename(f)).sort(), ['ex-architect.md', 'ex-backend.md', 'ex-devops.md', 'ex-frontend.md', 'ex-security.md']);
+  assert.equal(fs.readdirSync(agents).length, 6, 'provisionTeam no borra nada');
+  const { removed } = removeTeamAgents({ dir: project, harness: 'claude' });
+  assert.equal(removed.length, 5);
+  assert.deepEqual(fs.readdirSync(agents), ['ex-qa.md'], 'el que cambiaste se queda');
 });
 
-test('provisionTeam: completa sólo los roles que le faltan (cuentan los del proyecto y los del usuario)', () => {
+test('provisionTeam: respeta los subagentes propios del harness (cuentan los del proyecto y los del usuario); los especialistas sólo van a quien no trae equipo', () => {
   const project = newProject();
   const dir = path.join(project, '.opencode', 'agents');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'reviewer.md'), '---\ndescription: Reviews every pull request\n---\nhola\n');
-  // the reviewer is already the backend (a review, by its description): it gets the other three
+  // the reviewer is already the backend (a review, by its description): the skills of the other three
   const out = provisionTeam({ dir: project, harness: 'opencode' });
   assert.equal(out.installed, true, JSON.stringify(out));
   assert.equal(out.whole, false);
-  assert.deepEqual(out.agents.map((x) => x.role).sort(), ['frontend', 'manager', 'qa']);
-  assert.deepEqual(fs.readdirSync(dir).sort(), ['ex-architect.md', 'ex-frontend.md', 'ex-qa.md', 'reviewer.md']);
-  // with every role covered, nothing else
-  assert.deepEqual(provisionTeam({ dir: project, harness: 'opencode' }), { installed: false, reason: 'has-team', have: 4 });
+  assert.deepEqual(out.skills.map((x) => x.role).sort(), ['frontend', 'manager', 'qa']);
+  assert.deepEqual(skillsIn(path.join(project, '.opencode', 'skills')), ['team-frontend', 'team-plan', 'team-qa']);
+  assert.deepEqual(fs.readdirSync(dir), ['reviewer.md'], 'ningún subagente nuevo');
+  assert.deepEqual(provisionTeam({ dir: project, harness: 'opencode' }), { installed: false, reason: 'has-team', have: 1, legacy: [] });
   // the user's ones (~/.claude/agents) count too
   const user = path.join(HOME, '.claude', 'agents');
   fs.mkdirSync(user, { recursive: true });
   fs.writeFileSync(path.join(user, 'qa.md'), '---\nname: qa\ndescription: tests\n---\nhola\n');
   try {
     const cc = provisionTeam({ dir: project, harness: 'claude' });
-    assert.deepEqual(cc.agents.map((x) => x.name).sort(), ['ex-architect', 'ex-backend', 'ex-frontend']);
-    assert.ok(!fs.existsSync(path.join(project, '.claude', 'agents', 'ex-qa.md')));
+    assert.deepEqual(cc.skills.map((x) => x.name).sort(), ['team-backend', 'team-frontend', 'team-plan']);
   } finally {
     fs.rmSync(user, { recursive: true, force: true });
   }

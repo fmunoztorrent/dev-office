@@ -8,3 +8,7 @@ odd/
 # Local builds and each one's Claude Code settings (never versioned)
 dist/
 .claude/
+# Google Cloud OAuth apps (the YouTube plugin's client secret) and a YouTube session: never versioned
+client_secret_*.json
+google-client.json
+youtube.json

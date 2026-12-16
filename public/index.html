@@ -229,42 +229,52 @@
 
   <!-- The executive floor: a directive (one order for several offices or projects) and the latest
        ones, with how each project is doing (floors-ui.js). -->
+  <!-- The company's directives (the executive floor's board): its standards, to read. Nothing is sent from here. -->
   <dialog id="directives" class="brief floors-dlg" aria-labelledby="dv-title">
-    <form id="dv-form" method="dialog">
+    <div class="dv-wrap">
       <header class="brief-head">
         <span class="pin" aria-hidden="true"></span>
-        <h2 id="dv-title" data-i18n="exec.ui.title">🏛 Directives</h2>
+        <h2 id="dv-title" data-i18n="exec.ui.title">📜 The company's directives</h2>
         <button type="button" class="brief-x" id="dv-close" data-i18n-aria="settings.close">✕</button>
       </header>
       <div class="brief-body">
-        <label class="note"><span data-i18n="exec.ui.text">What must they do?</span><textarea id="dv-text" rows="3" maxlength="4000" data-i18n-ph="exec.ui.placeholder"></textarea></label>
-        <div class="fl-scope-box">
-          <span class="fl-label" data-i18n="exec.ui.scope">Who</span>
-          <div id="dv-systems" class="fl-systems" hidden></div>
-          <div id="dv-offices" class="fl-scope"></div>
-          <p id="dv-none" class="fl-dim" data-i18n="exec.ui.noAgents" hidden></p>
-          <!-- the department the order is for may not exist yet: it is created right here -->
-          <div class="fl-new">
-            <input id="dv-dept" type="text" maxlength="40" autocomplete="off" data-i18n-ph="exec.ui.deptPh" data-i18n-aria="exec.ui.deptPh">
-            <button type="button" class="btn ghost" id="dv-dept-add" data-i18n="exec.ui.deptAdd">＋ New department</button>
-          </div>
+        <p class="fl-dim"><span data-i18n="exec.ui.directivesHint">They go on top of every brief, directive and question of every department.</span> <span id="dv-count"></span></p>
+        <p class="dv-purpose" data-i18n="purpose.charter">What no directive changes: the office shows the work as it is done, each character in its kind of work. A directive can say how the work is done (one agent or several, which skills, which flow), not that the office stops seeing it.</p>
+        <ol id="dv-list" class="dv-rules"></ol>
+      </div>
+      <footer class="brief-foot">
+        <a class="muted" id="dv-edit" href="#settings/company" data-i18n="exec.ui.editDirectives">Changed in ⚙ › Company</a>
+        <button type="button" class="btn" id="dv-done" data-i18n="exec.ui.close">Close</button>
+      </footer>
+    </div>
+  </dialog>
+
+  <!-- Your order, as the CEO (click yourself on the executive floor): only words; the planning routes it.
+       Under it, how your latest orders and each department are going. -->
+  <dialog id="order" class="brief floors-dlg" aria-labelledby="or-title">
+    <form id="or-form" method="dialog">
+      <header class="brief-head">
+        <span class="pin" aria-hidden="true"></span>
+        <h2 id="or-title" data-i18n="exec.ui.orderTitle">🏛 Your order</h2>
+        <button type="button" class="brief-x" id="or-close" data-i18n-aria="settings.close">✕</button>
+      </header>
+      <div class="brief-body">
+        <label class="note"><span data-i18n="exec.ui.text">What must the company do?</span><textarea id="or-text" rows="3" maxlength="4000" data-i18n-ph="exec.ui.placeholder"></textarea></label>
+        <p class="fl-dim" data-i18n="exec.ui.orderHint">You do not pick who: the planning reads it and sends it to the areas it touches.</p>
+        <div id="or-planning" class="or-planning" role="status" aria-live="polite" hidden>
+          <span class="yt-loader" aria-hidden="true"><i></i><i></i><i></i></span><span id="or-planning-text"></span>
         </div>
-        <!-- the impact map (🗺): what the order touches (a tree of the repos, ⤢ the whole graph), and what it
-             needs that is not on the map (impact-ui.js) -->
-        <p id="dv-map" class="dv-map" hidden></p>
-        <div id="dv-impact" class="imp" hidden></div>
-        <div id="dv-ask" class="dv-ask"></div>
-        <p id="dv-msg" class="b-problem" role="status" aria-live="polite"></p>
-        <span class="fl-label" data-i18n="exec.ui.recent">The latest</span>
-        <ul id="dv-list" class="dv-list"></ul>
+        <p id="or-msg" class="b-problem" role="status" aria-live="polite"></p>
+        <span class="fl-label" data-i18n="exec.ui.recent">Your latest orders</span>
+        <ul id="or-list" class="dv-list"></ul>
         <!-- the company: each department's health, autonomy and how its briefs flowed this week -->
         <span class="fl-label" data-i18n="exec.ui.company">The company</span>
-        <table id="dv-company" class="dv-company"></table>
+        <table id="or-company" class="dv-company"></table>
       </div>
       <footer class="brief-foot">
         <span class="muted" data-i18n="brief.send">⌘↵ to send</span>
-        <button type="button" class="btn ghost" id="dv-cancel" data-i18n="brief.cancelBtn">Cancel</button>
-        <button type="submit" class="btn" id="dv-go" data-i18n="exec.ui.mapBtn">🗺 See the impact</button>
+        <button type="button" class="btn ghost" id="or-cancel" data-i18n="brief.cancelBtn">Cancel</button>
+        <button type="submit" class="btn" id="or-go" data-i18n="exec.ui.send">▶ Give the order</button>
       </footer>
     </form>
   </dialog>
@@ -357,7 +367,6 @@
       <footer class="brief-foot">
         <p id="ar-msg" class="b-problem muted" role="status" aria-live="polite"></p>
         <button type="button" class="btn ghost" id="ar-import" data-i18n="archive.ui.import">📥 Load</button>
-        <button type="button" class="btn ghost" id="ar-youtube" data-i18n="archive.ui.youtube">🎬 YouTube</button>
         <button type="button" class="btn ghost" id="ar-ask" data-i18n="archive.ui.ask">✨ Ask an agent</button>
         <button type="button" class="btn" id="ar-new" data-i18n="archive.ui.new">✚ New</button>
       </footer>
@@ -475,6 +484,8 @@
   </dialog>
 
   <dialog id="brief" class="brief" aria-labelledby="brief-title">
+    <!-- «New brief»: only what you need, for the department you are in; the manager decides where it goes
+         (the repo it names, the one its words reach, several in order) and whether to ask you first -->
     <form id="brief-form" method="dialog">
       <header class="brief-head">
         <span class="pin" aria-hidden="true"></span>
@@ -482,26 +493,12 @@
         <button type="button" class="brief-x" id="brief-close" data-i18n-aria="settings.close">✕</button>
       </header>
       <div class="brief-body">
-        <label class="b-field"><span data-i18n="brief.agent">Agent</span><select id="b-agent"></select></label>
-        <label class="b-field"><span data-i18n="brief.pipeline">Pipeline</span><select id="b-pipeline"></select></label>
-        <p id="b-desc" class="b-desc"></p>
-        <label class="b-field"><span data-i18n="brief.session">Session</span><select id="b-session"></select></label>
-        <label class="b-field"><span data-i18n="brief.models">Models</span><select id="b-profile"></select></label>
-        <p id="b-profile-note" class="b-desc"></p>
-        <label class="note"><span data-i18n="brief.prompt">Prompt</span><textarea id="b-text" rows="3" maxlength="4000" data-i18n-ph="brief.placeholder"></textarea></label>
-        <!-- 🧭 how much process it gets (flow.js): the level its words suggest, or the one you pick -->
-        <label class="b-field" id="b-level-field"><span data-i18n="flow.pick">Flow</span><select id="b-level"></select></label>
-        <p id="b-level-note" class="b-desc"></p>
-        <div id="b-stages" class="b-stages"></div>
-        <!-- 🗺 its impact: the repos it touches, and what it needs that is not on the map (impact-ui.js) -->
-        <div id="b-impact" class="imp" hidden></div>
-        <p id="b-impact-note" class="b-desc" hidden></p>
-        <div id="b-ask" class="dv-ask"></div>
+        <label class="note"><textarea id="b-text" data-i18n-aria="brief.prompt" rows="5" maxlength="4000" data-i18n-ph="brief.placeholder"></textarea></label>
+        <p id="b-desc" class="b-desc" data-i18n="brief.manager">The manager decides where it goes.</p>
         <p id="b-problem" class="b-problem" role="status"></p>
       </div>
       <footer class="brief-foot">
         <span class="muted" data-i18n="brief.send">⌘↵ to send</span>
-        <button type="button" class="btn ghost" id="brief-impact" data-i18n="impact.ui.briefBtn">🗺 Impact</button>
         <button type="button" class="btn ghost" id="brief-cancel" data-i18n="brief.cancelBtn">Cancel</button>
         <button type="submit" class="btn" id="brief-go" data-i18n="brief.go">▶ Get to work!</button>
       </footer>

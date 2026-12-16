@@ -11,13 +11,20 @@
 //   - Codex: .codex/agents/<name>.toml with `developer_instructions` and the role in a comment.
 // All of them keep the `role:` the office reads to know which character each subagent is.
 //
-// provisionTeam() is what `join` uses: it leaves in the project the office team's subagents whose
-// roles the agent does not have (all of them, if it brings none).
+// The pack's skills (teams/<team>/skills/<name>/SKILL.md, named in team.json as each role's `skill`)
+// are the same team for one agent: the planning, the backend's, the frontend's and QA's work, and the
+// visiting specialists'. They keep the whole task in that agent's context; the office shows each
+// character when its kind of work is being done (and when its skill is used: TEAM_SKILLS).
+//
+// provisionTeam() is what `join` uses: it leaves in the project the office team's SKILLS for the
+// roles that the agent's own subagents do not cover (all of them, if it brings none). It no longer
+// installs the role subagents (splitting a task by role costs context and tokens); `team install`
+// still does it on request, and `team remove` takes away the ones the office left.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { HARNESSES, harnessId, parseAgentFile, detectHarness, VISITOR_ROLES, normRole } from '../integrations/common/devteam.mjs';
+import { HARNESSES, harnessId, parseAgentFile, detectHarness, VISITOR_ROLES, normRole, SKILL_DIRS } from '../integrations/common/devteam.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TEAMS = path.join(ROOT, 'teams');
@@ -164,14 +171,73 @@ export function installTeam({ team, harness, project, from, overwrite = true, ro
 }
 
 /**
- * Completes an agent's team with the office's: the pack roles that no subagent of that harness
- * covers (neither in `dir`, its project, nor in its user folder) are installed in the project.
- * If it brings none, it gets the whole pack. The visiting specialists (DevOps, security) only go to a
- * project whose team is the office's: one that brings its own team is not given two more agents (the
- * specialists still come to the office when the work is theirs).
- * Returns { installed: true, team, dir, files, agents, whole, fresh } (whole: it had none;
- * fresh: the agents folder did not exist) or { installed: false, reason, have? } with reason
- * 'has-team' (it already covers every role of the pack) | 'unknown harness' | the pack's error.
+ * Installs a team pack's skills in a project, in the folder its harness reads (SKILL_DIRS). Returns
+ * { ok: true, dir, files, kept, skills: [{ name, role }] } or { ok: false, error }. With `roles`, only
+ * those roles' skills. A skill already there with other content is never overwritten (it goes in `kept`).
+ */
+export function installTeamSkills({ team, harness, project, from, roles } = {}) {
+  const id = harnessId(harness);
+  if (!id) return { ok: false, error: 'unknown harness' };
+  if (!SKILL_DIRS[id] || !project) return { ok: false, error: 'not supported yet' };
+  const root = from ? path.resolve(from) : TEAMS;
+  const pack = readTeam(root, team);
+  if (!pack) return { ok: false, error: 'unknown team' };
+  const dir = path.join(project, ...SKILL_DIRS[id]);
+  const files = [], kept = [], skills = [];
+  for (const [role, r] of Object.entries(pack.roles || {})) {
+    if (!r?.skill || (roles && !roles.includes(role))) continue;
+    const src = path.join(root, team, 'skills', r.skill);
+    let text;
+    try { text = fs.readFileSync(path.join(src, 'SKILL.md'), 'utf8'); } catch { continue; }
+    const to = path.join(dir, r.skill, 'SKILL.md');
+    let before = null;
+    try { before = fs.readFileSync(to, 'utf8'); } catch { /* not there */ }
+    if (before !== null && before !== text) { kept.push(to); continue; }
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.writeFileSync(to, text);
+    files.push(to);
+    skills.push({ name: r.skill, role: normRole(role) || role });
+  }
+  return { ok: true, dir, files, kept, skills };
+}
+
+/** The role subagents the office installed in a project before (its pack's, unchanged): [paths]. */
+export function teamAgentsIn({ dir, harness, team = DEFAULT_PACK, from } = {}) {
+  const id = harnessId(harness);
+  if (!id || !RENDERERS[id] || !dir) return [];
+  const root = from ? path.resolve(from) : TEAMS;
+  const agentsDir = path.join(root, team, 'agents');
+  let sources = [];
+  try { sources = fs.readdirSync(agentsDir).filter((f) => f.endsWith('.md')); } catch { return []; }
+  const out = [];
+  for (const [folder, scope] of HARNESSES[id].dirs(dir)) {
+    if (scope !== 'project') continue;
+    for (const file of sources) {
+      const content = fs.readFileSync(path.join(agentsDir, file), 'utf8');
+      const r = RENDERERS[id]({ file, content, agent: parseAgentFile(content, file) });
+      const at = path.join(folder, r.file);
+      try { if (fs.readFileSync(at, 'utf8') === r.text) out.push(at); } catch { /* not there */ }
+    }
+  }
+  return out;
+}
+
+/** Takes away the role subagents the office left in a project (only the unchanged ones): { removed }. */
+export function removeTeamAgents(opts = {}) {
+  const removed = [];
+  for (const f of teamAgentsIn(opts)) { try { fs.rmSync(f); removed.push(f); } catch { /* gone */ } }
+  return { removed };
+}
+
+/**
+ * Completes an agent's team with the office's, as skills: the pack roles that none of the harness's
+ * own subagents covers (neither in `dir`, its project, nor in its user folder) get their skill in the
+ * project. If it brings none, it gets the whole pack. The office's own former role subagents
+ * (`legacy`) do not count as covering a role: they are left where they are, and reported.
+ * The visiting specialists (DevOps, security) only go to a project whose team is the office's.
+ * Returns { installed: true, as: 'skills', team, dir, files, skills, agents (= skills), whole, fresh,
+ * legacy } or { installed: false, reason, have?, legacy? } with reason 'has-team' (it covers every
+ * role) | 'kept' | 'unknown harness' | 'unknown team' | 'not supported yet'.
  */
 export function provisionTeam({ dir, harness, team = DEFAULT_PACK, from } = {}) {
   const id = harnessId(harness);
@@ -179,18 +245,20 @@ export function provisionTeam({ dir, harness, team = DEFAULT_PACK, from } = {}) 
   const root = from ? path.resolve(from) : TEAMS;
   const pack = readTeam(root, team);
   if (!pack) return { installed: false, reason: 'unknown team' };
-  const have = detectHarness(dir).subagents.filter((x) => x.harness === id && x.role);
-  const covered = new Set(have.map((x) => x.role));
+  if (!SKILL_DIRS[id]) return { installed: false, reason: 'not supported yet' };
   const ours = new Set(Object.values(pack.roles || {}).map((r) => r.agent));
-  const own = have.some((x) => !ours.has(x.name)); // it brings a team of its own
+  const have = detectHarness(dir).subagents.filter((x) => x.harness === id && x.role && !ours.has(x.name));
+  const covered = new Set(have.map((x) => normRole(x.role) || x.role));
+  const legacy = teamAgentsIn({ dir, harness: id, team, from });
+  const skillsDir = path.join(dir, ...SKILL_DIRS[id]);
+  const hasSkill = (name) => fs.existsSync(path.join(skillsDir, name, 'SKILL.md'));
+  const roles = Object.entries(pack.roles || {}).filter(([, r]) => r?.skill);
   // a pack's role key may be a retired one (tl, analyst…): it counts as the role that does that now
-  const missing = Object.keys(pack.roles || {}).filter((r) => !covered.has(normRole(r) || r) && !(own && VISITOR_ROLES.includes(r)));
-  if (!missing.length) return { installed: false, reason: 'has-team', have: have.length };
-  const [agentsDir] = HARNESSES[id].dirs(dir).find(([, scope]) => scope === 'project');
-  const fresh = !fs.existsSync(agentsDir);
-  const out = installTeam({ team, harness: id, project: dir, from, overwrite: false, roles: missing });
+  const missing = roles.filter(([r, v]) => !covered.has(normRole(r) || r) && !hasSkill(v.skill) && !(have.length && VISITOR_ROLES.includes(r))).map(([r]) => r);
+  if (!missing.length) return { installed: false, reason: 'has-team', have: have.length, legacy };
+  const fresh = !fs.existsSync(skillsDir);
+  const out = installTeamSkills({ team, harness: id, project: dir, from, roles: missing });
   if (!out.ok) return { installed: false, reason: out.error };
-  // the missing ones were already there under that name (with other content): they are not overwritten
-  if (!out.files.length) return { installed: false, reason: 'kept', kept: out.kept };
-  return { installed: true, team: pack.name || team, dir: out.dir, files: out.files, kept: out.kept, agents: out.agents, whole: !have.length, fresh };
+  if (!out.files.length) return { installed: false, reason: 'kept', kept: out.kept, legacy };
+  return { installed: true, as: 'skills', team: pack.name || team, dir: out.dir, files: out.files, kept: out.kept, skills: out.skills, agents: out.skills, whole: !have.length && out.skills.length === roles.length, fresh, legacy };
 }

@@ -6,7 +6,7 @@ Esta guía cubre el día a día con la oficina. Si todavía no la instalas, empi
 
 ## La idea
 
-**El juego es el frontend y el agente es el backend.** Los agentes de código (Pi, Claude Code, OpenCode, Codex) hacen el trabajo y le cuentan a la oficina lo que hacen, con sus hooks, plugins o extensión. La oficina lo dibuja: cada subagente es un personaje del equipo (el manager, que orquesta, y backend, frontend y QA, que llegan cuando hay trabajo suyo). También les manda tareas y pipelines. Nunca ejecuta trabajo por su cuenta.
+**El juego es el frontend y el agente es el backend.** Los agentes de código (Pi, Claude Code, OpenCode, Codex) hacen el trabajo y le cuentan a la oficina lo que hacen, con sus hooks, plugins o extensión. La oficina lo dibuja: cada personaje del equipo es un tipo de trabajo (el manager, que orquesta, y backend, frontend y QA, que llegan cuando hay trabajo suyo), y sale cuando se hace ese trabajo, sea que un agente haga toda la tarea con su contexto o que un subagente tome una parte. También les manda tareas y pipelines. Nunca ejecuta trabajo por su cuenta.
 
 ## Las tres formas de mirar
 
@@ -54,7 +54,7 @@ abre o se cierra) no lo mueven.
   - las personas de pie, cada una delante o detrás de lo que corresponda;
   - la oficina es el último piso de una torre de vidrio, en tonos apagados para que la oficina destaque (de noche, con algunas ventanas encendidas), y detrás de la torre está el mismo paisaje que se ve por las ventanas: cielo, sol o luna, clima y ciudad.
 
-Para cambiar de vista: el botón ◇ (arriba a la derecha), la tecla `v` o **⚙ › El juego › Vista**. La elección queda en los ajustes y todas las ventanas la siguen. El juego en la terminal usa siempre la frontal.
+Para cambiar de vista: el botón ◇ (arriba a la derecha), la tecla `v` o **⚙ › General › Vista**. La elección queda en los ajustes y todas las ventanas la siguen. El juego en la terminal usa siempre la frontal.
 
 En las dos vistas (y en el juego de la terminal):
 
@@ -62,11 +62,11 @@ En las dos vistas (y en el juego de la terminal):
 - **Cada subagente es alguien nuevo:** un extra translúcido de su rol (otro nombre, la misma camisa) que llega en el ascensor, al final del pasillo, recibe un escritorio propio en la fila de adelante (aparece con él y se va con él; pasados siete, en la mesa de reuniones), hace el trabajo del subagente y se va al terminar. La placa de su escritorio dice quién es y para qué proyecto vino.
 - **Los especialistas de visita, Rafa (DevOps/SRE) e Inés (seguridad),** tampoco tienen escritorio: cuando el trabajo del agente es suyo (un despliegue, un contenedor, un workflow de CI; una auditoría, un escáner, una llave) suben igual por el ascensor, sólidos y siempre la misma persona, y se van al terminar el turno.
 - **La pizarra con tickets** se expande al hacerle clic: las tareas como post-its en tres columnas. En la terminal, `t` o Enter ahí abre un encargo nuevo.
-- **La barra de contexto** (navegador, pequeña, junto al clima): cuánto contexto le queda al agente de la sesión enfocada, o al último que lo informa, con los tokens usados y una muesca donde se compacta solo (⚙ › Contexto, 400k por defecto: la oficina le pide al agente que compacte cuando termina su turno).
+- **La barra de contexto** (navegador, pequeña, junto al clima): cuánto contexto le queda al agente de la sesión enfocada, o al último que lo informa, con los tokens usados y una muesca donde se compacta solo (⚙ › Modelos, 400k por defecto: la oficina le pide al agente que compacte cuando termina su turno).
 - **Un badge sobre cada personaje** dice lo que hace su agente, lo más chico posible (`✏️ cart.js`, `🧪 tests`, `💾 commit`); se va cuando termina el turno.
 - **El dock:** todos los botones del juego (actividad, trabajo, daily, teléfono de expertos, ajustes, vista, pantalla completa) flotan abajo al centro en una caja negra con el borde amarillo del juego; al pasar el puntero por uno, una burbuja dice qué hace.
 - **El estado de cada personaje es el real de su agente:** mientras su turno está abierto (un comando largo, un pensar largo) dice *trabajando*, nunca *libre*; un comando que falla no es *bloqueado* (eso es esperarte a ti, errores que el agente reporta y una fase bloqueada).
-- **El teléfono de expertos (📞, o `p`):** aparece en el HUD cuando la empresa tiene expertos (⚙ › Personajes › Expertos). Los lista con sus acciones rápidas y un texto libre; una llamada despacha la tarea al agente del proyecto que conoce su skill.
+- **El teléfono de expertos (📞, o `p`):** aparece en el HUD cuando la empresa tiene expertos (⚙ › Empresa › Personajes › Expertos). Los lista con sus acciones rápidas y un texto libre; una llamada despacha la tarea al agente del proyecto que conoce su skill.
 - **La tarjeta de estado (⏱):** cada 5 minutos aparece 30 segundos, con una cuenta regresiva, y lista en qué trabaja cada agente conectado a la oficina (y los que te esperan). Un clic en ✕ la cierra antes.
 - **El cielo tiene vida:** pájaros en V de día, un avión de vez en cuando (su estela; de noche, sus luces), un globo aerostático en días calmos, murciélagos al atardecer, estrellas fugaces y un satélite en noches despejadas. Con lluvia no vuela nada.
 
@@ -85,11 +85,11 @@ La misma oficina se puede ver en el navegador en `http://127.0.0.1:4317`, **a pa
 
 | Desde | Cómo |
 |---|---|
-| El juego | Clic en la pizarra (con tickets primero los expande como post-its: ahí, **✚ Nuevo encargo**), o `t`. Eliges el agente (agrupados por proyecto), el pipeline de su harness, la sesión, el perfil de modelos y escribes el prompt. **🗺 Impacto** muestra los repos que toca (pasa el puntero sobre una caja; ⤢ el grafo) y pregunta lo que no está en el mapa antes de que salga |
+| El juego | Clic en la pizarra (con tickets primero los expande como post-its: ahí, **✚ Nuevo encargo**), o `t`. Escribes sólo lo que necesitas, para el departamento que estás mirando: el manager decide adónde va (el repositorio que nombres, los que tocan tus palabras, o te pregunta cuál) |
 | La terminal | `dev-team-office task "Agrega paginación" --agent pi`, o `dev-team-office prompt <id> "…" --pipeline <entrada>` |
 | Tu agente | Directo en su sesión: la oficina lo ve igual |
 | Otro agente (MCP) | La herramienta `send_task` |
-| La dirección | Una **directiva**: una orden para varias oficinas o proyectos a la vez (el tablero de ese piso, o `t` ahí; `send_directive` por MCP). Antes de que salga, 🗺 mapea su impacto (departamentos, proyectos y componentes) y pregunta por lo que nombra y no está en el mapa. Ver «Dos pisos más» en el README |
+| La dirección | **Tu orden**, como CEO: haz clic en ti (o en la mesa del directorio y su alfombra, o `t` en ese piso; al pasar el puntero dices «Nueva tarea») y escribe sólo lo que tiene que hacer la empresa; la planificación ve qué áreas toca y la reparte (`send_directive` por MCP). El tablero muestra las directivas de la empresa (sus estándares), para leerlas. Ver «Dos pisos más» en el README |
 
 Cada encargo va con su alcance delante (una línea que empieza con 📁): el agente trabaja sólo dentro de la carpeta de su proyecto y sólo en lo que se pidió. Esa línea no es parte del pedido: el título de la pizarra es sólo lo que escribiste. A OpenCode además le llega como regla de verdad (los archivos fuera de la carpeta se le niegan).
 
@@ -138,12 +138,12 @@ Lo que la oficina no puede responder por ti (un login que pide el agente, una pr
 ## Sumar proyectos y equipos
 
 - **`join`** suma un proyecto en un solo paso: levanta la oficina, registra la raíz del repo con su agente y te dice qué personaje hace cada subagente. Está como prompt MCP (`/mcp__dev-team-office__join`), como herramienta MCP (`join_office`), en Pi (`/office`) y en la terminal (`dev-team-office join`).
-  - Si al agente **le faltan roles** (o no trae subagentes), le completa el equipo con el de la oficina (arquitecto, explorador, backend, frontend y QA) en el proyecto, en su formato: `.claude/agents`, `.opencode/agents`, `.pi/agents` o `.codex/agents`. Claude Code (si esa carpeta no existía) y OpenCode tienen que reiniciarse para verlos; Pi los usa desde el próximo subagente. Detalle en [installation.es.md](installation.es.md#si-tu-agente-no-trae-equipo).
+  - Le da al agente el equipo de la oficina **como skills** (`team-plan`, `team-backend`, `team-frontend`, `team-qa`, `team-devops`, `team-security`) para los roles que no cubren sus propios subagentes, en la carpeta que lee su agente: `.claude/skills`, `.opencode/skills`, `.pi/skills` o `.agents/skills`. El agente hace toda la tarea con su contexto y cada personaje sale cuando se hace su tipo de trabajo; sin subagentes por rol. Detalle en [installation.es.md](installation.es.md#si-tu-agente-no-trae-equipo-el-equipo-como-skills).
   - `--team <pack>` elige otro pack y `--no-team` no deja ninguno.
 - **⚙ › Repositorios** (o `dev-team-office agents add <ruta> --agent <cli>`) es el mantenedor: ruta completa, CLI y oficina.
 - **Una oficina, varios proyectos:** registra un agente por carpeta de proyecto (`api-pagos` con Claude Code, `bff-web` con Pi…). El encargo los agrupa por proyecto, cada uno trabaja sólo dentro de su carpeta, la lista de sesiones dice de qué proyecto es cada una y, cuando hay más de uno activo, cada línea de la bitácora lleva su proyecto.
 - **Oficinas:** una empresa puede tener varias (equipos o dominios), cada una con su zona horaria, su ciudad (su clima) y sus personajes. Se crean en ⚙ › Departamentos o con `dev-team-office offices add "Pagos" --timezone Europe/Madrid`.
-- **Team packs:** `dev-team-office team install example --agent <pi|claude|opencode|codex> --project .` deja un subagente por rol, en el formato de ese agente.
+- **Team packs:** `dev-team-office team skills --agent <pi|claude|opencode|codex> --project .` deja las skills del equipo (lo que hace `join`); `team remove` quita los subagentes por rol que la oficina dejó antes; `team install example` instala el equipo como subagentes, uno por rol, si los quieres.
 
 ## Con quién hablar
 
@@ -179,9 +179,9 @@ Es el `/btw` de Claude Code llevado a cada harness: contesta la sesión que trab
 | `dev-team-office join [ruta] [--agent <cli>] [--office <oficina>] [--team <pack>\|--no-team] [--open]` | Suma un proyecto al juego y le completa el equipo con el de la oficina (ver arriba) |
 | `dev-team-office agents` · `agents add` · `agents set` · `agents rm` | Los repositorios: cada uno con su agente, su departamento y sus indicaciones |
 | `dev-team-office offices` · `offices add` · `offices set` · `offices rm` | Los departamentos (también `departments`); `--kind research \| marketing` le da lo suyo ([I+D y marketing](company.es.md#departamentos-que-no-son-de-software-id-y-marketing)) |
-| `dev-team-office youtube [login \| logout \| playlists \| videos <playlist> \| import <url>]` | YouTube para el archivo: tu cuenta (`login` abre el inicio de sesión de Google), tus playlists, los videos de una playlist con sus subtítulos, y sus transcripciones al archivo ([más](company.es.md#youtube-las-transcripciones-al-archivo-y-los-artículos-que-escribe-id-con-ellas)) |
-| `dev-team-office archive import <archivo o URL>` · `archive article <URL de la playlist> ["<indicaciones>"]` | Un documento al archivo (una URL de YouTube: sus transcripciones) · le pide a I+D un artículo con las transcripciones de una playlist |
-| `dev-team-office spend [--days 30]` | Lo que gastaron las herramientas pagadas, por tipo, herramienta y departamento |
+| `dev-team-office plugins [list \| on <id> \| off <id> \| departments <id> <departamento>…\|auto \| purge <id> \| tools \| run <herramienta> clave=valor…]` | Los plugins de personas: encendidos o apagados, los departamentos donde trabaja cada uno, sus datos y sus herramientas MCP (la de la investigadora de YouTube, `youtube_videos`: `plugins run youtube_videos playlist=<URL>`) ([más](plugins.es.md)) |
+| `dev-team-office archive import <archivo o URL>` · `archive article <URL de la playlist> ["<indicaciones>"]` | Un documento al archivo (una URL de YouTube, con la investigadora de YouTube encendida: sus transcripciones) · le pide a I+D un artículo con las transcripciones de una playlist |
+| `dev-team-office activity [--days 30] [--json]` | La bitácora de actividad: el trabajo por departamento, rol, herramienta y experto, dónde falla, lo que usaste y lo que nunca tocaste (⚙ › General › Actividad) |
 | `dev-team-office architecture [--json]` | La arquitectura de la empresa como esquema (también `map`): departamentos, repositorios, proyectos, infraestructura y la revisión. La misma que leen los agentes con `get_architecture` |
 | `dev-team-office task` · `tasks` · `prompt` | Mandar trabajo y ver cómo va |
 | `dev-team-office pane … -- <comando>` | Dentro de herdr: una actividad en otro pane |
@@ -205,4 +205,4 @@ Es el `/btw` de Claude Code llevado a cada harness: contesta la sesión que trab
 | Monitor | `o` navegador · `g` juego · `←→` oficina · `r` responder la pregunta del agente · `1`–`9`/`l` los logs de un servicio · `q` salir |
 | Bitácora | `g` juego · `o` navegador · `h` ayuda · `q` cerrar |
 | Juego (terminal) | `t` encargo · clic en la pizarra: sus tareas (con tickets) o un encargo · `c` ajustes · `o` oficina · `a` actividad · `tab`/flechas elegir · `m` mensaje · `b` btw · `s` saludar · `x` cancelar · `l` servicios (o clic en el rack) · `d`/`p` demos · `r` reiniciar · `q` volver |
-| Juego (navegador) | `t` encargo (en la dirección, una directiva; en el archivo, una entrada nueva) · `c` ajustes · `o` piso siguiente · `RePág`/`AvPág` subir o bajar de piso · `a` actividad · `p` llamar a un experto (el botón 📞) · `w` trabajo (la tarea, los pipelines, los encargos, las demos y el equipo) · `d` la daily ahora (lo nuevo desde la anterior; en la dirección, la de la empresa) · `f` pantalla completa · `v` vista frontal o cenital · `l` servicios (o clic en el rack) · `i` loops (o el chip 🔁) · `e` las pruebas e2e (o clic en su pantalla) · `r` responder la pregunta del agente (o el chip ✋) · `?` con quién hablar (tu ficha) · `esc` cerrar |
+| Juego (navegador) | `t` encargo (en la dirección, tu orden; en el archivo, una entrada nueva) · `c` ajustes · `o` piso siguiente · `RePág`/`AvPág` subir o bajar de piso · `a` actividad · `p` llamar a un experto (el botón 📞) · `w` trabajo (la tarea, los pipelines, los encargos, las demos y el equipo) · `d` la daily ahora (lo nuevo desde la anterior; en la dirección, la de la empresa) · `f` pantalla completa · `v` vista frontal o cenital · `l` servicios (o clic en el rack) · `i` loops (o el chip 🔁) · `e` las pruebas e2e (o clic en su pantalla) · `r` responder la pregunta del agente (o el chip ✋) · `?` con quién hablar (tu ficha) · `esc` cerrar |

@@ -1,11 +1,11 @@
-// The game's graphic themes (⚙ › The game › Style, prefs.theme): how its people look. Shared by the
+// The game's graphic themes (⚙ › General › Style, prefs.theme): how its people look. Shared by the
 // web view, the terminal and the server (their names, in the log and the texts).
 //
 //   pixel   the pixel-art team (the default): its cast is the one in sim.js (TEAM, VISITORS)
 //   anime   a team of women drawn in the style of Japanese anime (public/anime.js): all of them adult
 //           professionals, with their own names, hair styles and outfits. No men in it: whoever was
 //           one in a customized look is drawn and named as a woman here. Each theme keeps its own
-//           customizations (⚙ › Characters edits the cast of the theme in use).
+//           customizations (⚙ › Company › Characters edits the cast of the theme in use).
 //
 // What a cast entry says that the pixel one does not: `hairstyle` (long, hime, ponytail, twintails, bob,
 // short, bun, side, braid, wavy), `outfit` (blazer, blouse, suit, offshoulder, crop, turtleneck, jacket,
@@ -35,6 +35,7 @@ export const ANIME_FLOORS = {
   coo: f('Ayame', { shirt: '#264653', pants: '#1d2a33', hair: '#3b2a5c', skin: '#f2cdb4', long: true, hairstyle: 'bun', outfit: 'suit', eyes: '#6a4c93' }),
   cto: f('Kyoko', { shirt: '#3a86ff', pants: '#222b3a', hair: '#1b1b2f', skin: '#c98e62', long: true, glasses: true, hairstyle: 'hime', outfit: 'turtleneck', eyes: '#3a86ff' }),
   assistant: f('Emi', { shirt: '#e9c46a', pants: '#3a3a48', hair: '#f28482', skin: '#fde2d0', long: true, hairstyle: 'twintails', outfit: 'blouse', eyes: '#e05a6a' }),
+  planner: f('Rin', { shirt: '#7b2cbf', pants: '#2b2540', hair: '#2b1d16', skin: '#f3d2bc', long: true, glasses: true, hairstyle: 'ponytail', outfit: 'blouse', eyes: '#7b2cbf' }),
   archivist: f('Haruka', { shirt: '#9b5de5', pants: '#2e2a3d', hair: '#d9d9e6', skin: '#f0c8a8', long: true, glasses: true, hairstyle: 'braid', outfit: 'sweater', eyes: '#7b5ea7' }),
   skills: f('Momo', { shirt: '#06a77d', pants: '#22302b', hair: '#ff9ec7', skin: '#f6d8c4', long: false, hairstyle: 'bob', outfit: 'crop', eyes: '#e0607e' }),
   connectors: f('Sora', { shirt: '#f15bb5', pants: '#2b2d42', hair: '#4cc9f0', skin: '#8d5a3b', long: true, hairstyle: 'side', outfit: 'jacket', eyes: '#4cc9f0' }),

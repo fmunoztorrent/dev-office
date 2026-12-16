@@ -1,5 +1,5 @@
 // A character as a JSON file, to share it: who they are (name, title, sex), how they behave
-// (personality), how they answer you (style) and how they look. Used by ⚙ › Characters (export and
+// (personality), how they answer you (style) and how they look. Used by ⚙ › Company › Characters (export and
 // import buttons), the CLI (`dev-team-office character export|import`) and the API
 // (GET/PUT /v1/characters/<role>).
 //

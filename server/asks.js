@@ -135,7 +135,7 @@ export class AskDesk extends EventEmitter {
     return lines.join('\n');
   }
 
-  /** How the character asked answers (⚙ › Characters › Style): normal, concise, explanatory, teacher or formal. */
+  /** How the character asked answers (⚙ › Company › Characters › Style): normal, concise, explanatory, teacher or formal. */
   #style(officeId, role) {
     const style = (role && (this.store.getAppearance?.(officeId)?.[role]?.style || defaultLook(role)?.style)) || 'normal';
     return style === 'normal' ? 'promptRules' : `rules.${style}`;

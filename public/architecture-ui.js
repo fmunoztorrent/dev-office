@@ -43,10 +43,9 @@ const sameScope = (a, b) => a?.type === b?.type && (a?.id || '') === (b?.id || '
 /**
  * @param api      (method, path, body) => the office's answer
  * @param onGo     (section, { edit }) => open another settings section, on that thing's form
- * @param onPrompt (target) => a brief to a repository or a project (`system:<id>`)
  * @param say      (text, ok) => a line in the settings' footer
  */
-export function createArchitecture({ api, onGo, onPrompt, say = () => {} } = {}) {
+export function createArchitecture({ api, onGo, say = () => {} } = {}) {
   const st = { graph: null, scope: { type: 'company' }, stack: null, selected: null, zoom: 1, fit: true, box: null, error: '', connect: null, exploring: false, explain: new Map() };
 
   const labels = () => ({
@@ -260,8 +259,6 @@ export function createArchitecture({ api, onGo, onPrompt, say = () => {} } = {})
       el('div', { class: 's-row arch-actions' },
         scope && !sameScope(scope, st.scope) ? el('button', { type: 'button', class: 's-mini', onclick: () => go(scope) }, `⤢ ${A('open')}`) : null,
         edit ? el('button', { type: 'button', class: 's-mini', onclick: () => onGo?.(edit[0], { edit: edit[1], adopt: n.type === 'resource' && !n.key ? n : null }) }, n.type === 'resource' && !n.key ? A('declare') : `✎ ${A('edit')}`) : null,
-        n.type === 'repo' ? el('button', { type: 'button', class: 's-mini', onclick: () => onPrompt?.(n.key) }, `✉ ${A('brief')}`) : null,
-        n.type === 'project' && n.parts.length ? el('button', { type: 'button', class: 's-mini', onclick: () => onPrompt?.(`system:${n.key}`) }, `✉ ${A('brief')}`) : null,
         st.selected ? el('button', { type: 'button', class: 's-mini', onclick: () => { st.selected = null; draw(); } }, A('unselect')) : null),
       el('dl', { class: 'arch-facts' }, facts.map(([k, v]) => [el('dt', {}, k), el('dd', {}, v)])),
       n.instructions ? el('p', { class: 's-dept-text' }, n.instructions) : null,

@@ -66,7 +66,8 @@ export type ActorState = 'idle' | 'working' | 'thinking' | 'talking' | 'blocked'
 export interface Actor {
   id: string;
   /** team: a character of the team; newcomer: a subagent; visitor: a visiting specialist (DevOps, security); expert: an SME. */
-  kind: 'team' | 'newcomer' | 'visitor' | 'expert';
+  /** `extra`: someone of the building on a break (office life when it is quiet), never anyone's work. */
+  kind: 'team' | 'newcomer' | 'visitor' | 'expert' | 'extra';
   role: string;
   pose: Pose;
   /** Their card: name, title and look (colors #rrggbb), what is on their desk and their chair. */

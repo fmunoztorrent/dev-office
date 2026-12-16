@@ -11,6 +11,7 @@ import { t as tr } from '../public/i18n.js';
 import { clip } from './roles.js';
 import { MAIN_OFFICE, SUGGESTION_KINDS } from './store.js';
 import { insideDir } from './paths.js';
+import { silencesOffice } from '../public/purpose.js';
 
 const STALE_MS = 30 * 60_000; // a session silent this long is not working any more
 const MAX_PROPOSALS = 6; // per office, per look (the model may return more; the rest wait)
@@ -244,6 +245,8 @@ export class CurationDesk extends EventEmitter {
     if (s.kind === 'guideline') {
       // a guideline is added to the instructions (the company's, a department's, a project's), like a paper's
       const line = s.body.replace(/\s+/g, ' ').trim() || s.title;
+      // what would stop the office from seeing the work is never added (public/purpose.js)
+      if (silencesOffice(line)) return { ok: false, error: tr('purpose.refused') };
       if (target === 'company') {
         const cur = this.store.getPrefs?.().standards || '';
         const out = this.store.setPrefs({ standards: `${cur}${cur && !cur.endsWith('\n') ? '\n' : ''}${line}`.slice(0, 4000) });

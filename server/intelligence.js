@@ -1,4 +1,4 @@
-// The office's judgment: a model you choose (⚙ › Intelligence) that reads an order next to
+// The office's judgment: a model you choose (⚙ › Models) that reads an order next to
 // the company's map and says what it touches and how, and what it needs that is not on the map. The
 // office is still the frontend: the model only reads and answers (JSON); it changes nothing. Without
 // one (provider 'off'), the impact is read from the order's words alone (server/components.js).
@@ -138,7 +138,7 @@ export class Intelligence {
    * @param getPrefs  () => the settings (prefs.intelligence)
    * @param fetch     for the tests (the HTTP providers)
    * @param spawn     for the tests (the agent provider)
-   * @param onUsage   ({ tool, what, units }) after each API call that reports its tokens (the spend ledger)
+   * @param onUsage   ({ tool, what, units }) after each API call that reports its tokens (the activity log)
    */
   constructor({ getPrefs, fetch: fetchFn = globalThis.fetch, env = process.env, spawn = spawnChild, askCommand = askCmd, prefKey = 'intelligence', onUsage = null } = {}) {
     Object.assign(this, { getPrefs, fetchFn, env, spawn, askCommand, prefKey, onUsage });

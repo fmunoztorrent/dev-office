@@ -59,6 +59,8 @@ function fromClaudeCode(p) {
       // idle at its prompt (`idle_prompt`, «Claude is waiting for your input») or a login that went well
       // is not a question: it does not call you over (only a permission or a question does)
       if (['idle_prompt', 'auth_success'].includes(p.notification_type) || (!p.notification_type && /waiting for your input/i.test(p.message || ''))) return null;
+      // the permission to show you its question (AskUserQuestion) is the question itself, already on screen
+      if (/\bAskUserQuestion\b/.test(p.message || '')) return null;
     // falls through
     case 'PermissionRequest':
       return { ...b, kind: 'waiting', text: p.message || (p.tool_name ? t('events.permission', { tool: p.tool_name }) : undefined) };

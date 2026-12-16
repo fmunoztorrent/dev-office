@@ -70,7 +70,7 @@ La línea de comandos y la instalación
   bin/setup.js             conecta cada agente (hooks, MCP, skills, lanzador), doctor y uninstall
   bin/install.js           copia los archivos de cada integración
   bin/skills.js            las skills propias de la oficina, instaladas en la carpeta de cada agente con su marca de versión
-  bin/team.js              los packs de equipo, en el formato de cada harness, y el equipo que completa `join`
+  bin/team.js              los packs de equipo: sus skills (lo que da `join`), o sus subagentes en el formato de cada harness
   install.sh               el instalador de una línea (curl … | sh)
   scripts/                 la demo y el envío de eventos, el generador de la tabla de zonas, el flujo real aislado
                            (dev-session.sh) y la prueba de instalación de un usuario nuevo (install-check.mjs)
@@ -164,7 +164,7 @@ Lo que corre junto al agente
   integrations/playwright/ el reporter de Playwright de la oficina
   skills/                  las skills de la oficina (cualquier harness): trabajar con la oficina, declarar roles, no desviarse
   .claude-plugin/          el plugin de Claude Code y su marketplace
-  teams/                   packs de equipo instalables (un subagente por rol)
+  teams/                   packs de equipo instalables (una skill por rol, y lo mismo como subagentes)
   examples/tienda/         un proyecto de ejemplo con equipo, pipelines y agentes
 
 docs/                      las guías (índice en docs/README.md), cada una en inglés y en español

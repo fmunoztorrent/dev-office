@@ -33,16 +33,17 @@ import { detectKind, suggestUses, orderParts, ARTIFACT_KINDS } from './systems.j
 import { autonomyOf } from './guides.js';
 import { search as ragSearch, createEmbedder, createIndexer } from './rag.js';
 import { fromFile, fromUrl } from './ingest.js';
-import { YouTube, parseYouTube, importVideos, playlistUrl } from './youtube.js';
+import { addItems, archiveSchema, itemsOf } from './archive-items.js';
+import { PluginHost } from './plugins.js';
 import { AskDesk } from './asks.js';
 import { Archive } from './archive.js';
 import { setupDepartment, refreshDepartments } from './departments.js';
-import { applyTools } from './tools.js';
 import { DirectiveDesk } from './directives.js';
 import { LoopDesk } from './loops.js';
 import { ConclusionLog } from './conclusions.js';
 import { CurationDesk } from './curation.js';
 import { expertOfTool, knownSkills, personalSkillAgent, readSkill, skillAgent, suggestExpertActions } from './experts.js';
+import { ActivityLog, reportText } from './activity.js';
 import { Intelligence } from './intelligence.js';
 import { E2EDesk } from './e2e.js';
 import { knownResources, RESOURCE_KINDS } from './resources.js';
@@ -99,7 +100,7 @@ class HttpError extends Error {
  *                 says it, so `update` knows whether it can bring the office back by itself
  * @returns {Promise<{company, office, url, socket, command, handleMessage, close, …}>}
  */
-export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, socket = defaultSocketPath(), log = () => {}, db, weather: weatherOpt, places: placesOpt, services: servicesOpt, herdr: herdrOpt, asks: asksOpt = {}, clarify: clarifyOpt = {}, launchers: launchersOpt = {}, rag: ragOpt = {}, standup: standupOpt = {}, mine: mineOpt = {}, loops: loopsOpt = {}, curation: curationOpt = {}, youtube: ytOpt = {}, claudeSettings = null, integrations = null, intelligence: intelOpt = {}, e2e: e2eOpt = {}, departments: deptOpt = {}, mode = 'terminal', outdatedAfter = 3000 } = {}) {
+export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, socket = defaultSocketPath(), log = () => {}, db, weather: weatherOpt, places: placesOpt, services: servicesOpt, herdr: herdrOpt, asks: asksOpt = {}, clarify: clarifyOpt = {}, launchers: launchersOpt = {}, rag: ragOpt = {}, standup: standupOpt = {}, mine: mineOpt = {}, loops: loopsOpt = {}, curation: curationOpt = {}, plugins: pluginsOpt = {}, claudeSettings = null, integrations = null, intelligence: intelOpt = {}, e2e: e2eOpt = {}, departments: deptOpt = {}, mode = 'terminal', outdatedAfter = 3000 } = {}) {
   const ownStore = !db || typeof db === 'string';
   const store = ownStore ? openStore(db || dbFile()) : db; // oficinas, agentes, ajustes e historial
   setLanguage(store.getPrefs().lang);
@@ -153,8 +154,17 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
   archive.on('saved', () => indexer.kick());
   // the departments made by an older version get this one's skills and expert actions (not the ones you changed)
   try { refreshDepartments({ store, archive, sources: ['the company', 'la empresa'] }); } catch (err) { log(`departments: ${err.message}`); }
-  // YouTube for the archive: your account, your playlists and each video's transcript (server/youtube.js)
-  const youtube = new YouTube({ store, ...ytOpt });
+  // the persona plugins (server/plugins.js): a character who brings a whole feature (YouTube's researcher), on or
+  // off as you like. The office lends them what they work with; what they say and show goes out through here.
+  const plugins = new PluginHost({
+    store, log, ...pluginsOpt,
+    services: {
+      archive, registry, hub, company,
+      broadcast: (msg) => broadcast(msg), say: (text) => say(text), floor: (where, kind, extra) => floor(where, kind, extra),
+      base: () => `http://127.0.0.1:${port}`,
+    },
+  });
+  await plugins.start();
   // the daily standup, each morning in each office (and on demand)
   // how the daily's text names each one: "Diego (Backend)", with the office's names
   const personIn = (id, role) => {
@@ -188,16 +198,20 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
   // the subject matter experts (server/experts.js): when an agent uses their skill, they come
   let expertsSeen = { at: 0, list: [] };
   const expertsNow = () => { if (Date.now() - expertsSeen.at > 3000) { try { expertsSeen = { at: Date.now(), list: store.listExperts() }; } catch { /* closing */ } } return expertsSeen.list; };
-  company.expertFor = (tool, input) => expertOfTool(expertsNow(), tool, input);
+  // a plugin's persona is the expert of its skill while the plugin is on (she works at her own desk)
+  company.expertFor = (tool, input) => expertOfTool([...plugins.personas(), ...expertsNow()], tool, input);
   const expertsChanged = () => { expertsSeen = { at: 0, list: [] }; bus.emit('experts'); };
-  // the model the office leans on for judgment (⚙ › Intelligence): the impact of an order (server/intelligence.js)
-  // what the model's API calls spend (tokens) goes to the spend ledger (⚙ › Spend)
-  const onUsage = (u) => { try { store.addSpend({ kind: 'model', unit: 'token', source: t('spend.office'), ...u }); bus.emit('spend'); } catch { /* closing */ } };
+  // the model the office leans on for judgment (⚙ › Models): the impact of an order (server/intelligence.js)
+  // the activity log (server/activity.js): what you use, what the agents work on, what the models are asked
+  const activity = new ActivityLog({ store });
+  const onUsage = (u) => activity.model({ what: u.what, units: u.units });
   const intel = new Intelligence({ getPrefs: () => store.getPrefs(), onUsage, ...intelOpt });
   const intelModel = intel;
   // the narrator: a fast model of yours (prefs.narrator) or the rules, from the real log (server/narrator.js)
   const narrator = new Narrator({ model: new Intelligence({ getPrefs: () => store.getPrefs(), onUsage, ...intelOpt, prefKey: 'narrator' }), company });
   const directives = new DirectiveDesk({ store, registry, hub, pipelines, archive, company, intel });
+  // the words of a department's plugins' duties (YouTube's researcher: a playlist, a YouTube video) send it the orders that say them
+  directives.duties = (id) => plugins.dutyWords(id);
   // the projects' loops: steps with success criteria, worked through on their own (server/loops.js)
   const { autostart: loopsStart = true, ...loopsRest } = loopsOpt;
   const loops = new LoopDesk({ store, registry, hub, pipelines, company, archive, ...loopsRest });
@@ -271,7 +285,7 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
       appearance: store.getAppearance(id), weather: weatherOf(id)?.current || null,
       office: company.info(id), offices: company.list(), prefs: prefs(), herdr: herdr ? herdr.status() : { available: false, panes: [] },
       asks: asks.list(id, 10), clarifications: clarify.list(id), services: services.list(id), prompts: promptsOf(id),
-      directives: directives.list(), archive: archive.snapshot(), overview: overview(), systems: systemsPublic(), loops: loops.list(), experts: store.listExperts(), e2e: e2e.list(),
+      directives: directives.list(), archive: archive.snapshot(), plugins: plugins.list(), overview: overview(), systems: systemsPublic(), loops: loops.list(), experts: store.listExperts(), e2e: e2e.list(),
       suggestions: curation.list({ office: id }), workLog: store.listWorkLog({ office: id, limit: 20 }),
     };
   };
@@ -490,12 +504,16 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
     floor('exec', 'directive', { id: d.id, text: d.title, offices: offices.map(officeName), ids: offices, total: d.total, waiting: d.parts.filter((p) => p.status === 'waiting').length });
     say(t('exec.log.created', { title: d.title, n: d.total, offices: offices.map(officeName).join(', ') }), { floor: 'exec' });
   });
+  // the planner on the executive floor: she reads the CEO's order, thinks, and routes it (or finds nowhere to send it)
+  directives.on('plan', (x) => floor('exec', 'plan', { stage: x.stage, text: clip(x.text, 80), ok: x.ok, total: x.total }));
   directives.on('ended', (d) => {
     floor('exec', 'directive_end', { id: d.id, text: d.title, status: d.status, done: d.done, total: d.total });
     say(t('exec.log.ended', { title: d.title, status: t(`directiveStatus.${d.status}`), done: d.done, total: d.total }), { floor: 'exec' });
   });
   archive.on('saved', (e, created) => {
     floor('archive', 'saved', { text: e.title, entryKind: e.kind, source: e.source, created });
+    // the plugins that listen hear it (an article of YouTube's researcher: she says so)
+    plugins.knowledge(e, created);
     if (e.kind !== 'minute') say(t(created ? 'archive.log.saved' : 'archive.log.updated', { kind: t(`knowledgeKind.${e.kind}`), title: e.title, who: e.source || t('events.you') }), { floor: 'archive' });
   });
   archive.on('removed', (e) => e && floor('archive', 'removed', { text: e.title, entryKind: e.kind }));
@@ -535,8 +553,6 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
     if (patch.lang) setLanguage(out.prefs.lang);
     if ('timezone' in patch || 'city' in patch || 'weather' in patch) refreshWeather();
     if ('compact' in patch) syncClaudeCompact(claudeSettings, out.prefs);
-    // the departments' tools: written in their folders (TOOLS.md, MCP servers, permissions)
-    if ('tools' in patch || 'spend' in patch) out.applied = applyTools({ store });
     bus.emit('prefs', out.prefs);
     // another theme: another cast (and its own customizations) in every office
     if (patch.theme && setTheme(out.prefs.theme)) for (const o of company.list()) bus.emit('appearance', o.id, store.getAppearance(o.id));
@@ -549,7 +565,6 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
     if (out.lang) setLanguage(out.lang);
     syncClaudeCompact(claudeSettings, store.getPrefs());
     setTheme(store.getPrefs().theme);
-    applyTools({ store });
     officesChanged();
     bus.emit('prefs', prefs());
     for (const o of company.list()) bus.emit('appearance', o.id, store.getAppearance(o.id));
@@ -575,6 +590,39 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
     registry.changed();
     bus.emit('offices', company.list());
   }
+
+  /**
+   * A brief to a department (the whiteboard's «New brief»): only the text; the manager decides where it goes.
+   * The repo it names, the department's only one or the one at work; otherwise the ones its words reach (by the
+   * impact map, no model): one gets it as a brief, several as a directive to them, in order. Nothing reached:
+   * the manager asks you which. A brief to a repo passes the department's review first (clarify, its autonomy).
+   */
+  function briefToDepartment(msg, office) {
+    const text = String(msg.text || '').trim();
+    if (!text) return { ok: false, error: t('brief.pWrite') };
+    const from = msg.from || t('events.you');
+    // to a repo: its open session if it has one (it goes on there), otherwise a new one
+    const toRepo = (x) => ({ ...clarify.review({ type: 'run', target: x.id, session: x.sessions?.find((s) => s.live)?.session ?? null, text, from }), target: x.name });
+    const all = registry.targets().filter((x) => (x.office || 'main') === office);
+    const to = orderTarget(store, registry, text, office);
+    if (to.target) return toRepo(all.find((x) => x.id === to.target.id) || to.target);
+    const here = all.filter((x) => x.registered);
+    if (!here.length) {
+      // nothing registered: an agent open in the department (its integration connected it) takes it
+      const open = all.filter((x) => x.sessions?.some((s) => s.live));
+      return open.length === 1 ? toRepo(open[0]) : { ok: false, error: to.error };
+    }
+    const plan = directives.plan({ text, offices: [office] });
+    const reached = plan.ok ? plan.map.departments.flatMap((o) => o.projects).filter((p) => p.impacted && p.why !== 'chosen' && here.some((x) => x.id === p.id)) : [];
+    if (reached.length === 1) return toRepo(here.find((x) => x.id === reached[0].id));
+    if (reached.length > 1) {
+      const out = directives.create({ text, targets: reached.map((p) => p.id), exact: true, ask: false, from });
+      if (out.created?.length) officesChanged();
+      return out.ok ? { ok: true, directive: out.directive, target: reached.map((p) => p.name).join(', ') } : out;
+    }
+    return { ok: false, error: to.error };
+  }
+
 
   /**
    * A message shaped like the WebSocket protocol. `conn` is the connection that sends it
@@ -609,6 +657,9 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
         const out = registry.run({ target: to.target.id, text, from: msg.from || t('events.you'), clarified: true });
         return out.ok ? { ...out, target: to.target.name, said: t('people.onIt', { name: to.target.name }) } : { ...out, target: to.target.name };
       }
+      // «New brief»: only what you need, for the department you are in; the manager decides where it goes
+      case 'brief':
+        return briefToDepartment(msg, here);
       case 'task_cancel':
         return hub.cancel(msg.id);
       // A prompt for an agent, through an entry of its harness (what the whiteboard sends).
@@ -693,33 +744,6 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
     if (!raw) return {};
     try { return JSON.parse(raw); } catch (err) { throw Object.assign(err, { status: 400 }); }
   };
-
-  // the sign-in's way back: the office's own loopback address (Google lets an app on this machine use any port)
-  const ytRedirect = () => `http://127.0.0.1:${port}/v1/youtube/callback`;
-  // a video, a playlist or a list of videos, into the archive (one document per transcript)
-  async function youtubeImport(b = {}) {
-    const ref = b.playlist || b.url || '';
-    const parsed = parseYouTube(ref);
-    let videos = Array.isArray(b.videos) ? b.videos.map(String) : [], playlist = null;
-    if (parsed?.kind === 'playlist') {
-      try {
-        const pl = await youtube.playlist(parsed.id);
-        playlist = pl.playlist;
-        const want = new Set(videos);
-        videos = want.size ? pl.videos.filter((v) => want.has(v.id)) : pl.videos;
-      } catch (err) {
-        // without the sign-in or a key, a playlist cannot be listed: its videos still can, one by one
-        if (!videos.length) return { ok: false, code: err.code, error: err.message };
-        playlist = { id: parsed.id, title: b.playlistTitle || parsed.id, url: playlistUrl(parsed.id) };
-      }
-    } else if (parsed?.kind === 'video' && !videos.length) videos = [parsed.id];
-    if (!videos.length) return { ok: false, error: t('youtube.err.nothing') };
-    if (videos.length > 200) return { ok: false, error: t('youtube.err.tooMany', { n: 200 }) };
-    const office = b.office ? store.findOffice(b.office)?.id || null : null;
-    const out = await importVideos(youtube, archive, { videos, playlist, office, project: b.project || null, tags: b.tags || [], refresh: !!b.refresh, from: b.from || t('events.you'), lang: b.lang });
-    if (out.saved.some((x) => x.action !== 'there')) floor('archive', 'youtube', { text: playlist?.title || out.saved[0]?.title || '', n: out.saved.filter((x) => x.action !== 'there').length });
-    return out;
-  }
 
   const handler = (viaUnix) => async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
@@ -814,7 +838,7 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
         settingsImported(out);
         return json(res, 200, out);
       }
-      // Start over what you choose (⚙ › Backup): { parts: ['prefs', 'look', 'company', 'activity', 'archive'] }
+      // Start over what you choose (⚙ › System): { parts: ['prefs', 'look', 'company', 'activity', 'archive'] }
       if (req.method === 'POST' && p === '/v1/reset') {
         const b = await body(req);
         const out = store.reset(b.parts);
@@ -975,6 +999,12 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
         const out = clarify.review({ ...(await body(req)), target: decodeURIComponent(m[1]) });
         return json(res, out.ok ? 200 : 400, out);
       }
+      // «New brief» to a department: { text, office }; the manager decides where it goes (briefToDepartment)
+      if (req.method === 'POST' && p === '/v1/briefs') {
+        const b = await body(req);
+        const out = briefToDepartment(b, valid(b.office));
+        return json(res, out.ok ? 200 : 400, out);
+      }
       if (req.method === 'POST' && p === '/v1/run') {
         const out = clarify.review(await body(req));
         return json(res, out.ok ? 200 : 400, out);
@@ -1074,7 +1104,7 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
         const out = store.deleteResource(decodeURIComponent(m[1]));
         return json(res, out.ok ? 200 : out.status || 400, out);
       }
-      // The model the office leans on (⚙ › Intelligence): how it is set, and a small question to try it
+      // The model the office leans on (⚙ › Models): how it is set, and a small question to try it
       if (req.method === 'GET' && (p === '/v1/intelligence' || p === '/v1/narrator')) {
         const intel = p === '/v1/narrator' ? narrator.model : intelModel;
         // what is missing for it to work, as a code (key, model) or the agent CLI's own error, and said in words
@@ -1293,7 +1323,7 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
         return json(res, out.ok ? 200 : out.status || 400, out);
       }
       // the impact before it goes: the departments, projects and components it touches, and what is not on the map
-      // (with `think`, the model chosen in ⚙ › Intelligence adds its analysis: it takes a while)
+      // (with `think`, the model chosen in ⚙ › Models adds its analysis: it takes a while)
       if (req.method === 'POST' && p === '/v1/directives/plan') {
         const b = await body(req);
         const args = { text: b.text, offices: b.offices, targets: b.targets ?? b.projects, systems: b.systems };
@@ -1308,6 +1338,12 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
         if (out.created?.length) officesChanged();
         if (out.registered?.length) { registry.changed(); bus.emit('offices', company.list()); }
         return json(res, out.ok ? 200 : 400, out);
+      }
+      // the CEO's order: only words; the planning decides where it goes (DirectiveDesk.order)
+      if (req.method === 'POST' && p === '/v1/orders') {
+        const b = await body(req);
+        const out = await directives.order({ text: b.text, from: b.from });
+        return json(res, out.ok ? 201 : out.noArea || out.purpose ? 422 : 400, out);
       }
       if (req.method === 'POST' && p === '/v1/directives') {
         const b = await body(req);
@@ -1344,10 +1380,9 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
       // (a YouTube video's or playlist's URL: its transcripts, one document per video)
       if (req.method === 'POST' && p === '/v1/knowledge/import') {
         const b = await body(req);
-        if (b.url && parseYouTube(b.url)) {
-          const out = await youtubeImport({ ...b, from: b.from || t('events.you') });
-          return json(res, out.ok ? 201 : out.status || 400, out);
-        }
+        // a URL a plugin takes (a YouTube video's or playlist's: its transcripts, one document per video)
+        const taken = b.url ? await plugins.importUrl(String(b.url), { ...b, from: b.from || t('events.you') }) : null;
+        if (taken) return json(res, taken.ok ? 201 : taken.status || 400, taken);
         const doc = b.url ? await fromUrl(String(b.url)) : fromFile({ name: b.name, text: b.text, base64: b.base64 });
         if (!doc.ok) return json(res, 400, doc);
         const out = archive.save({ kind: b.kind || 'doc', title: b.title || doc.title, body: doc.text, origin: doc.origin, office: b.office || null, project: b.project || null, tags: b.tags, validUntil: b.validUntil ?? null }, { source: b.from || t('events.you') });
@@ -1356,6 +1391,17 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
       // What the agents searched and did not find: to fill it in
       if (req.method === 'GET' && p === '/v1/knowledge/gaps') return json(res, 200, { ok: true, gaps: store.listGaps({ office: q('office') || null }) });
       if (req.method === 'POST' && (m = p.match(/^\/v1\/knowledge\/gaps\/(\d+)\/resolve$/))) { const out = store.resolveGap(m[1]); return json(res, out.ok ? 200 : out.status || 400, out); }
+      // The archive's standard way in (server/archive-items.js): its item's JSON Schema, and items of any kind, one or
+      // many (JSON or NDJSON), with their content as text, a file or a URL; the same origin again updates its entry
+      if (req.method === 'GET' && p === '/v1/archive/schema') return json(res, 200, { ok: true, ...archiveSchema() });
+      if (req.method === 'POST' && p === '/v1/archive/items') {
+        const ndjson = /ndjson|jsonl/i.test(String(req.headers['content-type'] || ''));
+        const got = itemsOf(ndjson ? await readBody(req) : await body(req));
+        if (got.error) return json(res, 400, { ok: false, error: got.error });
+        const from = typeof req.headers['x-source'] === 'string' ? req.headers['x-source'].slice(0, 60) : t('events.you');
+        const out = await addItems(got.items, { save: (x) => archive.save(x), store, source: from, importUrl: (url, opts) => plugins.importUrl(url, opts) });
+        return json(res, out.failed === out.results.length ? 400 : out.created ? 201 : 200, out);
+      }
       // How the archive is indexed (chunks, embeddings), and indexing it again
       if (req.method === 'GET' && p === '/v1/archive/index') return json(res, 200, { ok: true, ...store.indexStatus(embedder.model), embeddings: embedder.enabled, running: indexer.status.running, error: indexer.status.lastError });
       if (req.method === 'POST' && p === '/v1/archive/reindex') { const chunks = store.indexAll(); indexer.kick(); return json(res, 200, { ok: true, chunks }); }
@@ -1397,51 +1443,73 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
           return json(res, out.ok ? 200 : out.status || 400, out);
         }
       }
-      // YouTube (server/youtube.js): your account, your playlists, their videos and their transcripts, into the archive
-      if (req.method === 'GET' && p === '/v1/youtube') return json(res, 200, { ok: true, ...youtube.status(), redirect: ytRedirect() });
-      if (req.method === 'GET' && p === '/v1/youtube/login') {
-        const out = youtube.authUrl({ redirect: ytRedirect() });
-        if (!out.ok) return page(res, 400, t('youtube.page.title'), out.error);
-        res.writeHead(302, { location: out.url });
-        return res.end();
-      }
-      if (req.method === 'GET' && p === '/v1/youtube/callback') {
-        const out = await youtube.callback({ code: q('code'), state: q('state'), error: q('error') });
-        bus.emit('youtube', youtube.status());
-        return page(res, out.ok ? 200 : 400, t('youtube.page.title'), out.ok ? t('youtube.page.done', { channel: out.channel?.title || '—' }) : out.error);
-      }
-      if (req.method === 'POST' && p === '/v1/youtube/logout') {
-        const out = await youtube.logout();
-        bus.emit('youtube', youtube.status());
-        return json(res, 200, out);
-      }
-      if (req.method === 'GET' && p === '/v1/youtube/playlists') {
-        try { return json(res, 200, { ok: true, playlists: await youtube.playlists() }); } catch (err) { return json(res, 400, { ok: false, code: err.code, error: err.message }); }
-      }
-      if (req.method === 'GET' && p === '/v1/youtube/videos') {
-        try {
-          const out = await youtube.playlist(q('playlist') || '');
-          // which ones are already in the archive (their transcript's entry)
-          for (const v of out.videos) v.entry = store.findKnowledgeByOrigin(v.url)?.id || null;
-          return json(res, 200, { ok: true, ...out });
-        } catch (err) { return json(res, 400, { ok: false, code: err.code, error: err.message }); }
-      }
-      if (req.method === 'POST' && p === '/v1/youtube/import') {
-        const out = await youtubeImport(await body(req));
+      // the persona plugins (server/plugins.js): on or off, their departments, their persona; their MCP tools, and
+      // their own routes (/v1/plugins/<id>/api/…)
+      if (p === '/v1/plugins' && req.method === 'GET') return json(res, 200, { ok: true, plugins: plugins.list() });
+      if (p === '/v1/plugins/tools' && req.method === 'GET') return json(res, 200, { ok: true, tools: plugins.tools() });
+      if ((m = p.match(/^\/v1\/plugins\/tools\/([a-z0-9_]+)$/)) && req.method === 'POST') {
+        const b = await body(req);
+        const out = await plugins.callTool(m[1], b.args || {}, { from: b.from || t('events.you') });
         return json(res, out.ok ? 200 : out.status || 400, out);
       }
-      // what the paid tools spent (⚙ › Spend): the agents report it (MCP report_spend), and the office its model calls
-      if (req.method === 'GET' && p === '/v1/spend') {
-        const days = Number(q('days')) || 30;
-        return json(res, 200, { ok: true, days, ask: store.getPrefs().spend.ask, ...store.listSpend({ since: Date.now() - days * 86400_000, office: q('office') || null, limit: q('limit') }) });
+      if ((m = p.match(/^\/v1\/plugins\/([a-z][a-z0-9-]+)(\/data)?$/))) {
+        const id = m[1];
+        if (req.method === 'DELETE' && m[2]) { const out = plugins.purge(id); return json(res, out.ok ? 200 : out.status || 400, out); }
+        if (req.method === 'PUT' && !m[2]) {
+          const b = await body(req);
+          let out = { ok: true };
+          if (b.departments !== undefined) out = plugins.setDepartments(id, b.departments);
+          if (out.ok && b.persona !== undefined) out = plugins.setPersona(id, b.persona);
+          if (out.ok && b.agent !== undefined) out = plugins.setAgent(id, b.agent || null);
+          if (out.ok && b.enabled !== undefined) out = await plugins.setEnabled(id, !!b.enabled);
+          return json(res, out.ok ? 200 : out.status || 400, out.ok ? { ok: true, plugin: plugins.list().find((x) => x.id === id) } : out);
+        }
       }
-      if (req.method === 'POST' && p === '/v1/spend') {
+      // the activity log: its report (GET ?days=30) and what you used of the office (POST { what } or { list: [what] })
+      if (p === '/v1/activity' && req.method === 'GET') {
+        const r = activity.report({ days: q('days') });
+        return json(res, 200, { ok: true, ...r, text: reportText(r) });
+      }
+      if (p === '/v1/activity' && req.method === 'POST') {
         const b = await body(req);
-        // an agent's report: the department of the project it works in (its folder)
-        const office = b.office || (b.cwd ? store.listAgents().find((a) => insideDir(String(b.cwd), a.path))?.office : null) || null;
-        const out = store.addSpend({ ...b, office, source: b.source || b.from || t('events.you') });
-        bus.emit('spend');
-        return json(res, 201, out);
+        const list = (Array.isArray(b.list) ? b.list : [b.what]).slice(0, 50);
+        const n = list.filter((w) => activity.ui(w, b.office || null)).length;
+        return json(res, 200, { ok: true, n });
+      }
+      // a brief to a plugin's persona, from her floor (one of her actions and what you wrote)
+      if ((m = p.match(/^\/v1\/plugins\/([a-z][a-z0-9-]+)\/brief$/)) && req.method === 'POST') {
+        const b = await body(req);
+        const out = plugins.brief(m[1], { action: b.action, text: b.text, office: b.office || null, from: b.from, source: b.source || null, count: b.count });
+        return json(res, out.ok ? 200 : out.status || 400, out);
+      }
+      // the personas' work (server/works.js): what each one delivered, and passing it on to the next one
+      if (p === '/v1/works/next' && req.method === 'GET') return json(res, 200, { ok: true, next: plugins.nextFor(String(q('kind') || '')) });
+      if (p === '/v1/works' && req.method === 'GET') return json(res, 200, { ok: true, works: plugins.works.list({ plugin: q('plugin') || null, parent: q('parent') || null, limit: q('limit') || 20 }) });
+      if (p === '/v1/works' && req.method === 'POST') {
+        const b = await body(req);
+        const out = plugins.brief(String(b.plugin || ''), { action: b.action, text: b.text, office: b.office || null, from: b.from, source: b.source || null, count: b.count });
+        return json(res, out.ok ? 201 : out.status || 400, out);
+      }
+      if ((m = p.match(/^\/v1\/works\/(w-[\w-]+)$/))) {
+        if (req.method === 'GET') { const w = plugins.works.get(m[1]); return w ? json(res, 200, { ok: true, work: w }) : json(res, 404, { ok: false, error: t('works.err.unknown', { id: m[1] }) }); }
+        if (req.method === 'DELETE') { const out = plugins.works.remove(m[1]); return json(res, out.ok ? 200 : out.status || 400, out); }
+      }
+      if ((m = p.match(/^\/v1\/works\/(w-[\w-]+)\/deliver$/)) && req.method === 'POST') {
+        const out = plugins.works.deliver(m[1], await body(req));
+        return json(res, out.ok ? 200 : out.status || 400, out);
+      }
+      if (req.method === 'GET' && (m = p.match(/^\/v1\/works\/(w-[\w-]+)\/files\/(\d+)$/))) {
+        const f = plugins.works.file(m[1], m[2]);
+        if (!f) return json(res, 404, { ok: false, error: t('err.notFound') });
+        res.writeHead(200, { 'content-type': f.type, 'content-length': fs.statSync(f.file).size, 'cache-control': 'no-cache' });
+        return fs.createReadStream(f.file).pipe(res);
+      }
+      if ((m = p.match(/^\/v1\/plugins\/([a-z][a-z0-9-]+)\/api(\/.*)?$/))) {
+        const out = await plugins.route(m[1], { method: req.method, path: m[2] || '', query: url.searchParams, body: () => body(req) });
+        if (!out) throw new HttpError(404, t('err.notFound'));
+        if (out.redirect) { res.writeHead(302, { location: out.redirect }); return res.end(); }
+        if (out.page) return page(res, out.status || 200, out.page.title, out.page.text, out.page.close);
+        return json(res, out.status || 200, out.json ?? { ok: true });
       }
       if (req.method === 'POST' && p === '/v1/messages') {
         const out = handleMessage(await body(req));
@@ -1450,6 +1518,11 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
       if (req.method === 'POST' && p === '/v1/commands') {
         const out = handleMessage({ ...(await body(req)), type: 'command' });
         return json(res, out.ok ? 200 : 400, out);
+      }
+      // a plugin's browser part (its client, its texts, its assets: never its server code)
+      if (req.method === 'GET' && (m = p.match(/^\/plugins\/([a-z][a-z0-9-]+)\/(.+)$/))) {
+        const file = plugins.file(m[1], decodeURIComponent(m[2]));
+        return file ? serveFile(file, res) : json(res, 404, { ok: false, error: t('err.notFound') });
       }
       if (req.method === 'GET' && !p.startsWith('/v1/')) return serveStatic(p, res);
       throw new HttpError(404, t('err.notFound'));
@@ -1498,11 +1571,19 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
   syncClaudeCompact(claudeSettings, store.getPrefs());
   // a loop looks at whether its project is working or idle (server/loops.js)
   company.on('event', (id, event, session) => loops.onEvent(id, event, session));
+  company.on('event', (id, event) => activity.onEvent(id, event));
   loops.on('change', (list) => broadcast({ type: 'loops', loops: list }));
   // the knowledge loop's proposals, and the conclusions it reads (server/curation.js)
   curation.on('change', () => perOffice((id) => ({ type: 'suggestions', suggestions: curation.list({ office: id }), workLog: store.listWorkLog({ office: id, limit: 20 }) })));
   e2e.on('change', (runs) => broadcast({ type: 'e2e', runs }));
   bus.on('experts', () => broadcast({ type: 'experts', experts: store.listExperts() }));
+  // a plugin turned on or off, moved, or its persona changed: the clients get the list again
+  plugins.on('change', () => broadcast({ type: 'plugins', plugins: plugins.list() }));
+  // a department that gets an agent (or another kind, or loses one): its plugins' skills go to its folders
+  // (not once the office is closing: its database may be closed already)
+  const pluginSkills = () => { if (plugins.stopped) return; for (const x of plugins.list()) if (x.running) plugins.syncSkills(x.id); };
+  registry.on('change', pluginSkills);
+  bus.on('offices', () => { if (plugins.stopped) return; pluginSkills(); broadcast({ type: 'plugins', plugins: plugins.list() }); });
   company.on('reset', (id) => toOffice(id, { type: 'snapshot', state: fullState(id) }));
   services.on('change', (id) => toOffice(id, { type: 'services', services: services.list(id), office: id }));
   prompts.on('change', (id) => toOffice(id, { type: 'prompts', prompts: promptsOf(id), office: id }));
@@ -1595,6 +1676,8 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
 
   return {
     company,
+    plugins,
+    activity,
     office,
     hub,
     pipelines,
@@ -1634,6 +1717,7 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
       stopDemo?.();
       standup.stop();
       loops.stop();
+      await plugins.stop();
       curation.stop();
       e2e.close();
       indexer.stop();
@@ -1717,10 +1801,10 @@ function readBody(req) {
 }
 
 /** A small page for the browser (the sign-in's way back), in the office's language. */
-function page(res, status, title, text) {
+function page(res, status, title, text, close = '') {
   const esc = (x) => String(x ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   res.writeHead(status, { 'content-type': 'text/html; charset=utf-8' });
-  res.end(`<!doctype html><meta charset="utf-8"><title>${esc(title)}</title><body style="font:16px system-ui;background:#1d2230;color:#eee;display:grid;place-items:center;height:100vh;margin:0"><main style="max-width:32em;text-align:center"><h1 style="font-size:20px">${esc(title)}</h1><p>${esc(text)}</p><p style="opacity:.7">${esc(t('youtube.page.close'))}</p></main>`);
+  res.end(`<!doctype html><meta charset="utf-8"><title>${esc(title)}</title><body style="font:16px system-ui;background:#1d2230;color:#eee;display:grid;place-items:center;height:100vh;margin:0"><main style="max-width:32em;text-align:center"><h1 style="font-size:20px">${esc(title)}</h1><p>${esc(text)}</p>${close ? `<p style="opacity:.7">${esc(close)}</p>` : ''}</main>`);
 }
 
 function json(res, status, obj) {
@@ -1732,6 +1816,10 @@ function serveStatic(pathname, res) {
   const rel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
   const file = path.resolve(PUBLIC, rel);
   if (!file.startsWith(PUBLIC + path.sep)) return json(res, 403, { ok: false });
+  return serveFile(file, res);
+}
+
+function serveFile(file, res) {
   fs.readFile(file, (err, data) => {
     if (err) return json(res, 404, { ok: false, error: 'not found' });
     res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache' });

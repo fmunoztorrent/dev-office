@@ -1,0 +1,167 @@
+# Plugins
+
+**English** · [Español](plugins.es.md)
+
+A plugin is **an expert who brings a whole feature with them**, like a WordPress plugin: the game grows by adding experts to its departments. You turn it on or off whenever you like and say in which departments it works; while it is on, its persona is on those floors, at their own desk, ready to be clicked. Everything a plugin needs is in its folder: its code, its settings, its texts, its skills and its tables. Turning one off never breaks the game: the office does not depend on any plugin.
+
+The office comes with three: the **YouTube researcher** for R&D, and the **graphic designer** and the **community manager** for marketing (below). Yours go in `<data folder>/plugins/<id>/`.
+
+## Departments and their floors
+
+The company is made of **departments**, each one a floor of the building with its people. Three are always there and cannot be removed: the **executive floor** (🏛), the **archive** (📚) and **Development** (🏢, the company's software department: its kind does not change). Every department you add (⚙ › Company › ＋ Add department: software, R&D or marketing) adds its own floor, and you reach it from the floor selector or the elevator. Plugins work in departments: their persona is on the floor of each department it works in.
+
+## Turning them on and off
+
+**⚙ › Plugins** lists every plugin with its persona, version and where it comes from (*comes with the office* or *yours*):
+
+- **On / off.** A plugin that comes with the office is on the first time the office meets it; one of yours starts off. Turning one off stops it: its persona leaves the floors, its skills leave the folders of its departments' agents, its routes answer `409` and its MCP tools are no longer listed. Its data stays, for when it comes back.
+- **Where it works.** *Automatic*: every department of its kinds (the YouTube researcher: the R&D ones, also the ones you add later). Untick it to pick the departments yourself.
+- **Its persona.** Rename her (her look comes with the plugin).
+- **Its data.** The tables it keeps (`plugin_<id>_…`). A plugin that is off can **🗑 Delete its data**: its tables and its folder go, and it starts from zero next time.
+- **Its own settings**: **⚙ Configure** opens its own page (`#settings/plugins/<id>`), drawn by the plugin itself while it is on (the YouTube researcher: your YouTube account and the transcription tool; the designer and the community manager: their tool). **←** brings you back to the list.
+- **Who does its work.** *The department's agent* (the default): the agent of the department's own folder (`departments/<id>/`, next to the database) or, in an R&D or marketing department, its first agent; **never a code repository by itself**. Or pick one of your registered agents (the one with your Buffer connector, say). Its skills and `tools/<id>.md` go only to that agent's folder; the copies a plugin left before in other folders (marked as its own) are removed.
+- **Its quick actions.** Click its persona on her floor: a plugin with no desk of its own opens a small brief with its actions (the designer: *Generate image*, *Images for the post*, *Three variations*) and a box for your words; it goes to the agent that does its work. Under it, **what she made** ([below](#one-plugins-work-is-the-next-ones-input)).
+
+From the terminal (with the office running or not):
+
+```bash
+dev-team-office plugins                       # list them: on or off, where they work, their data
+dev-team-office plugins off youtube           # turn one off (on: turn it on)
+dev-team-office plugins departments youtube i-d marketing   # pick its departments (auto: back to its kinds)
+dev-team-office plugins purge youtube         # delete the data of one that is off
+dev-team-office plugins tools                 # the MCP tools of the plugins that are on
+dev-team-office plugins run youtube_videos playlist=PL…     # run one (--json '{…}' for its arguments)
+```
+
+Through the API: `GET /v1/plugins`, `PUT /v1/plugins/<id>` `{ enabled, departments, persona, agent }`, `DELETE /v1/plugins/<id>/data`, `POST /v1/plugins/<id>/brief` `{ action, text, office, source?, count? }`, the works (`/v1/works`, [below](#one-plugins-work-is-the-next-ones-input)), and each plugin's own routes under `/v1/plugins/<id>/api/…` ([HTTP API](api.md#plugins)).
+
+## The YouTube researcher
+
+The plugin `youtube` (`plugins/youtube/`). It brings Sofía, her skill `youtube-research`, her desk, her settings (your YouTube account), her MCP tools (`youtube_videos`, `import_youtube`) and the words that send an order of the executive floor to her department ("an article from the playlist…", "YouTube videos…").
+
+**A YouTube playlist (or video) goes into the archive as its transcripts:** one document per video (kind *doc*) with its URL as origin and the tags `youtube`, `transcript` and `playlist-<id>`, indexed like any other document, so every agent finds what was said in it. The text comes from the video's own captions (the manual ones first, then the automatic ones; in the brief's language, Spanish or English), with its minute every paragraph (`[12:30]`), and costs nothing. They load by themselves when you ask R&D's YouTube researcher for an article (below), and with `dev-team-office archive import <url>`, with `POST /v1/knowledge/import` and the MCP tool `import_youtube`.
+
+- **Your YouTube account** (⚙ › Plugins › YouTube) shows your playlists, also the private ones. It is Google's sign-in with an OAuth app of yours: in Google Cloud Console enable *YouTube Data API v3*, create an OAuth client ID of type *Desktop app*, download its JSON and give its path in ⚙ › Plugins › YouTube (or `DEV_TEAM_OFFICE_GOOGLE_CLIENT_FILE`; also `DEV_TEAM_OFFICE_GOOGLE_CLIENT_ID` and `_SECRET`). The secret stays in that file; the office only reads (`youtube.readonly`) and keeps your access in `youtube.json` in the plugin's own folder (`plugin-data/youtube/`, next to the database, `0600`), never in it. Without signing in, a public playlist is read with an API key (`DEV_TEAM_OFFICE_YOUTUBE_KEY`), and a single video always works.
+- **A video without captions** is transcribed by her department's agent with her **🎙 transcription tool** (on her settings page: Whisper on this machine, free, or OpenAI, paid, or yours; it is written in `tools/youtube.md` of her department's folder), never by the office, and only when you accepted it for that request.
+
+**Sofía, the YouTube researcher, is the way in to all of it.** She works every day in the departments of the plugin (R&D, unless you pick others), at her own desk (she does not come and go like the other experts); **click her** and her desk opens, with three tabs:
+
+- **🎞 Playlists:** yours (hide one; *Show hidden* brings it back), newest or oldest first. A playlist's videos say where their transcript stands: **✔ transcript** (in the archive, free: click it to read it), **◐ captions** (YouTube says it has them: they load for free when you ask), **? not checked** (they load for free if there are any) and **✖ no captions** (checked, and there are none: only transcribing its audio uses it, the only state that costs). Tick the videos, pick a template from the gallery, add your direction (up to 2,000 characters) and say **where its key conclusions go**: the company's standards (on top of every directive), a skill for the agents, or a department's or project's instructions. The videos without captions come with their quote (minutes and the tool, with its price): tick *I accept transcribing them* (unticked, and unticked again whenever the quote changes) or untick those videos. **📰 Write the article** sends ONE brief to her department's agent (the `youtube-research` skill) with every video; while its agent writes, a loader at the top of her desk says so, and when it is done it opens the article (or says what went wrong). A video found without captions on the way was not in your quote, so it is not transcribed: it goes in by its title, and the next request quotes it.
+- **🗂 Gallery:** nine fixed templates, six styles (step-by-step tutorial, executive summary, beginner's guide, deep dive, comparison, social thread) and three purposes (for a skill, to improve instructions, for the company's standards); duplicate one to start yours (name up to 80 characters, description 200, instructions 4,000). A template and your direction add up.
+- **📰 Articles:** how each request is going, and the articles: their lead, tags and body, their cover prompt, and their **key conclusions**: tick them and **✔ Incorporate** them, **📋 Copy list** (Markdown, for another agent's prompt) or **🧩 Make a skill from this** (her department's agent writes it and saves it in the archive). Under the conclusions it says what was incorporated and where.
+- **Next:** under every article, who can go on from it: *Tomás · Post for social media* and *Valentina · Images for the post* (the plugins that are on and take an article). Pick one, add your words if you like, and the article goes to them as their input ([below](#one-plugins-work-is-the-next-ones-input)).
+
+When she has news (an article asked, the transcripts loaded, an article or a skill ready) she says so at her desk. Turn the plugin off and she leaves every floor, with her skill; turn it on and she is back, with everything she had.
+
+**R&D writes articles** (kind *article*) from the archive's sources: an article for readers outside the company, organised by theme and not video by video, citing each claim with a link to the minute of its video, with a closing **Sources** section, in the language of the request. It carries its **lead** (excerpt), a **cover image prompt** (for marketing's graphic designer) and its **key conclusions**: lessons the company could reuse, which, like a paper's proposals, you tick and **✔ Incorporate** into the instructions. Ask for one at her desk (above), with a directive ("an article about the playlist …") or `dev-team-office archive article <playlist URL> "<direction>"`.
+
+*Why an article is not a paper:* a paper answers a question of the company and proposes changes to its instructions; an article is for people outside, marketing may publish it, and it has its lead and cover. What they share (proposals that can be incorporated) works the same in both.
+
+## The graphic designer and the community manager
+
+Two expert plugins for marketing (`plugins/graphic-design/`, `plugins/social-media/`), on by default and working in the marketing departments. Each one brings its persona (Valentina, Tomás), its skill (`graphic-design`, `social-media`), its quick actions and **its tool**, which you pick on its settings page: a preset (the designer: Antigravity · Nano Banana, ComfyUI, OpenAI Images, Gemini; the community manager: Buffer), none, or yours by a command, a REST call or an MCP server. The plugin writes in each of its departments' folders `tools/<plugin>.md` (how to call it, what its skill reads), the tool's MCP server and, with Claude Code, its permissions; the office never runs it. A paid tool is never used without asking you first. [More](company.md#an-experts-tool-a-command-a-rest-api-or-an-mcp-server)
+
+**Buffer, the connector of your Claude account** (preset *Buffer (your Claude account's connector)*, `buffer-claude`): if your Claude Code has Buffer connected at claude.ai, the community manager uses it as it is: an MCP server the agent already has (`server: "claude_ai_Buffer"`, its tools `mcp__claude_ai_Buffer__…`). Nothing is installed and no key is asked for; the office only allows those tools to the agent that does her work. Only a Claude Code signed in with that account has it, so pick that agent in **Who does its work**. *Buffer (API key)* is still there for any other agent.
+
+**Your networks and publishing.** Under each post she finished:
+
+- **🔎 See my networks** asks her agent to read the channels connected to your tool (Buffer's `list_channels`); the office never talks to Buffer. They show as checkboxes (*LinkedIn · your name*, *Instagram · …*), with when they were read and **🔄 Read them again**.
+- Tick the ones you want, pick **When** (*To the queue*, the default; *As a draft*: a Buffer idea; *Now*, which asks you first) and **📣 Publish**: one brief to her agent with the post's text for each network, its images (the ones the designer made from it) and only the channels you ticked. It shows under the post (*Tomás · To the queue on …*) with what the agent reports.
+
+Their routes, under `/v1/plugins/<id>/api` while on: `GET` → `{ tool, departments }`, `PUT { tool }` (a preset's id, `off`, or the tool as an object) → `{ tool, written }`. The community manager also has `GET /channels` → `{ list: [{ id, service, name }], at, error, reading }`, `POST /channels` (`202 { work }`: read them again) and `POST /posts/<work>/publish` `{ channels: [id], when: queue | draft | now }` → `202 { work }` (`409` without a tool or before reading the channels; `400` for a channel that is not yours).
+
+## One plugin's work is the next one's input
+
+Everything a plugin's persona makes is a **work**: what was asked, who made it, how it goes, and what her agent **delivered**: its text (Markdown), its files (the images, inside her agent's folder) and its data. A work knows where it came from (an archive entry, or another work) and what came out of it, so a chain stays together:
+
+1. Sofía writes an **article** from a YouTube video (in the archive).
+2. Under the article, **Next: Tomás · Post for social media**. He gets the article as his input and delivers a **post** (the copy for each network).
+3. Under the post, **Next: Valentina · Images for the post**, with **How many** (1 to 4). She gets the post (and the article it came from) and delivers the images.
+4. Back on the post: the images under it, and **📣 Publish** on the networks you tick.
+
+Who can go on from a work is in each plugin's actions: `takes` (the kinds of work it accepts: `article`, `post`, `image`…), `makes` (the kind it delivers) and `count` (how many, at most). Only the plugins that are on are offered. The brief carries the source's text (cut to fit, with how to read the rest: `get_work`, `get_knowledge`) and the paths of its files.
+
+**How the agent delivers:** with the MCP tool `deliver_work` (`work`, `title?`, `text`, `files?`, `data?`), which the office allows to every Claude Code it launches. If it ends without calling it, what it printed is the work (and the image paths it names inside its folder are its files); if it fails, its error. A work whose agent was running when the office restarted is marked failed.
+
+| Method | Path | Body | Answer |
+|---|---|---|---|
+| `GET` | `/v1/works?plugin=&parent=&limit=` | | `{ ok, works }`: newest first, each with `who`, `icon`, `files: [{ path, name, image, url }]`, `children` and, once done, `next` |
+| `GET` | `/v1/works/next?kind=` | | `{ ok, next: [{ plugin, action, label, icon, name, count }] }`: who can go on from that kind |
+| `POST` | `/v1/works` | `{ plugin, action, text?, source?: { work \| knowledge }, count?, office? }` | `201 { ok, work, task }`: one brief to the agent that does that plugin's work. `400` if the action does not take that kind, `409` with no agent for it |
+| `GET` · `DELETE` | `/v1/works/<id>` | | `{ ok, work }` · `{ ok }` (forgets it and what came out of it; never deletes files) |
+| `POST` | `/v1/works/<id>/deliver` | `{ title?, text, files?: [path], data? }` | `{ ok, work }` (what `deliver_work` does). Files must exist inside the agent's folder |
+| `GET` | `/v1/works/<id>/files/<n>` | | The image (PNG, JPEG, WebP, GIF, SVG) |
+
+### Her routes
+
+Under `/v1/plugins/youtube/api` while the plugin is on (`409` when it is off):
+
+| Method | Path | Body | Answer |
+|---|---|---|---|
+| `POST` | `/v1/knowledge/import` | `{ url }` (a YouTube video or playlist: its transcripts, as `POST /v1/plugins/youtube/api/import`) or `{ name, text \| base64 }`, plus `kind?` (doc), `title?`, `office?`, `project?`, `tags?`, `validUntil?` | `201 { ok, entry }`: its readable text (Markdown, text, CSV, JSON, HTML; PDF and Word with `pdftotext`/`pandoc`), indexed. `400 { code: format \| convert \| empty \| tooBig \| url \| fetch }` |
+| `GET` | `/v1/plugins/youtube/api` | | `{ ok, configured, from: env \| file \| null, type, connected, channel: { id, title }, key, redirect }`: never a secret. `redirect` is the address Google sends you back to |
+| `GET` | `/v1/plugins/youtube/api/login` | | `302` to Google's sign-in (PKCE, `youtube.readonly`); without an OAuth app, a page that says so |
+| `GET` | `/v1/plugins/youtube/api/callback?code=&state=` | | Google's way back: a page that says how it went; viewers get `{ type: "youtube" }` |
+| `POST` | `/v1/plugins/youtube/api/logout` | | `{ ok, was }`: revokes the access at Google and forgets it |
+| `GET` | `/v1/plugins/youtube/api/playlists` | | `{ ok, playlists: [{ id, title, count, url }] }` (needs the sign-in) |
+| `GET` | `/v1/plugins/youtube/api/videos?playlist=` | | `{ ok, playlist: { id, title, channel, url }, videos: [{ id, title, url, seconds, duration, captions, addedAt, entry, state }], quote }`: `entry`, the archive entry with its transcript, if there is one; `state`, where its transcript stands (`yes`, `likely`, `unknown`, `no`); `quote`, the minutes of the ones in `no` and the transcription tool (the sign-in or an API key) |
+| `POST` | `/v1/plugins/youtube/api/import` | `{ url? , playlist?, videos?: [id \| URL], lang?, office?, project?, tags?, refresh? }` | `201 { ok, playlist, saved: [{ id, entry, title, action: there \| created \| updated }], missing: [{ id, title, seconds, url }], failed: [{ id, title, error, code }] }`: one doc per video (at most 200). `missing`: the ones without captions. Also through `POST /v1/knowledge/import` with a YouTube `url` |
+| `GET` | `/v1/plugins/youtube/api/desk` | | The desk of R&D's YouTube researcher: `{ ok, department: { office, agent }, articles, working, latest, templates, connected }` |
+| `GET` | `/v1/plugins/youtube/api/templates` | | `{ ok, presets: [{ id: "builtin:…", name, description, body, target? }], custom: [...] }`: the gallery |
+| `POST` | `/v1/plugins/youtube/api/templates` | `{ name, description?, body }` | `201 { ok, template }` (name ≤ 80, description ≤ 200, body ≤ 4000) |
+| `PUT` · `DELETE` | `/v1/plugins/youtube/api/templates/<id>` | `{ name?, description?, body? }` | `{ ok, template }` · `{ ok }`; a `builtin:` one answers `400` |
+| `PUT` | `/v1/plugins/youtube/api/playlists/<id>/hidden` | `{ hidden }` | `{ ok, id, hidden }`: a view filter, never a deletion; `GET /v1/plugins/youtube/api/playlists?hidden=1` lists them too, each with `hidden` |
+| `GET` | `/v1/plugins/youtube/api/articles` | | `{ ok, articles: [{ id, title, excerpt, tags, createdAt, proposals, social, image }], requests: [{ id, at, playlist, videos, template, for, transcribe, social, status: working \| answered \| done \| failed \| cancelled \| unknown, article }] }` |
+| `POST` | `/v1/plugins/youtube/api/articles` | `{ playlist, videos: [id], template?, prompt?, for?: company \| skill \| <office>, transcribe? }` | `202 { ok, request, task }`: ONE brief to her department's agent. `402 { quote }` when some videos have no captions and `transcribe` is not `true`; `409` without R&D |
+| `POST` | `/v1/plugins/youtube/api/articles/<id>/skill` | `{ prompt? }` | `202`: her department's agent makes a skill from that article |
+| `GET` · `PUT` | `/v1/plugins/youtube/api/settings` | `{ clientFile }` | `{ ok, clientFile }`: the path of Google's OAuth client JSON (its content, never) |
+
+## Writing your own
+
+A plugin is a folder whose name is its id (`a-z`, `0-9` and `-`):
+
+```text
+my-plugin/
+  plugin.json              { id, version, name: { en, es }, description: { en, es }, icon,
+                             persona: { skill, look: { name, sex, style, shirt, hair, glasses… } },
+                             departments: { kinds: ["research"] }, duties: [words], options: {…},
+                             actions: [{ id, label: { en, es }, prompt: { en, es },
+                                         takes?: [kind], makes?: kind, count?: { max, prompt: { en, es } } }] }
+  server/index.js          export default { migrate(ctx), setup(ctx) → { route, tools, snapshot, importUrl, onKnowledge, folder, stop } }
+  client/index.js          export default { activate(ctx) → { open, onState, onEvent, settings, deactivate } }
+  client/*.css, assets/    what the browser part needs (served at /plugins/<id>/…)
+  locales/en.js, es.js     its texts (ctx.t('key') reads plugins.<id>.key)
+  skills/<name>/SKILL.md   installed in its departments' agents' folders while it is on
+  test/*.test.js           its tests (npm test runs them)
+```
+
+Every part is optional. On the office's side, `setup(ctx)` receives what the office lends it:
+
+| `ctx.` | What it is |
+|---|---|
+| `t(key)`, `tr(key)` | Its texts, and the office's |
+| `state.get(key)`, `state.set(key, value)` | A key → JSON table of its own (`plugin_<id>_state`) |
+| `db` | The database, for tables of its own: always named `plugin_<id>_…` (purge drops them) |
+| `dataDir` | Its folder for files (`plugin-data/<id>/` next to the database) |
+| `departments()`, `agentOf(office)`, `persona()` | Where it works, the agent that does its work in a department, and its persona |
+| `works.create({ action?, kind?, title?, text?, brief?, from?: { work \| knowledge }, data?, office? })`, `works.get(id)`, `works.list(filter)` | Its works: a brief to its agent that comes back delivered ([above](#one-plugins-work-is-the-next-ones-input)) |
+| `store`, `archive`, `registry`, `hub`, `company` | The office's database, archive, agents, tasks and offices, to read and to send work through |
+| `kit` (`cleanTool`, `toolOf`, `howTo`), `resync()` | The tool kit (a preset, none, or one by CLI, REST or MCP; and how to use it, for the agent), and writing its folders again after a change |
+| `say(text)`, `send(event)`, `changed()` | Its persona says something on its floors; anything for its browser part; its state changed |
+| `log(text)`, `floor(floor, kind, data)`, `url(sub)` | A line in the office's log; a reaction on a shared floor; the full URL of one of its routes |
+
+What `setup` returns: `route({ method, path, query, body })` answers its routes (`{ json, status }`, `{ redirect }` or `{ page }`); `tools` are MCP tools (`{ name, description, inputSchema, run(args) → { text, data } }`); `snapshot()` is what the browser gets; `importUrl(url, opts)` takes a URL for `archive import`; `onKnowledge(entry)` hears the archive; `folder(agent)` is what its departments' folders need, `{ doc, tools }` (`doc` goes to `tools/<id>.md`; each tool's MCP server and permissions are installed; a tool with `server` is one the agent already has, and only its permission is written); `onWork(work)` hears its works change; `stop()` cleans up when it is turned off.
+
+In the browser, `activate(ctx)` receives `id`, `t`, `tr`, `api(path, body, method)` (its own routes), `css(file)`, `offices()`, `persona()`, `state()`, `hhmm(ts)` and `lib` (`netError`, `renderMarkdown`, `silencesOffice`, `toolPicker`, `toolError`, `cleanTool`, `howTo`). `lib` also has `nextSteps(box, { kind, source, office, next })`, the *Next:* buttons for what it keeps elsewhere. It returns what a click on its persona opens (`open({ office })`; without it, the brief with its `actions` and its works), its part under each of its works (`work(box, work)`: the community manager's *Publish on your networks*), what it does with its news (`onEvent(event) → { say, ms, working }`, `onWork(work)`), its settings page (`settings(box, { card, msg })`, reached from ⚙ › Plugins › Configure) and `deactivate()`.
+
+A plugin never imports the office's modules: everything comes in `ctx`, so it keeps working across versions. To try yours, put it in `~/.dev-team-office/plugins/<id>/` and turn it on in ⚙ › Plugins.
+
+## Where everything is kept
+
+| What | Where |
+|---|---|
+| On or off, its departments, its persona's name | The `plugins` table of the office's database |
+| Its state and its own tables | `plugin_<id>_…` tables in the same database |
+| Its files (the YouTube researcher: your Google access, `youtube.json`) | `plugin-data/<id>/` next to the database |
+| The plugins that come with the office | `plugins/` in the installation |
+| Yours | `plugins/` next to the database (`~/.dev-team-office/plugins/`) |

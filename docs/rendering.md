@@ -151,7 +151,7 @@ The types (`Scene`, `Actor`, `World`, `Prop`, `Host`, `RendererInstance`, `Rende
 | `date`, `zone` | The office's date and time, in its time zone (a Date-like object) |
 | `weather`, `light`, `season` | The weather outside (`{ kind, temp, … }`), the light it gives (`{ night, … }`, from `daylight()`) and the season |
 | `team` | The team, by role (`manager`, `frontend`, `backend`, `qa`): one **actor** each (a worker who is away is `hidden`) |
-| `visitors` | Whoever came: newcomers (a subagent), visiting specialists (DevOps, security) and experts (SME). Actors too |
+| `visitors` | Whoever came: newcomers (a subagent), visiting specialists (DevOps, security), experts (SME) and the building's people on a break (`extra`). Actors too |
 | `turn` | `{ role, phase }`: who is on duty and in which phase (▶ RED over their head) |
 | `board` | The whiteboard: `{ title, todos: [{ id, content, status }], status, source }` |
 | `banner` | The banner at the bottom: `{ text, tone, until }` or `null` |
@@ -167,7 +167,7 @@ The types (`Scene`, `Actor`, `World`, `Prop`, `Host`, `RendererInstance`, `Rende
 
 | Field | What it is |
 |---|---|
-| `id`, `role`, `kind` | Who: `kind` is `team`, `newcomer`, `visitor` or `expert` |
+| `id`, `role`, `kind` | Who: `kind` is `team`, `newcomer`, `visitor`, `expert` or `extra` (someone of the building on a break: office life when it is quiet, never anyone's work) |
 | `cfg` | Their card: `name`, `title`, `sex`, `shirt`, `pants`, `hair`, `skin` (colors `#rrggbb`), `long`, `beard`, `glasses`, `prop` (what is on their desk) and `seat` (their chair: `{ x, y }`) |
 | `x`, `y` | Where their feet are, on the floor (seated: their chair) |
 | `pose` | `stand`, `walk`, `sit`, `perch` (on a chair that is not theirs: lunch), `back` (from behind: on the sofa) or `hidden` (in the bathroom) |

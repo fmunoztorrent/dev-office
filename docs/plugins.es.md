@@ -1,0 +1,167 @@
+# Plugins
+
+[English](plugins.md) · **Español**
+
+Un plugin es **un experto que trae una funcionalidad entera consigo**, como un plugin de WordPress: el juego crece agregando expertos a sus departamentos. Lo enciendes o lo apagas cuando quieras y eliges en qué departamentos trabaja; mientras está encendido, su persona está en esos pisos, en su propio escritorio, lista para que le hagas clic. Todo lo que necesita un plugin está en su carpeta: su código, sus ajustes, sus textos, sus skills y sus tablas. Apagar uno nunca rompe el juego: la oficina no depende de ningún plugin.
+
+La oficina trae tres: la **investigadora de YouTube** para I+D, y la **diseñadora gráfica** y el **community manager** para marketing (abajo). Los tuyos van en `<carpeta de datos>/plugins/<id>/`.
+
+## Los departamentos y sus pisos
+
+La empresa está hecha de **departamentos**, cada uno un piso del edificio con su personal. Tres están siempre y no se pueden sacar: la **dirección** (🏛), el **archivo** (📚) y **Desarrollo** (🏢, el departamento de software de la empresa: su tipo no cambia). Cada departamento que agregas (⚙ › Empresa › ＋ Agregar departamento: software, I+D o marketing) suma su propio piso, y llegas a él desde el selector de pisos o el ascensor. Los plugins trabajan en departamentos: su persona está en el piso de cada departamento donde trabaja.
+
+## Encenderlos y apagarlos
+
+**⚙ › Plugins** lista cada plugin con su persona, su versión y de dónde viene (*viene con la oficina* o *tuyo*):
+
+- **Encendido / apagado.** Un plugin que viene con la oficina está encendido la primera vez que la oficina lo conoce; uno tuyo empieza apagado. Apagar uno lo detiene: su persona se va de los pisos, sus skills salen de las carpetas de los agentes de sus departamentos, sus rutas contestan `409` y sus herramientas MCP ya no se listan. Sus datos quedan, para cuando vuelva.
+- **Dónde trabaja.** *Automático*: todos los departamentos de sus tipos (la investigadora de YouTube: los de I+D, también los que agregues después). Desmárcalo para elegir tú los departamentos.
+- **Su persona.** Cámbiale el nombre (su aspecto viene con el plugin).
+- **Sus datos.** Las tablas que guarda (`plugin_<id>_…`). Un plugin apagado puede **🗑 Borrar sus datos**: se van sus tablas y su carpeta, y la próxima vez empieza de cero.
+- **Sus propios ajustes**: **⚙ Configurar** abre su propia página (`#settings/plugins/<id>`), que dibuja el mismo plugin mientras está encendido (la investigadora de YouTube: tu cuenta de YouTube y la herramienta de transcripción; la diseñadora y el community manager: su herramienta). **←** te devuelve a la lista.
+- **Quién hace su trabajo.** *El agente del departamento* (por defecto): el de la carpeta propia del departamento (`departments/<id>/`, junto a la base) o, en un departamento de I+D o marketing, su primer agente; **nunca un repositorio de código solo**. O elige uno de tus agentes registrados (el que tiene tu conector de Buffer, por ejemplo). Sus skills y `tools/<id>.md` van sólo a la carpeta de ese agente; las copias que un plugin dejó antes en otras carpetas (marcadas como suyas) se quitan.
+- **Sus acciones rápidas.** Haz clic en su persona en su piso: un plugin sin escritorio propio abre un encargo chico con sus acciones (la diseñadora: *Generar imagen*, *Imágenes para el post*, *Tres variaciones*) y una caja para tus palabras; va al agente que hace su trabajo. Debajo, **lo que hizo** ([más abajo](#el-trabajo-de-un-plugin-es-la-entrada-del-siguiente)).
+
+Desde la terminal (con la oficina corriendo o no):
+
+```bash
+dev-team-office plugins                       # la lista: encendido o apagado, dónde trabaja, sus datos
+dev-team-office plugins off youtube           # apagar uno (on: encenderlo)
+dev-team-office plugins departments youtube i-d marketing   # elegir sus departamentos (auto: vuelve a sus tipos)
+dev-team-office plugins purge youtube         # borrar los datos de uno apagado
+dev-team-office plugins tools                 # las herramientas MCP de los plugins encendidos
+dev-team-office plugins run youtube_videos playlist=PL…     # correr una (--json '{…}' para sus argumentos)
+```
+
+Por la API: `GET /v1/plugins`, `PUT /v1/plugins/<id>` `{ enabled, departments, persona, agent }`, `DELETE /v1/plugins/<id>/data`, `POST /v1/plugins/<id>/brief` `{ action, text, office, source?, count? }`, los trabajos (`/v1/works`, [más abajo](#el-trabajo-de-un-plugin-es-la-entrada-del-siguiente)), y las rutas propias de cada plugin bajo `/v1/plugins/<id>/api/…` ([API HTTP](api.es.md#plugins)).
+
+## La investigadora de YouTube
+
+El plugin `youtube` (`plugins/youtube/`). Trae a Sofía, su skill `youtube-research`, su escritorio, sus ajustes (tu cuenta de YouTube), sus herramientas MCP (`youtube_videos`, `import_youtube`) y las palabras que mandan una orden de la dirección a su departamento («un artículo de la playlist…», «videos de YouTube…»).
+
+**Una playlist (o un video) de YouTube entra al archivo como sus transcripciones:** un documento por video (tipo *doc*) con su URL como origen y las etiquetas `youtube`, `transcript` y `playlist-<id>`, indexado como cualquier documento, para que todos los agentes encuentren lo que se dijo. El texto sale de los propios subtítulos del video (primero los manuales, después los automáticos; en el idioma del pedido, español o inglés), con su minuto en cada párrafo (`[12:30]`), y no cuesta nada. Se cargan solas cuando le pides un artículo a la investigadora de YouTube de I+D (abajo), y con `dev-team-office archive import <url>`, con `POST /v1/knowledge/import` y con la herramienta MCP `import_youtube`.
+
+- **Tu cuenta de YouTube** (⚙ › Plugins › YouTube) muestra tus playlists, también las privadas. Es el inicio de sesión de Google con una app OAuth tuya: en Google Cloud Console habilita *YouTube Data API v3*, crea un ID de cliente OAuth de tipo *App de escritorio*, descarga su JSON y da su ruta en ⚙ › Plugins › YouTube (o `DEV_TEAM_OFFICE_GOOGLE_CLIENT_FILE`; también `DEV_TEAM_OFFICE_GOOGLE_CLIENT_ID` y `_SECRET`). El secreto queda en ese archivo; la oficina sólo lee (`youtube.readonly`) y guarda tu acceso en `youtube.json` en la carpeta propia del plugin (`plugin-data/youtube/`, junto a la base, `0600`), nunca en ella. Sin iniciar sesión, una playlist pública se lee con una API key (`DEV_TEAM_OFFICE_YOUTUBE_KEY`), y un video solo funciona siempre.
+- **Un video sin subtítulos** lo transcribe el agente de su departamento con su **🎙 herramienta de transcripción** (en su página de ajustes: Whisper en esta máquina, gratis, u OpenAI, pagada, o una tuya; queda escrita en `tools/youtube.md` de la carpeta de su departamento), nunca la oficina, y sólo si lo aceptaste para ese pedido.
+
+**Sofía, la investigadora de YouTube, es la entrada a todo esto.** Trabaja todos los días en los departamentos del plugin (I+D, salvo que elijas otros), en su propio escritorio (no viene y se va como los demás expertos); **haz clic en ella** y se abre su escritorio, con tres pestañas:
+
+- **🎞 Playlists:** las tuyas (ocultas una; *Mostrar ocultas* la trae de vuelta), las más nuevas o las más antiguas primero. Los videos de una playlist dicen cómo está su transcripción: **✔ transcripción** (en el archivo, gratis: clic para leerla), **◐ subtítulos** (YouTube dice que los tiene: se cargan gratis al pedir), **? sin revisar** (se cargan gratis si los hay) y **✖ sin subtítulos** (se revisó y no tiene: sólo sirve transcribiendo su audio, el único estado que cuesta). Marca los videos, elige una plantilla de la galería, agrega tus indicaciones (hasta 2.000 caracteres) y di **a dónde van sus conclusiones clave**: los estándares de la empresa (arriba de cada directiva), una skill para los agentes, o las indicaciones de un departamento o proyecto. Los videos sin subtítulos vienen con su cotización (minutos y la herramienta, con su precio): marca *Acepto transcribirlos* (sin marcar, y se desmarca cada vez que la cotización cambia) o desmarca esos videos. **📰 Escribir el artículo** manda UN encargo al agente de su departamento (la skill `youtube-research`) con todos los videos; mientras su agente escribe, un indicador arriba de su escritorio lo dice, y cuando termina abre el artículo (o dice qué falló). Un video que en el camino resulta no tener subtítulos no estaba en tu cotización, así que no se transcribe: entra con su título, y el próximo pedido lo cotiza.
+- **🗂 Galería:** nueve plantillas fijas, seis estilos (tutorial paso a paso, resumen ejecutivo, guía para principiantes, análisis en profundidad, comparativa, hilo para redes) y tres propósitos (para una skill, para mejorar indicaciones, para los estándares de la empresa); duplica una para empezar la tuya (nombre de hasta 80 caracteres, descripción 200, instrucciones 4.000). Una plantilla y tus indicaciones se suman.
+- **📰 Artículos:** cómo va cada pedido, y los artículos: su bajada, etiquetas y cuerpo, su prompt de portada y sus **conclusiones clave**: márcalas e **✔ Incorpóralas**, **📋 Copia la lista** (Markdown, para el prompt de otro agente) o **🧩 Haz una skill con esto** (la escribe el agente de su departamento y la guarda en el archivo). Bajo las conclusiones dice qué se incorporó y dónde.
+- **Siguiente:** debajo de cada artículo, quién puede seguir desde él: *Tomás · Post para redes* y *Valentina · Imágenes para el post* (los plugins encendidos que toman un artículo). Elige uno, agrega tus palabras si quieres, y el artículo le llega como su entrada ([más abajo](#el-trabajo-de-un-plugin-es-la-entrada-del-siguiente)).
+
+Cuando tiene novedades (un artículo pedido, las transcripciones cargadas, un artículo o una skill listos) lo dice en su escritorio. Apaga el plugin y se va de todos los pisos, con su skill; enciéndelo y vuelve, con todo lo que tenía.
+
+**I+D escribe artículos** (tipo *article*) con las fuentes del archivo: un artículo para lectores de fuera de la empresa, ordenado por tema y no video por video, que cita cada afirmación con un link al minuto de su video, con una sección final de **Fuentes**, en el idioma del pedido. Lleva su **bajada** (excerpt), un **prompt de imagen de portada** (para la diseñadora gráfica de marketing) y sus **conclusiones clave**: lecciones que la empresa podría reutilizar, que, como las propuestas de un paper, marcas y **✔ Incorporas** a las indicaciones. Se pide en su escritorio (arriba), con una directiva («un artículo sobre la playlist …») o `dev-team-office archive article <URL de la playlist> "<indicaciones>"`.
+
+*Por qué un artículo no es un paper:* un paper contesta una pregunta de la empresa y propone cambios a sus indicaciones; un artículo es para gente de fuera, marketing lo puede publicar, y tiene su bajada y su portada. Lo que comparten (propuestas que se incorporan) funciona igual en los dos.
+
+## La diseñadora gráfica y el community manager
+
+Dos plugins de expertos para marketing (`plugins/graphic-design/`, `plugins/social-media/`), encendidos por defecto y trabajando en los departamentos de marketing. Cada uno trae su persona (Valentina, Tomás), su skill (`graphic-design`, `social-media`), sus acciones rápidas y **su herramienta**, que eliges en su página de ajustes: un preset (la diseñadora: Antigravity · Nano Banana, ComfyUI, OpenAI Images, Gemini; el community manager: Buffer), ninguna, o la tuya por un comando, una llamada REST o un servidor MCP. El plugin escribe en la carpeta de cada uno de sus departamentos `tools/<plugin>.md` (cómo llamarla, lo que lee su skill), el servidor MCP de la herramienta y, con Claude Code, sus permisos; la oficina nunca la corre. Una herramienta pagada nunca se usa sin preguntarte antes. [Más](company.es.md#la-herramienta-de-un-experto-un-comando-una-api-rest-o-un-servidor-mcp)
+
+**Buffer, el conector de tu cuenta de Claude** (preset *Buffer (el conector de tu cuenta de Claude)*, `buffer-claude`): si tu Claude Code tiene Buffer conectado en claude.ai, el community manager lo usa tal cual: un servidor MCP que el agente ya tiene (`server: "claude_ai_Buffer"`, sus herramientas `mcp__claude_ai_Buffer__…`). No se instala nada ni se pide una clave; la oficina sólo le permite esas herramientas al agente que hace su trabajo. Sólo lo tiene un Claude Code con esa cuenta, así que elige ese agente en **Quién hace su trabajo**. *Buffer (clave de API)* sigue ahí para cualquier otro agente.
+
+**Tus redes y publicar.** Debajo de cada post que terminó:
+
+- **🔎 Ver mis redes** le pide a su agente leer los canales conectados a tu herramienta (`list_channels` de Buffer); la oficina nunca habla con Buffer. Aparecen como casillas (*LinkedIn · tu nombre*, *Instagram · …*), con cuándo se leyeron y **🔄 Volver a leerlas**.
+- Marca las que quieras, elige **Cuándo** (*A la cola*, por defecto; *Como borrador*: una idea de Buffer; *Ahora*, que te pregunta antes) y **📣 Publicar**: un encargo a su agente con el texto del post para cada red, sus imágenes (las que hizo la diseñadora desde él) y sólo los canales que marcaste. Aparece debajo del post (*Tomás · A la cola en …*) con lo que reporta el agente.
+
+Sus rutas, bajo `/v1/plugins/<id>/api` mientras está encendido: `GET` → `{ tool, departments }`, `PUT { tool }` (el id de un preset, `off`, o la herramienta como objeto) → `{ tool, written }`. El community manager además tiene `GET /channels` → `{ list: [{ id, service, name }], at, error, reading }`, `POST /channels` (`202 { work }`: volver a leerlas) y `POST /posts/<trabajo>/publish` `{ channels: [id], when: queue | draft | now }` → `202 { work }` (`409` sin herramienta o antes de leer los canales; `400` con un canal que no es tuyo).
+
+## El trabajo de un plugin es la entrada del siguiente
+
+Todo lo que hace la persona de un plugin es un **trabajo**: qué se pidió, quién lo hizo, cómo va y qué **entregó** su agente: su texto (Markdown), sus archivos (las imágenes, dentro de la carpeta de su agente) y sus datos. Un trabajo sabe de dónde salió (una entrada del archivo u otro trabajo) y qué salió de él, así que una cadena queda junta:
+
+1. Sofía escribe un **artículo** desde un video de YouTube (en el archivo).
+2. Debajo del artículo, **Siguiente: Tomás · Post para redes**. Él recibe el artículo como su entrada y entrega un **post** (el texto para cada red).
+3. Debajo del post, **Siguiente: Valentina · Imágenes para el post**, con **Cuántas** (de 1 a 4). Ella recibe el post (y el artículo del que salió) y entrega las imágenes.
+4. De vuelta en el post: las imágenes debajo, y **📣 Publicar** en las redes que marques.
+
+Quién puede seguir desde un trabajo lo dicen las acciones de cada plugin: `takes` (los tipos de trabajo que acepta: `article`, `post`, `image`…), `makes` (el tipo que entrega) y `count` (cuántos, como máximo). Sólo se ofrecen los plugins encendidos. El encargo lleva el texto de la fuente (cortado para que quepa, con cómo leer el resto: `get_work`, `get_knowledge`) y las rutas de sus archivos.
+
+**Cómo entrega el agente:** con la herramienta MCP `deliver_work` (`work`, `title?`, `text`, `files?`, `data?`), que la oficina le permite a cada Claude Code que lanza. Si termina sin llamarla, lo que imprimió es el trabajo (y las rutas de imágenes que nombra dentro de su carpeta son sus archivos); si falla, su error. Un trabajo cuyo agente corría cuando la oficina se reinició queda fallido.
+
+| Método | Ruta | Cuerpo | Respuesta |
+|---|---|---|---|
+| `GET` | `/v1/works?plugin=&parent=&limit=` | | `{ ok, works }`: los más nuevos primero, cada uno con `who`, `icon`, `files: [{ path, name, image, url }]`, `children` y, ya listo, `next` |
+| `GET` | `/v1/works/next?kind=` | | `{ ok, next: [{ plugin, action, label, icon, name, count }] }`: quién puede seguir desde ese tipo |
+| `POST` | `/v1/works` | `{ plugin, action, text?, source?: { work \| knowledge }, count?, office? }` | `201 { ok, work, task }`: un encargo al agente que hace el trabajo de ese plugin. `400` si la acción no toma ese tipo, `409` sin agente para él |
+| `GET` · `DELETE` | `/v1/works/<id>` | | `{ ok, work }` · `{ ok }` (lo olvida, con lo que salió de él; nunca borra archivos) |
+| `POST` | `/v1/works/<id>/deliver` | `{ title?, text, files?: [ruta], data? }` | `{ ok, work }` (lo que hace `deliver_work`). Los archivos tienen que existir dentro de la carpeta del agente |
+| `GET` | `/v1/works/<id>/files/<n>` | | La imagen (PNG, JPEG, WebP, GIF, SVG) |
+
+### Sus rutas
+
+Bajo `/v1/plugins/youtube/api` mientras el plugin está encendido (`409` si está apagado):
+
+| Método | Ruta | Cuerpo | Respuesta |
+|---|---|---|---|
+| `POST` | `/v1/knowledge/import` | `{ url }` (un video o una playlist de YouTube: sus transcripciones, como `POST /v1/plugins/youtube/api/import`) o `{ name, text \| base64 }`, más `kind?` (doc), `title?`, `office?`, `project?`, `tags?`, `validUntil?` | `201 { ok, entry }`: su texto legible (Markdown, texto, CSV, JSON, HTML; PDF y Word con `pdftotext`/`pandoc`), indexado. `400 { code: format \| convert \| empty \| tooBig \| url \| fetch }` |
+| `GET` | `/v1/plugins/youtube/api` | | `{ ok, configured, from: env \| file \| null, type, connected, channel: { id, title }, key, redirect }`: nunca un secreto. `redirect` es la dirección a la que Google te devuelve |
+| `GET` | `/v1/plugins/youtube/api/login` | | `302` al inicio de sesión de Google (PKCE, `youtube.readonly`); sin app OAuth, una página que lo dice |
+| `GET` | `/v1/plugins/youtube/api/callback?code=&state=` | | La vuelta de Google: una página que dice cómo fue; los espectadores reciben `{ type: "youtube" }` |
+| `POST` | `/v1/plugins/youtube/api/logout` | | `{ ok, was }`: revoca el acceso en Google y lo olvida |
+| `GET` | `/v1/plugins/youtube/api/playlists` | | `{ ok, playlists: [{ id, title, count, url }] }` (necesita el inicio de sesión) |
+| `GET` | `/v1/plugins/youtube/api/videos?playlist=` | | `{ ok, playlist: { id, title, channel, url }, videos: [{ id, title, url, seconds, duration, captions, addedAt, entry, state }], quote }`: `entry`, la entrada del archivo con su transcripción, si la hay; `state`, cómo está su transcripción (`yes`, `likely`, `unknown`, `no`); `quote`, los minutos de los que están en `no` y la herramienta de transcripción (con el inicio de sesión o una API key) |
+| `POST` | `/v1/plugins/youtube/api/import` | `{ url?, playlist?, videos?: [id \| URL], lang?, office?, project?, tags?, refresh? }` | `201 { ok, playlist, saved: [{ id, entry, title, action: there \| created \| updated }], missing: [{ id, title, seconds, url }], failed: [{ id, title, error, code }] }`: un documento por video (como máximo 200). `missing`: los sin subtítulos. También por `POST /v1/knowledge/import` con una `url` de YouTube |
+| `GET` | `/v1/plugins/youtube/api/desk` | | El escritorio de la investigadora de YouTube de I+D: `{ ok, department: { office, agent }, articles, working, latest, templates, connected }` |
+| `GET` | `/v1/plugins/youtube/api/templates` | | `{ ok, presets: [{ id: "builtin:…", name, description, body, target? }], custom: [...] }`: la galería |
+| `POST` | `/v1/plugins/youtube/api/templates` | `{ name, description?, body }` | `201 { ok, template }` (nombre ≤ 80, descripción ≤ 200, instrucciones ≤ 4000) |
+| `PUT` · `DELETE` | `/v1/plugins/youtube/api/templates/<id>` | `{ name?, description?, body? }` | `{ ok, template }` · `{ ok }`; una `builtin:` contesta `400` |
+| `PUT` | `/v1/plugins/youtube/api/playlists/<id>/hidden` | `{ hidden }` | `{ ok, id, hidden }`: un filtro de la vista, nunca un borrado; `GET /v1/plugins/youtube/api/playlists?hidden=1` también las lista, cada una con `hidden` |
+| `GET` | `/v1/plugins/youtube/api/articles` | | `{ ok, articles: [{ id, title, excerpt, tags, createdAt, proposals, social, image }], requests: [{ id, at, playlist, videos, template, for, transcribe, social, status: working \| answered \| done \| failed \| cancelled \| unknown, article }] }` |
+| `POST` | `/v1/plugins/youtube/api/articles` | `{ playlist, videos: [id], template?, prompt?, for?: company \| skill \| <oficina>, transcribe? }` | `202 { ok, request, task }`: UN encargo al agente de I+D. `402 { quote }` si hay videos sin subtítulos y `transcribe` no es `true`; `409` sin I+D |
+| `POST` | `/v1/plugins/youtube/api/articles/<id>/skill` | `{ prompt? }` | `202`: el agente de su departamento hace una skill con ese artículo |
+| `GET` · `PUT` | `/v1/plugins/youtube/api/settings` | `{ clientFile }` | `{ ok, clientFile }`: la ruta del JSON del cliente OAuth de Google (su contenido, nunca) |
+
+## Escribir el tuyo
+
+Un plugin es una carpeta cuyo nombre es su id (`a-z`, `0-9` y `-`):
+
+```text
+mi-plugin/
+  plugin.json              { id, version, name: { en, es }, description: { en, es }, icon,
+                             persona: { skill, look: { name, sex, style, shirt, hair, glasses… } },
+                             departments: { kinds: ["research"] }, duties: [palabras], options: {…},
+                             actions: [{ id, label: { en, es }, prompt: { en, es },
+                                         takes?: [tipo], makes?: tipo, count?: { max, prompt: { en, es } } }] }
+  server/index.js          export default { migrate(ctx), setup(ctx) → { route, tools, snapshot, importUrl, onKnowledge, folder, stop } }
+  client/index.js          export default { activate(ctx) → { open, onState, onEvent, settings, deactivate } }
+  client/*.css, assets/    lo que necesita su parte del navegador (se sirve en /plugins/<id>/…)
+  locales/en.js, es.js     sus textos (ctx.t('clave') lee plugins.<id>.clave)
+  skills/<nombre>/SKILL.md se instala en las carpetas de los agentes de sus departamentos mientras está encendido
+  test/*.test.js           sus tests (npm test los corre)
+```
+
+Cada parte es opcional. Del lado de la oficina, `setup(ctx)` recibe lo que la oficina le presta:
+
+| `ctx.` | Qué es |
+|---|---|
+| `t(clave)`, `tr(clave)` | Sus textos, y los de la oficina |
+| `state.get(clave)`, `state.set(clave, valor)` | Una tabla clave → JSON propia (`plugin_<id>_state`) |
+| `db` | La base, para tablas propias: siempre con nombre `plugin_<id>_…` (borrar sus datos las elimina) |
+| `dataDir` | Su carpeta para archivos (`plugin-data/<id>/` junto a la base) |
+| `departments()`, `agentOf(oficina)`, `persona()` | Dónde trabaja, el agente que hace su trabajo en un departamento y su persona |
+| `works.create({ action?, kind?, title?, text?, brief?, from?: { work \| knowledge }, data?, office? })`, `works.get(id)`, `works.list(filtro)` | Sus trabajos: un encargo a su agente que vuelve entregado ([más arriba](#el-trabajo-de-un-plugin-es-la-entrada-del-siguiente)) |
+| `store`, `archive`, `registry`, `hub`, `company` | La base, el archivo, los agentes, las tareas y las oficinas, para leer y para mandar trabajo |
+| `kit` (`cleanTool`, `toolOf`, `howTo`), `resync()` | El kit de herramientas (un preset, ninguna, o una por CLI, REST o MCP; y cómo usarla, para el agente), y volver a escribir sus carpetas después de un cambio |
+| `say(texto)`, `send(evento)`, `changed()` | Su persona dice algo en sus pisos; cualquier cosa para su parte del navegador; su estado cambió |
+| `log(texto)`, `floor(piso, tipo, datos)`, `url(sub)` | Una línea en la bitácora; una reacción en un piso compartido; la URL completa de una de sus rutas |
+
+Lo que devuelve `setup`: `route({ method, path, query, body })` contesta sus rutas (`{ json, status }`, `{ redirect }` o `{ page }`); `tools` son herramientas MCP (`{ name, description, inputSchema, run(args) → { text, data } }`); `snapshot()` es lo que recibe el navegador; `importUrl(url, opts)` toma una URL para `archive import`; `onKnowledge(entrada)` escucha el archivo; `folder(agente)` es lo que necesitan las carpetas de sus departamentos, `{ doc, tools }` (`doc` va a `tools/<id>.md`; se instalan el servidor MCP y los permisos de cada herramienta; una herramienta con `server` es una que el agente ya tiene, y sólo se escribe su permiso); `onWork(trabajo)` escucha cuando cambian sus trabajos; `stop()` limpia al apagarlo.
+
+En el navegador, `activate(ctx)` recibe `id`, `t`, `tr`, `api(ruta, cuerpo, método)` (sus propias rutas), `css(archivo)`, `offices()`, `persona()`, `state()`, `hhmm(ts)` y `lib` (`netError`, `renderMarkdown`, `silencesOffice`, `toolPicker`, `toolError`, `cleanTool`, `howTo`). `lib` también trae `nextSteps(caja, { kind, source, office, next })`, los botones *Siguiente:* para lo que guarda en otro lado. Devuelve lo que abre un clic en su persona (`open({ office })`; sin eso, el encargo con sus `actions` y sus trabajos), su parte debajo de cada uno de sus trabajos (`work(caja, trabajo)`: el *Publicar en tus redes* del community manager), qué hace con sus novedades (`onEvent(evento) → { say, ms, working }`, `onWork(trabajo)`), su página de ajustes (`settings(caja, { card, msg })`, a la que se llega desde ⚙ › Plugins › Configurar) y `deactivate()`.
+
+Un plugin nunca importa los módulos de la oficina: todo le llega en `ctx`, así que sigue funcionando entre versiones. Para probar el tuyo, ponlo en `~/.dev-team-office/plugins/<id>/` y enciéndelo en ⚙ › Plugins.
+
+## Dónde se guarda todo
+
+| Qué | Dónde |
+|---|---|
+| Encendido o apagado, sus departamentos, el nombre de su persona | La tabla `plugins` de la base de la oficina |
+| Su estado y sus tablas propias | Tablas `plugin_<id>_…` en la misma base |
+| Sus archivos (la investigadora de YouTube: tu acceso a Google, `youtube.json`) | `plugin-data/<id>/` junto a la base |
+| Los plugins que vienen con la oficina | `plugins/` en la instalación |
+| Los tuyos | `plugins/` junto a la base (`~/.dev-team-office/plugins/`) |

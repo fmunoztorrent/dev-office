@@ -108,9 +108,16 @@ If the review asks for changes: `backend changes "…"` → `backend fix` → `q
   Give it a short label that says the TDD step when it has one (`RED tests for X`, `GREEN check`).
 - `join_office`: when the user asks you to join or add this project to the office (or runs the `join`
   prompt), call it once: it starts the office if needed, registers the repo root with your harness and
-  returns the team (which character plays each subagent). The roles your subagents do not cover are
-  filled with the office team, in the project (in your harness's agents folder), and it says whether
-  you must be restarted to load them. Show the user the URL, that table and the restart note, if any.
+  returns the team (which character plays each subagent). The roles your subagents do not cover get
+  the office team's **skills** in the project (`team-plan`, `team-backend`, `team-frontend`, `team-qa`,
+  `team-devops`, `team-security`), and it says whether you must be restarted to load them. Show the
+  user the URL, that table and the restart note, if any. If it lists role subagents the office left
+  before, tell the user the command it gives to remove them; do not remove them yourself.
+- **One agent, every character.** Keep the whole task in your own context; do not split it into
+  subagents by role. Each character is a kind of work, and the office shows it when you do that work
+  (your files, commands and tools say which). Load the team skill of the work at hand. Use a subagent
+  only when it pays: a wide read-only search, research in parallel, or an independent verification
+  with a fresh context (`team-qa`).
 - `register_project`: registers the current folder (or `path`) with your harness, optionally in an
   `office` (a team or domain; created if it does not exist). After that, the office can send it work.
 - `detect_project`: what a folder brings — harnesses, pipelines, commands, and the role of each subagent.

@@ -28,7 +28,7 @@ test('desde la terminal: ⚙ → Personajes → renombrar a Marco → ctrl+s gua
     type(`\x1b[<0;${gearCell.col + 2};${gearCell.row + 1}M`); // 1-based clicks, in the middle of « ⚙ »
     await until(() => stdout.out.includes('⚙ Ajustes') && stdout.out.includes('Idioma'));
     type('\x1b[C'); // tabs: General → Projects
-    await until(() => stdout.out.includes('Agregar proyecto'));
+    await until(() => stdout.out.includes('Agregar departamento'));
     type('\x1b[C'); // → Repositorios
     await until(() => stdout.out.includes('Repositorios registrados'));
     type('\x1b[C'); // → Personajes
@@ -63,7 +63,7 @@ test('los ajustes de la terminal dicen dónde está el resto: los del navegador,
     const { gearCell } = computeLayout(cols, rows);
     type(`\x1b[<0;${gearCell.col + 2};${gearCell.row + 1}M`);
     await until(() => said().includes('⚙ Ajustes') && said().includes('Idioma'));
-    await until(() => said().includes('Lo demás (proyectos, infraestructura, el mapa') && said().includes(`${server.url}/#settings`));
+    await until(() => said().includes('Lo demás (departamentos, infraestructura, el mapa') && said().includes(`${server.url}/#settings`));
   } finally {
     type('\x1b');
     type('q');

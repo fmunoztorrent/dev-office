@@ -4,7 +4,6 @@ import { createSim, TEAM, applyAppearance, setExperts, setTheme } from '../publi
 import { Screen, detectColorMode } from './screen.js';
 import { computeLayout, drawFrame, agentAtCell, boardAtCell, officeAtCell, rackAtCell } from './view.js';
 import { buildScene } from '../public/scene.js';
-import { briefOptions, briefFields, briefCycle, briefProblem, briefMessage, defaultTarget, briefTargetList } from '../public/brief.js';
 import { createSettings } from './settings.js';
 import { t, setLanguage } from '../public/i18n.js';
 
@@ -114,17 +113,15 @@ export function runTui({ feed, endpoints = [], colorMode = detectColorMode(), no
     }
 
     // ---- "New brief" dialog (t, or click on the whiteboard) ----
-    /** @param agentId opens the dialog with that agent chosen (from ⚙ › Repositories) */
-    function openBrief(agentId) {
-      const i = agentId ? briefTargetList(model.targets, model.systems).findIndex((t) => t.id === agentId) : -1;
-      model.brief = { field: 'task', sel: { target: i >= 0 ? i : defaultTarget(model.targets, sessions.values()), entry: 0, session: -1 }, text: '', error: '' };
+    // only what you need, for the department you are watching; the manager decides where it goes (server: 'brief')
+    function openBrief() {
+      model.brief = { text: '', error: '' };
     }
 
     function openSettings() {
       model.brief = null;
       model.settings = createSettings({
         http: feed.http, office: () => feed.view || model.office?.id || 'main',
-        onPrompt: (id) => { model.settings = null; openBrief(id); },
         onView: (id) => { model.settings = null; const o = model.offices.find((x) => x.id === id); send({ type: 'view', office: id }, t('tui.flash.office', { name: o?.name || id })); },
       });
     }
@@ -174,29 +171,16 @@ export function runTui({ feed, endpoints = [], colorMode = detectColorMode(), no
 
     function briefKey(k) {
       const b = model.brief;
-      const opts = briefOptions({ targets: briefTargetList(model.targets, model.systems), models: model.prefs?.models }, b.sel);
-      const fields = briefFields(opts);
-      const i = Math.max(0, fields.indexOf(b.field));
-      if (!fields.includes(b.field)) b.field = 'task';
       if (k === 'esc') { model.brief = null; return; }
-      if (k === '\t' || k === 'down') { b.field = fields[(i + 1) % fields.length]; return; }
-      if (k === 'shift-tab' || k === 'up') { b.field = fields[(i - 1 + fields.length) % fields.length]; return; }
-      if (k === 'left' || k === 'right') {
-        if (b.field !== 'task') b.sel = briefCycle(b.sel, b.field, k === 'right' ? 1 : -1, { targets: briefTargetList(model.targets, model.systems), opts });
-        b.error = '';
-        return;
-      }
       if (k === '\r' || k === '\n') {
-        const problem = briefProblem(opts, b.text);
-        if (problem) { b.error = problem; return; }
+        if (!b.text.trim()) { b.error = t('brief.pWrite'); return; }
         model.brief = null;
-        send(briefMessage(opts, b.text, 'Terminal'), `${opts.entry?.label || 'Prompt'} → ${opts.target.name}${opts.session?.session ? '' : t('tui.flash.newSession')}`);
+        send({ type: 'brief', text: b.text.trim(), office: feed.view || model.office?.id || 'main', from: 'Terminal' }, t('tui.flash.brief'));
         return;
       }
       if (k === '\x7f' || k === '\b') b.text = [...b.text].slice(0, -1).join('');
       else if (k.length <= 2 && k >= ' ' && [...b.text].length < 2000) b.text += k;
       else return;
-      b.field = 'task'; // typing always goes to the task
       b.error = '';
     }
 

@@ -129,7 +129,11 @@ export function buildScene(sim, { now = 0, floor = 'office', selected = null, ho
   const date = sim.date();
   const weather = sim.weather;
   const team = Object.fromEntries(Object.entries(sim.agents).map(([id, a]) => [id, actorOf(a, 'team')]));
-  const visitors = sim.ghosts.map((g) => actorOf(g, g.expert ? 'expert' : g.specialist ? 'visitor' : 'newcomer'));
+  const visitors = [
+    ...sim.ghosts.map((g) => actorOf(g, g.expert ? 'expert' : g.specialist ? 'visitor' : 'newcomer')),
+    // the building's people on a break (sim.js, EXTRAS): office life, not work
+    ...(sim.extras || []).map((e) => actorOf(e, 'extra')),
+  ];
   const bath = sim.bath;
   return {
     v: SCENE_VERSION,

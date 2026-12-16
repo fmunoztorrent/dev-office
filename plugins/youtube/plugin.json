@@ -1,0 +1,19 @@
+{
+  "id": "youtube",
+  "version": "1.0.0",
+  "icon": "🎬",
+  "name": { "en": "YouTube researcher", "es": "Investigadora de YouTube" },
+  "description": {
+    "en": "Your YouTube playlists in the archive (each video's transcript, free from its captions) and the articles her department's agent writes from them, with key conclusions you incorporate into the instructions or turn into a skill.",
+    "es": "Tus playlists de YouTube en el archivo (la transcripción de cada video, gratis desde sus subtítulos) y los artículos que escribe con ellas el agente de su departamento, con conclusiones clave que incorporas a las indicaciones o vuelves una skill."
+  },
+  "persona": {
+    "skill": "youtube-research",
+    "look": { "name": "Sofía", "sex": "f", "style": "explanatory", "shirt": "#e63946", "hair": "#2b1d16", "glasses": true }
+  },
+  "departments": { "kinds": ["research"] },
+  "duties": [
+    "youtube", "playlist", "playlists", "articulo de la playlist", "articulo con la playlist", "article from the playlist",
+    "transcripciones de", "transcripts of", "transcribe la playlist", "transcribe the playlist", "videos de youtube", "youtube videos"
+  ]
+}

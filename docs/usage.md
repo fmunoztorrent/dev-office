@@ -6,7 +6,7 @@ This guide covers day-to-day work with the office. If you have not installed it 
 
 ## The idea
 
-**The game is the frontend and the agent is the backend.** Coding agents (Pi, Claude Code, OpenCode, Codex) do the work and tell the office what they do, through their hooks, plugins or extension. The office draws it: each subagent is a character of the team (the manager, who orchestrates, and backend, frontend and QA, who come when there is work of theirs). It also sends them tasks and pipelines. It never runs work on its own.
+**The game is the frontend and the agent is the backend.** Coding agents (Pi, Claude Code, OpenCode, Codex) do the work and tell the office what they do, through their hooks, plugins or extension. The office draws it: each character of the team is a kind of work (the manager, who orchestrates, and backend, frontend and QA, who come when there is work of theirs), and it shows when that work is done, whether one agent does the whole task with its context or a subagent takes a part. It also sends them tasks and pipelines. It never runs work on its own.
 
 ## Three ways to watch
 
@@ -53,7 +53,7 @@ When an agent asks you something, a **WAITING FOR YOU** section shows it on top:
   - people standing, each one in front of or behind what it should be;
   - the office is the top floor of a glass tower, in muted colors so the office stands out (at night, with some windows lit), and behind the tower is the same landscape seen through the windows: sky, sun or moon, weather and city.
 
-To switch views: the ◇ button (top right), the `v` key or **⚙ › The game › View**. The choice is saved in the settings and every window follows it. The terminal game always uses the front view.
+To switch views: the ◇ button (top right), the `v` key or **⚙ › General › View**. The choice is saved in the settings and every window follows it. The terminal game always uses the front view.
 
 In both views (and in the terminal game):
 
@@ -61,11 +61,11 @@ In both views (and in the terminal game):
 - **Each subagent is a newcomer:** a translucent extra of its role (another name, the same shirt) who arrives by the elevator at the end of the hallway, gets a desk of their own in the front row (it appears with them and goes with them; past seven, at the meeting table), does the subagent's work and leaves when it ends. Their desk's plate says who they are and which project they came for.
 - **The visiting specialists, Rafa (DevOps/SRE) and Inés (security),** have no desk either: when the agent's work is theirs (a deploy, a container, a CI workflow; an audit, a scanner, a key) they come up by the elevator the same way, solid and always the same person, and leave when the turn ends.
 - **The whiteboard with tickets** expands when clicked: the tasks as post-its in three columns. In the terminal, `t` or Enter there opens a new brief.
-- **The context bar** (browser, small, next to the weather): how much context the focused session's agent has left, or the latest one that reports it, with the tokens used and a notch where it compacts by itself (⚙ › Context, 400k by default: the office asks the agent to compact when its turn ends).
+- **The context bar** (browser, small, next to the weather): how much context the focused session's agent has left, or the latest one that reports it, with the tokens used and a notch where it compacts by itself (⚙ › Models, 400k by default: the office asks the agent to compact when its turn ends).
 - **A badge over each character** says what their agent is doing, as small as it gets (`✏️ cart.js`, `🧪 tests`, `💾 commit`); it goes when the turn ends.
 - **The dock:** every button of the game (activity, work, daily, expert phone, settings, view, full screen) floats at the bottom center in a black box with the game's yellow border; hovering one shows a bubble saying what it does.
 - **The status of each character is the agent's real one:** while its turn is open (a long command, a long think) it shows *working*, never *free*; a failing command is not *blocked* (that is for waiting on you, errors the agent reports and a blocked phase).
-- **The expert phone (📞, or `p`):** shows up in the HUD once the company has experts (⚙ › Characters › Experts). It lists them with their quick actions and a free text; a call dispatches the task to the project agent that knows their skill.
+- **The expert phone (📞, or `p`):** shows up in the HUD once the company has experts (⚙ › Company › Characters › Experts). It lists them with their quick actions and a free text; a call dispatches the task to the project agent that knows their skill.
 - **The status card (⏱):** every 5 minutes a card appears for 30 seconds, with a countdown, listing what every agent connected to the office is working on (and the ones waiting for you). A click on ✕ closes it early.
 - **The sky has life:** birds in a V by day, a plane now and then (its contrail; at night, its lights), a hot-air balloon on calm days, bats at dusk, shooting stars and a satellite on clear nights. Nothing flies in the rain.
 
@@ -84,11 +84,11 @@ The same office can be seen in the browser at `http://127.0.0.1:4317`, **full sc
 
 | From | How |
 |---|---|
-| The game | Click the whiteboard (with tickets it first expands them as post-its: **✚ New brief** there), or `t`. You pick the agent (grouped by project), its harness's pipeline, the session, the model profile, and write the prompt. **🗺 Impact** shows the repos it touches (hover a box; ⤢ the graph) and asks what is not on the map before it goes |
+| The game | Click the whiteboard (with tickets it first expands them as post-its: **✚ New brief** there), or `t`. You write only what you need, for the department you are watching: the manager decides where it goes (the repository you name, the ones your words reach, or asks you which) |
 | The terminal | `dev-team-office task "Add pagination" --agent pi`, or `dev-team-office prompt <id> "…" --pipeline <entry>` |
 | Your agent | Directly in its session: the office sees it all the same |
 | Another agent (MCP) | The `send_task` tool |
-| The executive floor | A **directive**: one order for several offices or projects at once (the board up there, or `t` on that floor; `send_directive` over MCP). Before it goes, 🗺 maps its impact (departments, projects and components) and asks about what it names that is not on the map. See the README's «Two more floors» |
+| The executive floor | **Your order**, as the CEO: click yourself (or the boardroom table and its rug, or `t` on that floor; hovering them you say «New task») and write only what the company must do; the planning sees which areas it touches and routes it (`send_directive` over MCP). The board shows the company's directives (its standards), to read. See the README's «Two more floors» |
 
 Each brief goes with its scope in front (a line starting with 📁): the agent works only inside its project's folder and only on what was asked. That line is not part of the request: the whiteboard's title is only what you wrote. OpenCode also gets a real rule (files outside the folder are denied).
 
@@ -132,12 +132,12 @@ What the office cannot answer for you (a login the agent asks for, a question ou
 ## Adding projects and teams
 
 - **`join`** adds a project in a single step: it starts the office, registers the repo root with its agent and tells you which character plays each subagent. It is available as an MCP prompt (`/mcp__dev-team-office__join`), as an MCP tool (`join_office`), in Pi (`/office`) and in the terminal (`dev-team-office join`).
-  - If the agent **lacks roles** (or brings no subagents), it completes its team with the office's (architect, explorer, backend, frontend and QA) in the project, in the agent's format: `.claude/agents`, `.opencode/agents`, `.pi/agents` or `.codex/agents`. Claude Code (if that folder did not exist) and OpenCode need a restart to see them; Pi uses them from the next subagent call. Details in [installation.md](installation.md#if-your-agent-brings-no-team).
+  - It gives the agent the office team **as skills** (`team-plan`, `team-backend`, `team-frontend`, `team-qa`, `team-devops`, `team-security`) for the roles its own subagents do not cover, in the folder its agent reads: `.claude/skills`, `.opencode/skills`, `.pi/skills` or `.agents/skills`. The agent keeps the whole task in its context and each character shows when its kind of work is done; no subagents by role. Details in [installation.md](installation.md#if-your-agent-brings-no-team-the-team-as-skills).
   - `--team <pack>` picks another pack and `--no-team` adds none.
 - **⚙ › Repositories** (or `dev-team-office agents add <path> --agent <cli>`) is the maintainer: full path, CLI and office.
 - **One office, several projects:** register one agent per project folder (`api-payments` with Claude Code, `bff-web` with Pi…). The brief groups them by project, each one works only inside its folder, the sessions list says which project each one is, and when more than one is active each line of the log is tagged with its project.
 - **Offices:** a company can have several (teams or domains), each one with its time zone, its city (its weather) and its characters. Create them in ⚙ › Departments or with `dev-team-office offices add "Payments" --timezone Europe/Madrid`.
-- **Team packs:** `dev-team-office team install example --agent <pi|claude|opencode|codex> --project .` leaves one subagent per role, in that agent's format.
+- **Team packs:** `dev-team-office team skills --agent <pi|claude|opencode|codex> --project .` leaves the team's skills (what `join` does); `team remove` takes away the role subagents the office left before; `team install example` installs the team as subagents, one per role, if you want them.
 
 ## Who to talk to
 
@@ -173,9 +173,9 @@ It is Claude Code's `/btw` brought to every harness: the session that worked mos
 | `dev-team-office join [path] [--agent <cli>] [--office <office>] [--team <pack>\|--no-team] [--open]` | Adds a project to the game and completes its team with the office's (see above) |
 | `dev-team-office agents` · `agents add` · `agents set` · `agents rm` | The repositories: each with its agent, its department and its instructions |
 | `dev-team-office offices` · `offices add` · `offices set` · `offices rm` | The departments (also `departments`); `--kind research \| marketing` gives one its kit ([R&D and marketing](company.md#departments-that-are-not-software-rd-and-marketing)) |
-| `dev-team-office youtube [login \| logout \| playlists \| videos <playlist> \| import <url>]` | YouTube for the archive: your account (`login` opens Google's sign-in), your playlists, a playlist's videos with their captions, and their transcripts into the archive ([more](company.md#youtube-transcripts-into-the-archive-and-the-articles-rd-writes-from-them)) |
-| `dev-team-office archive import <file or URL>` · `archive article <playlist URL> ["<direction>"]` | A document into the archive (a YouTube URL: its transcripts) · asks R&D for an article from a playlist's transcripts |
-| `dev-team-office spend [--days 30]` | What the paid tools spent, by kind, tool and department |
+| `dev-team-office plugins [list \| on <id> \| off <id> \| departments <id> <department>…\|auto \| purge <id> \| tools \| run <tool> key=value…]` | The persona plugins: on or off, the departments each works in, its data, and its MCP tools (the YouTube researcher's `youtube_videos`: `plugins run youtube_videos playlist=<URL>`) ([more](plugins.md)) |
+| `dev-team-office archive import <file or URL>` · `archive article <playlist URL> ["<direction>"]` | A document into the archive (a YouTube URL, with the YouTube researcher on: its transcripts) · asks R&D for an article from a playlist's transcripts |
+| `dev-team-office activity [--days 30] [--json]` | The activity log: the work by department, role, tool and expert, where it fails, what you used and what you never touched (⚙ › General › Activity) |
 | `dev-team-office architecture [--json]` | The company's architecture as an outline (also `map`): departments, repositories, projects, infrastructure and the review. The same one agents read with `get_architecture` |
 | `dev-team-office task` · `tasks` · `prompt` | Send work and see how it is going |
 | `dev-team-office pane … -- <command>` | Inside herdr: an activity in another pane |
@@ -199,4 +199,4 @@ It is Claude Code's `/btw` brought to every harness: the session that worked mos
 | Monitor | `o` browser · `g` game · `←→` office · `r` answer the agent's question · `1`–`9`/`l` a service's logs · `q` quit |
 | Log | `g` game · `o` browser · `h` help · `q` close |
 | Game (terminal) | `t` brief · click the whiteboard: its tasks (with tickets) or a brief · `c` settings · `o` office · `a` activity · `tab`/arrows pick · `m` message · `b` btw · `s` greet · `x` cancel · `l` services (or click the rack) · `d`/`p` demos · `r` restart · `q` back |
-| Game (browser) | `t` brief (on the executive floor, a directive; in the archive, a new entry) · `c` settings · `o` next floor · `PgUp`/`PgDn` floor up or down · `a` activity · `p` call an expert (the 📞 button) · `w` work (the task, pipelines, tasks, demos and the team) · `d` the daily now (what is new since the last one; on the executive floor, the company's) · `f` full screen · `v` front or top-down view · `l` services (or click the rack) · `i` loops (or the 🔁 chip) · `e` the e2e tests (or click their screen) · `r` answer the agent's question (or the ✋ chip) · `?` who to talk to (your sheet) · `esc` close |
+| Game (browser) | `t` brief (on the executive floor, your order; in the archive, a new entry) · `c` settings · `o` next floor · `PgUp`/`PgDn` floor up or down · `a` activity · `p` call an expert (the 📞 button) · `w` work (the task, pipelines, tasks, demos and the team) · `d` the daily now (what is new since the last one; on the executive floor, the company's) · `f` full screen · `v` front or top-down view · `l` services (or click the rack) · `i` loops (or the 🔁 chip) · `e` the e2e tests (or click their screen) · `r` answer the agent's question (or the ✋ chip) · `?` who to talk to (your sheet) · `esc` close |

@@ -56,7 +56,8 @@ export function createMonitor() {
   function addLog(ev) {
     const a = activityLine(ev);
     if (!a) return;
-    const p = ev.role ? person(ev.role) : null;
+    // an expert (or a plugin's persona) says it as herself, not as the office
+    const p = ev.expert && ev.role === 'sme' ? { name: ev.expert.name, shirt: ev.expert.shirt } : ev.role ? person(ev.role) : null;
     m.log.push({ ts: ev.ts || Date.now(), who: a.speaker ?? (p?.name || t('events.office')), shirt: a.speaker ? null : p?.shirt, text: a.text, tone: a.tone });
     if (m.log.length > LOG_MAX) m.log.splice(0, m.log.length - LOG_MAX);
   }

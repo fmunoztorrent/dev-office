@@ -7,6 +7,7 @@
 // running, what gets registered (projects, offices) is saved in the SQLite database anyway and shows
 // up when it opens.
 
+import { addItems, itemsOf, ITEM_SCHEMA, MAX_ITEMS } from './archive-items.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -83,7 +84,7 @@ export function officeApi({ base, socket }) {
 const RELOAD = {
   'claude-code': (fresh) => (fresh ? 'Restart Claude Code to load them (`claude --continue` keeps this conversation).' : 'Claude Code loads them in a few seconds.'),
   opencode: () => 'Restart OpenCode to load them.',
-  pi: () => 'Pi uses them from the next subagent call.',
+  pi: () => 'In Pi, /reload loads them.',
   codex: () => 'Start a new Codex session to load them.',
 };
 
@@ -190,7 +191,7 @@ const TOOLS = [
     description: 'Adds a department (an office: a team or domain, like a real company): its name, and optionally its instructions (how to work there), its IANA timezone (for its clock, daylight and weather) and location. Then give it its projects with register_project or update_project. Use it when a directive is for a department that does not exist yet.',
     inputSchema: {
       type: 'object',
-      properties: { name: { type: 'string' }, kind: { type: 'string', enum: ['dev', 'research', 'marketing'], description: 'dev (software, the default); research (R&D: writes papers that improve the instructions and the archive); marketing (social media: posts and images, with the tools the company picks in Settings › Tools). research and marketing come with a working folder and its agent, their skills, connectors and experts' }, timezone: { type: 'string', description: 'IANA zone, e.g. Europe/Madrid' }, location: { type: 'string', description: 'City or "lat,lon" for the weather' }, instructions: { type: 'string', description: 'How to work in this department: they go with every brief, directive and question to its projects' } },
+      properties: { name: { type: 'string' }, kind: { type: 'string', enum: ['dev', 'research', 'marketing'], description: 'dev (software, the default); research (R&D: writes papers that improve the instructions and the archive, with the persona plugins its departments have); marketing (social media: posts and images, with the tools the company picks in Settings › Tools). research and marketing come with a working folder and its agent, their skills, connectors and experts' }, timezone: { type: 'string', description: 'IANA zone, e.g. Europe/Madrid' }, location: { type: 'string', description: 'City or "lat,lon" for the weather' }, instructions: { type: 'string', description: 'How to work in this department: they go with every brief, directive and question to its projects' } },
       required: ['name'],
       additionalProperties: false,
     },
@@ -356,7 +357,7 @@ const TOOLS = [
   {
     name: 'map_impact',
     title: 'Map the impact of an order',
-    description: 'Before a directive: which departments, projects, components and infrastructure (queues, topics, databases, third-party APIs, schedulers…) of the company an order touches (by what it names, plus the projects or offices you pick), and what it names that is not on the map (to ask the user about). With think, the model chosen in the office (⚙ › Intelligence) adds how each repo is touched and what the words missed (it takes a while). Read-only.',
+    description: 'Before a directive: which departments, projects, components and infrastructure (queues, topics, databases, third-party APIs, schedulers…) of the company an order touches (by what it names, plus the projects or offices you pick), and what it names that is not on the map (to ask the user about). With think, the model chosen in the office (⚙ › Models) adds how each repo is touched and what the words missed (it takes a while). Read-only.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -391,6 +392,31 @@ const TOOLS = [
     description: 'When your brief is part of a system (its header says "used by …"), call this as you finish: what the artifacts that use yours need to know to do their part (what changed in what you expose: endpoints, request/response shapes, types, events, flags, how to try it). Their briefs carry it; they go after yours.',
     inputSchema: { type: 'object', properties: { text: { type: 'string', description: 'The handoff, short and concrete' } }, required: ['text'], additionalProperties: false },
     annotations: { readOnlyHint: false, openWorldHint: false },
+  },
+  {
+    name: 'deliver_work',
+    title: "Deliver a persona's work to the office",
+    description: 'When your brief ends with 📦 and a work id (w-…), it is the work of one of the office\'s personas (a plugin: the graphic designer, the community manager, the YouTube researcher…). As you finish, deliver it: its text (the whole result in Markdown: what the next persona will use, e.g. each network\'s copy of a post), its files (absolute paths inside your folder: the images you made) and, if the brief asks for it, its data (a JSON object). The user sees it in the office and passes it on to the next persona.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        work: { type: 'string', description: 'The work id, as the brief says (w-…)' },
+        title: { type: 'string', description: 'A short title for it (optional)' },
+        text: { type: 'string', description: 'The whole result, in Markdown' },
+        files: { type: 'array', items: { type: 'string' }, description: 'Absolute paths of the files you made, inside your folder' },
+        data: { type: 'object', description: 'What the brief asks for as data (a JSON object), if anything' },
+      },
+      required: ['work'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, openWorldHint: false },
+  },
+  {
+    name: 'get_work',
+    title: "Read a persona's work",
+    description: 'The whole of a work of the office\'s personas (w-…): what its agent delivered (its text, its files) and what was made from it. A brief that starts from another persona\'s work (📥) carries only its beginning when it is long: read the rest here.',
+    inputSchema: { type: 'object', properties: { work: { type: 'string', description: 'The work id (w-…)' } }, required: ['work'], additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: false },
   },
   {
     name: 'loop_report',
@@ -471,6 +497,18 @@ const TOOLS = [
     annotations: { readOnlyHint: true, openWorldHint: false },
   },
   {
+    name: 'add_to_archive',
+    title: 'Add items to the archive',
+    description: "The archive's standard way in, for one item or many (up to 200) of any kind: note, decision, doc, term, minute, skill, connector, paper, article. Each item's content is its body, a file ({ name, text | base64 }) or a URL to fetch (a YouTube video or playlist brings its transcripts). Give each item an origin (a URL, or your own id such as \"crm:ticket/123\") and sending it again (same kind) updates that entry instead of duplicating it. Each item answers on its own: created, updated, same, or its error. The same shape as POST /v1/archive/items; its JSON Schema: GET /v1/archive/schema.",
+    inputSchema: {
+      type: 'object',
+      properties: { items: { type: 'array', minItems: 1, maxItems: MAX_ITEMS, items: (({ $schema, $id, ...rest }) => rest)(ITEM_SCHEMA) } },
+      required: ['items'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, openWorldHint: true },
+  },
+  {
     name: 'save_knowledge',
     title: 'Save to the archive',
     description: 'Saves what the company should remember: a note, a decision, a doc, a skill (name + title: what it does and when to use it + body: its instructions in Markdown) or a connector (name + title: what information it gives + command/args for a local MCP server or url for a remote one + body: how to set it up; never write a secret), or a paper (R&D: title + body in Markdown + proposals: the instructions it proposes, each { target: "company" | a department id or name | a project folder, text }; the user incorporates them), or an article (R&D, for readers outside the company: title + body in Markdown + excerpt + imagePrompt + proposals: its key conclusions as instructions). A doc that came from a URL (the transcript of a video, a page) carries it as origin. A skill or connector whose name already exists is updated; any entry is updated by passing its id. Skills and connectors are installed in projects from the archive floor.',
@@ -498,48 +536,11 @@ const TOOLS = [
     annotations: { readOnlyHint: false, openWorldHint: false },
   },
   {
-    name: 'youtube_videos',
-    title: "A YouTube playlist's videos",
-    description: "The videos of a YouTube playlist (the user's, with the sign-in in the office, or a public one), each with its duration, whether it has captions and whether its transcript is already in the archive (entry). Without playlist: the user's playlists.",
-    inputSchema: { type: 'object', properties: { playlist: { type: 'string', description: "The playlist's URL or id (empty: list the user's playlists)" } }, additionalProperties: false },
-    annotations: { readOnlyHint: true, openWorldHint: true },
-  },
-  {
-    name: 'import_youtube',
-    title: 'Load YouTube transcripts into the archive',
-    description: "Loads the transcripts of a YouTube video, of a playlist (all its videos, or the ones in videos) or of some videos into the archive, from their captions (free): one doc per video, with its URL as origin and the tags youtube, transcript and playlist-<id>. A video already there is left as it is (refresh: load it again). Returns what was saved and the videos with no captions (missing, with their minutes): those need the transcription tool (TOOLS.md › Transcribe), which may cost money.",
-    inputSchema: {
-      type: 'object',
-      properties: {
-        url: { type: 'string', description: "A video's or a playlist's URL (or id)" },
-        videos: { type: 'array', items: { type: 'string' }, description: "Only these videos (ids or URLs); with a playlist's url, only these of it" },
-        lang: { type: 'string', description: 'The captions language preferred (es, en…; default: Spanish, then English)' },
-        office: { type: 'string', description: 'Only for this office (id or name); default: the whole company' },
-        refresh: { type: 'boolean' },
-      },
-      additionalProperties: false,
-    },
-    annotations: { readOnlyHint: false, openWorldHint: true },
-  },
-  {
-    name: 'report_spend',
-    title: 'Report what a paid tool spent',
-    description: "After using a tool that costs money (TOOLS.md says which: transcribing audio, making an image…), report what it spent, so the company sees its spending (Settings › Spend). One call per use.",
-    inputSchema: {
-      type: 'object',
-      properties: {
-        kind: { type: 'string', enum: ['transcribe', 'image', 'publish', 'model', 'other'] },
-        tool: { type: 'string', description: "The tool's name, as TOOLS.md says it" },
-        what: { type: 'string', description: 'What for, in a few words (the video, the post…)' },
-        units: { type: 'number', description: 'How much of it (minutes of audio, images…)' },
-        unit: { type: 'string', enum: ['minute', 'image', 'post', 'token', 'call'] },
-        usd: { type: 'number', description: 'What it cost in USD, if you know it (from the tool\'s answer or its price in TOOLS.md)' },
-        origin: { type: 'string', description: 'A URL or an archive entry it was for' },
-      },
-      required: ['kind', 'tool', 'what'],
-      additionalProperties: false,
-    },
-    annotations: { readOnlyHint: false, openWorldHint: false },
+    name: 'get_activity',
+    title: "Read the office's activity log",
+    description: "What happened in the office over a period: the agents' work by department (turns, hours, how many ended badly), which roles, experts and plugins worked and with which tools, what the user used of the office and what they never touched, and the office's own model calls. Use it to see what is worked on, what fails and what is useful (an R&D review paper, for one). It never has prompts or commands.",
+    inputSchema: { type: 'object', properties: { days: { type: 'number', description: 'How many days back (default 30)' } }, additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: false },
   },
   {
     name: 'list_my_tools',
@@ -628,6 +629,21 @@ export function createMcp({ base = 'http://127.0.0.1:4317', socket = null, versi
 
   // the user's own tools (server/mine.js): from the office (or its database, if it is off), a few seconds fresh
   let mineCache = { at: 0, tools: [] };
+  // the tools of the plugins that are on (server/plugins.js): the office runs them, so only while it is running
+  let pluginCache = { at: 0, tools: [] };
+  async function pluginTools() {
+    if (Date.now() - pluginCache.at < 3000) return pluginCache.tools;
+    let tools = [];
+    try { if (await running()) tools = (await api('/v1/plugins/tools'))?.tools || []; } catch { tools = []; }
+    pluginCache = { at: Date.now(), tools };
+    return tools;
+  }
+  async function usePlugin(name, args = {}) {
+    const out = await api(`/v1/plugins/tools/${encodeURIComponent(name)}`, { args, from: harnessOfClient(client.name) || client.name || 'agent' }, 'POST', { timeout: 20 * 60_000 });
+    if (!out?.ok) throw new ToolError(out?.error || 'the office did not answer');
+    return { text: out.text || '', data: out.data ?? undefined };
+  }
+
   async function myTools() {
     if (Date.now() - mineCache.at < 3000) return mineCache.tools;
     let tools = [];
@@ -690,12 +706,14 @@ export function createMcp({ base = 'http://127.0.0.1:4317', socket = null, versi
       const text = [
         h ? `🏢 Dev Team Office ${started ? 'started at' : 'is running at'} ${h.url}` : `🏢 Dev Team Office is not running: ${reg.data.registered ? 'registered' : 'saved'} for when it opens (dev-team-office)`,
         `${reg.data.registered ? '✓ Registered' : '✓ Already registered'}: ${reg.data.name} — ${reg.data.harness} at ${reg.data.path} (office ${officeId})`,
-        ...(given?.installed ? [`✓ ${given.whole ? `It had no subagents with a role, so the office gave it its team (${given.team}): ${given.files.length} subagent(s)` : `It had no subagent for ${given.agents.map((x) => ROLE_NAME[x.role] || x.role).join(', ')}, so the office added ${given.agents.map((x) => x.name).join(', ')} from its team (${given.team})`} in ${path.relative(dir, given.dir) || given.dir}/. ${RELOAD[reg.data.harness]?.(given.fresh) || ''}`.trim()] : []),
-        team.length ? `Team (${mine.length} project subagent(s)${global.length ? `, ${global.length} global` : ''}):\n${team.slice(0, 30).map(line).join('\n')}` : 'No subagents found: the main agent plays every role (add agents in .claude/agents, .pi/agents… with a `role:`).',
+        ...(given?.installed ? [`✓ ${given.whole ? `The office gave it its team (${given.team}) as skills: ${given.files.length}` : `Its subagents did not cover ${given.skills.map((x) => ROLE_NAME[x.role] || x.role).join(', ')}, so the office added those skills of its team (${given.team}): ${given.skills.map((x) => x.name).join(', ')}`} in ${path.relative(dir, given.dir) || given.dir}/. ${RELOAD[reg.data.harness]?.(given.fresh) || ''}`.trim()] : []),
+        'How the office shows your work: do the whole task in your own context (no subagents by role). Each character is a kind of work and shows when you do it (your files, commands and tools say which); load the team skill of the work at hand (team-plan, team-backend, team-frontend, team-qa, team-devops, team-security). Use a subagent only when it pays: a wide read-only search, research in parallel, or an independent verification with a fresh context.',
+        ...(given?.legacy?.length ? [`Note: ${given.legacy.length} role subagent(s) the office left before are still in this project (${given.legacy.map((f) => path.basename(f)).join(', ')}); they are not needed: \`dev-team-office team remove --agent ${reg.data.harness === 'claude-code' ? 'claude' : reg.data.harness} --project ${dir}\` takes them away (tell the user; do not remove them yourself).`] : []),
+        team.length ? `Team (${mine.length} project subagent(s)${global.length ? `, ${global.length} global` : ''}):\n${team.slice(0, 30).map(line).join('\n')}` : 'No subagents: you do the whole task with your context, and the office shows each character when its kind of work is done.',
         ...(d.roleIssues?.length ? [`Issues: ${d.roleIssues.join('; ')}`] : []),
         h ? `Watch it: open ${h.url}${env.HERDR_ENV === '1' ? ' · or run `dev-team-office monitor` in a herdr pane (each subagent opens its own pane)' : ''}` : '',
       ].filter(Boolean).join('\n');
-      return { text, data: { url: h?.url || base, running: !!h, started, project: reg.data, team, given: given?.installed ? { team: given.team, dir: given.dir, files: given.files, agents: given.agents, whole: given.whole, fresh: given.fresh } : null, roleIssues: d.roleIssues || [] } };
+      return { text, data: { url: h?.url || base, running: !!h, started, project: reg.data, team, given: given?.installed ? { as: 'skills', team: given.team, dir: given.dir, files: given.files, skills: given.skills, agents: given.agents, whole: given.whole, fresh: given.fresh } : null, legacy: given?.legacy || [], roleIssues: d.roleIssues || [] } };
     },
 
     async office_status() {
@@ -969,6 +987,23 @@ export function createMcp({ base = 'http://127.0.0.1:4317', socket = null, versi
       return { text: `🤝 Handoff left for ${out.for?.length ? out.for.join(', ') : 'the artifacts that use yours'} (directive ${out.directive}).`, data: out };
     },
 
+    async deliver_work({ work, title, text, files, data } = {}) {
+      need(/^w-[\w-]+$/.test(String(work || '')), 'work is required: the id the brief gives (w-…)');
+      need(await running(), 'the office is not running');
+      const out = await api(`/v1/works/${encodeURIComponent(work)}/deliver`, { title, text, files, data });
+      if (!out?.ok) throw new ToolError(out?.error || 'no answer from the office');
+      const w = out.work;
+      return { text: `📦 Delivered "${w.title}" (${w.kind}${w.files.length ? `, ${w.files.length} file${w.files.length > 1 ? 's' : ''}` : ''}). The user sees it in the office and chooses who goes on with it.`, data: { work: w.id, status: w.status } };
+    },
+
+    async get_work({ work } = {}) {
+      need(/^w-[\w-]+$/.test(String(work || '')), 'work is required (w-…)');
+      need(await running(), 'the office is not running');
+      const w = okOr(await api(`/v1/works/${encodeURIComponent(work)}`)).work;
+      const kids = (w.children || []).map((c) => `- ${c.id} ${c.kind} "${c.title}" (${c.who}, ${c.status})${c.files.length ? `: ${c.files.map((f) => f.path).join(', ')}` : ''}`);
+      return { text: [`${w.id} · ${w.kind} "${w.title}" by ${w.who} (${w.status})`, w.text || '(no text)', w.files.length ? `Files:\n${w.files.map((f) => `- ${f.path}`).join('\n')}` : '', kids.length ? `Made from it:\n${kids.join('\n')}` : ''].filter(Boolean).join('\n\n'), data: w };
+    },
+
     async loop_report({ results, loop, step } = {}) {
       need(Array.isArray(results) && results.length, 'results is required: one per criterion');
       need(await running(), 'the office is not running');
@@ -1049,6 +1084,22 @@ export function createMcp({ base = 'http://127.0.0.1:4317', socket = null, versi
       return { text: `[${e.kind}] ${e.name ? `${e.name} — ` : ''}${e.title}${how}\n\n${e.body || ''}`, data: e };
     },
 
+    async add_to_archive(input = {}) {
+      const got = itemsOf(input.items ?? input);
+      need(!got.error, got.error);
+      const source = harnessOfClient(client.name) || client.name || 'agent';
+      const live = await running();
+      let out;
+      if (live) out = await api('/v1/archive/items', { items: got.items.map((x) => ({ source, ...x })) });
+      else {
+        const store = local();
+        out = await addItems(got.items, { save: (x) => (x.id ? store.updateKnowledge(x.id, x) : store.createKnowledge(x)), store, source });
+      }
+      if (!out?.results) okOr(out);
+      const line = (r) => (r.ok ? `#${r.index} ${r.action}: ${r.id} [${r.kind}] ${r.title}${r.entries > 1 ? ` (${r.entries} entries)` : ''}` : `#${r.index} failed: ${r.error}`);
+      return { text: `📚 Archive: ${out.created} created, ${out.updated} updated, ${out.same} unchanged, ${out.failed} failed${live ? '' : ' · the office is offline: it shows up when it opens'}\n${out.results.map(line).join('\n')}`, data: out };
+    },
+
     async save_knowledge({ id, ...input } = {}) {
       need(input.kind && String(input.title || '').trim(), 'kind and title are required');
       const body = { ...input, ...(input.office ? { office: await findOffice(input.office) } : {}), source: harnessOfClient(client.name) || client.name || 'agent' };
@@ -1060,38 +1111,12 @@ export function createMcp({ base = 'http://127.0.0.1:4317', socket = null, versi
       return { text: `📚 ${out.created ? 'Saved' : 'Updated'} in the archive: ${e.id} [${e.kind}] ${e.name ? `${e.name} — ` : ''}${e.title}${live ? '' : ' · the office is offline: it shows up when it opens'}`, data: { id: e.id, kind: e.kind, name: e.name, title: e.title, created: !!out.created } };
     },
 
-    async youtube_videos({ playlist = '' } = {}) {
-      need(await running(), 'the office is not running: start it with office_start');
-      if (!String(playlist).trim()) {
-        const out = okOr(await api('/v1/youtube/playlists', undefined, 'GET', { timeout: 60_000 }));
-        return { text: out.playlists.length ? out.playlists.map((p) => `${p.id} "${p.title}" (${p.count} videos) ${p.url}`).join('\n') : 'No playlists in this YouTube account.', data: out };
-      }
-      const out = okOr(await api(`/v1/youtube/videos?playlist=${encodeURIComponent(playlist)}`, undefined, 'GET', { timeout: 120_000 }));
-      const line = (v) => `${v.id} "${v.title}" · ${v.duration} · ${v.captions ? 'captions' : 'no captions'}${v.entry ? ` · in the archive: ${v.entry}` : ''}`;
-      return { text: `"${out.playlist.title}" (${out.videos.length} videos, tag playlist-${out.playlist.id.toLowerCase()})\n${out.videos.map(line).join('\n')}`, data: out };
-    },
-
-    async import_youtube({ url = '', videos, lang, office, refresh } = {}) {
-      need(String(url).trim() || videos?.length, 'pass a video\'s or playlist\'s url, or videos');
-      need(await running(), 'the office is not running: start it with office_start');
-      const out = await api('/v1/youtube/import', { url, ...(videos ? { videos } : {}), ...(lang ? { lang } : {}), ...(office ? { office: await findOffice(office) } : {}), ...(refresh ? { refresh: true } : {}), from: harnessOfClient(client.name) || client.name || 'agent' }, 'POST', { timeout: 20 * 60_000 });
-      need(out && (out.ok || out.missing?.length), out?.error || 'the office did not answer');
-      const lines = [
-        ...(out.saved || []).map((x) => `📄 ${x.entry} "${x.title}" (${x.action === 'there' ? 'already in the archive' : x.action})`),
-        ...(out.missing || []).map((x) => `🔇 ${x.id} "${x.title}" (${Math.round((x.seconds || 0) / 60)} min): no captions — needs TOOLS.md › Transcribe`),
-        ...(out.failed || []).map((x) => `✖ ${x.id} "${x.title}": ${x.error}`),
-      ];
-      return { text: `${out.playlist ? `Playlist "${out.playlist.title}" (tag playlist-${out.playlist.id.toLowerCase()})\n` : ''}${lines.join('\n')}`, data: out };
-    },
-
-    async report_spend(input = {}) {
-      need(input.kind && input.tool && input.what, 'kind, tool and what are required');
-      // the department it was for: the one of the project this agent works in
-      const body = { ...input, cwd: where(), source: harnessOfClient(client.name) || client.name || 'agent' };
-      const live = await running();
-      const out = live ? await api('/v1/spend', body) : local().addSpend({ ...body, office: local().listAgents().find((a) => insideDir(body.cwd, a.path))?.office || null });
-      const e = okOr(out).entry;
-      return { text: `💸 Recorded: ${e.kind} · ${e.tool} · ${e.what}${e.units ? ` · ${e.units} ${e.unit}` : ''}${e.usd !== null ? ` · ${e.usd} USD` : ''}${live ? '' : ' · the office is offline: it shows up when it opens'}`, data: e };
+    async get_activity(input = {}) {
+      const days = Number(input.days) || 30;
+      if (!(await running())) return { text: 'The office is not running: its activity log is read from it (office_start opens it).' };
+      const out = okOr(await api(`/v1/activity?days=${encodeURIComponent(days)}`));
+      const { text, ok, ...data } = out;
+      return { text, data };
     },
 
     async list_my_tools() {
@@ -1131,7 +1156,8 @@ export function createMcp({ base = 'http://127.0.0.1:4317', socket = null, versi
         return { content: [{ type: 'text', text: err instanceof ToolError ? err.message : `Error: ${err.message}` }], isError: true };
       }
     }
-    const fn = handlers[name];
+    // a plugin's tool (YouTube's import_youtube…): the office runs it
+    const fn = handlers[name] || ((await pluginTools()).some((x) => x.name === name) ? (a) => usePlugin(name, a) : null);
     if (!fn) return { content: [{ type: 'text', text: `Unknown tool: ${name}` }], isError: true };
     try {
       const { text, data } = await fn(args || {});
@@ -1165,7 +1191,7 @@ export function createMcp({ base = 'http://127.0.0.1:4317', socket = null, versi
         });
       }
       case 'ping': return reply({});
-      case 'tools/list': return reply({ tools: [...TOOLS, ...(await myTools()).map(toolSpec)] });
+      case 'tools/list': return reply({ tools: [...TOOLS, ...(await pluginTools()).filter((x) => !TOOLS.some((y) => y.name === x.name)).map(({ name, title, description, inputSchema }) => ({ name, title, description, inputSchema, annotations: { openWorldHint: true } })), ...(await myTools()).map(toolSpec)] });
       case 'tools/call': return reply(await call(params?.name, params?.arguments));
       case 'resources/list': return reply({ resources: [] });
       case 'prompts/list': return reply({ prompts: PROMPTS });

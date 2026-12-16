@@ -151,7 +151,7 @@ Los tipos (`Scene`, `Actor`, `World`, `Prop`, `Host`, `RendererInstance`, `Rende
 | `date`, `zone` | La fecha y la hora de la oficina, en su zona horaria (un objeto parecido a Date) |
 | `weather`, `light`, `season` | El clima de afuera (`{ kind, temp, … }`), la luz que da (`{ night, … }`, de `daylight()`) y la estación |
 | `team` | El equipo, por rol (`manager`, `frontend`, `backend`, `qa`): un **actor** cada uno (quien no está en la oficina va `hidden`) |
-| `visitors` | Los que llegaron: alguien nuevo (un subagente), los especialistas de visita (DevOps, seguridad) y los expertos (SME). También actores |
+| `visitors` | Los que llegaron: alguien nuevo (un subagente), los especialistas de visita (DevOps, seguridad), los expertos (SME) y la gente del edificio en su descanso (`extra`). También actores |
 | `turn` | `{ role, phase }`: quién está de turno y en qué fase (▶ RED sobre su cabeza) |
 | `board` | La pizarra: `{ title, todos: [{ id, content, status }], status, source }` |
 | `banner` | El cartel de abajo: `{ text, tone, until }` o `null` |
@@ -167,7 +167,7 @@ Los tipos (`Scene`, `Actor`, `World`, `Prop`, `Host`, `RendererInstance`, `Rende
 
 | Campo | Qué es |
 |---|---|
-| `id`, `role`, `kind` | Quién: `kind` es `team`, `newcomer`, `visitor` o `expert` |
+| `id`, `role`, `kind` | Quién: `kind` es `team`, `newcomer`, `visitor`, `expert` o `extra` (alguien del edificio en su descanso: la vida de la oficina cuando está tranquila, nunca el trabajo de nadie) |
 | `cfg` | Su ficha: `name`, `title`, `sex`, `shirt`, `pants`, `hair`, `skin` (colores `#rrggbb`), `long`, `beard`, `glasses`, `prop` (lo que tiene en su escritorio) y `seat` (su silla: `{ x, y }`) |
 | `x`, `y` | Dónde están sus pies, en el piso (sentado: su silla) |
 | `pose` | `stand`, `walk`, `sit`, `perch` (en una silla que no es la suya: el almuerzo), `back` (de espaldas: en el sillón) o `hidden` (en el baño) |

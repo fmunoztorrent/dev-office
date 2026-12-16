@@ -1,30 +1,36 @@
 {
   "name": "Example Team",
-  "description": "Generic example team pack: the manager's planner, backend, frontend and QA, plus the visiting specialists (DevOps/SRE and security). No vendor, model, methodology or domain pinned — copy it and adapt it to your project.",
+  "description": "Generic example team pack: the skills of the work a dev team does (planning, backend, frontend, verification) plus the visiting specialists' (DevOps/SRE and security), for one agent that keeps the whole task in its own context. The agents/ folder keeps the same team as subagents, for `team install`. No vendor, model, methodology or domain pinned — copy it and adapt it to your project.",
   "roles": {
     "manager": {
       "agent": "ex-architect",
-      "description": "Plans the work before implementing"
+      "description": "Plans the work before implementing",
+      "skill": "team-plan"
     },
     "backend": {
       "agent": "ex-backend",
-      "description": "Implements backend features with TDD"
+      "description": "Implements backend features with TDD",
+      "skill": "team-backend"
     },
     "frontend": {
       "agent": "ex-frontend",
-      "description": "Implements frontend features with TDD"
+      "description": "Implements frontend features with TDD",
+      "skill": "team-frontend"
     },
     "qa": {
       "agent": "ex-qa",
-      "description": "Quality: TDD + BDD scenario validation"
+      "description": "Quality: TDD + BDD scenario validation",
+      "skill": "team-qa"
     },
     "devops": {
       "agent": "ex-devops",
-      "description": "CI/CD, containers, infrastructure and deploys (a visiting specialist)"
+      "description": "CI/CD, containers, infrastructure and deploys (a visiting specialist)",
+      "skill": "team-devops"
     },
     "security": {
       "agent": "ex-security",
-      "description": "Read-only security review (a visiting specialist)"
+      "description": "Read-only security review (a visiting specialist)",
+      "skill": "team-security"
     }
   }
 }

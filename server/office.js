@@ -144,6 +144,12 @@ export class Office extends EventEmitter {
     const tl = tool.toLowerCase();
     const input = r.input && typeof r.input === 'object' ? r.input : {};
     const ev = { id: ++this.seq, ts: Date.now(), source: r.source, session: s.id, kind: r.kind, tool, ok: r.ok !== false };
+    // the agent asks you something with its question tool: the question itself and its options, for the screen
+    if (r.kind === 'tool_start' && ASK_TOOL.test(tool)) {
+      const q = Array.isArray(input.questions) ? input.questions[0] || {} : input;
+      const options = Array.isArray(q.options) ? q.options : Array.isArray(input.options) ? input.options : [];
+      ev.ask = { question: clip(String(q.question || input.question || ''), 300), choices: options.map((o) => clip(String(o?.label ?? o ?? ''), 60)).filter(Boolean).slice(0, 6) };
+    }
     // how full the agent's context is (any event can bring it; `context` events bring only that)
     const ctx = r.context;
     if (ctx && Number(ctx.max) > 0 && Number(ctx.used) >= 0 && !r.child) s.context = { used: Math.round(Number(ctx.used)), max: Math.round(Number(ctx.max)), at: ev.ts };
@@ -468,7 +474,13 @@ export class Office extends EventEmitter {
     const asksYou = ev.kind === 'tool_start' && ASK_TOOL.test(ev.tool || '');
     if (!['chat', 'poke', 'dispatch', 'btw', 'clarify', 'standup', 'retro', 'narrate', 'autocompact', 'loop', 'e2e'].includes(ev.kind)) s.status = asksYou ? 'waiting' : SESSION_STATUS[ev.kind] || 'active';
     // what it is waiting for, and since when: the screen's "they are waiting for you" signal
-    if (s.status === 'waiting') s.waiting = { text: ev.text || s.waiting?.text || '', since: s.waiting?.since || ev.ts, question: asksYou || !!s.waiting?.question, role: ev.role || null };
+    // (a question keeps its words and options: the notice the agent gives while it asks, «needs your permission to
+    // use AskUserQuestion», is the same wait, not another one)
+    if (s.status === 'waiting') {
+      s.waiting = asksYou && ev.ask?.question ? { text: ev.ask.question, choices: ev.ask.choices, since: s.waiting?.since || ev.ts, question: true, role: ev.role || null }
+        : s.waiting?.question && ev.kind === 'waiting' ? s.waiting
+          : { text: ev.text || s.waiting?.text || '', since: s.waiting?.since || ev.ts, question: !!s.waiting?.question, role: ev.role || null };
+    }
     else delete s.waiting;
 
     // a side question does not change what each role is doing; announcements (dispatch, panes)

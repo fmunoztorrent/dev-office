@@ -1,18 +1,19 @@
 // The dialogs of the two shared floors, in the web view:
 //
-//   directives  (the executive floor: the board, the company's screen, or `t` there) a new order for
-//               several offices or projects at once, and how the latest ones are going
+//   directives  (the executive floor: the board) the company's directives, to read
+//   order       (the executive floor: yourself, the CEO; the company's screen; or `t` there) your order:
+//               only words, the planning routes it; how your latest orders and the company are going
 //   archive     (the shelves, the skills rack, the patch panel, or `t` there) the company's knowledge:
 //               search it, read it, add to it, install a skill or a connector in some projects, or
 //               ask an agent to write one
 //
-// They talk to the office over HTTP (/v1/directives, /v1/knowledge, /v1/agents); what changes comes
+// They talk to the office over HTTP (/v1/orders, /v1/directives, /v1/knowledge, /v1/agents); what changes comes
 // back over WebSocket and they redraw.
 
 import { t } from './i18n.js';
 import { netError } from './net.js';
 import { renderMarkdown } from './markdown.js';
-import { renderImpact, impactQuestions } from './impact-ui.js';
+import { silencesOffice } from './purpose.js';
 
 const $ = (id) => document.getElementById(id);
 const KINDS = ['note', 'decision', 'doc', 'term', 'minute', 'skill', 'connector', 'paper', 'article'];
@@ -58,173 +59,105 @@ function scopePicker(box, groups, { checked = () => false, extra = () => null, o
   return () => [...box.querySelectorAll('.fl-projects input:checked')].map((i) => i.value);
 }
 
-// ---------------------------------------------------------------- the executive floor: directives
+// ---------------------------------------------------------------- the executive floor: the directives
+
+/** The company's directives: its standards (prefs.standards), one per line, without list marks. */
+export function directivesOf(standards = '') {
+  return String(standards || '').split('\n').map((l) => l.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').trim()).filter(Boolean);
+}
 
 /**
- * @param getDirectives  () => the latest directives (they come over WebSocket)
- * @param getOffices     () => the company's offices
- * @param getOverview    () => how each office is doing (server.js overview(): health, autonomy, flow)
- * @param hhmm           (ts) => the time, in the office's zone
- * @param onDepartment   (office) => a department was created from here (to set up its projects and people)
+ * The directives board: the company's directives, to read (nothing is sent from here). They are
+ * changed in ⚙ › Company (the standards), or by incorporating a paper's or an article's conclusions.
+ * @param getStandards  () => the company's standards (prefs.standards)
  */
-export function createDirectivesUi({ getDirectives = () => [], getOffices = () => [], getOverview = () => [], hhmm = (ts) => new Date(ts).toLocaleTimeString(), onDepartment }) {
+export function createDirectivesUi({ getStandards = () => '' } = {}) {
   const dialog = $('directives');
-  const st = { chosen: () => [], busy: false, groups: [], plan: null, ask: null, picked: [], gen: 0 };
   $('dv-close').onclick = () => dialog.close();
-  $('dv-cancel').onclick = () => dialog.close();
+  $('dv-done').onclick = () => dialog.close();
   dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
-  $('dv-text').onkeydown = (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('dv-form').requestSubmit(); };
+  $('dv-edit').onclick = () => dialog.close(); // its href takes you to ⚙ › Company
 
-  /** A line under the form: a problem (red) or that it went well. */
-  const say = (text, good = false) => { $('dv-msg').textContent = text; $('dv-msg').classList.toggle('ok', good); };
-
-  /** Opens the dialog; `text`: an order already written (a brief that touches several repos). */
-  async function open({ text } = {}) {
-    say('');
-    if (text) $('dv-text').value = text;
+  function open() {
     if (!dialog.open) dialog.showModal();
     render();
-    const groups = await projectsByOffice(getOffices());
-    st.groups = groups;
-    const any = groups.some((g) => g.projects.length);
-    $('dv-offices').hidden = !any;
-    $('dv-none').hidden = any;
-    // nothing ticked: what goes to the impact map is what you pick, never a default (a ticked repo
-    // counts as impacted, and with one project that used to mark every repo of it)
-    st.chosen = scopePicker($('dv-offices'), groups);
-    renderSystems();
-    forget();
-    $('dv-text').focus();
   }
 
-  /** The systems (a product and its artifacts): choosing one checks its artifacts' repos; they go in its order. */
-  async function renderSystems() {
-    const box = $('dv-systems');
-    const out = await api('/v1/systems');
-    const list = (out.systems || []).filter((s) => s.parts.some((p) => p.target));
-    box.hidden = !list.length;
-    box.replaceChildren(...(list.length ? [el('span', { class: 'fl-label' }, t('exec.ui.systems')), ...list.map((s) => {
-      const box2 = el('input', { type: 'checkbox' });
-      box2.onchange = () => {
-        for (const p of s.parts) {
-          const k = p.target && $('dv-offices').querySelector(`.fl-projects input[value="${CSS.escape(p.target)}"]`);
-          if (k && k.checked !== box2.checked) { k.checked = box2.checked; k.dispatchEvent(new Event('change')); }
-        }
-      };
-      return el('label', { class: 'fl-system', title: s.parts.map((p) => `${p.name}: ${p.repo}`).join('\n') }, box2, el('b', {}, `🧩 ${s.name}`), el('span', { class: 'fl-dim' }, ` · ${s.order.join(' → ')}`));
-    })] : []));
+  function render() {
+    const list = directivesOf(getStandards());
+    $('dv-count').textContent = list.length ? t('exec.ui.directivesN', { n: list.length }) : '';
+    $('dv-list').replaceChildren(...(list.length
+      ? list.map((text, i) => {
+        // one that would stop the office from seeing the work is shown, but it does not apply
+        const off = silencesOffice(text);
+        return el('li', { class: `dv-rule${off ? ' off' : ''}`, ...(off ? { title: t('purpose.refused') } : {}) }, el('span', { class: 'dv-n' }, `${i + 1}`),
+          el('span', {}, el('span', { class: 'dv-text' }, text), off ? el('small', { class: 'purpose-off' }, `⛔ ${t('purpose.short')}`) : null));
+      })
+      : [el('li', { class: 'fl-empty' }, t('exec.ui.noDirectives'))]));
   }
 
-  // ------------------------------------------------ the impact map: what the order touches, before it goes
+  return { open, refresh() { if (dialog.open) render(); } };
+}
 
-  /** The text changed: the map has to be made again (the button goes back to 🗺). */
-  function forget() {
-    st.plan = null;
-    st.gen++;
-    st.ask = null;
-    $('dv-map').hidden = true;
-    renderImpact($('dv-impact'), null);
-    $('dv-ask').replaceChildren();
-    $('dv-ask')._kept = null;
-    $('dv-go').textContent = t('exec.ui.mapBtn');
-  }
-  $('dv-text').addEventListener('input', () => { if (st.plan) forget(); });
+// ---------------------------------------------------------------- the executive floor: your orders
 
-  /** 🗺: the departments, projects and components it touches (checked), its tree, and the questions about what is not on the map; then the model's analysis, if there is one. */
-  async function mapIt(text) {
-    st.picked = st.chosen();
-    const out = await api('/v1/directives/plan', { text, targets: st.picked });
-    if (!out.ok) return say(out.error || '?');
-    st.plan = { text };
-    showMap(text, out.map);
-    $('dv-go').textContent = t('exec.ui.send');
-    think(text, out.map);
-  }
+/**
+ * Your order, as the CEO (click yourself on the executive floor, its screen, or `t` there): only what
+ * the company must do. The planning routes it (POST /v1/orders: the impact of its words, and the
+ * model's analysis if there is one): nobody is picked by hand. Under it, how your latest orders are
+ * going and how each department is doing.
+ * @param getDirectives  () => the latest orders (they come over WebSocket)
+ * @param getOffices     () => the company's offices
+ * @param getOverview    () => how each office is doing (server.js overview(): health, autonomy, flow)
+ * @param getPlanner     () => the planner's name (who routes the order)
+ * @param hhmm           (ts) => the time, in the office's zone
+ */
+export function createOrderUi({ getDirectives = () => [], getOffices = () => [], getOverview = () => [], getPlanner = () => '', hhmm = (ts) => new Date(ts).toLocaleTimeString() } = {}) {
+  const dialog = $('order');
+  const st = { busy: false };
+  $('or-close').onclick = () => dialog.close();
+  $('or-cancel').onclick = () => dialog.close();
+  dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
+  $('or-text').onkeydown = (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('or-form').requestSubmit(); };
 
-  /** The map on the dialog: who gets it (checked: what it touches, and what you had checked), the tree and the questions. */
-  function showMap(text, m, { status = '', keep = false } = {}) {
-    const before = new Set(keep ? st.chosen() : []);
-    const byId = new Map(m.departments.flatMap((o) => o.projects).map((p) => [p.id, p]));
-    st.chosen = scopePicker($('dv-offices'), st.groups, {
-      checked: (a) => !!byId.get(a.id)?.impacted || before.has(a.id),
-      extra: (a) => {
-        const p = byId.get(a.id);
-        if (!p?.impacted) return null;
-        const comps = p.components.filter((c) => c.impacted);
-        return el('span', { class: 'dv-why' }, ` ${t(`impact.why.${p.why}`, { via: p.via || '' })}`, ...comps.map((c) => el('span', { class: 'dv-comp', title: c.path || '' }, `🧩 ${c.name}`)));
-      },
-    });
-    $('dv-offices').hidden = false;
-    $('dv-none').hidden = true;
-    const touched = m.departments.filter((o) => o.impacted).length;
-    $('dv-map').hidden = false;
-    $('dv-map').textContent = m.matched ? t('exec.ui.mapNote', { n: m.targets.length, d: touched }) : t('impact.none');
-    renderImpact($('dv-impact'), m, { title: text, status });
-    st.ask = impactQuestions($('dv-ask'), m.unknown, { projects: st.groups.flatMap((g) => g.projects.map((a) => ({ id: a.id, name: a.name, dept: g.name }))), offices: getOffices() });
+  /** A line under the order: a problem (red) or that it went well. */
+  const say = (text, good = false) => { $('or-msg').textContent = text; $('or-msg').classList.toggle('ok', good); };
+
+  /** Opens it; `text`: an order already written (a brief that touches several repos). */
+  function open({ text } = {}) {
+    if (!st.busy) say('');
+    if (text) $('or-text').value = text;
+    if (!dialog.open) dialog.showModal();
+    render();
+    $('or-text').focus();
   }
 
-  /** The model's analysis (⚙ › Intelligence), when it arrives: the same map, with its judgment. */
-  async function think(text, m) {
-    const gen = ++st.gen;
-    const info = await api('/v1/intelligence');
-    if (gen !== st.gen) return;
-    if (!info.enabled) { renderImpact($('dv-impact'), m, { title: text, status: t('impact.ui.thinkOff') }); return; }
-    renderImpact($('dv-impact'), m, { title: text, status: t('impact.ui.thinking', { model: info.model }) });
-    const out = await api('/v1/directives/plan', { text, targets: st.picked, think: true });
-    // the order changed while it thought: that analysis is not for this one
-    if (gen !== st.gen || st.plan?.text !== text) return;
-    if (!out.ok) return say(out.error || '?');
-    const i = out.insight || {};
-    const status = i.ok ? t('impact.ui.thought', { model: i.model || info.model, s: Math.round((i.ms || 0) / 100) / 10 }) : t('impact.ui.thinkFailed', { model: i.model || info.model, error: i.error || '?' });
-    showMap(text, out.map, { status, keep: true });
-  }
-
-  // A department that does not exist yet: created here (its projects, people and instructions, in ⚙ › Departments)
-  $('dv-dept').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); $('dv-dept-add').click(); } };
-  $('dv-dept-add').onclick = async () => {
-    const name = $('dv-dept').value.trim();
-    if (!name) { say(t('exec.ui.deptName')); $('dv-dept').focus(); return; }
-    const out = await api('/v1/offices', { name });
-    if (!out.ok) return say(out.error || '?');
-    $('dv-dept').value = '';
-    say(t('exec.ui.deptCreated', { name: out.office.name }), true);
-    onDepartment?.(out.office);
-    const groups = await projectsByOffice([...getOffices().filter((o) => o.id !== out.office.id), out.office]);
-    $('dv-offices').hidden = false;
-    $('dv-none').hidden = true;
-    st.chosen = scopePicker($('dv-offices'), groups);
-  };
-
-  $('dv-form').onsubmit = async (e) => {
+  $('or-form').onsubmit = async (e) => {
     e.preventDefault();
     if (st.busy) return;
-    const text = $('dv-text').value.trim();
+    const text = $('or-text').value.trim();
     if (!text) return say(t('exec.ui.write'));
     st.busy = true;
-    $('dv-go').disabled = true;
+    $('or-go').disabled = true;
+    say('');
+    $('or-planning').hidden = false;
+    $('or-planning-text').textContent = t('exec.ui.planning', { name: getPlanner() });
     try {
-      // first the map: what it touches, and what has to be asked
-      if (!st.plan || st.plan.text !== text) { say(''); await mapIt(text); return; }
-      const targets = st.chosen();
-      if (st.ask?.missing()) return say(t('exec.ui.answerAll'));
-      const answers = st.ask?.answers() || [];
-      if (!targets.length && !answers.some((a) => ['exists', 'create', 'repo', 'newRepo'].includes(a.action) && a.project !== '')) return say(t('exec.ui.pick'));
-      st.gen++; // an analysis still on its way is not needed any more
-      const out = await api('/v1/directives', { text, targets, answers, exact: true });
-      for (const o of out.created || []) onDepartment?.(o);
-      if (!out.ok) { if (out.needsAnswers) showMap(text, out.map, { keep: true }); say(out.error || '?'); return; }
-      $('dv-text').value = '';
-      forget();
-      say(t('exec.ui.sent', { n: out.directive.total }) + (out.created?.length ? ` · ${t('exec.ui.deptCreated', { name: out.created.map((o) => o.name).join(', ') })}` : ''), true);
+      const out = await api('/v1/orders', { text });
+      if (!out.ok) { say(out.error || '?'); return; }
+      $('or-text').value = '';
+      const where = [...new Set(out.directive.parts.map((p) => getOffices().find((o) => o.id === p.office)?.name || p.office))].join(', ');
+      say([t('exec.ui.routed', { n: out.directive.total, where }), out.ignored?.length ? t('exec.ui.ignored', { what: out.ignored.map((x) => `«${x}»`).join(', ') }) : ''].filter(Boolean).join(' '), true);
       render();
     } finally {
       st.busy = false;
-      $('dv-go').disabled = false;
+      $('or-go').disabled = false;
+      $('or-planning').hidden = true;
     }
   };
 
   function render() {
-    const ul = $('dv-list');
+    const ul = $('or-list');
     ul.innerHTML = '';
     const list = getDirectives();
     if (!list.length) ul.append(el('li', { class: 'fl-empty' }, t('exec.ui.empty')));
@@ -234,7 +167,7 @@ export function createDirectivesUi({ getDirectives = () => [], getOffices = () =
           el('b', { class: 'dv-title', title: d.text }, d.title),
           el('span', { class: `fl-pill ${d.status}` }, t(`directiveStatus.${d.status}`)),
           el('span', { class: 'fl-dim' }, `${t('exec.ui.progress', { done: d.done, total: d.total })} · ${hhmm(d.createdAt)}`),
-          d.status === 'running' ? el('button', { type: 'button', class: 'fl-mini', onclick: async () => { const out = await api(`/v1/directives/${encodeURIComponent(d.id)}/cancel`, {}); if (!out.ok) $('dv-msg').textContent = out.error; } }, t('exec.ui.stop')) : null),
+          d.status === 'running' ? el('button', { type: 'button', class: 'fl-mini', onclick: async () => { const out = await api(`/v1/directives/${encodeURIComponent(d.id)}/cancel`, {}); if (!out.ok) say(out.error); } }, t('exec.ui.stop')) : null),
         el('ul', { class: 'dv-parts' }, d.parts.map((p) => el('li', { class: p.status, title: p.detail || '' },
           el('span', { class: 'dot' }), `${p.name}`, p.handoff ? el('span', { title: t('exec.ui.handoffLeft') }, ' 🤝') : null, el('span', { class: 'fl-dim' }, ` · ${(getOffices().find((o) => o.id === p.office)?.name) || p.office} · ${t(`taskStatus.${p.status}`)}${p.detail ? ` — ${p.detail}` : ''}`))))));
     }
@@ -243,7 +176,7 @@ export function createDirectivesUi({ getDirectives = () => [], getOffices = () =
 
   /** The company: per department, its health now, its autonomy and how its briefs flowed in 7 days. */
   function renderCompany() {
-    const table = $('dv-company');
+    const table = $('or-company');
     const C = (k, v) => t(`exec.ui.co.${k}`, v);
     const rows = getOverview().map((o) => {
       const f = o.flow || {};
@@ -281,7 +214,6 @@ export function createArchiveUi({ getOffices = () => [], hhmm = (ts) => new Date
   $('ar-new').onclick = () => edit(null);
   $('ar-ask').onclick = () => ask();
   $('ar-import').onclick = () => importer();
-  $('ar-youtube').onclick = () => youtube();
 
   /** Opens the archive: { kind } shows only that kind, { create: true } a new entry. */
   async function open({ kind = '', create = false } = {}) {
@@ -385,8 +317,10 @@ export function createArchiveUi({ getOffices = () => [], hhmm = (ts) => new Date
     const art = e.kind === 'article';
     const wrap = el('section', { class: 'ar-install ar-proposals' }, el('h4', {}, A(art ? 'conclusions' : 'proposals')));
     if (!list.length) { wrap.append(el('p', { class: 'fl-dim' }, A(art ? 'noConclusions' : 'noProposals'))); box.append(wrap); return; }
-    const checks = list.map((p) => el('input', { type: 'checkbox', checked: !p.applied, disabled: !!p.applied }));
-    const go = el('button', { type: 'button', class: 'btn', disabled: list.every((p) => p.applied) }, A('incorporate'));
+    // a proposal that would stop the office from seeing the work is never incorporated (public/purpose.js)
+    const off = list.map((p) => silencesOffice(p.text));
+    const checks = list.map((p, i) => el('input', { type: 'checkbox', checked: !p.applied && !off[i], disabled: !!p.applied || off[i] }));
+    const go = el('button', { type: 'button', class: 'btn', disabled: list.every((p, i) => p.applied || off[i]) }, A('incorporate'));
     go.onclick = async () => {
       const only = list.map((p, i) => i).filter((i) => checks[i].checked && !list[i].applied);
       if (!only.length) { $('ar-msg').textContent = A('pickProposals'); return; }
@@ -399,7 +333,8 @@ export function createArchiveUi({ getOffices = () => [], hhmm = (ts) => new Date
     };
     wrap.append(el('p', { class: 'fl-dim' }, A(art ? 'conclusionsHint' : 'proposalsHint')),
       el('ul', { class: 'ar-results' }, list.map((p, i) => el('li', { class: p.applied ? 'ok' : '' },
-        el('label', {}, checks[i], ' ', el('b', {}, where(p)), ' — ', p.text, p.applied ? el('span', { class: 'fl-dim' }, ` · ✓ ${A('applied')}`) : null)))),
+        el('label', {}, checks[i], ' ', el('b', {}, where(p)), ' — ', p.text, p.applied ? el('span', { class: 'fl-dim' }, ` · ✓ ${A('applied')}`) : null,
+          off[i] ? el('span', { class: 'purpose-off', title: t('purpose.refused') }, ` · ⛔ ${t('purpose.short')}`) : null)))),
       el('div', { class: 'ar-row' }, go));
     box.append(wrap);
   }
@@ -592,122 +527,6 @@ export function createArchiveUi({ getOffices = () => [], hhmm = (ts) => new Date
     );
   }
 
-  /**
-   * YouTube: a playlist (yours, with the sign-in in ⚙ › YouTube, or any public one by its URL) or a video;
-   * its videos, with their captions and whether they are already in the archive; their transcripts into the
-   * archive; and an article from them, asked of R&D.
-   */
-  async function youtube() {
-    st.view = 'youtube';
-    const Y = (k, v) => t(`archive.ui.yt.${k}`, v);
-    const box = $('ar-detail');
-    box.innerHTML = '';
-    const status = await api('/v1/youtube');
-    const say = (text, good = false) => { $('ar-msg').textContent = text; $('ar-msg').classList.toggle('ok', good); };
-    const url = el('input', { type: 'url', placeholder: 'https://www.youtube.com/playlist?list=…', 'aria-label': Y('url') });
-    const mine = el('select', { 'aria-label': Y('mine') }, el('option', { value: '' }, Y('pick')));
-    const office = el('select', {}, el('option', { value: '' }, A('company')), getOffices().map((o) => el('option', { value: o.id }, o.name)));
-    const table = el('div', { class: 'ar-yt-list' });
-    const log = el('ul', { class: 'ar-results' });
-    const direction = el('textarea', { rows: '2', placeholder: Y('directionPh') });
-    const load = el('button', { type: 'button', class: 'btn ghost' }, Y('load'));
-    const importGo = el('button', { type: 'button', class: 'btn', disabled: true }, Y('import'));
-    const article = el('button', { type: 'button', class: 'btn', disabled: true }, Y('article'));
-    let shown = null; // { playlist, videos } or { video }
-    const checks = new Map();
-    const picked = () => [...checks].filter(([, c]) => c.checked).map(([id]) => id);
-    const account = status.connected
-      ? el('p', { class: 'fl-dim' }, Y('connected', { channel: status.channel?.title || '—' }))
-      : el('p', { class: 'fl-dim' }, status.configured ? Y('notConnected') : Y('notConfigured'), ' ',
-        el('a', { href: '#settings/youtube', onclick: () => dialog.close() }, Y('toSettings')));
-    if (status.connected) {
-      api('/v1/youtube/playlists').then((out) => {
-        if (!out.ok) { say(out.error || '?'); return; }
-        for (const p of out.playlists) mine.append(el('option', { value: p.id }, `${p.title} (${p.count})`));
-      });
-    }
-    mine.onchange = () => { if (mine.value) { url.value = `https://www.youtube.com/playlist?list=${mine.value}`; show(); } };
-    const render = () => {
-      table.innerHTML = '';
-      checks.clear();
-      if (!shown) return;
-      if (shown.video) { table.append(el('p', {}, `🎬 ${shown.video}`)); importGo.disabled = false; article.disabled = true; return; }
-      const all = el('input', { type: 'checkbox', checked: true, 'aria-label': Y('all') });
-      const rows = shown.videos.map((v) => {
-        const c = el('input', { type: 'checkbox', checked: true });
-        checks.set(v.id, c);
-        return el('tr', { class: v.entry ? 'ok' : '' },
-          el('td', {}, c),
-          el('td', {}, el('a', { href: v.url, target: '_blank', rel: 'noopener' }, v.title)),
-          el('td', { class: 'fl-dim' }, v.duration),
-          el('td', { title: v.captions ? Y('captions') : Y('noCaptions') }, v.captions ? '✔' : '✖'),
-          el('td', { class: 'fl-dim' }, v.entry ? `📘 ${Y('inArchive')}` : ''));
-      });
-      all.onchange = () => { for (const c of checks.values()) c.checked = all.checked; };
-      const noCap = shown.videos.filter((v) => !v.captions);
-      const minutes = Math.round(noCap.reduce((s, v) => s + (v.seconds || 0), 0) / 60);
-      table.append(
-        el('p', {}, el('b', {}, shown.playlist.title), ' ', el('span', { class: 'fl-dim' }, Y('count', { n: shown.videos.length, inArchive: shown.videos.filter((v) => v.entry).length }))),
-        noCap.length ? el('p', { class: 'fl-dim' }, Y('noCaptionsNote', { n: noCap.length, min: minutes })) : null,
-        el('table', { class: 'ar-yt' }, el('thead', {}, el('tr', {}, el('th', {}, all), el('th', {}, Y('video')), el('th', {}, '⏱'), el('th', {}, Y('cc')), el('th', {}, ''))), el('tbody', {}, rows)),
-      );
-      importGo.disabled = !shown.videos.length;
-      article.disabled = !shown.videos.length;
-    };
-    async function show() {
-      const ref = url.value.trim();
-      if (!ref) { say(Y('needUrl')); return; }
-      say('');
-      load.disabled = true;
-      const isList = /[?&]list=|^(PL|UU|LL|FL|OL|RD)[\w-]{10,}$/.test(ref);
-      const out = isList ? await api(`/v1/youtube/videos?playlist=${encodeURIComponent(ref)}`) : { ok: true, video: ref };
-      load.disabled = false;
-      if (!out.ok) { shown = null; render(); say(out.error || '?'); return; }
-      shown = out;
-      render();
-    }
-    load.onclick = show;
-    url.onkeydown = (ev) => { if (ev.key === 'Enter') show(); };
-    importGo.onclick = async () => {
-      if (!shown) return;
-      const videos = shown.video ? [] : picked();
-      if (!shown.video && !videos.length) { say(Y('pickVideos')); return; }
-      importGo.disabled = true;
-      log.innerHTML = '';
-      log.append(el('li', {}, Y('importing', { n: shown.video ? 1 : videos.length })));
-      const out = await api('/v1/youtube/import', { url: url.value.trim(), ...(shown.video ? {} : { videos }), office: office.value || null });
-      log.innerHTML = '';
-      for (const x of out.saved || []) log.append(el('li', { class: 'ok' }, `✓ ${x.title}${x.action === 'there' ? ` (${Y('there')})` : ''}`));
-      for (const x of out.missing || []) log.append(el('li', { class: 'err' }, `✖ ${Y('missing', { title: x.title, min: Math.round((x.seconds || 0) / 60) })}`));
-      for (const x of out.failed || []) log.append(el('li', { class: 'err' }, `✗ ${x.title}: ${x.error}`));
-      importGo.disabled = false;
-      const n = (out.saved || []).filter((x) => x.action !== 'there').length;
-      say(out.ok ? Y('imported', { n, missing: (out.missing || []).length }) : out.error || '?', !!out.ok);
-      if (!shown.video) show();
-    };
-    article.onclick = async () => {
-      if (!shown?.playlist) return;
-      article.disabled = true;
-      const sources = shown.videos.filter((v) => checks.get(v.id)?.checked && v.entry).map((v) => v.entry);
-      const out = await api('/v1/knowledge/generate', { kind: 'article', playlist: shown.playlist.url, sources, text: direction.value.trim() || shown.playlist.title });
-      article.disabled = false;
-      say(out.ok ? Y('asked') : out.error || '?', !!out.ok);
-    };
-    const row = (label, input) => el('label', { class: 'b-field' }, el('span', {}, label), input);
-    box.append(
-      el('h3', {}, Y('title')),
-      el('p', { class: 'fl-dim' }, Y('hint')),
-      account,
-      el('div', { class: 'ar-form' }, status.connected ? row(Y('mine'), mine) : null, row(Y('url'), el('div', { class: 'ar-row' }, url, load)), row(A('office'), office)),
-      table,
-      el('div', { class: 'ar-row' }, el('button', { type: 'button', class: 'btn ghost', onclick: () => show_(st.current?.id || null) }, A('back')), importGo),
-      log,
-      el('div', { class: 'ar-form' }, el('label', { class: 'note' }, el('span', {}, Y('direction')), direction)),
-      el('div', { class: 'ar-row' }, article),
-    );
-    url.focus();
-  }
-  const show_ = (id) => show(id);
 
   async function remove(e) {
     if (!confirm(A('removeAsk', { title: e.name || e.title }))) return;

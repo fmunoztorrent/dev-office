@@ -68,6 +68,20 @@ function repeatedKeys(src) {
   return out;
 }
 
+test('los textos de cada plugin (plugins/<id>/locales): las mismas claves y {variables} en los dos idiomas, sin repetidas', async () => {
+  const root = new URL('../plugins/', import.meta.url);
+  const ids = fs.readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory() && fs.existsSync(new URL(`${d.name}/locales/en.js`, root))).map((d) => d.name);
+  assert.ok(ids.includes('youtube'));
+  for (const id of ids) {
+    const [pe, ps] = await Promise.all(['en', 'es'].map((l) => import(new URL(`${id}/locales/${l}.js`, root)).then((m) => m.default)));
+    const a = flat(pe), b = flat(ps);
+    assert.deepEqual(a.filter((k) => !b.includes(k)), [], `${id}: faltan en español`);
+    assert.deepEqual(b.filter((k) => !a.includes(k)), [], `${id}: faltan en inglés`);
+    for (const k of a) assert.equal(vars(get(pe, k)), vars(get(ps, k)), `${id}: ${k}`);
+    for (const l of ['en', 'es']) assert.deepEqual(repeatedKeys(fs.readFileSync(new URL(`${id}/locales/${l}.js`, root), 'utf8')), [], `${id}/${l}`);
+  }
+});
+
 test('ningún idioma repite una clave (la segunda taparía a la primera sin avisar)', () => {
   assert.deepEqual(repeatedKeys("export default { a: { x: 'p: {', y: [{ k: 1 }, { k: 2 }], x: `q` }, b: 1, a: 2 }"), ['.a.x', '.a']);
   for (const lang of ['en', 'es']) assert.deepEqual(repeatedKeys(fs.readFileSync(new URL(`../public/locales/${lang}.js`, import.meta.url), 'utf8')), [], lang);
@@ -159,7 +173,7 @@ test('el idioma se guarda en la base y lo comparten todos: los errores de la API
     assert.equal(r.error, 'falta la ruta');
     const [ev] = server.company.ingest('claude-code', { hook_event_name: 'PreToolUse', session_id: 's', cwd: '/p', tool_name: 'Read', tool_input: { file_path: '/p/a.md' } });
     assert.equal(ev.text, 'Leyendo a.md');
-    assert.equal((await fetch(`${server.url}/v1/state`).then((x) => x.json())).office.name, 'Oficina principal');
+    assert.equal((await fetch(`${server.url}/v1/state`).then((x) => x.json())).office.name, 'Desarrollo');
   } finally {
     ws.close();
     await server.close();

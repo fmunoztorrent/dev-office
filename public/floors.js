@@ -1,8 +1,10 @@
 // The building's two shared floors, as the game draws them (game.js hands this module its drawing
 // toolkit, so the people and the window look the same as in the offices):
 //
-//   exec     the executive floor, on top: the directors give orders that cover several offices or
-//            projects (directives). On the wall, the directives board and the company's screen
+//   exec     the executive floor, on top: the company's directives (its standards) on the board, and
+//            you, the CEO, who give the orders (click yourself). The planner (not playable: a click
+//            does nothing) reads each order, sees which areas it touches and routes it. On the wall,
+//            the directives board and the company's screen
 //            (how each office is doing); in the middle, the boardroom table.
 //   archive  the archive, in the basement: the company's knowledge on the shelves, the skills rack
 //            and the connectors' patch panel (MCP servers to outside information).
@@ -14,24 +16,26 @@ import { W, H, LEFT, ELEVATOR, rand, pick, SAY, readMs } from './sim.js';
 import { BACK, unapply } from './iso.js';
 import { t, ta } from './i18n.js';
 import { ANIME_FLOORS } from './themes.js';
+import { silencesOffice } from './purpose.js';
 
 export const FLOOR_IDS = ['exec', 'office', 'archive'];
 const SPEED = 110;
 const AISLE = 154; // the walkway along the back wall
 const KIND_COLOR = { note: '#ffd166', decision: '#ef476f', doc: '#4cc9f0', minute: '#a8dadc', skill: '#06d6a0', connector: '#c77dff', paper: '#f4a261' };
-const STATUS_COLOR = { running: '#ffd166', done: '#06d6a0', partial: '#f4a261', failed: '#ef476f', cancelled: '#8d99ae', interrupted: '#8d99ae' };
 
 // ---------------------------------------------------------------- the layouts (the world is the office's: 960 × 600)
 
 export const EXEC = {
   window: { x0: 10, x1: 300, top: 8, bottom: 112 },
-  board: { x: 316, y: 10, w: 190, h: 106 },   // the directives (click: the directives)
+  board: { x: 316, y: 10, w: 190, h: 106 },   // the company's directives (click: read them)
   lift: { x: 522, w: 66, top: 22 },           // the elevator's doors
-  screen: { x: 604, y: 8, w: 346, h: 110 },   // the company: each office (click: the directives)
+  screen: { x: 604, y: 8, w: 346, h: 110 },   // the company: what each office is doing (it only shows)
   table: { x0: 300, x1: 700, y0: 300, y1: 372 },
   cart: { x: 920, y: 236 },
   plants: [[22, 594], [944, 420], [276, 214]],
 };
+// the Persian rug under the boardroom table (a click on it, or on the table: a new order)
+EXEC.rug = { x: EXEC.table.x0 - 66, y: EXEC.table.y0 - 56, w: EXEC.table.x1 - EXEC.table.x0 + 132, h: EXEC.table.y1 - EXEC.table.y0 + 136 };
 export const ARCHIVE = {
   wells: { x0: 24, x1: 472, top: 6, bottom: 28 }, // the basement's light wells, at street level
   shelves: { x: 10, y: 34, w: 466, h: 90 },        // the knowledge (click: the archive)
@@ -49,6 +53,8 @@ const PEOPLE = {
     coo: { name: 'Ignacio', shirt: '#264653', pants: '#1d2a33', hair: '#2b2b2b', skin: '#e0ac7e', seat: { x: 420, y: 296 } },
     cto: { name: 'Rafael', shirt: '#3a86ff', pants: '#222b3a', hair: '#6b4f3a', skin: '#c98e62', glasses: true, beard: true, seat: { x: 580, y: 296 } },
     assistant: { name: 'Matías', shirt: '#e9c46a', pants: '#3a3a48', hair: '#1c1c1c', skin: '#b07a52', seat: { x: 130, y: 500 }, desk: true },
+    // the planning: she stands by the company's screen, reads each order and routes it; not playable (npc)
+    planner: { name: 'Olivia', shirt: '#7b2cbf', pants: '#2b2540', hair: '#3a2418', skin: '#e8b894', long: true, glasses: true, seat: { x: 700, y: 226 }, stand: true, npc: true },
   },
   archive: {
     archivist: { name: 'Elena', shirt: '#9b5de5', pants: '#2e2a3d', hair: '#c9c9c9', skin: '#f0c8a8', long: true, glasses: true, seat: { x: 470, y: 330 }, desk: true },
@@ -66,7 +72,7 @@ const SPOTS = {
 
 class Person {
   constructor(id, cfg, clock) {
-    Object.assign(this, { id, cfg, clock, x: cfg.seat.x, y: cfg.seat.y, seated: true, queue: [], state: 'idle', bubble: null, badges: new Map(), walkT: 0, face: 1 });
+    Object.assign(this, { id, cfg, clock, x: cfg.seat.x, y: cfg.seat.y, seated: !cfg.stand, queue: [], state: 'idle', bubble: null, badges: new Map(), walkT: 0, face: 1 });
     Object.assign(this, { carry: false, jumpUntil: 0, shakeUntil: 0, handUp: false, hidden: false, dance: false, food: null, back: false, perch: false, stateUntil: 0 });
   }
   get walking() { return this.queue[0]?.t === 'walk'; }
@@ -115,7 +121,7 @@ class Person {
       job.until ??= now + job.ms;
       if (now >= job.until) this.queue.shift();
     } else if (job.t === 'sit') {
-      Object.assign(this, { x: this.cfg.seat.x, y: this.cfg.seat.y, seated: true });
+      Object.assign(this, { x: this.cfg.seat.x, y: this.cfg.seat.y, seated: !this.cfg.stand });
       this.queue.shift();
     } else if (job.t === 'fn') {
       this.queue.shift();
@@ -140,8 +146,20 @@ function createFloor(kind, { clock }) {
       .wait(ms).then(() => { floor.lift.openUntil = clock() + 900; p.hidden = false; p.carry = false; }).wait(300).goHome();
   };
   floor.burst = (x, y, ch, n = 6) => { for (let i = 0; i < n; i++) floor.particles.push({ x: x + rand(-14, 14), y: y + rand(-10, 4), vx: rand(-20, 20), vy: rand(-60, -30), life: 1.4, ch }); };
-  /** A click on someone: they say who they are and what they do. */
-  floor.intro = (id) => people[id]?.say(t(`floors.${kind}.who.${id}`), 5000);
+  /** A click on someone: they say who they are and what they do (the planner is not playable: never). */
+  /** The pointer over a way to give an order (you, the table, the rug): you say "New task". */
+  floor.offer = () => (kind === 'exec' ? people.ceo?.say(t('floors.exec.newTask'), 1400) : null);
+  floor.intro = (id) => (people[id]?.cfg.npc ? null : people[id]?.say(t(`floors.${kind}.who.${id}`), 5000));
+  /**
+   * The planner at work: to the company's screen, reading the order (and back home after `ms`). `line`:
+   * what she says there.
+   */
+  floor.plan = (line, ms = 5200) => {
+    const p = people.planner;
+    if (!p) return;
+    p.queue.length = 0;
+    p.goTo({ x: 776, y: AISLE + 4 }).then((q) => { q.face = 1; q.say(line, ms); q.setState('working', ms); floor.burst(q.x, q.y - 70, '🗺', 3); }).wait(ms).goHome();
+  };
   floor.lines = (key, vars) => { const all = ta(key, vars); return Array.isArray(all) && all.length ? pick(all) : t(key, vars); };
 
   floor.step = (dt, now) => {
@@ -172,17 +190,29 @@ export function createFloors({ clock = () => performance.now() } = {}) {
     const P = f.people;
     const text = String(ev.text || '');
     if (ev.floor === 'exec') {
-      if (ev.kind === 'directive') {
+      if (ev.kind === 'plan') {
+        // the CEO's order: the planner reads it, the model's analysis (if any), or nowhere to send it
+        // (a later stage that arrives before her reading line takes its place: the line would hide it)
+        const n = (f.planN = (f.planN || 0) + 1);
+        if (ev.stage === 'read') {
+          P.ceo.say(t('floors.exec.react.order', { title: text }), 5000).setState('working', 5000);
+          setTimeout(() => { if (f.planN === n) f.plan(t('floors.exec.react.planRead')); }, 900);
+        } else if (ev.stage === 'think') f.plan(t(`floors.exec.react.${ev.ok ? 'think' : 'thinkFailed'}`, { n: ev.total || 0, q: 0 }));
+        else if (ev.stage === 'none') { f.plan(t('floors.exec.react.planNone', { title: text }), 6000); P.planner.shakeUntil = clock() + 900; }
+        // an order that would stop the office from seeing the work: she does not route it
+        else if (ev.stage === 'refused') { f.plan(t('floors.exec.react.planRefused'), 6000); P.planner.shakeUntil = clock() + 900; }
+      } else if (ev.kind === 'directive') {
+        // it goes (the CEO's order, or one from the API or an agent): the planner says where, the assistant takes it
         P.ceo.say(t('floors.exec.react.order', { title: text }), 5000).setState('working', 5000);
-        setTimeout(() => P.coo.say(t('floors.exec.react.split', { offices: (ev.offices || []).join(', ') || '—', n: ev.total || 0 }) + (ev.waiting ? ` ${t('floors.exec.react.wait', { n: ev.waiting })}` : ''), 5500), 1500);
+        setTimeout(() => P.planner.say(t('floors.exec.react.split', { offices: (ev.offices || []).join(', ') || '—', n: ev.total || 0 }) + (ev.waiting ? ` ${t('floors.exec.react.wait', { n: ev.waiting })}` : ''), 5500), 1500);
         setTimeout(() => P.cto.say(f.lines('floors.exec.react.tech'), 4000), 3200);
         setTimeout(() => f.ride(P.assistant, 4200), 2000);
       } else if (ev.kind === 'impact') {
         // before an order goes, operations maps what it touches (and asks about what is not on the map)
-        P.coo.say(t('floors.exec.react.impact', { n: ev.total || 0 }) + (ev.unknown ? ` ${t('floors.exec.react.impactAsk', { n: ev.unknown })}` : ''), 5500).setState('working', 4000);
+        P.planner.say(t('floors.exec.react.impact', { n: ev.total || 0 }) + (ev.unknown ? ` ${t('floors.exec.react.impactAsk', { n: ev.unknown })}` : ''), 5500).setState('working', 4000);
       } else if (ev.kind === 'think') {
         // the model's analysis came back: the CTO reads it
-        P.cto.say(t(`floors.exec.react.${ev.ok === false ? 'thinkFailed' : 'think'}`, { n: ev.total || 0, q: ev.unknown || 0 }), 5500).setState('working', 4000);
+        P.planner.say(t(`floors.exec.react.${ev.ok === false ? 'thinkFailed' : 'think'}`, { n: ev.total || 0, q: ev.unknown || 0 }), 5500).setState('working', 4000);
       } else if (ev.kind === 'department') {
         // a new department: operations takes note and asks for what it is missing
         P.coo.say(t('floors.exec.react.department', { name: text }), 6000).setState('working', 4000);
@@ -214,19 +244,20 @@ export function createFloors({ clock = () => performance.now() } = {}) {
         // a paper's proposals went into the instructions: the archivist celebrates it
         P.archivist.say(t('floors.archive.react.incorporated', { title: text, n: ev.n || 0 }), 5500);
         if (ev.n) f.burst(P.archivist.x, P.archivist.y - 40, '🎉', 6);
-      } else if (ev.kind === 'youtube') {
-        // a playlist's transcripts came in: the archivist files them, film by film
-        P.archivist.say(t('floors.archive.react.youtube', { title: text, n: ev.n || 0 }), 5000);
-        f.burst(P.archivist.x, P.archivist.y - 40, '🎞', Math.min(8, ev.n || 1));
+      } else if (ev.kind === 'say') {
+        // a plugin's news for the archive (YouTube's transcripts came in): the archivist says it, as the plugin wrote it
+        P.archivist.say(text, 5000);
+        if (ev.icon) f.burst(P.archivist.x, P.archivist.y - 40, ev.icon, Math.min(8, ev.n || 1));
       } else if (ev.kind === 'removed') {
         who.say(t('floors.archive.react.removed', { title: text }), 3500);
       }
     }
   }
 
-  /** What each floor shows: { directives, overview } on the executive one, { archive } in the basement. */
-  function setData({ directives, overview, archive: arc } = {}) {
+  /** What each floor shows: { directives, overview, standards } on the executive one, { archive } in the basement. */
+  function setData({ directives, overview, archive: arc, standards } = {}) {
     if (directives) exec.data.directives = directives;
+    if (standards) exec.data.standards = standards;
     if (overview) exec.data.overview = overview;
     if (arc) archive.data.archive = arc;
   }
@@ -252,11 +283,17 @@ const inRect = (x, y, r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y +
 /** What is under the pointer: a person ({ person }) or a part of the floor ({ what }). */
 export function floorHit(floor, X, Y, { iso = false, cam } = {}) {
   // the people first (they stand in front of everything)
+  // (the planner is not playable: a click goes through her; you, the CEO, give the orders)
   for (const p of Object.values(floor.people)) {
-    if (p.hidden) continue;
+    if (p.hidden || p.cfg.npc) continue;
     let hx = p.x, hy = (p.seated ? p.y + 14 : p.y) - 33;
     if (iso) [hx, hy] = cam.proj(p.x, p.y, 30);
-    if (Math.hypot(X - hx, Y - hy) < (iso ? 26 : 34)) return { person: p.id };
+    if (Math.hypot(X - hx, Y - hy) < (iso ? 26 : 34)) return p.cfg.you && floor.kind === 'exec' ? { what: 'order' } : { person: p.id };
+  }
+  // the boardroom table and its rug: a new order (like a click on you)
+  if (floor.kind === 'exec') {
+    const [fx, fy] = iso ? unapply(cam.floor(0), X, Y) : [X, Y];
+    if (inRect(fx, fy, EXEC.rug)) return { what: 'order' };
   }
   // the archive's mobile shelves, in the room: the archive too (the first thing you would click, and in
   // front of the back wall, which the waiting banner can cover)
@@ -273,7 +310,6 @@ export function floorHit(floor, X, Y, { iso = false, cam } = {}) {
   if (iso && x >= ELEVATOR.x && x <= ELEVATOR.x + ELEVATOR.w) return { what: 'lift' }; // the building's, in the hallway
   if (floor.kind === 'exec') {
     if (inRect(x, y, EXEC.board)) return { what: 'directives' };
-    if (inRect(x, y, EXEC.screen)) return { what: 'company' };
     if (x >= EXEC.lift.x && x <= EXEC.lift.x + EXEC.lift.w) return { what: 'lift' };
   } else {
     if (inRect(x, y, ARCHIVE.shelves)) return { what: 'knowledge' };
@@ -349,7 +385,8 @@ function drawFlat(g, floor, now, light) {
   const items = [];
   for (const it of furniture(floor)) items.push({ y: it.y, fn: () => it.flat(g, now) });
   for (const p of Object.values(floor.people)) {
-    items.push({ y: p.cfg.seat.y - 1, fn: () => (p.cfg.desk ? chair(g, p.cfg.seat, exec) : bigChair(g, p.cfg.seat)) });
+    // (whoever works standing, like the planner, has no chair)
+    if (!p.cfg.stand) items.push({ y: p.cfg.seat.y - 1, fn: () => (p.cfg.desk ? chair(g, p.cfg.seat, exec) : bigChair(g, p.cfg.seat)) });
     items.push({ y: p.seated ? p.cfg.seat.y : p.y, fn: () => g.drawPerson(p, now) });
   }
   items.sort((a, b) => a.y - b.y).forEach((i) => i.fn());
@@ -395,8 +432,8 @@ function drawFloorPlane(g, floor) {
     const pat = parquet(g.ctx);
     if (pat) { g.ctx.fillStyle = pat; g.ctx.fillRect(0, BACK, W, H - BACK); } else R(0, BACK, W, H - BACK, '#6e4528');
     R(0, BACK, W, 3, '#3a2214'); // the shadow at the foot of the wall
-    const tb = EXEC.table;
-    persianRug(g, tb.x0 - 66, tb.y0 - 56, tb.x1 - tb.x0 + 132, tb.y1 - tb.y0 + 136);
+    const rug = EXEC.rug;
+    persianRug(g, rug.x, rug.y, rug.w, rug.h);
   } else {
     // concrete slabs with their joints, and the yellow safety line of the mobile shelving
     R(0, BACK, W, H - BACK, '#5c6370');
@@ -473,21 +510,19 @@ function drawExecWall(g, floor, now, light) {
   R(b.x, b.y, b.w, b.h, '#f1ead8');
   R(b.x, b.y, b.w, 16, '#9c2c3f');
   label(g, t('floors.exec.board'), b.x + b.w / 2, b.y + 8, '#ffe8a3', 15, 'center', b.w - 8);
-  const list = (floor.data.directives || []).slice(0, 3);
-  if (!list.length) {
-    label(g, t('floors.exec.none'), b.x + b.w / 2, b.y + 52, '#6c757d', 13, 'center', b.w - 12);
-    label(g, '✚', b.x + b.w / 2, b.y + 72, '#9c2c3f', 20, 'center');
-  }
-  list.forEach((d, i) => {
-    const y = b.y + 22 + i * 28;
-    R(b.x + 6, y, b.w - 12, 24, '#fffaf0');
-    R(b.x + 6, y, 3, 24, STATUS_COLOR[d.status] || '#ffd166');
-    label(g, d.title, b.x + 13, y + 7, '#2b2d42', 13, 'left', b.w - 26);
-    const pw = b.w - 52;
-    R(b.x + 13, y + 15, pw, 5, '#dee2e6');
-    R(b.x + 13, y + 15, d.total ? Math.round((pw * d.done) / d.total) : 0, 5, STATUS_COLOR[d.status] || '#ffd166');
-    label(g, `${d.done}/${d.total}`, b.x + b.w - 10, y + 17, '#495057', 12, 'right', 34);
+  // the company's directives (its standards, one per line): the first ones, and how many more
+  const all = floor.data.standards || [];
+  if (!all.length) label(g, t('floors.exec.none'), b.x + b.w / 2, b.y + 56, '#6c757d', 13, 'center', b.w - 12);
+  all.slice(0, 4).forEach((line, i) => {
+    const y = b.y + 22 + i * 19;
+    // one that would stop the office from seeing the work does not apply: greyed and struck out
+    const off = silencesOffice(line);
+    R(b.x + 6, y, b.w - 12, 16, off ? '#e4ded0' : '#fffaf0');
+    R(b.x + 6, y, 3, 16, off ? '#8d99ae' : '#9c2c3f');
+    label(g, line, b.x + 13, y + 8, off ? '#8d99ae' : '#2b2d42', 12, 'left', b.w - 22);
+    if (off) R(b.x + 11, y + 8, b.w - 22, 1, '#8d99ae');
   });
+  if (all.length > 4) label(g, t('floors.exec.more', { n: all.length - 4 }), b.x + b.w - 8, b.y + b.h - 6, '#6c757d', 11, 'right', b.w - 12);
   drawLift(g, floor, EXEC.lift, now, '▲ D');
   // the company's screen: how each office is doing
   const s = EXEC.screen;

@@ -1,0 +1,304 @@
+// The YouTube plugin's texts (Spanish): the host keeps them under plugins.youtube (server/plugins.js).
+export default {
+  "desk": {
+    "from": "la investigadora de YouTube de I+D",
+    "presets": {
+      "tutorial": {
+        "name": "Tutorial paso a paso",
+        "description": "Convierte el material en una guía práctica que el lector pueda seguir.",
+        "body": "Estructura el artículo como un tutorial práctico paso a paso que el lector pueda seguir. Pasos numerados para lo secuencial y los requisitos al principio. Comandos, código, ajustes y valores concretos antes que descripciones abstractas; el código en bloques con su lenguaje. Donde las fuentes muestran una decisión, di qué elegir y por qué. Cierra con los errores comunes y cómo reconocerlos."
+      },
+      "executive": {
+        "name": "Resumen ejecutivo",
+        "description": "Breve y orientado a decisiones, para quien no verá los videos.",
+        "body": "Escribe para alguien ocupado que decide y no verá los videos. Abre con una lista corta de lo clave: los 3 a 5 puntos que de verdad importan. Breve: implicancias, trade-offs, costos y riesgos antes que mecánica o pasos. Párrafos cortos y lenguaje simple; explica cada sigla la primera vez."
+      },
+      "beginners": {
+        "name": "Guía para principiantes",
+        "description": "Supone cero contexto y define cada término.",
+        "body": "Supón que el lector es completamente nuevo en el tema. Define cada término y sigla la primera vez, y explica por qué algo importa antes de cómo funciona. Analogías y ejemplos chicos en vez de jerga. Frases cortas; no des por conocida ninguna herramienta."
+      },
+      "deep": {
+        "name": "Análisis en profundidad",
+        "description": "Técnico y exhaustivo, para lectores con experiencia.",
+        "body": "Escribe para alguien con experiencia que quiere profundidad, no una introducción. Entra en mecanismos, casos borde y trade-offs; sáltate el contexto que ya tiene. Donde las fuentes no coinciden o dejan algo abierto, dilo explícitamente. Precisión con números, versiones y nombres."
+      },
+      "comparison": {
+        "name": "Comparativa",
+        "description": "Contrasta los enfoques o herramientas de las fuentes.",
+        "body": "Organiza el artículo como una comparación de los enfoques, herramientas o posturas de las fuentes, con al menos una tabla Markdown que los contraste en lo que de verdad los diferencia. Trato justo a cada opción, y cuándo conviene cada una. Compara sólo en lo que las fuentes respaldan: deja una celda vacía antes que adivinar."
+      },
+      "social": {
+        "name": "Hilo para redes",
+        "description": "Formato corto y encadenado, listo para publicar.",
+        "body": "Escribe el cuerpo como un hilo numerado de posts cortos e independientes, no como prosa. Cada post de unos 280 caracteres como máximo; el primero tiene que funcionar solo, como gancho. Una idea por post, sin relleno. La sección de fuentes queda como una lista Markdown normal al final, fuera del hilo."
+      },
+      "skill": {
+        "name": "Para una skill",
+        "description": "Sus conclusiones clave se vuelven una skill para los agentes.",
+        "body": "El artículo es la materia prima de una skill para los agentes de la empresa: privilegia lo que se puede aplicar (cómo hacerlo, en qué orden, qué revisar, qué evitar) por sobre la narración. Escribe sus conclusiones clave como reglas que una skill pueda llevar tal cual."
+      },
+      "instructions": {
+        "name": "Para mejorar indicaciones",
+        "description": "Sus conclusiones clave mejoran las indicaciones de un departamento o proyecto.",
+        "body": "El artículo es para mejorar cómo trabaja un equipo de la empresa: privilegia prácticas, restricciones y errores conocidos que cambian cómo se trabaja. Escribe sus conclusiones clave como indicaciones cortas e imperativas, listas para pegar."
+      },
+      "standards": {
+        "name": "Para los estándares de la empresa",
+        "description": "Sus conclusiones clave mejoran los estándares que van arriba de cada directiva.",
+        "body": "El artículo es para mejorar los estándares de toda la empresa (lo que va arriba de cada directiva y encargo): privilegia lo que vale para cualquier proyecto. Escribe sus conclusiones clave como estándares cortos e imperativos, listos para pegar."
+      }
+    },
+    "field": {
+      "name": "el nombre",
+      "description": "la descripción",
+      "body": "las instrucciones",
+      "prompt": "tus indicaciones"
+    },
+    "err": {
+      "name": "ponle un nombre a la plantilla",
+      "body": "las instrucciones no pueden estar vacías",
+      "long": "{field}: como máximo {n} caracteres",
+      "preset": "una plantilla de la galería no se cambia: duplícala",
+      "template": "esa plantilla no existe",
+      "noVideos": "marca al menos un video de la playlist",
+      "accept": "{n} video(s) no tienen subtítulos ({min} min): acepta transcribirlos o desmárcalos",
+      "noTranscripts": "ninguno de esos videos tiene transcripción: no se encarga un artículo sin fuentes"
+    },
+    "brief": {
+      "head": "🎬 I+D · YouTube: escribe UN artículo con {n} video(s) de la playlist «{playlist}» ({url}). Usa la skill «youtube-research», acción «Article».",
+      "forCompany": "Sus conclusiones clave (proposals) son para los estándares de la empresa: cada una { target: \"company\", text }.",
+      "forOffice": "Sus conclusiones clave (proposals) son para las indicaciones de «{name}»: cada una { target: \"{id}\", text }.",
+      "forSkill": "Sus conclusiones clave (proposals) son la base de una skill para los agentes: escríbelas como reglas que una skill pueda llevar tal cual (target \"company\").",
+      "direction": "Indicaciones del autor:",
+      "sources": "Las fuentes, en orden:",
+      "transcribe": "Sin subtítulos, AUTORIZADO a transcribir ({min} min): {title} ({url})",
+      "titleOnly": "Sin transcripción (entra sólo con su título; no lo transcribas): {title} ({url})",
+      "save": "Guárdalo con la herramienta MCP save_knowledge de dev-team-office: kind \"article\", con las etiquetas {tags} además de sus temas, excerpt, imagePrompt en inglés y proposals. No cambies archivos.",
+      "skill": "🎬 I+D · YouTube: haz una skill con el artículo «{title}» (id {id}): léelo con get_knowledge y usa la skill «youtube-research», acción «Skill». Guárdala con save_knowledge (kind \"skill\", con la etiqueta youtube)."
+    },
+    "log": {
+      "request": "🎬 Artículo pedido: {n} video(s) de «{playlist}»",
+      "skill": "🎬 Skill pedida con el artículo «{title}»"
+    },
+    "react": {
+      "request": "Me pongo con «{text}»: {n} video(s)",
+      "loaded": "🎞 Cargué {n} transcripción(es) de «{text}»",
+      "article": "📰 Listo el artículo «{text}»",
+      "skill": "🧩 Skill lista: «{text}»",
+      "skillAsk": "Hago una skill con «{text}»"
+    },
+    "hello": "Hola: soy la investigadora de YouTube. Tus playlists, la galería y los artículos están en mi escritorio.",
+    "ui": {
+      "title": "🎬 YouTube",
+      "titleOf": "🎬 {name} · YouTube",
+      "tabs": {
+        "playlists": "🎞 Playlists",
+        "gallery": "🗂 Galería",
+        "articles": "📰 Artículos"
+      },
+      "noDept": "La empresa todavía no tiene I+D: la investigadora de YouTube trabaja ahí, con su agente.",
+      "createDept": "🔬 Abrir I+D",
+      "deptName": "I+D",
+      "created": "Departamento abierto: {name}.",
+      "dept": "{name} · su agente: {harness}",
+      "notConnected": "Inicia sesión con tu cuenta de YouTube para ver tus playlists (también las privadas).",
+      "needClient": "Antes, la app OAuth de Google Cloud: la ruta de su archivo JSON (client_secret_….json).",
+      "clientFile": "El archivo JSON de Google (su ruta)",
+      "saveClient": "Guardar",
+      "clientBad": "Ese archivo no se puede leer o no es el JSON del cliente de Google.",
+      "howTo": "¿Cómo lo consigo?",
+      "login": "🔓 Iniciar sesión en YouTube",
+      "waiting": "Termina el inicio de sesión en la pestaña de Google; esto se actualiza solo.",
+      "connectedNow": "Conectada: {channel}.",
+      "loginTimeout": "No llegó el inicio de sesión. Vuelve a intentarlo.",
+      "toSettings": "⚙ › YouTube",
+      "showHidden": "Mostrar ocultas",
+      "newest": "Más nuevas primero",
+      "oldest": "Más antiguas primero",
+      "refresh": "↻ Actualizar",
+      "hide": "Ocultar",
+      "unhide": "Mostrar",
+      "hiddenTag": "oculta",
+      "none": "No hay playlists.",
+      "videosN": "{n} videos",
+      "back": "← Playlists",
+      "states": {
+        "yes": "transcripción",
+        "likely": "subtítulos",
+        "unknown": "sin revisar",
+        "no": "sin subtítulos"
+      },
+      "stateHint": {
+        "yes": "Su transcripción está en el archivo (gratis). Clic para leerla.",
+        "likely": "YouTube dice que tiene subtítulos: se cargan gratis al pedir el artículo.",
+        "unknown": "Todavía no se revisa: sus subtítulos, si los tiene, se cargan gratis al pedir el artículo.",
+        "no": "Se revisó y no tiene subtítulos: sólo sirve transcribiendo su audio (con costo)."
+      },
+      "summary": "{yes} con transcripción · {likely} con subtítulos · {unknown} sin revisar · {no} sin subtítulos",
+      "all": "Todos",
+      "video": "Video",
+      "added": "Agregado",
+      "duration": "Duración",
+      "state": "Transcripción",
+      "template": "Plantilla",
+      "noTemplate": "Sin plantilla (sólo tus indicaciones)",
+      "presetsGroup": "De la galería",
+      "customGroup": "Mías",
+      "target": "Sus conclusiones clave van a",
+      "targets": {
+        "company": "🏛 Los estándares de la empresa (arriba de cada directiva)",
+        "skill": "🧩 Una skill para los agentes",
+        "office": "📋 Las indicaciones de «{name}»"
+      },
+      "prompt": "Tus indicaciones (opcional)",
+      "promptPh": "Tono, público, largo, en qué fijarse… «Para gerentes de producto, 1.500 palabras»",
+      "quote": "{n} video(s) sin subtítulos: {min} min de audio para transcribir con «{tool}».",
+      "quoteCost": "Cuesta: {cost}",
+      "quoteNoTool": "No hay herramienta de transcripción (⚙ › Herramientas › Transcribir).",
+      "accept": "Acepto transcribirlos",
+      "generate": "📰 Escribir el artículo ({n} videos)",
+      "pick": "Marca los videos del artículo",
+      "asked": "Encargado a {name}: el artículo llega a «Artículos» cuando termine.",
+      "transcript": "Transcripción",
+      "presets": "De la galería (fijas)",
+      "custom": "Mías",
+      "duplicate": "Duplicar",
+      "edit": "Editar",
+      "remove": "Borrar",
+      "removeAsk": "¿Borrar la plantilla «{name}»?",
+      "newTpl": "✚ Nueva plantilla",
+      "name": "Nombre",
+      "description": "Descripción",
+      "body": "Instrucciones para el artículo",
+      "save": "Guardar",
+      "cancel": "Cancelar",
+      "saved": "Guardada.",
+      "removed": "Borrada.",
+      "copyOf": "{name} (copia)",
+      "noCustom": "Todavía no tienes plantillas: duplica una de la galería o crea una.",
+      "sending": "Encargando…",
+      "writing": "{name} está escribiendo el artículo",
+      "writingHint": "Tarda unos minutos. Puedes cerrar esto: te aviso aquí y en la oficina.",
+      "writingDone": "📰 Listo: «{title}»",
+      "openArticle": "📰 Abrir el artículo",
+      "writingFailed": "No se pudo escribir el artículo: {error}",
+      "writingAnswered": "Terminó sin guardar el artículo en el archivo: su respuesta está en la pizarra.",
+      "incorporatedTo": "✔ {n} conclusión(es) incorporada(s) a {where}.",
+      "incorporatedThere": "Ya estaban incorporadas: no se agregó nada.",
+      "incorporateFailed": "{n} no se pudieron incorporar ({why}).",
+      "where": {
+        "company": "los estándares de la empresa",
+        "office": "las indicaciones de «{name}»"
+      },
+      "requests": "Pedidos",
+      "noRequests": "Todavía no hay pedidos.",
+      "status": {
+        "working": "escribiendo…",
+        "answered": "terminó sin guardar el artículo",
+        "done": "listo",
+        "failed": "falló",
+        "cancelled": "cancelado",
+        "unknown": "—"
+      },
+      "list": "Artículos",
+      "noArticles": "Todavía no hay artículos.",
+      "conclusions": "Conclusiones clave",
+      "copy": "📋 Copiar lista",
+      "copied": "Copiada.",
+      "incorporate": "✔ Incorporar",
+      "incorporated": "{n} incorporada(s).",
+      "applied": "incorporada",
+      "skill": "🧩 Hacer una skill con esto",
+      "skillAsked": "Encargado: la skill llega al archivo.",
+      "cover": "Portada (para la diseñadora de marketing)",
+      "backList": "← Artículos",
+      "reqLine": "{n} videos de «{playlist}»"
+    }
+  },
+  "youtube": {
+    "err": {
+      "noClient": "no hay una app OAuth para YouTube: pon en ⚙ › YouTube el JSON que te da Google Cloud (o DEV_TEAM_OFFICE_GOOGLE_CLIENT_FILE)",
+      "network": "no se pudo llegar a YouTube: {error}",
+      "timeout": "no contestó en {s} s",
+      "denied": "no diste acceso a tu cuenta de YouTube",
+      "google": "Google contestó: {error}",
+      "state": "ese inicio de sesión venció o no es de esta oficina: empiézalo de nuevo",
+      "noRefresh": "Google no dio un acceso duradero: quita el acceso de la app en tu cuenta de Google y vuelve a iniciar sesión",
+      "reauth": "tu acceso a YouTube ya no vale: vuelve a iniciar sesión en ⚙ › YouTube",
+      "signIn": "primero inicia sesión en YouTube (⚙ › YouTube)",
+      "signInOrKey": "para leer una playlist, inicia sesión en YouTube (⚙ › YouTube) o define una API key (DEV_TEAM_OFFICE_YOUTUBE_KEY)",
+      "notFound": "YouTube no lo encontró (es privado, se borró o la URL está mal): {error}",
+      "quota": "se acabó la cuota de la API de YouTube por hoy: {error}",
+      "notPlaylist": "«{ref}» no es una playlist",
+      "notVideo": "«{ref}» no es un video de YouTube",
+      "blocked": "YouTube le pide un captcha a esta máquina (demasiadas peticiones): prueba más tarde",
+      "unavailable": "el video {id} no está disponible (privado, borrado o bloqueado en tu región)",
+      "none": "«{title}» no tiene subtítulos",
+      "captions": "no se pudieron leer sus subtítulos: {error}",
+      "emptyTrack": "la pista llegó vacía",
+      "nothing": "pasa la URL de un video o de una playlist, o los videos",
+      "tooMany": "como máximo {n} videos a la vez"
+    },
+    "page": {
+      "title": "Dev Team Office · YouTube",
+      "done": "Listo: tu cuenta de YouTube ({channel}) quedó conectada a la oficina.",
+      "close": "Puedes cerrar esta pestaña."
+    }
+  },
+  "settings": {
+    "hint": "Tu cuenta de YouTube, para que la investigadora de YouTube de I+D lea tus playlists (también las privadas) y escriba artículos con sus transcripciones: clic en ella, en I+D. La oficina sólo lee (youtube.readonly); tu acceso se guarda en un archivo propio junto a la base, nunca en ella.",
+    "account": "Tu cuenta",
+    "connected": "Conectada: {channel}",
+    "notConnected": "Sin conectar.",
+    "needClient": "Primero la app OAuth (abajo): YouTube la pide para iniciar sesión.",
+    "connect": "🔓 Iniciar sesión en YouTube",
+    "disconnect": "Desconectar",
+    "disconnected": "Desconectada de YouTube.",
+    "connectedNow": "Conectada: {channel}",
+    "keyOn": "También hay una API key (DEV_TEAM_OFFICE_YOUTUBE_KEY): las playlists públicas se leen sin iniciar sesión.",
+    "client": "La app OAuth",
+    "fromEnv": "Del entorno (DEV_TEAM_OFFICE_GOOGLE_CLIENT_ID y _SECRET).",
+    "fromFile": "Del archivo JSON (app {type}).",
+    "noClient": "Ninguna todavía.",
+    "file": "El archivo JSON de Google (su ruta)",
+    "fileBad": "Ese archivo no se puede leer o no es el JSON del cliente de Google.",
+    "redirect": "La dirección a la que Google te devuelve (una app de escritorio la acepta tal cual; una app web la necesita en sus «URI de redireccionamiento autorizados»):",
+    "howTo": "Google Cloud Console › APIs y servicios: habilita «YouTube Data API v3», crea un ID de cliente OAuth (tipo App de escritorio) y descarga su JSON. Su ruta va aquí: el secreto queda en ese archivo.",
+    "transcribe": "🎞 Transcribir (los videos sin subtítulos)",
+    "transcribeHint": "Los subtítulos los lee ella sola, gratis. Un video sin ellos necesita una herramienta que pase su audio a texto: la oficina escribe cómo usarla en las carpetas de sus departamentos (tools/youtube.md); nunca la corre ella.",
+    "presets": { "whisper": "Whisper en esta máquina (yt-dlp + whisper, gratis)", "openai": "OpenAI (yt-dlp + su API, pagado)" }
+  },
+  "persona": {
+    "title": "Investigadora de YouTube",
+    "topic": "Artículos con las playlists de YouTube",
+    "actions": {
+      "article": {
+        "label": "Artículo de una playlist…",
+        "prompt": "Usa la skill youtube-research (acción «Article»): un artículo con las transcripciones de esta playlist de YouTube (cárgalas con import_youtube): "
+      }
+    }
+  },
+  "cli": {
+    "usage": "Uso: dev-team-office youtube [login | logout | playlists | videos <playlist> | import <url> [--office <id>]]",
+    "status": "YouTube: {state}",
+    "connected": "conectado como {channel}",
+    "not": "sin conectar",
+    "noClient": "sin app OAuth: define DEV_TEAM_OFFICE_GOOGLE_CLIENT_FILE (o dev-team-office config youtube.clientFile <archivo>)",
+    "key": "una API key para las playlists públicas",
+    "login": "Inicia sesión en Google en tu navegador: {url}",
+    "waiting": "Esperando el inicio de sesión (Ctrl+C para cortar)…",
+    "out": "Desconectado de YouTube.",
+    "imported": "{n} transcripción(es) al archivo · {there} ya estaban · {missing} sin subtítulos",
+    "missing": "  ✖ {title} ({min} min): sin subtítulos — I+D lo transcribe con ⚙ › Herramientas › Transcribir"
+  },
+  "react": {
+    "archive": "🎞 Archivé {n} transcripción(es) de «{title}»"
+  },
+  "log": {
+    "archive": "🎞 {n} transcripción(es) de «{title}» al archivo"
+  },
+  "err": {
+    "noDept": "la empresa no tiene I+D con su agente: ábrelo en ⚙ › Empresa (tipo I+D); ahí trabaja la investigadora de YouTube"
+  }
+};

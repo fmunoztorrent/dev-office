@@ -55,6 +55,20 @@ export function ta(key, vars) {
   return v ?? [];
 }
 
+/**
+ * Adds texts under a key of their own (a plugin's: 'plugins.youtube'), in each language it brings. A language
+ * it does not bring falls back to English, like any other text.
+ */
+export function addLocales(ns, dicts = {}) {
+  const parts = String(ns).split('.');
+  for (const [l, dict] of Object.entries(dicts)) {
+    if (!isLanguage(l) || !dict || typeof dict !== 'object') continue;
+    let v = DICTS[l];
+    for (const k of parts.slice(0, -1)) v = v[k] && typeof v[k] === 'object' ? v[k] : (v[k] = {});
+    v[parts.at(-1)] = dict;
+  }
+}
+
 /** Does the key exist? (in the current language or in English) */
 export const has = (key) => (lookup(DICTS[lang], key) ?? lookup(en, key)) !== undefined;
 

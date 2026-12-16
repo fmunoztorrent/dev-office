@@ -36,7 +36,7 @@ A proposal is also skipped when the archive already has that knowledge.
 
 - **By rules** (no model): a gap that repeats enough times (`curation.minGaps`, 2 by default) becomes a
   *doc* proposal; a finished task that failed becomes a *note* with what went wrong.
-- **With the model** (`curation.useModel`, on by default): the intelligence model (⚙ › Intelligence)
+- **With the model** (`curation.useModel`, on by default): the intelligence model (⚙ › Models)
   reads the same conclusions and gaps and proposes complete entries — their title, body and where they
   go.
 
@@ -57,4 +57,4 @@ A proposal is also skipped when the archive already has that knowledge.
 - `suggestions`: one row per proposal, with its `fingerprint`, its `status` (`pending`, `approved`,
   `discarded`) and, for a discarded one, the fingerprint that keeps it from being asked again.
 
-Both are part of **⚙ › Backup › ⟲ Start over › activity**.
+Both are part of **⚙ › System › ⟲ Start over › activity**.

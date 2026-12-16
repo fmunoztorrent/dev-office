@@ -27,7 +27,7 @@ test('desde la terminal: el selector de oficina aparece con dos oficinas y o cam
     server.store.createOffice({ name: 'Pagos', timezone: 'Asia/Tokyo' });
     server.company.load();
     server.bus.emit('offices', server.company.list());
-    await until(() => stdout.out.includes('🏢 Oficina principal ▾'));
+    await until(() => stdout.out.includes('🏢 Desarrollo ▾'));
     stdin.emit('data', 'o');
     await until(() => stdout.out.includes('Pagos ▾')); // the screen only rewrites what changed
     assert.equal(feed.view, 'pagos');

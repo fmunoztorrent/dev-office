@@ -19,6 +19,7 @@ Dev Team Office muestra a tus agentes de código trabajando como un equipo de de
 | [Hacer el trabajo](work.es.md) | Encargos, tareas directas, autonomía, el piso de la dirección y sus directivas, dimensionar un pedido, el archivo y los loops |
 | [El loop de conocimiento](curation.es.md) | La memoria propia de la oficina: conclusiones del trabajo terminado, y el conocimiento y las directrices que propone cuando está libre, para que apruebes o descartes |
 | [La empresa](company.es.md) | Departamentos, repositorios, componentes, proyectos, infraestructura, y el mapa de la arquitectura |
+| [Plugins](plugins.es.md) | Personajes que traen una funcionalidad entera (la investigadora de YouTube): encenderlos y apagarlos, dónde trabajan, y escribir el tuyo |
 | [Ajustes](settings.es.md) | Cada sección del área de ajustes, y dónde se guarda todo |
 | [herdr](herdr.es.md) | El agente en un pane, y cada subagente en el suyo |
 | [Pruebas E2E](e2e.es.md) | Tus pruebas de Playwright, miradas mientras corren |

@@ -25,13 +25,16 @@ test('monitor: cifras, cada agente con su tarea y en qué está, sus subagentes 
     const lines = renderMonitor(mon, { cols: 160, rows: 30, color: false, info: { version: '0.5.0', url: server.url } });
     const text = lines.join('\n');
     assert.equal(lines.length, 30, 'llena la pantalla, ni más ni menos');
-    assert.match(lines[0], /DEV TEAM OFFICE 0\.5\.0 {2}🏢 Oficina principal/);
+    assert.match(lines[0], /DEV TEAM OFFICE 0\.5\.0 {2}🏢 Desarrollo/);
     assert.match(lines[1], /2 agente\(s\) activo\(s\).*1 esperándote.*1 subagente\(s\) corriendo/);
     assert.match(text, /✋ Claude · api +esperándote +Arregla el login +▸ Marco: Claude necesita tu permiso/);
     assert.match(text, /● Pi · tienda +en curso +Agrega discount\(\) al carrito/);
     assert.match(text, /└ 🧪 Andrés +ex-qa +🔴 RED: tests de discount +▸ Corriendo los tests/);
     assert.match(text, /BITÁCORA/);
     assert.match(text, /Andrés +🤖 RED: tests de discount/);
+    // an expert (a plugin's persona) says what she does as herself, not as the office
+    mon.event({ kind: 'tool_start', session: 'pi-1', role: 'sme', expert: { id: 'plugin:youtube', name: 'Sofía', shirt: '#e63946', skill: 'youtube-research' }, tool: 'read', text: 'Leyendo SKILL.md' }, {});
+    assert.match(renderMonitor(mon, { cols: 160, rows: 30, color: false }).join('\n'), /Sofía +Leyendo SKILL\.md/);
     assert.match(lines.at(-1), /o navegador · g juego · ←→ oficina · q salir/);
     assert.ok(lines.every((l) => !l.includes('\x1b[')), 'sin colores');
 

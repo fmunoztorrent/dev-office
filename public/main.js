@@ -1,20 +1,20 @@
 import { createGame, TEAM, personOf, phaseInfo } from './game.js';
 import { applyAppearance, DREAMS, teamNames, setExperts, expertPerson, setTheme } from './sim.js';
 import { AGENT_NAME, TASK_STATUS } from './targets.js';
-import { briefOptions, briefProblem, briefMessage, defaultTarget, targetLabel, systemTargets } from './brief.js';
 import { createSettings } from './settings-ui.js';
 import { createServices } from './services-ui.js';
 import { createBoardView } from './board-ui.js';
 import { createPrompts } from './prompts-ui.js';
-import { createDirectivesUi, createArchiveUi } from './floors-ui.js';
+import { createDirectivesUi, createOrderUi, createArchiveUi, directivesOf } from './floors-ui.js';
+import { createPlugins } from './plugins.js';
 import { createLoops } from './loops-ui.js';
 import { createCuration } from './curation-ui.js';
 import { createPhone } from './phone-ui.js';
 import { skillButton } from './skill-ui.js';
 import { createPulse } from './pulse-ui.js';
-import { renderImpact, impactQuestions } from './impact-ui.js';
 import { createE2E } from './e2e-ui.js';
 import { createTour } from './tour.js';
+import { createActivity } from './activity.js';
 import './renderers/plan.js'; // the reference renderer of the SDK (public/sdk/index.js): ?renderer=plan
 import './renderers/blocks.js'; // a 3D one, in WebGL: ?renderer=blocks
 import { drawSprite } from './sprite.js';
@@ -25,7 +25,6 @@ import { thresholdOf, kTokens } from './compact.js';
 import { createStory } from './story.js';
 import { sheetActions, waitHolder, ADVISORS } from './sheet.js';
 import { localAnswer, LOCAL_ASKS } from './answers.js';
-import { LEVELS, levelOf } from './flow.js';
 
 const $ = (id) => document.getElementById(id);
 const OFFICE_SESSION = 'office'; // chat, greetings and panes: not an agent session
@@ -37,7 +36,6 @@ let ws;
 let tasks = { tasks: [], agents: [], launchers: [], defaultCwd: '' };
 let runs = [];
 let targets = []; // registered agents (⚙ › Repositories) and open sessions, with what their harness brings
-let systems = []; // the systems (a product and its artifacts: server/systems.js), also a brief's targets
 let offices = []; // the company's offices (the selector, top left)
 let office = null; // the one being watched: { id, name, timezone, country, city, … }
 let prefs = null;  // the general settings (language, zone, weather, herdr, log)
@@ -56,17 +54,19 @@ let suggestions = []; // the office's own proposals (server/curation.js): the �
 const game = createGame($('office'), {
   // another renderer of the SDK (public/sdk/index.js), from the address: ?renderer=plan (the canvas's own by default)
   renderer: new URLSearchParams(location.search).get('renderer'),
-  onSelect: (id) => (id === 'manager' && asking.length ? promptsUi.open() : select(id)),
+  // a plugin's persona (the YouTube researcher) is the way in to what the plugin does: a click on her opens it
+  onSelect: (id) => (id === 'manager' && asking.length ? promptsUi.open() : personaAt(id) ? openPersona(id) : select(id)),
   onBoardClick: () => (boardView.hasTickets() ? boardView.open() : openBrief()),
   onRackClick: () => servicesUi.open(),
   // the meeting table's rug: a daily or a retro
   onRugClick: (at) => rugMenu(at),
   // over someone (or their desk): what they are on now and what you can do with them
   onHover: (id, at) => deskTip(id, at),
-  // the shared floors: the board and the screen (directives), the shelves, the rack and the patch panel (the archive), the elevator
+  // the shared floors: the board (the company's directives), you, the table and its rug (a new order),
+  // the shelves, the rack and the patch panel (the archive), the elevator
   onFloorClick: (floor, what) => {
     if (what === 'lift') return openLift();
-    if (floor === 'exec') return directivesUi.open();
+    if (floor === 'exec') return what === 'directives' ? directivesUi.open() : orderUi.open();
     return archiveUi.open({ kind: what === 'knowledge' ? '' : what });
   },
 });
@@ -102,7 +102,6 @@ onLanguage(() => {
   renderOffices();
   onTasks(tasks);
   onRuns(runs);
-  if ($('brief').open) renderBrief();
   settings.refresh?.(true);
   renderServicesChip();
   servicesUi.refresh();
@@ -131,12 +130,12 @@ function connect() {
       onSnapshot(st);
       if (st.tasks) onTasks(st);
       onRuns(st.pipelines || []);
-      systems = st.systems || [];
       onTargets(st.targets);
       onLoops(st.loops || []);
       onSuggestions(st.suggestions || []);
       e2eUi.update(st.e2e || []);
       onExperts(st.experts || []);
+      plugins.set(st.plugins || []);
       onServices(st.services || []);
       onPrompts(st.prompts || []);
       clarifications = st.clarifications || [];
@@ -147,12 +146,13 @@ function connect() {
     if (msg.type === 'overview') onFloors({ overview: msg.overview });
     if (msg.type === 'archive') onFloors({ archive: msg.archive });
     if (msg.type === 'floor') onFloorEvent(msg.event);
+    if (msg.type === 'plugins') { plugins.set(msg.plugins || []); settings?.pluginsChanged?.(); }
+    if (msg.type === 'plugin') onPluginEvent(msg.id, msg.event);
     if (msg.type === 'prefs') onPrefs(msg.prefs);
     if (msg.type === 'offices') onOffices(msg.offices, msg.offices.find((o) => o.id === office?.id));
     if (msg.type === 'herdr') onHerdr(msg.herdr);
     if (msg.type === 'pipelines') onRuns(msg.runs);
     if (msg.type === 'targets') onTargets(msg.targets);
-    if (msg.type === 'systems') { systems = msg.systems || []; if ($('brief').open) renderBrief(); }
     if (msg.type === 'loops') onLoops(msg.loops);
     if (msg.type === 'suggestions' && msg.suggestions) onSuggestions(msg.suggestions);
     if (msg.type === 'e2e') e2eUi.update(msg.runs);
@@ -227,9 +227,38 @@ createPulse({ getSessions: () => [...sessions.values()], getDoing: () => doing, 
   for (const ev of ['mouseover', 'focusin']) dock.addEventListener(ev, (e) => { const b = e.target.closest?.('.hud-btn'); if (b) show(b); });
   for (const ev of ['mouseout', 'focusout']) dock.addEventListener(ev, (e) => { if (e.target.closest?.('.hud-btn')) hide(); });
 }
-let experts = []; // the company's experts (⚙ › Characters › Experts)
+let experts = []; // the company's experts (⚙ › Company › Characters › Experts)
 const phone = createPhone({ getExperts: () => experts, personOf: (x) => expertPerson(x) });
-function onExperts(list) { experts = Array.isArray(list) ? list : []; setExperts(experts); phone.refresh(); }
+function onExperts(list) { experts = Array.isArray(list) ? list : []; setExperts([...experts, ...plugins.list.filter((p) => p.running && p.persona).map((p) => p.persona)]); phone.refresh(); syncResidents(); }
+
+// ---------------------------------------------------------------- the persona plugins (public/plugins.js)
+
+// the plugins that are on: their personas work every day on their departments' floors, and a click on one
+// opens what the plugin does (its own dialog). The office says which there are (hello, `plugins`).
+// what you use of the office, for its activity log (public/activity.js)
+const activity = createActivity();
+const plugins = createPlugins({
+  getOffices: () => offices,
+  hhmm: (ts) => `${new Date(ts).toLocaleDateString(getLanguage())} ${hhmm(ts)}`,
+  onChange: () => { setExperts([...experts, ...plugins.list.filter((p) => p.running && p.persona).map((p) => p.persona)]); syncResidents(); },
+  onError: (text) => sysLine(text),
+});
+/** The plugin whose persona a character of the game is (at their desk), or null. */
+function personaAt(id) {
+  const g = game.sim.ghosts.find((x) => x.id === id);
+  return g?.resident ? plugins.pluginOf(g.expert) : null;
+}
+function openPersona(id) { plugins.open(personaAt(id), { office: office?.id || null }); }
+/** The personas who work every day in the office you watch, at their desks. */
+function syncResidents() { game.sim.setResidents(plugins.personasFor(office?.id)); }
+/** Something a plugin said: its persona says it on this floor, if she works here. */
+function onPluginEvent(id, ev = {}) {
+  const out = plugins.event(id, ev);
+  const r = out?.say && game.sim.resident(`plugin:${id}`);
+  if (!r) return;
+  r.say(out.say, out.ms || 5000);
+  if (out.working) r.setState('working', out.working);
+}
 function onLoops(list) {
   loops = Array.isArray(list) ? list : [];
   renderLoopChip();
@@ -289,7 +318,7 @@ function onPrompts(list) {
 // Whatever needs your answer: the analyst's questions about a brief, what an agent asks on its screen
 // (inside herdr) and the sessions that stopped to wait for you (a permission, their question tool).
 // It shows as a big pulsing banner at the top with the screen's edge lit up, in the tab's title, and
-// (if you want, in ⚙ › The game) with a sound and a system notification. It stays until you answer.
+// (if you want, in ⚙ › General) with a sound and a system notification. It stays until you answer.
 const ALERTS_KEY = 'dto.alerts';
 const alertPrefs = () => { try { return { sound: true, notify: false, ...JSON.parse(localStorage.getItem(ALERTS_KEY) || '{}') }; } catch { return { sound: true, notify: false }; } };
 function setAlertPrefs(patch) { try { localStorage.setItem(ALERTS_KEY, JSON.stringify({ ...alertPrefs(), ...patch })); } catch { /* private window: only for now */ } }
@@ -328,7 +357,7 @@ function sessionWaits() {
     out.push({
       session: s.id, agent, project: projectOf(s.id), since: w.since,
       who: [agent, projectOf(s.id)].filter(Boolean).join(' · '),
-      what: w.question ? t('attention.question', { text: w.text }) : w.text,
+      what: w.question ? [t('attention.question', { text: w.text }), w.choices?.length ? t('attention.choices', { list: w.choices.join(' · ') }) : ''].filter(Boolean).join(' — ') : w.text,
       holder: waitHolder(w.role, TEAM),
     });
   }
@@ -615,6 +644,9 @@ $('ask-chip').onclick = () => promptsUi.open();
 
 function onPrefs(p) {
   prefs = p;
+  // the company's directives (its standards): on the executive floor's board and in its dialog
+  game.floors.setData({ standards: directivesOf(p.standards) });
+  directivesUi.refresh();
   // the graphic theme: another cast (all women in the anime one) and another drawing of the people
   if (setTheme(p.theme) || game.theme !== (p.theme || 'pixel')) {
     game.setTheme(p.theme);
@@ -640,6 +672,7 @@ function onOffices(list, current) {
   offices = list || [];
   const changed = current && current.id !== office?.id;
   if (current) office = current;
+  syncResidents();
   if (current && current.id === wanted) wanted = null;
   if (office) { game.sim.setZone(office.timezone); game.sim.setPlace(office.place); }
   renderOffices();
@@ -671,13 +704,14 @@ function nextOffice() { moveFloor(1); }
 
 // ---------------------------------------------------------------- the building's floors
 
-const directivesUi = createDirectivesUi({ getDirectives: () => directives, getOffices: () => offices, getOverview: () => overview, hhmm: (ts) => hhmm(ts) });
+const directivesUi = createDirectivesUi({ getStandards: () => prefs?.standards || '' });
+const orderUi = createOrderUi({ getDirectives: () => directives, getOffices: () => offices, getOverview: () => overview, getPlanner: () => game.floors.exec.people.planner?.cfg.name || '', hhmm: (ts) => hhmm(ts) });
 const archiveUi = createArchiveUi({ getOffices: () => offices, hhmm: (ts) => `${new Date(ts).toLocaleDateString(getLanguage())} ${hhmm(ts)}` });
 const FLOOR_VALUE = { exec: '@exec', archive: '@archive' }; // in the selector, next to the offices' ids
 
 function onFloors({ directives: d, overview: o, archive: a } = {}) {
-  if (d) { directives = d; directivesUi.refresh(); }
-  if (o) { overview = o; directivesUi.refresh(); }
+  if (d) { directives = d; orderUi.refresh(); }
+  if (o) { overview = o; orderUi.refresh(); }
   if (a) archiveUi.refresh();
   game.floors.setData({ directives: d, overview: o, archive: a });
 }
@@ -714,7 +748,6 @@ function onFloorEvent(ev = {}) {
     saved: () => (ev.entryKind === 'minute' ? null : t(ev.created ? 'archive.log.saved' : 'archive.log.updated', { kind: kind(ev.entryKind), title: ev.text, who: ev.source || t('events.you') })),
     installed: () => (ev.count ? t('floors.archive.react.installed', { name: ev.text, n: ev.count }) : null),
     incorporated: () => t('archive.log.incorporated', { title: ev.text, n: ev.n || 0 }),
-    youtube: () => t('archive.log.youtube', { title: ev.text, n: ev.n || 0 }),
     generate: () => t('archive.log.generate', { kind: kind(ev.entryKind), text: ev.text }),
     read: () => t('floors.archive.react.read', { title: ev.text }),
     search: () => t('floors.archive.react.search', { title: ev.text }),
@@ -728,6 +761,7 @@ function setFloor(f, { save = true } = {}) {
   if (f === game.floor) return;
   game.setFloor(f);
   document.body.dataset.floor = f;
+  if (save && f !== 'office') activity.track(`floor:${f}`);
   if (f !== 'office' && selected) select(null);
   renderOffices();
   renderContext();
@@ -822,7 +856,6 @@ function onEvent(ev, session) {
   renderSessions();
   renderContext();
   renderTeam();
-  if (session?.source === 'claude-code' && $('brief').open) renderBrief();
   if (ev.kind === 'waiting' || session?.status === 'waiting' || $('screen').classList.contains('waiting')) renderAttention();
   if (selected === ev.role) renderSheet();
 }
@@ -1432,7 +1465,6 @@ function onTasks(snap) {
   tasks = snap;
   $('agents-count').textContent = tasks.agents.length ? t('ui.connected', { n: tasks.agents.length }) : '';
   renderTasks();
-  if ($('brief').open) renderBrief();
 }
 
 function renderTasks() {
@@ -1508,201 +1540,45 @@ function onRuns(list) {
 
 // ---------------------------------------------------------------- "New brief" dialog
 
-const brief = { sel: { target: 0, entry: 0, session: -1 }, opts: null };
-
 function onTargets(list) {
   targets = list || [];
-  if ($('brief').open) renderBrief();
   settings.refresh?.();
 }
 
-/** @param agentId opens the dialog with that agent chosen (from ⚙ › Repositories) */
-// what a brief can go to: the agents, and the systems (🧩: their artifacts, in order)
-const briefTargets = () => [...targets, ...systemTargets(systems)];
-
-function openBrief(agentId) {
+/** «New brief»: what you need, for the department you are in; the manager decides where it goes (server: 'brief'). */
+function openBrief() {
   const dlg = $('brief');
   if (!dlg.open) dlg.showModal();
-  const all = briefTargets();
-  const i = agentId ? all.findIndex((x) => x.id === agentId) : -1;
-  brief.sel = { target: i >= 0 ? i : defaultTarget(targets, sessions.values()), entry: 0, session: -1 };
-  brief.level = ''; // auto: the one its words suggest
-  renderBrief();
+  $('brief-title').textContent = t('brief.for', { name: office?.name || t('offices.main') });
+  $('b-problem').textContent = '';
   $('b-text').focus();
 }
-
-/** The brief's agents, grouped by project (each one works only inside its folder). */
-function fillByProject(select, items, index) {
-  select.innerHTML = '';
-  const groups = new Map();
-  items.forEach((x, i) => {
-    const project = x.system ? `🧩 ${t('brief.systems')}` : String(x.path || '').split('/').filter(Boolean).pop() || x.name;
-    if (!groups.has(project)) groups.set(project, []);
-    groups.get(project).push([x, i]);
-  });
-  for (const [project, list] of groups) {
-    const g = document.createElement('optgroup');
-    g.label = project.startsWith('🧩') ? project : `📁 ${project}`;
-    for (const [x, i] of list) g.append(new Option(targetLabel(x), String(i)));
-    select.append(g);
-  }
-  select.value = String(Math.min(index, Math.max(0, items.length - 1)));
-}
-
-function fillSelect(select, items, index, label = (x) => x.label) {
-  select.innerHTML = '';
-  items.forEach((item, i) => select.append(new Option(label(item), String(i))));
-  select.value = String(Math.min(index, Math.max(0, items.length - 1)));
-}
-
-function renderBrief() {
-  const all = briefTargets();
-  const o = brief.opts = briefOptions({ targets: all, models: prefs?.models }, brief.sel);
-  if (all.length) fillByProject($('b-agent'), all, brief.sel.target);
-  else fillSelect($('b-agent'), [{ label: t('brief.noAgentWeb') }], 0);
-  selectIcons($('b-agent')); // a system's 🧩 is not drawn by the system's emoji font
-  $('b-agent').disabled = !all.length;
-  fillSelect($('b-pipeline'), o.entries.length ? o.entries : [{ label: '—' }], Math.max(0, o.entries.indexOf(o.entry)));
-  $('b-desc').textContent = o.entry ? [o.entry.description, o.entry.source && o.entry.source !== 'agente' ? `(${o.entry.source})` : ''].filter(Boolean).join(' ')
-    : t('brief.registerHintWeb');
-  fillSelect($('b-session'), o.sessions.length ? o.sessions : [{ label: '—' }], o.sessionIndex);
-  fillSelect($('b-profile'), o.profiles, o.profileIndex);
-  $('b-profile-note').textContent = o.profileNote;
-
-  const box = $('b-stages');
-  box.innerHTML = '';
-  if (o.stages.length) {
-    box.append(el('h3', '', t('brief.stages', { who: t(o.entry.devteam ? 'brief.bySession' : 'brief.byHarness') })));
-    o.stages.forEach((st, i) => {
-      const card = el('div', 'b-stage');
-      card.style.setProperty('--c', personOf(st.role)?.shirt || '#888');
-      card.append(el('span', 'n', String(i + 1)), el('span', 'who', `${personOf(st.role)?.name || st.role} · ${phaseInfo(st.phase).label} — ${st.name}`));
-      const how = [st.agent, st.model].filter(Boolean).join(' · ');
-      if (how || st.needs?.length) card.append(el('span', 'how', `${how}${st.needs?.length ? `  ← ${st.needs.join(', ')}` : ''}`));
-      if (st.check) card.append(el('span', 'gate', t('brief.gate', { run: st.check.run, expect: t(st.check.expect === 'pass' ? 'brief.pass' : 'brief.fail'), loop: '' })));
-      box.append(card);
-    });
-    if (o.entry.issues?.length) box.append(el('p', 'b-problem', o.entry.issues.join(' · ')));
-  }
-  renderLevel(o);
-  const problem = briefProblem(o, $('b-text').value);
-  $('b-problem').textContent = problem && ($('b-text').value.trim() || !o.target) ? problem : '';
-  $('brief-go').disabled = !!problem;
-}
-
-/** 🧭 The flow's level (flow.js): the one its words suggest (and why), or the one you pick. A pipeline has its own stages. */
-function renderLevel(o) {
-  const guess = levelOf($('b-text').value);
-  const sel = $('b-level');
-  const name = (l) => t(`flow.level.${l}`);
-  sel.replaceChildren(new Option(t('flow.auto', { level: name(guess.level) }), ''), ...LEVELS.map((l) => new Option(name(l).replace(/^./, (c) => c.toUpperCase()), l)));
-  sel.value = brief.level || '';
-  const level = brief.level || guess.level;
-  const why = brief.level || !guess.why ? '' : guess.why === 'repos' ? t('flow.whyRepos') : guess.why === 'size' ? t('flow.whySize') : t('flow.why', { word: guess.why });
-  $('b-level-note').textContent = [t(`flow.short.${level}`), why].filter(Boolean).join(' ');
-  $('b-level-note').className = `b-desc flow-note ${level}`;
-  $('b-level-field').hidden = $('b-level-note').hidden = !!o.stages.length || !!o.target?.system;
-}
-$('b-level').onchange = (e) => { brief.level = e.target.value; renderBrief(); };
-$('b-agent').onchange = (e) => { brief.sel = { target: Number(e.target.value), entry: 0, session: -1 }; renderBrief(); };
-$('b-pipeline').onchange = (e) => { brief.sel = { ...brief.sel, entry: Number(e.target.value) }; renderBrief(); };
-$('b-session').onchange = (e) => { brief.sel = { ...brief.sel, session: Number(e.target.value) }; renderBrief(); };
-$('b-profile').onchange = (e) => { brief.sel = { ...brief.sel, profile: Number(e.target.value) }; renderBrief(); };
-$('b-text').oninput = () => renderBrief();
+$('b-text').oninput = () => { $('b-problem').textContent = ''; };
 $('b-text').onkeydown = (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('brief-form').requestSubmit(); };
 $('brief-close').onclick = $('brief-cancel').onclick = () => $('brief').close();
 $('new-brief').onclick = () => openBrief();
 
-// 🗺 a brief's impact (impact-ui.js): the repos it touches, ⤢ the whole graph, and what it needs that is
-// not on the map. The answers go on the map when it is sent, and what they say goes on top of the brief.
-const briefImpact = { text: '', target: null, ask: null, gen: 0 };
-const postJson = (path, body) => fetch(path, { method: body === undefined ? 'GET' : 'POST', headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }).then((r) => r.json()).catch((err) => ({ ok: false, error: netError(err) }));
-/** What the brief's target is on the map: a registered project, a system, or nothing (an open session only). */
-const briefScope = (tg) => (tg?.system ? { systems: [tg.id.slice('system:'.length)] } : tg?.registered ? { targets: [tg.id] } : {});
-function forgetBriefImpact() {
-  Object.assign(briefImpact, { text: '', target: null, ask: null });
-  briefImpact.gen++;
-  renderImpact($('b-impact'), null);
-  $('b-ask').replaceChildren();
-  $('b-ask')._kept = null;
-  $('b-impact-note').hidden = true;
-}
-function showBriefImpact(text, tg, m, status = '') {
-  renderImpact($('b-impact'), m, { title: text, status });
-  const projects = targets.filter((x) => x.registered).map((x) => ({ id: x.id, name: x.name, dept: offices.find((o) => o.id === x.office)?.name || '' }));
-  briefImpact.ask = impactQuestions($('b-ask'), m.unknown, { projects, offices });
-  // it touches other repos too: a directive takes it to all of them
-  const others = m.departments.flatMap((o) => o.projects).filter((p) => p.impacted && p.id !== tg?.id && p.why !== 'chosen').map((p) => p.name);
-  const note = $('b-impact-note');
-  note.hidden = !others.length || !!tg?.system;
-  note.replaceChildren(...(others.length ? [t('impact.ui.briefNote', { list: others.join(', ') }), ' ', Object.assign(document.createElement('button'), { type: 'button', className: 'fl-mini', textContent: t('impact.ui.toDirective'), onclick: () => { $('brief').close(); directivesUi.open({ text }); } })] : []));
-}
-$('brief-impact').onclick = async () => {
-  const text = $('b-text').value.trim();
-  const tg = brief.opts?.target;
-  if (!text) { $('b-problem').textContent = t('brief.pWrite'); $('b-text').focus(); return; }
-  const gen = ++briefImpact.gen;
-  Object.assign(briefImpact, { text, target: tg });
-  const out = await postJson('/v1/directives/plan', { text, ...briefScope(tg) });
-  if (gen !== briefImpact.gen) return;
-  if (!out.ok) { $('b-problem').textContent = out.error || '?'; return; }
-  const info = await postJson('/v1/intelligence');
-  if (gen !== briefImpact.gen) return;
-  showBriefImpact(text, tg, out.map, info.enabled ? t('impact.ui.thinking', { model: info.model }) : t('impact.ui.thinkOff'));
-  if (!info.enabled) return;
-  const deep = await postJson('/v1/directives/plan', { text, ...briefScope(tg), think: true });
-  if (gen !== briefImpact.gen || !deep.ok) return;
-  const i = deep.insight || {};
-  showBriefImpact(text, tg, deep.map, i.ok ? t('impact.ui.thought', { model: i.model || info.model, s: Math.round((i.ms || 0) / 100) / 10 }) : t('impact.ui.thinkFailed', { model: i.model || info.model, error: i.error || '?' }));
-};
-// another text or another target: that map is not this brief's any more
-$('b-text').addEventListener('input', () => { if (briefImpact.text && briefImpact.text !== $('b-text').value.trim()) forgetBriefImpact(); });
-$('b-agent').addEventListener('change', () => { if (briefImpact.text) forgetBriefImpact(); });
-$('brief').addEventListener('close', forgetBriefImpact);
-
 // ⚙ Settings: an area of its own over the game (settings-ui.js), at #settings/<section>.
 const settings = createSettings({
   getTargets: () => targets, getOffices: () => offices, getOffice: () => office, getPrefs: () => prefs, getHerdr: () => herdr,
-  onPrompt: (id) => { settings.close(); openBrief(id); },
+  onSection: (what) => activity.track(what),
   onView: (id) => viewOffice(id),
   // the departments a save just brought: redrawn from the answer, not from the WebSocket's message
   onOffices: (list) => onOffices(list, list.find((o) => o.id === office?.id)),
   alerts: { get: alertPrefs, set: setAlertPrefs },
+  plugins,
 });
 $('open-settings').onclick = () => settings.open();
 $('brief-form').onsubmit = async (e) => {
   e.preventDefault();
-  let text = $('b-text').value;
-  const problem = briefProblem(brief.opts, text);
-  if (problem) { $('b-problem').textContent = problem; return; }
-  const tg = brief.opts.target;
-  const scope = briefScope(tg);
-  const onMap = !!(scope.targets || scope.systems);
-  // ¡A trabajar! measures its impact first (by words and code, no model): if it touches other repos or
-  // names something the map does not have, it stops here for you to look; a second press sends it
-  if (onMap && briefImpact.text !== text.trim()) {
-    const gen = ++briefImpact.gen;
-    Object.assign(briefImpact, { text: text.trim(), target: tg });
-    $('b-problem').textContent = t('impact.ui.checking');
-    const out = await postJson('/v1/directives/plan', { text: text.trim(), ...scope });
-    if (gen !== briefImpact.gen) return;
-    $('b-problem').textContent = '';
-    if (out.ok) {
-      const others = out.map.departments.flatMap((o) => o.projects).filter((p) => p.impacted && p.id !== tg?.id && p.why !== 'chosen');
-      const what = [others.length && !tg?.system ? t('impact.ui.reviewWhat.others', { list: others.map((p) => p.name).join(', ') }) : '', out.map.unknown.length ? t('impact.ui.reviewWhat.unknown', { n: out.map.unknown.length }) : ''].filter(Boolean);
-      showBriefImpact(text.trim(), tg, out.map, what.length ? t('impact.ui.review', { what: what.join('; ') }) : '');
-      if (what.length) return;
-    }
-  }
-  // what you answered on its impact map goes on the map now, and what the impact says (its components,
-  // the files where it lands, its infrastructure) on top of the brief
-  if (onMap && !brief.opts.stages?.length) {
-    const answers = briefImpact.ask && briefImpact.text === text.trim() ? briefImpact.ask.answers() : [];
-    const out = await postJson('/v1/impact/answers', { text: text.trim(), ...scope, answers, target: tg.id });
-    if (!out.ok && answers.length) { $('b-problem').textContent = out.error || '?'; return; }
-    if (out.ok && out.lines?.length) text = `${out.lines.join('\n')}\n\n${text.trim()}`;
-  }
-  send({ ...briefMessage(brief.opts, text, 'Web', brief.opts.stages?.length ? null : brief.level || null), ref: Date.now() });
+  const text = $('b-text').value.trim();
+  if (!text) { $('b-problem').textContent = t('brief.pWrite'); return; }
+  $('brief-go').disabled = true;
+  const out = await fetch('/v1/briefs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, office: office?.id || 'main', from: 'Web' }) })
+    .then((r) => r.json()).catch((err) => ({ ok: false, error: netError(err) }));
+  $('brief-go').disabled = false;
+  // the manager answers: which repo, if he cannot tell (or why not)
+  if (!out.ok) { $('b-problem').textContent = out.error || '?'; return; }
   $('b-text').value = '';
   $('brief').close();
 };
@@ -1744,6 +1620,7 @@ $('fullscreen').onclick = toggleFullscreen;
 function toggleView() {
   const views = game.views;
   game.setView(views[(views.indexOf(game.view) + 1) % views.length]);
+  activity.track(`view:${game.view}`);
   $('view-mode').setAttribute('aria-pressed', String(game.view === 'iso'));
   $('screen').dataset.view = game.view;
   if (game.view === 'flat' || game.view === 'iso') send({ type: 'prefs', prefs: { view: { mode: game.view } } });
@@ -1773,7 +1650,7 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'w') { e.preventDefault(); openWork(); }
   else if (k === 'd') { e.preventDefault(); openDaily(); }
   else if (k === 'p') { e.preventDefault(); phone.open(); }
-  else if (k === 't') { e.preventDefault(); if (game.floor === 'exec') directivesUi.open(); else if (game.floor === 'archive') archiveUi.open({ create: true }); else openBrief(); }
+  else if (k === 't') { e.preventDefault(); if (game.floor === 'exec') orderUi.open(); else if (game.floor === 'archive') archiveUi.open({ create: true }); else openBrief(); }
   else if (e.key === 'PageUp' || e.key === 'PageDown') { e.preventDefault(); moveFloor(e.key === 'PageUp' ? -1 : 1); }
   else if (k === 'c') { e.preventDefault(); settings.open(); }
   else if (k === 'f') { e.preventDefault(); toggleFullscreen(); }

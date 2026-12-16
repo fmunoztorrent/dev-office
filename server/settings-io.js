@@ -5,7 +5,7 @@
 //                game looks (front or top-down), the model profiles, the autonomy, the company's
 //                standards, the capacity and the archive's search
 //   departments  each office: name, time zone, city, instructions, autonomy, kind (software, R&D, marketing) and its characters (the
-//                looks, names and ways of being customized in ⚙ › Characters)
+//                looks, names and ways of being customized in ⚙ › Company › Characters)
 //   projects     the registered agents (folder, harness, executable, arguments, department) with their
 //                instructions and the components you declared (the map the directives use); and the
 //                instructions of folders that are not registered

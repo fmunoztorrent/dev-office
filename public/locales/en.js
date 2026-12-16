@@ -146,6 +146,15 @@ export default {
     bathDone: ['Done! 🧼', 'Ahhh… 😌', 'Clean hands! 🧼'],
     bathGossip: ['🤫 Did you see what {manager} said in the meeting?', '🤫 Between us: I think {manager} wants to rewrite everything', '🤫 Don\'t tell anyone, but…', '🤫 Did you hear about the new project?', '🤫 They say there are bonuses this year', '🤫 Have you seen how {backend} and the tests get along? 😏'],
     bathGossipEnd: ['Shhh, someone\'s coming 👀', 'Not a word, huh 🤐', 'Hahaha, I knew it! 😂', 'Let\'s go back before they miss us 🏃‍♀️'],
+    // the building's people on a break (EXTRAS): other areas, office life
+    extras: {
+      titles: ['Accounting', 'Sales', 'HR', 'Legal', 'Support', 'Purchasing', 'Reception', 'Finance'],
+      hello: ["Hi! I'm here for a coffee ☕", 'Just passing through 👋', "It's so quiet here today", 'Came up to clear my head'],
+      bye: ['Well, back to my stuff 👋', "They're calling me upstairs", 'Break is over 😅', 'See you'],
+      coffee: ["This coffee beats my floor's ☕", "A short one and I'm back", 'No sugar, please', 'Who left the pot empty? 😤'],
+      chat: ['Did you watch the game last night? ⚽', "We're closing the month in my area 📊", "What's for lunch today?", 'When are the holidays? 🏖', 'Rain or no rain, make up your mind 🌦', 'They moved my desk again', 'Tried the new café on the corner?', 'The elevator is slower than ever'],
+      replies: ["Don't even get me started 😂", 'Yeah, awful', 'Hahaha, same here', 'Hmm, maybe 🤔', 'Hopefully soon', 'Good idea', 'I had no idea 😮', 'I totally get it'],
+    },
     reqArrived: 'I have a new requirement: “{text}”',
     reqSplit: 'On it! This is for {names} 📨',
     reqForYou: '{name}, this one is for you: {text}',
@@ -231,7 +240,7 @@ export default {
   },
   // the systems (server/systems.js): a product or business project and its artifacts
   system: {
-    artifact: 'Artifact {name} ({kind}) of the project {system}', uses: 'uses {list}', usedBy: 'used by {list}',
+    artifact: 'Artifact {name} ({kind}) of the department {system}', uses: 'uses {list}', usedBy: 'used by {list}',
     kinds: { frontend: 'frontend', mobile: 'mobile app', bff: 'BFF', backend: 'backend / core', worker: 'worker', library: 'library', data: 'data', infra: 'infrastructure', other: 'other' },
   },
   // the badge over each character: what they are doing, as small as it gets (server/humanize.js)
@@ -263,23 +272,23 @@ export default {
     cancelledEarly: 'cancelled before it started', cancelling: 'cancelling…',
   },
   targets: { openSession: 'open session', claudeTurn: 'Claude, when its turn ends' },
-  offices: { main: 'Main office' },
+  offices: { main: 'Development' },
   areas: { default: 'General' },
   // the manager reviews a brief before it goes to work (server/clarify.js)
   ingest: { tooBig: 'too big (more than {mb} MB)', convert: 'to read {name} the office needs {tool} installed (or ask an agent to convert it: ✨ Ask an agent)', format: 'the archive does not read .{ext} files (Markdown, text, CSV, JSON, HTML, PDF or Word)', empty: '{name} has no text', url: 'that is not an http(s) address', fetch: 'could not download it: {error}' },
   // the settings as a JSON file (server/settings-io.js): what could not be imported
-  settingsIo: { skillsWhere: 'the skills', skillIn: 'the skill {name} in {where}', area: 'Area {name}', relation: 'Relation {from} → {to}', skill: 'Skill {name}', tool: 'Tool {name}', expert: 'Expert in “{skill}”', resource: 'Infrastructure {name}', system: 'Project {name}', systemParts: 'Artifacts of {name} without their repo here: {parts}', department: 'Project {name}', characters: 'Characters of {name}', pref: 'Setting {key}', project: 'Repository {name}', component: 'Component {name} of {project}', instructions: 'Instructions of {path}' },
+  settingsIo: { skillsWhere: 'the skills', skillIn: 'the skill {name} in {where}', area: 'Area {name}', relation: 'Relation {from} → {to}', skill: 'Skill {name}', tool: 'Tool {name}', expert: 'Expert in “{skill}”', resource: 'Infrastructure {name}', system: 'Department {name}', systemParts: 'Artifacts of {name} without their repo here: {parts}', department: 'Department {name}', characters: 'Characters of {name}', pref: 'Setting {key}', project: 'Repository {name}', component: 'Component {name} of {project}', instructions: 'Instructions of {path}' },
   // a directive's impact map (server/components.js)
   impact: {
-    ask: 'Does "{what}" exist? In which repository and folder, or must it be created?', none: 'I could not tell which projects or repositories it touches: choose them or name them.', unknownHead: 'It names things that are not on the map:',
-    why: { named: 'it names it', chosen: 'you chose it', part: 'it names one of its components', department: 'it names its project', system: 'it is part of the project {via}', uses: 'it uses {via}, which changes', resource: 'it uses {via}, which it names', model: 'the analysis says so', code: 'its code has it ({via})', duty: 'it is its job (the order asks for it)' },
+    ask: 'Does "{what}" exist? In which repository and folder, or must it be created?', none: 'I could not tell which departments or repositories it touches: choose them or name them.', unknownHead: 'It names things that are not on the map:',
+    why: { named: 'it names it', chosen: 'you chose it', part: 'it names one of its components', department: 'it names its department', system: 'it is part of the department {via}', uses: 'it uses {via}, which changes', resource: 'it uses {via}, which it names', model: 'the analysis says so', code: 'its code has it ({via})', duty: 'it is its job (the order asks for it)' },
     roles: 'Who works on it: {list}', skills: 'Skills it uses: {list}',
-    newDesc: 'new (a directive asked for it)', needAnswers: 'Before it goes, tell me what {what} is: whether it exists and where, whether it must be created, or whether it is a new project.', badAnswer: 'What is "{what}"? Answer: it exists, create it, a separate repo, a new repo, infrastructure, a new project, or not part of the project.', deptEmpty: '{names} was created, but it has no repositories yet: add one (⚙ › Company) and send the directive again.',
+    newDesc: 'new (a directive asked for it)', needAnswers: 'Before it goes, tell me what {what} is: whether it exists and where, whether it must be created, or whether it is a new department.', badAnswer: 'What is "{what}"? Answer: it exists, create it, a separate repo, a new repo, infrastructure, a new department, or not part of the department.', deptEmpty: '{names} was created, but it has no repositories yet: add one (⚙ › Company) and send the directive again.',
     askInfra: '"{what}" ({kind}): does it exist already, and where? Or must it be created, and by whom?', whoCreates: 'Which repository creates "{what}"? Pick one.', needWhere: 'Where is "{what}"? Write its folder or its repository’s URL.', noFolder: 'The folder {path} does not exist', repoExists: 'The folder {path} exists and is not empty: if it is a repo already, answer “It is a separate repo”.',
     ui: {
       tree: 'The repos it touches', component: 'component', expand: '⤢ See the detail', graphTitle: '🗺 The impact in detail', task: 'The order', unknown: '❓ Not on the map', dept: '{n} repo(s)',
-      thinking: '🧠 {model} is analyzing the order…', thought: '🧠 Analyzed with {model} ({s} s)', thinkFailed: '🧠 The analysis by {model} did not come ({error}): the map by words stays.', thinkOff: 'For a finer analysis (how each repo is touched and what is missing), choose a model in ⚙ › Intelligence.', rethink: '🧠 Analyze again',
-      why: 'Why', how: 'How it is touched', components: 'Components', infra: 'Infrastructure', stack: 'Uses', system: 'Project', path: 'Folder', answerBelow: 'Not on the map: answer it below.', summary: 'The analysis', usedBy: 'Used by', where: 'Where', files: 'In the code',
+      thinking: '🧠 {model} is analyzing the order…', thought: '🧠 Analyzed with {model} ({s} s)', thinkFailed: '🧠 The analysis by {model} did not come ({error}): the map by words stays.', thinkOff: 'For a finer analysis (how each repo is touched and what is missing), choose a model in ⚙ › Models.', rethink: '🧠 Analyze again',
+      why: 'Why', how: 'How it is touched', components: 'Components', infra: 'Infrastructure', stack: 'Uses', system: 'Department', path: 'Folder', answerBelow: 'Not on the map: answer it below.', summary: 'The analysis', usedBy: 'Used by', where: 'Where', files: 'In the code',
       checking: '🗺 Measuring its impact before sending it…', review: 'Before sending it, look at its impact: {what}. Check it and press "Get to work!" again.', reviewWhat: { others: 'it also touches {list}', unknown: '{n} thing(s) not on the map' },
       level: { high: 'high impact', medium: 'medium impact', low: 'low impact' },
       legend: { impacted: 'touched', reached: 'uses something that changes', dependency: 'dependency', new: 'to create', unknown: 'not on the map' },
@@ -308,7 +317,7 @@ export default {
     planned: 'to create',
   },
   // the model the office leans on (server/intelligence.js)
-  intel: { off: 'No model chosen (⚙ › Intelligence).', problem: { key: 'the key is missing: put it in ANTHROPIC_API_KEY or DEV_TEAM_OFFICE_MODEL_KEY and restart the office', model: 'the model is missing' } },
+  intel: { off: 'No model chosen (⚙ › Models).', problem: { key: 'the key is missing: put it in ANTHROPIC_API_KEY or DEV_TEAM_OFFICE_MODEL_KEY and restart the office', model: 'the model is missing' } },
   // the daily standup (server/standup.js)
   standup: { title: 'Daily · {office} · {date}', did: 'Yesterday: {did} ({steps}).', didSince: '{from}: {did} ({steps}).', since: { today: 'since {at}', yesterday: 'since yesterday at {at}', day: 'since {date}' }, doing: 'Now: {what}.', doingOnly: 'Now: {what} ({steps}).', quiet: 'Nothing new since the last daily.', steps: { one: '1 step', other: '{n} steps' }, errors: { one: 'It got stuck once.', other: 'It got stuck {n} times.' }, nothing: 'reviewing and planning', waitingHead: 'Waiting for you:', openHead: 'Still open:', source: 'The daily', now: '🗣 Daily now' },
   expert: { useSkill: 'Use the skill “{skill}” for this.' },
@@ -329,16 +338,16 @@ export default {
   // the screen's signal when an agent (or the manager) waits for you
   attention: {
     all: 'See all {n}', inbox: '✋ Waiting for you', inboxHint: 'Oldest first. Each one stays here until you answer.', now: 'just now', one: '{who} is waiting for you', many: '{n} are waiting for you', since: '{min} min', answer: 'Answer', terminal: 'See what it needs', 
-    question: 'asks you: {text}', clarify: '{name} has {n} question(s) about your brief', title: '✋ ({n}) waiting for you',
+    choices: 'options: {list}', question: 'asks you: {text}', clarify: '{name} has {n} question(s) about your brief', title: '✋ ({n}) waiting for you',
     sound: 'A sound when they wait for you', notify: 'A system notification when they wait for you', notifyTitle: 'Dev Team Office: waiting for you',
   },
   // the instructions on top of a brief (server/guides.js)
   people: {
-    repo: '- {name} ({kind}, project {project}): {path}', uses: '  uses: {list}', usedBy: '  used by: {list}', instructions: '  how to work on it: {text}',
+    repo: '- {name} ({kind}, department {project}): {path}', uses: '  uses: {list}', usedBy: '  used by: {list}', instructions: '  how to work on it: {text}',
     named: 'The repositories the question is about ({n}):',
-    whichRepo: 'Which repository? Name it: {list}', noRepo: 'This project has no registered repository yet (⚙ › Repositories).', onIt: 'On it: {name} gets to work now.',
+    whichRepo: 'Which repository? Name it: {list}', noRepo: 'This department has no registered repository yet (⚙ › Repositories).', onIt: 'On it: {name} gets to work now.',
     persona: {
-      manager: 'You answer as the manager, the one who coordinates the work: who is doing what, priorities, the plan and what is blocked. If the question is about one or more repositories (the ones listed above, by name or by their project), answer about them specifically: read their code if needed, name files, modules, endpoints and dependencies between them, and say which repository each thing is in. Short and practical. (An order without a question mark goes straight to work: it is not this.)',
+      manager: 'You answer as the manager, the one who coordinates the work: who is doing what, priorities, the plan and what is blocked. If the question is about one or more repositories (the ones listed above, by name or by their department), answer about them specifically: read their code if needed, name files, modules, endpoints and dependencies between them, and say which repository each thing is in. Short and practical. (An order without a question mark goes straight to work: it is not this.)',
     },
   },
   // the activity told as a story (public/story.js): what someone does, after their name ("Diego reads 3 files")
@@ -385,7 +394,7 @@ export default {
   retro: { title: 'Retro: {task} ({office})', about: 'What we learned from: {task}', noTask: 'the last task', tag: 'learning', source: 'the retro', failed: 'It failed: {detail}', event: 'Retro: {n} learning(s) to the archive' },
   guide: {
     company: 'The company’s standards (the CTO’s):', 
-    area: 'Instructions of the area «{name}»:', department: 'Instructions of the project «{name}»:', project: 'Instructions of the repository «{name}»:', system: 'Instructions of the project «{name}»:',
+    area: 'Instructions of the area «{name}»:', department: 'Instructions of the department «{name}»:', project: 'Instructions of the repository «{name}»:', system: 'Instructions of the department «{name}»:',
     autonomous: 'Autonomous mode: work on it to the end on your own (plan, implement, test and check it; use subagents if it helps). Ask only what only the user can answer, with your question tool; otherwise make reasonable assumptions and note them.',
   },
 
@@ -428,7 +437,7 @@ export default {
       markMet: 'It is met (your mark stays)', markUnmet: 'It is not met', byYou: 'you',
       criteriaPh: 'One criterion per line · “text :: command that checks it”', stepPh: 'What has to be done in this step?', stepCriteria: 'Its success criteria', stepN: 'Step {n}', removeStep: 'Remove the step',
       saved: 'Saved.', created: 'Loop created: its first step goes now (if the repository is idle).', editTitle: 'Change “{name}”', newTitle: 'New loop',
-      noProjects: 'This project has no registered repositories (⚙ › Repositories).', name: 'Name', project: 'Repository', every: 'Every (min)', triesLabel: 'Tries',
+      noProjects: 'This department has no registered repositories (⚙ › Repositories).', name: 'Name', project: 'Repository', every: 'Every (min)', triesLabel: 'Tries',
       addStepBtn: '＋ Step', cancel: 'Cancel', save: 'Save', create: '🔁 Create the loop',
     },
     minuteTitle: 'Loop “{name}”', minuteProject: 'Repository: {project}', minuteTries: '{n} tries',
@@ -438,33 +447,18 @@ export default {
     source: 'the company',
     err: { noFolder: 'tell it where its agent works (path)' },
     instructions: {
-      research: 'We are R&D. Our work is papers and articles. Each paper answers a question the company has, with evidence (the archive, the map, the repositories we may read and the web, citing each source), and proposes concrete instructions to work better. Use the "paper" skill and save each paper in the archive (save_knowledge, kind "paper", with its proposals). An article is for readers outside the company, written from sources in the archive (the transcripts of a YouTube playlist: import_youtube loads them): the same skill, action "Article" (save_knowledge, kind "article"). We do not change code or other projects\' files.',
-      marketing: 'We are marketing and social media. We write for each network in its tone and length, and publish with the company\'s publishing tool (the "social-media" skill; TOOLS.md says which and how): to each channel\'s queue by default, right away only when the brief says so, and as a draft when it does not ask to publish. The graphic designer makes the images (the "graphic-design" skill, with the company\'s image tool) and they go to assets/images. If a tool is not configured or does not answer, we say so: we never publish or make up anything some other way.',
+      research: 'We are R&D. Our work is papers. Each paper answers a question the company has, with evidence (the archive, the map, the repositories we may read and the web, citing each source), and proposes concrete instructions to work better. Use the "paper" skill and save each paper in the archive (save_knowledge, kind "paper", with its proposals). We do not change code or other departments\' files.',
+      marketing: 'We are marketing and social media. We write for each network in its tone and length, and publish with the company\'s publishing tool (the "social-media" skill of its community manager; tools/social-media.md says which and how): to each channel\'s queue by default, right away only when the brief says so, and as a draft when it does not ask to publish. The graphic designer makes the images (the "graphic-design" skill, with the image tool you pick in its plugin) and they go to assets/images. If a tool is not configured or does not answer, we say so: we never publish or make up anything some other way.',
     },
     titles: {
       research: { backend: 'Researcher', frontend: 'Technical writer', qa: 'Source reviewer' },
       marketing: { backend: 'Content strategist', frontend: 'Copywriter', qa: 'Brand reviewer' },
     },
     experts: {
-      'graphic-design': {
-        title: 'Graphic designer', topic: 'Images with the company\'s image tool',
-        actions: {
-          image: { label: 'Generate image', prompt: 'Use the graphic-design skill ("Generate image" action): generate an image of ' },
-          post: { label: 'Image for a post', prompt: 'Use the graphic-design skill ("Post image" action): an image for a LinkedIn post about ' },
-        },
-      },
-      'social-media': {
-        title: 'Community manager', topic: 'Social media with the company\'s publishing tool',
-        actions: {
-          draft: { label: 'Draft a post', prompt: 'Use the social-media skill ("Draft post" action): a post for each network about ' },
-          schedule: { label: 'Schedule a post', prompt: 'Use the social-media skill ("Schedule post" action): queue a post about ' },
-        },
-      },
       paper: {
         title: 'Researcher', topic: 'R&D papers',
         actions: {
           paper: { label: 'Paper on…', prompt: 'Use the paper skill ("Paper" action): a paper on ' },
-          article: { label: 'Article from a playlist…', prompt: 'Use the paper skill ("Article" action): an article from the transcripts of this YouTube playlist (load the missing ones with import_youtube): ' },
           gaps: { label: 'Paper on the gaps', prompt: 'Use the paper skill ("Gaps" action): a paper on what the agents searched in the archive and did not find (search it with search_knowledge and the minutes).' },
         },
       },
@@ -497,11 +491,12 @@ export default {
     elevator: 'the elevator',
     // the game (floors.js): each floor's scene, its people and what they say
     exec: {
-      sign: 'EXECUTIVE', board: 'DIRECTIVES', none: 'No directives: click here', wall: 'THE COMPANY',
+      newTask: 'New task',
+      sign: 'EXECUTIVE', board: 'DIRECTIVES', none: 'No directives yet', more: '+{n} more', wall: 'THE COMPANY',
       errors: '⚠{n}/h', context: 'ctx {pct}%', working: '{n} working', waiting: '{n} waiting for you ✋', idle: 'quiet', tasks: '📋{n}',
       chat: [
         'How are the offices doing?', 'We have to align every team', "Let's check the board", 'Did anyone see the Payments report?',
-        'We need one rule for every project', 'The next directive has to be clear', "Let's ask the archive what we already know",
+        'We need one rule for every department', 'The next directive has to be clear', "Let's ask the archive what we already know",
       ],
       at: {
         coffee: ['A coffee before the board meeting ☕', 'This coffee beats the offices’ one'],
@@ -510,17 +505,19 @@ export default {
         board: ["Let's go over the directives", 'This one is almost done'],
       },
       react: {
+        planRead: 'Reading the order to see which areas it touches…', planNone: 'I found no area for "{title}"', 
+        planRefused: "I won't route that one: the office would stop seeing the work",
         order: 'I need everyone to do this: "{title}"',
         impact: '🗺 Mapping the impact: it touches {n} repo(s)', impactAsk: 'and {n} thing(s) I do not have on the map: we have to ask',
         think: '🧠 I read the analysis: it touches {n} repo(s) and there are {q} question(s)', thinkFailed: '🧠 The analysis did not come: we go on with the map by words',
         wait: '({n} wait their turn: I won’t overload anyone)',
         split: 'Splitting it across {n} repo(s): {offices}',
         department: 'New project: {name}. It needs its repositories, its people and its instructions before it can take orders', departmentOk: 'Good: get it ready',
-        tech: ['Making sure each one does it its own way', 'Each team uses its own harness', "Careful not to break the APIs between projects"],
+        tech: ['Making sure each one does it its own way', 'Each team uses its own harness', "Careful not to break the APIs between departments"],
         done: 'Directive accomplished! "{title}" ({done}/{total}) 🎉', trouble: 'The directive "{title}" had trouble: {done} of {total} went well',
       },
       who: {
-        ceo: 'I preside the company (I am you): I give the orders that cross offices', coo: 'Operations: I split each directive across the offices and follow how they go',
+        ceo: 'I chair the company (I am you): click me to give an order', coo: 'Operations: I follow how each order is going in the offices',
         cto: 'Technology: I make sure the directives make sense in each repository', assistant: 'I take the directives to each office in the elevator',
       },
     },
@@ -532,7 +529,6 @@ export default {
         saved: 'Filed: {kind} "{title}"', read: '📖 An agent looks up: "{title}"', search: '🔎 An agent searches: "{title}"',
         installed: '"{name}" installed in {n} repo(s)', generate: 'Asking an agent for a {kind}: "{text}"', removed: 'Taking "{title}" out of the archive',
         incorporated: '{n} proposal(s) of the paper "{title}" are in the instructions now',
-        youtube: '🎞 {n} transcript(s) of "{title}" filed',
       },
       who: {
         archivist: 'Archivist: I keep what the company knows and find it for the agents', skills: 'Skills: I prepare them and install them in each repository',
@@ -540,9 +536,15 @@ export default {
       },
     },
   },
+  purpose: {
+    charter: 'What no directive changes: the office shows the work as it is done, each character in its kind of work. A directive can say how the work is done (one agent or several, which skills, which flow), not that the office stops seeing it.',
+    short: 'does not apply: the office would stop seeing the work',
+    refused: 'This does not apply: it would make the office stop seeing the work (the reporting, its hooks, its extension or the briefs\' header). Directives can say how the work is done, not that the office stops seeing it.',
+  },
   exec: {
+    noArea: 'I found no area for this order: name the department, the area or what it touches (a repository, an API, a queue, a table…).',
     from: 'Executive floor',
-    waitTurn: 'the project has {n} brief(s) open',
+    waitTurn: 'the department has {n} brief(s) open',
     waitFor: 'waits for {names} (it uses it)', depFailed: 'it did not go: {name} did not finish', handoffFrom: 'What {name} left (you use it):', noHandoff: 'it left no handoff: check its recent changes in {path} (you may read it).',
     leaveHandoff: '{list} use it and work after you: when you finish, leave the handoff with the MCP tool handoff (what changed in what you expose: endpoints, types, events, and how to try it).',
     brief: '🏛 Directive from the executive floor: "{title}". Also working on it: {others}. Do this repository\'s part.',
@@ -552,21 +554,21 @@ export default {
     minuteTitle: 'Minutes: {title}', minuteAsked: 'Asked by: {who}', minuteParts: 'How it ended in each repository:',
     log: { created: '🏛 Directive "{title}" to {n} repo(s): {offices}', department: '🏛 New project: {name}', ended: '🏛 Directive "{title}": {status} ({done}/{total})' },
     ui: {
-      systems: 'Projects (their artifacts go in order):', handoffLeft: 'It left its handoff for the ones that use it',
+      handoffLeft: 'It left its handoff for the ones that use it',
       company: 'The company · last 7 days',
       health: { ok: 'healthy', warn: 'watch it', bad: 'needs you' },
       co: {
-        col: { dept: 'Project', now: 'Now', autonomy: 'Autonomy', briefs: 'Briefs', ok: 'Without failing', lead: 'Median time' },
+        col: { dept: 'Department', now: 'Now', autonomy: 'Autonomy', briefs: 'Briefs', ok: 'Without failing', lead: 'Median time' },
         waiting: '✋ waiting {min} min', errors: '{n} errors/h', context: 'context {pct}%', fine: 'all good', companyAutonomy: 'the company’s', flow: '{n} ({done} done)', lead: '{min} min',
       },
-      title: '🏛 Directives', text: 'What must they do?', placeholder: 'One order for several projects or repositories: "Every API exposes /health"',
-      scope: 'Who', all: 'all its repositories ({n})', none: 'no registered repositories', noAgents: 'Register each project’s repositories in ⚙ › Company (or ⚙ › Repositories) to give them directives.',
-      mapBtn: '🗺 See the impact', mapNote: 'It goes to {n} repo(s) in {d} project(s): check who gets it (the checked ones) and answer what is not on the map.', answerAll: 'Answer what each thing that is not on the map is (and in which repository, if it exists or must be created)',
-      ans: { pick: '— what is it? —', exists: 'It exists, in the repository…', create: 'Create it, in the repository…', repo: 'It is a separate repo, at…', newRepo: 'It is a new repo: create it at…', resource: 'It is infrastructure (a service, an API…)', department: 'It is a new project', ignore: 'It is not part of the project' }, ansProject: 'repository', ansPath: 'folder (optional)', ansDept: 'project name',
-      infraAns: { pick: '— does it exist? —', exists: 'It exists…', create: 'Create it, by…', ignore: 'It is not part of the project' }, ansWhere: 'its folder or the repo’s URL', ansNewPath: 'the new folder (full path)', ansLocation: 'where it lives (account, cluster, URL…)', ansUsedBy: '— who uses it (optional) —', ansWho: '— which repository creates it —', ansHarness: 'agent', ansOffice: 'project', ansKind: 'what it is', ansHow: 'how',
-      send: '▶ Make it happen!', recent: 'The latest', empty: 'No directives yet.', pick: 'Pick at least one repository', write: 'Write the directive',
-      sent: 'Directive sent to {n} repo(s)', stop: '⏹ Stop', progress: '{done} of {total}', by: 'by {who}',
-      deptPh: 'A project that does not exist yet…', deptAdd: '＋ New project', deptName: 'Write the new project’s name', deptCreated: 'Project “{name}” created: add its repositories, people and instructions in ⚙ › Company.',
+      title: "📜 The company's directives", text: 'What must the company do?', placeholder: 'In your words: "Every API exposes /health", "A campaign for the launch"…',
+      all: 'all its repositories ({n})', none: 'no registered repositories',
+      ans: { pick: '— what is it? —', exists: 'It exists, in the repository…', create: 'Create it, in the repository…', repo: 'It is a separate repo, at…', newRepo: 'It is a new repo: create it at…', resource: 'It is infrastructure (a service, an API…)', department: 'It is a new department', ignore: 'It is not part of the department' }, ansProject: 'repository', ansPath: 'folder (optional)', ansDept: 'department name',
+      infraAns: { pick: '— does it exist? —', exists: 'It exists…', create: 'Create it, by…', ignore: 'It is not part of the department' }, ansWhere: 'its folder or the repo’s URL', ansNewPath: 'the new folder (full path)', ansLocation: 'where it lives (account, cluster, URL…)', ansUsedBy: '— who uses it (optional) —', ansWho: '— which repository creates it —', ansHarness: 'agent', ansOffice: 'department', ansKind: 'what it is', ansHow: 'how',
+      send: '▶ Give the order', recent: 'Your latest orders', empty: 'No orders yet.', pick: 'Pick at least one repository', write: 'Write the order',
+      stop: '⏹ Stop', progress: '{done} of {total}',
+      directivesN: '{n} directive(s).', noDirectives: 'No directives yet: write them in ⚙ › Company (the standards), or incorporate the conclusions of a paper or an article.', directivesHint: 'They go on top of every brief, directive and question of every department.', editDirectives: 'Changed in ⚙ › Company', close: 'Close',
+      orderTitle: '🏛 Your order', orderHint: 'You do not pick who: the planning reads it and sends it to the areas it touches.', planning: '{name} is planning: she sees which areas it touches and routes it…', routed: 'Routed to {n} repo(s): {where}.', ignored: 'Not on the map, so it was not sent for it: {what}.',
     },
   },
   archive: {
@@ -575,18 +577,17 @@ export default {
       skill: 'The company archive asks you for a skill: {text}\n\nWrite it and save it in the archive with the dev-team-office MCP tool save_knowledge (kind "skill", name in lowercase with dashes, title: what it does and when to use it, body: the instructions in Markdown). Do not change the project\'s files.',
       connector: 'The company archive asks you for a connector to outside information: {text}\n\nFind the right MCP server and save it in the archive with the dev-team-office MCP tool save_knowledge (kind "connector", name, title: what information it gives, command + args for a local one or url for a remote one, body: how to set it up and which credentials it needs, without writing any secret). Do not change the project\'s files.',
       note: 'The company archive asks you for a note: {text}\n\nLook into what is needed and save it with the dev-team-office MCP tool save_knowledge (kind "note", title and a Markdown body). Do not change the project\'s files.',
-      paper: 'R&D: the company asks you for a paper on: {text}\n\nUse the "paper" skill if you have it. Turn it into concrete questions, answer them with evidence (the archive with search_knowledge, the map with get_architecture, the folders you may read and the web if you can, citing each source) and write the paper in Markdown: abstract, questions with what was found, recommendations and sources. Save it with the dev-team-office MCP tool save_knowledge (kind "paper", title, body, tags and proposals: the instructions you propose, each one { target: "company" | a department\'s name | a project\'s folder, text }). Do not change any file.',
+      paper: 'R&D: the company asks you for a paper on: {text}\n\nUse the "paper" skill if you have it. Turn it into concrete questions, answer them with evidence (the archive with search_knowledge, the map with get_architecture, the folders you may read and the web if you can, citing each source) and write the paper in Markdown: abstract, questions with what was found, recommendations and sources. Save it with the dev-team-office MCP tool save_knowledge (kind "paper", title, body, tags and proposals: the instructions you propose, each one { target: "company" | a department\'s name | a repository\'s folder, text }). Do not change any file.',
       gapsTopic: 'what the agents searched in the archive and did not find',
       gapsList: 'The archive\'s gaps (the most repeated first):',
-      article: 'R&D: the company asks you for an article: {text}\n\nUse the «paper» skill, action «Article». Read each source whole (get_knowledge), merge them into ONE article organised by theme (not one video after another), cite each non-obvious claim with a link to its video and end with a «## Sources» section; do not invent anything. Save it with the dev-team-office MCP tool save_knowledge (kind "article", title, body, tags, excerpt, imagePrompt in English, and proposals: its key conclusions as instructions). Do not change files.',
-      playlist: 'The playlist: {url}. Its transcripts in the archive have the tag {tag}; load the ones missing with the MCP tool import_youtube (videos without captions: TOOLS.md › Transcribe).',
+      article: 'R&D: the company asks you for an article: {text}\n\nRead each source whole (get_knowledge), merge them into ONE article organised by theme (not one source after another), cite each non-obvious claim with a link to its source and end with a «## Sources» section; do not invent anything. Save it with the dev-team-office MCP tool save_knowledge (kind "article", title, body, tags, excerpt, imagePrompt in English, and proposals: its key conclusions as instructions). Do not change files.',
+      collection: 'Its sources in the archive carry the tag {tag}{url}.',
       sources: 'The sources (in the archive):',
       doc: 'The company archive asks you for a document: {text}\n\nWrite it and save it with the dev-team-office MCP tool save_knowledge (kind "doc", title and a Markdown body). Do not change the project\'s files.',
     },
     log: {
       saved: '📚 {who} saved to the archive: {kind} "{title}"', updated: '📚 {who} updated in the archive: {kind} "{title}"',
       incorporated: '🔬 {n} proposal(s) of the paper "{title}" went into the instructions',
-      youtube: '🎞 {n} transcript(s) of "{title}" into the archive',
       installed: '📚 {kind} "{name}" installed in: {projects}', generate: '📚 The archive asked an agent for: {kind} "{text}"',
     },
     reason: { exists: 'it has its own one with that name', manual: 'it has opencode.jsonc: add it by hand', invalid: 'its config file is not valid JSON', harness: 'its agent does not support it', unknown: 'it is not registered', error: 'it could not be written' },
@@ -606,22 +607,10 @@ export default {
       drop: 'Drop files here, or pick them', importUrl: 'or a web address', importGo: '📥 Load into the archive', importing: 'Loading {name}…', imported: 'Loaded: {n} document(s)', importFailed: '{name}: {error}',
       gaps: '🕳 Gaps', gapsHint: 'What the agents searched and did not find. Answer it (a note, a doc, a term) and they will find it next time.', gapsEmpty: 'No gaps: the agents found what they searched for.',
       gapsPaper: 'R&D paper on these gaps', gapsPaperSent: 'You asked R&D: the paper reaches the archive when it is done',
-      proposals: 'Proposals', proposalsHint: 'The instructions the paper proposes. Tick the ones you want and they are added to the company\'s, the department\'s or the project\'s (the paper is already in the archive: the agents find it).',
+      proposals: 'Proposals', proposalsHint: 'The instructions the paper proposes. Tick the ones you want and they are added to the company\'s, the department\'s or the repository\'s (the paper is already in the archive: the agents find it).',
       noProposals: 'This paper proposes no instructions.', incorporate: '✔ Incorporate', pickProposals: 'Tick at least one proposal', incorporated: 'Done: {n} proposal(s) incorporated', applied: 'incorporated', toCompany: 'Company standards',
       imagePrompt: 'Cover image', conclusions: 'Key conclusions', noConclusions: 'This article has no key conclusions.',
-      conclusionsHint: 'The lessons a reader could reuse, as instructions. Tick the ones you want and they are added to the company\'s, the department\'s or the project\'s.',
-      youtube: '🎬 YouTube',
-      yt: {
-        title: '🎬 YouTube', hint: 'The transcripts of a playlist or a video, into the archive (one document each, from its captions: free). With them, R&D writes an article.',
-        connected: 'Your YouTube account: {channel}. Your playlists are here, and any public one by its URL.', notConnected: 'Without your YouTube account, a playlist is read only with an API key; a video, always.', notConfigured: 'YouTube is not set up: a video works by its URL; for playlists, connect your account.', toSettings: '⚙ › YouTube',
-        mine: 'My playlists', pick: '— pick one —', url: 'Playlist or video (URL)', load: '▶ See videos', needUrl: 'Paste a playlist\'s or a video\'s URL',
-        all: 'All', video: 'Video', cc: 'CC', captions: 'Has captions', noCaptions: 'No captions: it needs the transcription tool (⚙ › Tools)', inArchive: 'in the archive',
-        count: '{n} video(s) · {inArchive} in the archive', noCaptionsNote: '{n} video(s) without captions ({min} min): R&D transcribes them with its tool, asking you first if it costs money.',
-        import: '📥 Load transcripts', importing: 'Loading {n} transcript(s)…', there: 'already in the archive', missing: '{title}: no captions ({min} min)',
-        imported: 'Loaded: {n} transcript(s) · {missing} without captions', pickVideos: 'Tick at least one video',
-        direction: 'Direction for the article (optional)', directionPh: 'Tone, audience, length… «For product managers, 1,500 words»',
-        article: '📰 Ask R&D for an article', asked: 'Asked of R&D: the article reaches the archive when it is done',
-      },
+      conclusionsHint: 'The lessons a reader could reuse, as instructions. Tick the ones you want and they are added to the company\'s, the department\'s or the repository\'s.',
       gapTimes: '{n} time(s)', gapAnswer: '✍ Answer it', gapDismiss: 'Dismiss',
     },
   },
@@ -640,19 +629,63 @@ export default {
     chip: '{agent} is asking you', chipMany: '{n} questions for you',
     waiting: '{agent} is asking you: {summary}', answered: '✋ answered “{answer}” in pane {pane}', cancelled: '✋ question cancelled in pane {pane}',
   },
+  // the persona plugins (server/plugins.js, public/plugins.js); each plugin's own texts are under plugins.<id>
+  // the tool kit's picker (public/tool-picker.js): a persona plugin's tool, on its settings page
+  toolkit: {
+    preset: 'Tool', off: 'None (its skill says so and stops)', custom: 'My own…',
+    paid: 'It costs money (the agent asks you before using it)', cost: 'What it costs', costPh: '0.006 USD per minute of audio',
+    via: 'How', vias: { cli: 'A command (CLI)', http: 'A REST call', mcp: 'An MCP server' },
+    name: 'Name', command: 'Command', method: 'Method', url: 'URL', headers: 'Headers (one per line: Name: value)', headersHint: 'Keys go as ${VARIABLE} (an environment variable of the agent), never their value.', body: 'Body', result: 'Where the result is',
+    mcpUrl: 'Server URL', mcpCommand: 'Or its command', mcpArgs: 'Arguments', mcpServer: 'Or one your agent already has (its name in its tools: mcp__<name>__…)', tool: 'Its tools', notes: 'Notes for the agent',
+    preview: 'What the agent reads (tools/{id}.md in its folder)', saved: 'Saved: written in its departments\' folders.', noDept: 'No department of yours uses it yet: pick one above, or create one of its kind in ⚙ › Company.',
+    err: { field: 'the tool needs a valid {field}', preset: 'unknown preset "{preset}": use {presets}, off, or its definition', via: 'a tool is reached by {vias}', secret: 'the header {header} carries a key: write it as ${…} with an environment variable inside, never its value', mcp: 'an MCP server needs its URL, its command or the name of one your agent already has' },
+  },
+  plugin: {
+    err: {
+      unknown: 'there is no plugin "{id}"', off: 'the plugin "{id}" is off: turn it on in ⚙ › Plugins', failed: 'the plugin "{id}" could not start: {error}',
+      tool: 'no plugin that is on has a tool "{name}"', purgeOn: 'turn it off first: its data is deleted with the plugin off',
+      load: 'the plugin "{id}" did not load in the browser: {error}',
+      action: 'there is no action "{action}"', empty: 'write what you need, or pick one of its actions', department: '"{id}" does not work in that department', noAgent: '{office} has no agent to do it: register one in ⚙ › Repositories',
+    },
+    // a persona's quick actions, from her floor (public/plugins.js)
+    brief: { placeholder: 'What you need…', send: '✉ Send', sent: 'Sent to {office}: {name} is on it.', in: 'In', none: 'No department of hers on this floor.' },
+  },
+  // what each plugin's persona did and how it passes to the next one (server/works.js, public/plugins.js)
+  works: {
+    archive: 'the archive',
+    kind: { article: 'article', post: 'post', image: 'image', channels: 'your networks', publication: 'publication', report: 'report', work: 'work' },
+    status: { working: 'working', done: 'done', failed: 'failed' },
+    brief: {
+      from: '📥 What {who} left ({kind} "{title}", work {id}):',
+      fromArchive: '📥 From the archive ({kind} "{title}", {id}; get_knowledge brings all of it):',
+      files: 'Its files:',
+      more: '│ […] The rest: get_work (work: "{id}").', moreArchive: '│ […] The rest: get_knowledge ({id}).',
+      deliver: '📦 When you finish, deliver it to the office with the MCP tool deliver_work (work: "{id}"): title, text (the whole result, in Markdown: what whoever goes next will use) and files (the absolute paths of what you made, inside your folder). If you do not have that tool, end your answer with the whole result.',
+    },
+    err: {
+      unknown: 'there is no work {id}', notDone: '"{title}" is not done yet', takes: '"{action}" does not start from a {kind}',
+      noWorker: '{name} has nobody to do her work: pick an agent in ⚙ › Plugins', noFile: 'there is no file {file}',
+      outside: '{file} is not inside your folder ({dir}): copy it there and deliver again', data: 'data must be a JSON object (up to 50 KB)', empty: 'deliver something: text, files or data',
+    },
+    noDelivery: '(it ended without delivering anything)',
+    ui: {
+      title: 'What they did', none: 'Nothing yet: ask for something above.', next: 'Next:', more: 'Anything else (optional)…', count: 'How many', go: '▶ Hand it over',
+      sent: '{name} is on "{title}".', forget: 'Forget', forgetAsk: 'Forget "{title}" and what came out of it? Its files stay where they are.', made: 'Made from this:', show: 'Show all', hide: 'Show less',
+    },
+    say: { done: 'Done: "{title}"', failed: 'I could not do "{title}"' },
+  },
   err: {
     dbSchema: 'the database {file} is not from this version of the office: it lacks {missing} (the database says version {version}; this code has {code} migrations). It usually happens after switching branches or versions: use the office that made it, or open another database with DEV_TEAM_OFFICE_DB',
-    toolField: 'the tool needs a valid {key}', toolCapability: 'unknown tool "{cap}": use {caps}', toolPreset: 'unknown preset "{preset}": use {presets}, off, or its definition', toolVia: 'a tool is reached by {vias}', toolSecret: 'the header {header} carries a key: write it as ${…} with an environment variable inside, never its value', toolMcp: 'an MCP server needs its URL or its command',
     skillsNoRepos: 'no registered repository was chosen to install them in',
     skillInstall: { exists: 'there is already a different skill with that name: it was left as it was', invalid: 'the skill in the file is not valid' },
     resetNothing: 'choose what to start over',
     pathMissing: 'the path is missing', pathRelative: '{path}: use the full path (e.g. ~/Workspace/my-project)', pathNotFound: '{path}: that folder does not exist',
     harness: 'choose the agent for that path: claude-code, opencode or pi', args: '{name}: args must be a list of strings',
     agentExists: 'that agent is already registered for that path', saveFailed: 'could not save: {error}', agentsMax: 'at most {n} agents',
-    unknownAgent: 'unknown agent', unknownGap: 'unknown gap', componentName: 'the component needs a name', componentPath: 'the component\'s folder goes inside the repository (relative, without ..)', unknownComponent: 'unknown component', systemName: 'the project needs a name', unknownSystem: 'unknown project: {system}', systemExists: 'there is already a project called “{name}”', systemParts: 'a project has up to {n} artifacts', systemPartName: 'each artifact needs a name', systemPartTwice: 'two artifacts with the same name', systemKind: 'an artifact’s kind is one of: {kinds}', systemUses: '“{name}” uses “{uses}”, which is not in the project', systemCycle: 'what they use goes in a circle: {names}', handoffEmpty: 'the handoff is empty', noHandoff: 'there is no project brief running in this folder', mineKind: 'it is a skill or a tool (kind: skill | tool)', mineName: 'the name goes in lowercase, with dashes, 2 to 40 characters (starting with a letter)', mineTitle: 'what it does and when to use it is missing', mineScript: 'the tool needs its program', unknownMine: 'no such skill or tool of yours', mineExists: 'you already have one called “{name}”', mineMax: 'you can have up to {n}', mineRun: 'it runs with one of: {runs}', mineParams: 'up to 8 parameters', mineParam: 'the parameter “{name}” goes in lowercase (letters, digits and _) and only once', mineTimeout: 'the limit is 1 to 600 seconds', settingsFile: { json: 'that file is not JSON', kind: 'those are not Dev Team Office settings (its "kind" must be "dev-team-office/settings")', version: 'those settings come from a newer Dev Team Office: update it first (dev-team-office update)' }, character: { json: 'that file is not JSON', kind: 'that is not a Dev Team Office character (its "kind" must be "dev-team-office/character")' }, unknownRole: 'unknown role: {role}', oneOf: '{role}: "{key}" must be one of: {values}', notEditable: '{role}: "{key}" cannot be changed',
+    unknownAgent: 'unknown agent', unknownGap: 'unknown gap', componentName: 'the component needs a name', componentPath: 'the component\'s folder goes inside the repository (relative, without ..)', unknownComponent: 'unknown component', systemName: 'the department needs a name', unknownSystem: 'unknown project: {system}', systemExists: 'there is already a department called “{name}”', systemParts: 'a department has up to {n} artifacts', systemPartName: 'each artifact needs a name', systemPartTwice: 'two artifacts with the same name', systemKind: 'an artifact’s kind is one of: {kinds}', systemUses: '“{name}” uses “{uses}”, which is not in the department', systemCycle: 'what they use goes in a circle: {names}', handoffEmpty: 'the handoff is empty', noHandoff: 'there is no project brief running in this folder', mineKind: 'it is a skill or a tool (kind: skill | tool)', mineName: 'the name goes in lowercase, with dashes, 2 to 40 characters (starting with a letter)', mineTitle: 'what it does and when to use it is missing', mineScript: 'the tool needs its program', unknownMine: 'no such skill or tool of yours', mineExists: 'you already have one called “{name}”', mineMax: 'you can have up to {n}', mineRun: 'it runs with one of: {runs}', mineParams: 'up to 8 parameters', mineParam: 'the parameter “{name}” goes in lowercase (letters, digits and _) and only once', mineTimeout: 'the limit is 1 to 600 seconds', settingsFile: { json: 'that file is not JSON', kind: 'those are not Dev Team Office settings (its "kind" must be "dev-team-office/settings")', version: 'those settings come from a newer Dev Team Office: update it first (dev-team-office update)' }, character: { json: 'that file is not JSON', kind: 'that is not a Dev Team Office character (its "kind" must be "dev-team-office/character")' }, unknownRole: 'unknown role: {role}', oneOf: '{role}: "{key}" must be one of: {values}', notEditable: '{role}: "{key}" cannot be changed',
     color: '{role}.{key}: use a color like #3f73f0', empty: '{role}.{key} cannot be empty',
-    unknownArea: 'unknown area: {area}', areaName: 'give the area a name', areaExists: 'there is already an area called “{name}”', areasMax: 'at most {n} areas', defaultArea: 'the general area cannot be deleted (its projects would have nowhere to go)', relationSelf: 'a repository does not use itself', relationHow: 'how it uses it is one of: {hows}', relationsMax: 'at most {n} relations', relationCycle: '“{from}” cannot use “{to}”: inside one project what they use cannot go in a circle (it is the order a change goes in)', unknownRelation: 'unknown relation', systemGone: 'projects are projects now: delete the project {id} in ⚙ › Company', pickProject: 'choose the project it belongs to', unknownOffice: 'unknown project: {office}', officeName: 'give the project a name', officeExists: 'there is already a project with that name', autonomy: 'autonomy must be one of: {levels} (or empty: the company’s)',
-    officesMax: 'at most {n} projects', mainOffice: 'the main project cannot be deleted', timezone: 'unknown time zone: {tz}',
+    unknownArea: 'unknown area: {area}', areaName: 'give the area a name', areaExists: 'there is already an area called “{name}”', areasMax: 'at most {n} areas', defaultArea: 'the general area cannot be deleted (its departments would have nowhere to go)', relationSelf: 'a repository does not use itself', relationHow: 'how it uses it is one of: {hows}', relationsMax: 'at most {n} relations', relationCycle: '“{from}” cannot use “{to}”: inside one department what they use cannot go in a circle (it is the order a change goes in)', unknownRelation: 'unknown relation', systemGone: 'systems are departments now: delete the department {id} in ⚙ › Company', pickProject: 'choose the department it belongs to', unknownOffice: 'unknown project: {office}', officeName: 'give the department a name', officeExists: 'there is already a department with that name', autonomy: 'autonomy must be one of: {levels} (or empty: the company’s)',
+    officesMax: 'at most {n} departments', mainOffice: 'Development comes with the company: it cannot be deleted', mainKind: 'Development is the company\'s software department: its kind does not change', timezone: 'unknown time zone: {tz}',
     language: 'unknown language: {lang}', pref: 'unknown setting: {key}', prefValue: '{key}: invalid value',
     taskEmpty: 'the task is empty', taskTooLong: 'the task is longer than {n} characters', taskNoAgent: 'the target agent is missing', cantLaunch: 'I do not know how to launch "{agent}"',
     answerTimeout: 'the agent did not answer within {n} s', answerEmpty: '{agent} ended without an answer (code {code})', agentPick: 'pick an agent: {agents}', agentMissing: '{agent} is not installed here (cannot find "{bin}"); available: {available}', modelBad: 'invalid model: {model}', modelUnknown: '{agent} has no model "{model}"',
@@ -673,7 +706,7 @@ export default {
     knowledgeName: 'give it a name (letters, digits and dashes)', knowledgeExists: 'there is another one named "{name}"', knowledgeMax: 'the archive keeps at most {n} entries',
     connectorUrl: "the connector's URL must start with http:// or https://", connectorHow: 'a connector needs a command (a local MCP server) or a URL (a remote one)',
     unknownKnowledge: 'no such entry in the archive', unknownWork: 'no such conclusion', unknownSuggestion: 'no such proposal', notPending: 'that proposal is already decided', notInstallable: 'only skills and connectors are installed in a repository', installFailed: 'it was not installed in any repository',
-    pickProjects: 'pick at least one project or registered repository', unknownProject: 'unknown repository: {project}', tooManyProjects: 'at most {n} repositories per directive', unknownDirective: 'no such directive',
+    pickProjects: 'pick at least one department or registered repository', unknownProject: 'unknown repository: {project}', tooManyProjects: 'at most {n} repositories per directive', unknownDirective: 'no such directive',
     loopName: 'give the loop a name', loopExists: 'there already is a loop called “{name}”', loopsMax: 'at most {n} loops', unknownLoop: 'no such loop: {loop}', loopInterval: 'the interval is in minutes, from 1 to 1440', loopTries: 'the tries per step go from 1 to 50', loopSteps: 'the steps are a list', loopStepsMax: 'at most {n} steps', loopStepEmpty: 'each step needs what to do', loopCriteria: 'the criteria are a list', loopCriteriaMax: 'at most {n} criteria', loopCriterionEmpty: 'the criterion is empty', unknownStep: 'no such step: {step}', unknownCriterion: 'no such criterion: {criterion}', loopDone: 'the loop already finished', loopNotRunning: 'the loop is {status}', noLoopHere: 'there is no loop running in this folder', loopNoResults: 'how each criterion is going is missing',
     expertSkill: 'the expert\'s skill: its name, in lowercase (letters, digits, dots and dashes)', unknownExpert: 'no such expert: {expert}', expertExists: 'the skill “{skill}” already has its expert', expertName: 'the expert needs a name', expertsMax: 'at most {n} experts', expertAction: 'each action needs a label and a text', expertActionsMax: 'at most {n} actions per expert', expertNoSkillFile: 'the skill “{skill}” has no instructions the office can read', expertNoAgent: 'no registered repository has the skill “{skill}” to send the task to',
     resourceKind: 'its kind is one of: {kinds}', resourceName: 'its name is missing', unknownResource: 'no such infrastructure: {resource}', resourceExists: 'there is already a “{name}” of that kind', resourceHow: 'how it is used is one of: {hows}', resourcesMax: 'at most {n}',
@@ -723,12 +756,14 @@ export default {
     connected: '{n} agent(s) connected', team: 'TEAM', noActivity: 'No activity', detail: 'DETAIL · {name}', nothingYet: 'Has not done anything yet.',
     log: 'LOG', panes: 'PANES (herdr)',
     flash: {
+      brief: 'Brief sent: the manager decides where it goes',
       demo: 'Claude Code demo running', demoPi: 'TDD demo (Pi) running', reset: 'Office reset', sent: 'Message sent', failed: 'Could not: {error}',
       cancelRun: 'Cancelling the pipeline “{name}”', cancelTask: 'Cancelling: {text}', noTasks: 'No tasks in progress', poked: 'You said hi to {name}', pickSomeone: 'Pick someone with tab or a click',
       newSession: ' (new session)', office: 'Viewing: {name}', asked: 'Asked the agent on duty (btw)',
     },
   },
   brief: {
+    for: 'Brief to {name}', manager: 'The manager decides where it goes: to the repository you name or the one your words reach, and if it reaches several, to each one in order. If it cannot tell, they ask you.',
     models: 'Models', ownModel: "The agent's own model", profileOpen: 'The open session keeps its model: the profile counts for a new session or for a pipeline\'s stages.',
     title: 'New brief', close: 'esc ✕', agent: 'Agent', pipeline: 'Pipeline', session: 'Session', prompt: 'Prompt',
     noAgent: 'none: register one in ⚙ › Repositories', noAgentWeb: 'No repository: register one in ⚙ › Repositories',
@@ -738,7 +773,7 @@ export default {
     more: '… and {n} more', gate: '⚙ {run} must {expect}{loop}', pass: 'pass', fail: 'fail', loop: ' · otherwise back to {goto} (×{max})',
     keyField: 'field', keyCycle: 'change', go: '▶ Get to work!', cancel: 'cancel', send: '⌘↵ to send', cancelBtn: 'Cancel',
     newSession: 'New {agent} session in {dir}', open: '● open', unregistered: '(unregistered)',
-    systems: 'Projects', systemEntry: 'To its artifacts, in order', systemDesc: 'Each artifact gets its part, in order ({order}): one goes when the ones it uses are done, with their handoff.', systemSession: 'One session per artifact ({n}), in order',
+    systems: 'Departments', systemEntry: 'To its artifacts, in order', systemDesc: 'Each artifact gets its part, in order ({order}): one goes when the ones it uses are done, with their handoff.', systemSession: 'One session per artifact ({n}), in order',
     pRegister: 'Register a repository in ⚙ › Repositories (its full path), or open one with its integration', pWrite: 'Write the prompt',
     pNoPath: '{path} does not exist', pIssues: 'The pipeline has errors: {issue}', pNeedsSession: '“{label}” runs in an open session: open {agent} in {path}',
     pNotInstalled: 'Cannot find {agent} installed (its CLI is not in the PATH)', failed: 'Could not: {error}',
@@ -747,18 +782,18 @@ export default {
   arch: {
     // the outline `dev-team-office architecture` prints (the MCP gives the agents the same one, in English)
     text: {
-      head: 'Company: {areas} area(s), {projects} project(s), {repos} repositories, {relations} relation(s) between them, {resources} infrastructure resource(s).',
-      area: 'Area «{name}»', project: 'Project «{name}» ({key}): a change goes {order}', noRepos: '(no repositories)',
-      repo: 'repository {name} [{kind}] {path}', shared: '(of the project {project}, shared)', uses: 'uses {list}', usedBy: 'used by {list}',
+      head: 'Company: {areas} area(s), {projects} department(s), {repos} repositories, {relations} relation(s) between them, {resources} infrastructure resource(s).',
+      area: 'Area «{name}»', project: 'Department «{name}» ({key}): a change goes {order}', noRepos: '(no repositories)',
+      repo: 'repository {name} [{kind}] {path}', shared: '(of the department {project}, shared)', uses: 'uses {list}', usedBy: 'used by {list}',
       found: '(found in its code)', infra: 'infrastructure: {list}', infraHead: 'Infrastructure',
       planned: '[planned]', detected: '[detected]', nobody: 'nobody linked', review: 'Review',
       how: { calls: 'calls', uses: 'uses', consumes: 'consumes', reads: 'reads', publishes: 'publishes', writes: 'writes', schedules: 'schedules', owns: 'owns' },
     },
     company: 'The company', jump: 'Go to…', crumbs: 'Where you are', diagram: 'The architecture’s diagram', stack: 'Show each repository’s stack ({n})', zoomIn: 'Zoom in', zoomOut: 'Zoom out', fit: 'Fit the width',
     pick: 'Click a box to see what it uses, who uses it and what a change of it reaches. Double-click it (or ⤢ Open) to go one level down.',
-    shared: 'shared', sharedHint: 'It belongs to another project, and this one uses it', detected: 'detected', found: 'found', composes: 'Projects it is part of',
+    shared: 'shared', sharedHint: 'It belongs to another department, and this one uses it', detected: 'detected', found: 'found', composes: 'Departments it is part of',
     uses: 'Uses', usedBy: 'Used by', usesNone: 'It uses no other repository (that the map knows).', usedByNone: 'No repository uses it (that the map knows).',
-    reach: 'A change here reaches', infra: 'Infrastructure', repos: 'Repositories, in the order a change goes', projects: 'Projects',
+    reach: 'A change here reaches', infra: 'Infrastructure', repos: 'Repositories, in the order a change goes', projects: 'Departments',
     open: 'Open', edit: 'Edit', declare: 'Declare it', brief: 'Brief', unselect: 'Unselect', review: 'Review', clean: 'Nothing on the map needs a look.', show: 'Show', cancel: 'Cancel',
     explore: 'Explore relations', exploring: '🔍 Exploring…', exploreHint: 'Reads the repositories’ folders and finds how they relate: the address one calls and another listens on, a package of another one, docker-compose, a queue one publishes to and another consumes. By code: no model, no tokens.',
     explored: '{n} relation(s) found and drawn (dashed): confirm or remove each one in its repository’s panel.', exploredNone: 'Nothing new found in the folders.',
@@ -769,18 +804,18 @@ export default {
     usage: { title: 'How each repository uses it', for: 'What for', where: 'Where it is', how: 'How (library and code)' }, usageNone: 'Its folder says nothing more about it.',
     purpose: { sessions: 'sessions', queue: 'a job queue', pubsub: 'pub/sub messages', rateLimit: 'rate limiting', cache: 'cache', tables: 'tables', collections: 'collections', migrations: 'migrations', publishes: 'publishes', consumes: 'consumes', writes: 'writes files', reads: 'reads files', search: 'search', index: 'indexing' },
     lane: { infra: 'Infrastructure', empty: 'no repositories yet' },
-    types: { area: 'Area', project: 'Project', repo: 'Repository', resource: 'Infrastructure' },
-    stats: { areas: 'areas', projects: 'projects', repos: 'repositories', relations: 'relations', resources: 'resources' },
+    types: { area: 'Area', project: 'Department', repo: 'Repository', resource: 'Infrastructure' },
+    stats: { areas: 'areas', projects: 'departments', repos: 'repositories', relations: 'relations', resources: 'resources' },
     legend: { uses: 'uses', found: 'found in the code', link: 'infrastructure', external: 'from another level' },
     state: { own: '', external: 'from outside this level', missing: 'its folder or its repository is missing', planned: 'to be created', detected: 'detected in a repository', declared: 'declared' },
-    f: { kind: 'Kind', where: 'Where', state: 'State', area: 'Area', project: 'Project', path: 'Folder', agent: 'Agent', order: 'A change goes' },
+    f: { kind: 'Kind', where: 'Where', state: 'State', area: 'Area', project: 'Department', path: 'Folder', agent: 'Agent', order: 'A change goes' },
     findings: {
-      emptyProject: 'The project «{name}» has no repositories.',
+      emptyProject: 'The department «{name}» has no repositories.',
       repoMissing: 'The folder of «{name}» is not there any more ({path}).',
-      projectOrder: 'The project «{name}» has no order: {error}',
-      noRelations: 'The project «{name}» has {n} repositories and nothing says how they relate.',
+      projectOrder: 'The department «{name}» has no order: {error}',
+      noRelations: 'The department «{name}» has {n} repositories and nothing says how they relate.',
       relationFound: '«{from}» → «{to}» was found in the code ({evidence}): confirm it or remove it.',
-      sharedRepo: '«{name}» is used by other projects too ({projects}).',
+      sharedRepo: '«{name}» is used by other departments too ({projects}).',
       resourceUnused: 'Nobody is linked to «{name}».',
       resourcePlanned: '«{name}» is still to be created.',
       noConsumer: 'Something publishes to «{name}» and nothing consumes it.',
@@ -793,91 +828,52 @@ export default {
       hint: 'A profile says which model each role uses. It is used when a brief opens a new session (the agent starts with the default model) and by a pipeline\'s stages that set no model. You can add your own.',
       active: 'Default profile', label: 'Name', for: 'For:', default: 'Default', same: 'same as the default ({model})', remove: 'Remove this profile', add: '✚ New profile', newLabel: 'Profile {n}',
     },
-    title: '⚙ Settings', loading: 'Loading…', close: 'Close', save: 'Save', saved: 'Saved: already in use.', file: 'stored in {file}', moreInBrowser: 'The rest (projects, infrastructure, the map, autonomy, experts…), in the browser:',
-    back: 'Back to the office', backKey: 'Back to the office (Esc)', search: 'Search the settings…', sections: 'Sections', noMatch: 'No section matches that.',
-    groups: { office: 'The office', company: 'The company', architecture: 'Architecture', agents: 'The agents', people: 'The people', yours: 'Yours', system: 'System' },
+    title: '⚙ Settings', loading: 'Loading…', close: 'Close', save: 'Save', saved: 'Saved: already in use.', file: 'stored in {file}', moreInBrowser: 'The rest (departments, infrastructure, the map, autonomy, experts…), in the browser:',
+    back: 'Back to the office', backTo: 'Back to {page}', backKey: 'Back to the office (Esc)', search: 'Search the settings…', sections: 'Sections', noMatch: 'No section matches that.',
+    groups: { office: 'The office', company: 'The company', architecture: 'Architecture', agents: 'The agents', yours: 'Yours', system: 'System' },
     nav: {
-      general: 'General', game: 'The game', company: 'Company', repos: 'Repositories', architecture: 'Map', infra: 'Infrastructure',
-      tools: 'Tools', spend: 'Spend', youtube: 'YouTube', autonomy: 'Autonomy', context: 'Context', models: 'Models', intelligence: 'Intelligence', archive: 'Archive', terminal: 'Terminal', look: 'Characters', experts: 'Experts', mine: 'Mine', backup: 'Backup', about: 'About',
+      general: 'General', company: 'Company', plugins: 'Plugins', repos: 'Repositories', architecture: 'Map',
+      models: 'Models', archive: 'Archive', terminal: 'Terminal', mine: 'Mine', system: 'System',
+    },
+    parts: {
+      game: 'The game', autonomy: 'Autonomy', infra: 'Infrastructure', intelligence: 'Intelligence and narrator', context: 'Context', embeddings: 'Search by meaning',
+      look: 'Characters', backup: 'Backup', about: 'About',
     },
     desc: {
-      general: 'The language, and where the company is: its time zone, its city and the weather outside.',
-      game: 'How the office is seen and how it calls you: the view, the style of its people, what the log tells, sounds and notifications.',
-      company: 'The company as it is: its areas, each with its projects (a floor with its people and how to work there), the CTO’s standards and how many briefs a project takes at once.',
-      repos: 'Each repository with its project, the agent that serves it, how to work on it and what it uses of other repositories.',
-      architecture: 'How everything relates, from a repository up to the whole company: who uses whom and how, on what infrastructure; and an explorer that infers it from the code.',
-      infra: 'What the code runs on or talks to and is not a repository: queues, topics, databases, third-party APIs… who uses each one, where and what for.',
-      tools: 'What marketing makes its images and publishes with: a command, a REST API or an MCP server, the one you use (Antigravity, ComfyUI, OpenAI, Gemini, Buffer… or any other).',
-      spend: 'What the paid tools cost (transcribing, images, the model\'s API), by tool and by department; and whether the agents ask you before spending.',
-      youtube: 'Your YouTube account, so the archive reads your playlists and R&D writes articles from their transcripts.',
-      autonomy: 'How much the team does on its own: whether the manager reviews each brief first, and whether the agents work to the end without asking.',
-      context: 'When an agent’s context is compacted on its own.',
-      models: 'Which model each role uses: the profiles a new session or a pipeline stage starts with.',
-      intelligence: 'The models the office leans on: one to judge (the impact of an order) and a fast one, the narrator, to tell in a sentence what each one did.',
-      archive: 'How the archive reaches the agents: its chunks on top of every brief, and the search by meaning.',
+      general: 'The language, where the company is (its time zone, its city, the weather), how the game looks and calls you, and the activity log.',
+      company: 'The company as it is: its standards and capacity, its areas with their departments (a floor with its people, 🧑), and how much the team does on its own.',
+      plugins: 'The experts who bring a whole feature (the YouTube researcher, the graphic designer, the community manager…): turn them on or off, pick their departments and configure each one.',
+      repos: 'Each repository with its department, the agent that serves it, how to work on it and what it uses of other repositories.',
+      architecture: 'How everything relates, from a repository up to the whole company, and the infrastructure it runs on: who uses what, where and what for; and an explorer that infers it from the code.',
+      models: 'Every model the office and its agents use: the profiles of each role, the model that judges and the narrator, when a context is compacted, and the search by meaning.',
+      archive: 'How the archive reaches the agents: its chunks on top of every brief, and its index.',
       terminal: 'herdr: the agent in a pane and each subagent in its own.',
-      look: 'How the people of the office being watched look, what they are called and how they answer.',
-      experts: 'A character tied to a skill: they come up to the office when an agent uses it.',
       mine: 'What is yours, not the company’s: your private skills and your own tools.',
-      backup: 'Your settings as a file (with your skills): to keep them, share them or take them to another machine. And starting over.',
-      about: 'The version that is running, where it keeps its data and where to read more.',
+      system: 'Your settings as a file (to keep, share or move them; and starting over), the version that is running and where it keeps its data.',
     },
     // the words the search finds each section by (besides its name and what it is for)
     words: {
-      general: 'language english spanish timezone time zone city weather location country clock',
-      game: 'view isometric front theme style pixel anime sound notification alert log life chatter appearance',
-      company: 'company area department project team floor instructions autonomy timezone standards cto capacity operations conventions rules staff people',
-      repos: 'repository repo agent harness path folder claude codex opencode pi cli bin register project kind uses relation',
-      architecture: 'architecture map diagram graph dependencies relations uses review findings explore infer connect bff core',
-      infra: 'infrastructure queue topic database cache bucket storage api scheduler cron kafka sqs postgres redis stripe resource',
-      tools: 'tools image images publish social networks buffer antigravity nano banana comfyui higgsfield openai gemini replicate fal cli command rest api http curl mcp server marketing designer community',
-      spend: 'spend spending cost costs money budget usd price paid ask consent ledger expenses billing tokens',
-      youtube: 'youtube google account sign in login oauth playlist video transcript captions subtitles article client secret',
-      autonomy: 'autonomy manager clarify questions review autonomous',
-      context: 'context compact compaction tokens limit window',
-      models: 'model profile role anthropic opencode provider',
-      intelligence: 'intelligence model llm claude openai ollama key api impact narrator haiku deepseek fast bubble card summary',
-      archive: 'archive rag embeddings knowledge search index semantic',
+      general: 'language english spanish timezone time zone city weather location country clock view isometric front theme style pixel anime sound notification alert log life chatter appearance activity usage',
+      company: 'company area department team floor instructions autonomy timezone standards cto capacity operations conventions rules staff people characters character appearance name hair skin shirt personality autonomous manager clarify questions review',
+      plugins: 'plugins plugin extensions add-ons modules expert experts character persona enable disable turn on off install youtube researcher designer images community manager social publish buffer tools tool transcribe departments',
+      repos: 'repository repo agent harness path folder claude codex opencode pi cli bin register department kind uses relation',
+      architecture: 'architecture map diagram graph dependencies relations uses review findings explore infer connect bff core infrastructure queue topic database cache bucket storage api scheduler cron kafka sqs postgres redis stripe resource',
+      models: 'model models profile role anthropic opencode provider intelligence llm claude openai ollama key api impact narrator haiku deepseek fast context compact compaction tokens limit window embeddings semantic',
+      archive: 'archive rag knowledge search index push chunks',
       terminal: 'herdr terminal pane subagent split launch',
-      look: 'character appearance name hair skin shirt personality style export import',
-      experts: 'expert sme skill quick actions',
       mine: 'private skills tools scripts personal mcp',
-      backup: 'export import json file backup database migrate skills reset start over erase clean',
-      about: 'version about update docs documentation changelog shortcuts keys help',
+      system: 'export import json file backup database migrate skills reset start over erase clean version about update docs documentation changelog shortcuts keys help',
     },
-    tools: {
-      hint: 'The departments\' skills say what to do; these tools, with what. Each one is a command (CLI), a REST call or an MCP server. The office writes how to use them in each department\'s folder (TOOLS.md), with the MCP server and the permissions they need; it never runs them itself.',
-      caps: { image: '🎨 Images', publish: '📣 Publish', transcribe: '🎞 Transcribe' },
-      capHints: { image: 'The graphic designer\'s (the graphic-design skill). Placeholders: {prompt}, {out} (the PNG to write), {ratio}.', publish: 'The community manager\'s (the social-media skill). Placeholders: {text}, {image}, {channels}, {when}.', transcribe: 'R&D\'s, for the videos without captions (the captions the office reads itself, for free). Placeholders: {url}, {id}, {lang}; it writes transcripts/{id}.txt.' },
-      preset: 'Tool', off: 'None (its skill says so and stops)', custom: 'My own…',
-      presets: {
-        image: { antigravity: 'Antigravity · Nano Banana (CLI)', comfyui: 'ComfyUI on this machine (REST)', openai: 'OpenAI Images (REST)', gemini: 'Gemini · Nano Banana (REST)' },
-        publish: { buffer: 'Buffer (MCP)' },
-        transcribe: { whisper: 'Whisper on this machine (yt-dlp + whisper, free)', openai: 'OpenAI (yt-dlp + its API, paid)' },
-      },
-      paid: 'It costs money (the agent asks first: ⚙ › Spend)', cost: 'What it costs', costPh: '0.006 USD per minute of audio',
-      via: 'How', vias: { cli: 'A command (CLI)', http: 'A REST call', mcp: 'An MCP server' },
-      name: 'Name', command: 'Command', method: 'Method', url: 'URL', headers: 'Headers (one per line: Name: value)', headersHint: 'Keys go as ${VARIABLE} (an environment variable of the agent), never their value.', body: 'Body', result: 'Where the result is', mcpUrl: 'Server URL', mcpCommand: 'Or its command', mcpArgs: 'Arguments', tool: 'Its tools', notes: 'Notes for the agent',
-      preview: 'What the agent reads (TOOLS.md)', applied: 'Written in {n} folder(s).', noDept: 'No department uses it yet: create one (marketing for images and posts, R&D for transcribing) in ⚙ › Company.',
-    },
-    spend: {
-      hint: 'What the tools that cost money spent: each use as the agent that made it reports it (MCP report_spend), and the office\'s own calls to a model\'s API. A price that is not known is counted as a use.',
-      askCard: 'Before spending', ask: 'Ask me before spending', askOn: 'The agents tell you what a paid tool will cost (the videos, their minutes, the price) and wait for your go-ahead.', askOff: 'The agents use the paid tools when the work needs it, without asking.',
-      total: 'Spent in the last {days} days', period: 'Period', days: '{n} days', unknown: '+{n} use(s) without a price', empty: 'Nothing spent in this period.',
-      byKind: 'By kind', byTool: 'By tool', byOffice: 'By department', latest: 'The latest uses',
-      kind: 'Kind', tool: 'Tool', office: 'Department', uses: 'Uses', amount: 'Amount', cost: 'Cost', when: 'When', what: 'What for', who: 'Who', company: 'the company',
-      kinds: { transcribe: '🎞 Transcribing', image: '🎨 Images', publish: '📣 Publishing', model: '🧠 Model', other: 'Other' },
-      units: { minute: 'min', image: 'image(s)', post: 'post(s)', token: 'tokens', call: 'call(s)' },
-    },
-    youtube: {
-      hint: 'Your YouTube account, so the archive reads your playlists (also the private ones) and R&D writes articles from their transcripts. The office only reads (youtube.readonly); your access is kept in a file of its own next to the database, never in it.',
-      account: 'Your account', connected: 'Connected: {channel}', notConnected: 'Not connected.', needClient: 'First the OAuth app (below): YouTube asks for one to sign in.',
-      connect: '🔓 Sign in to YouTube', disconnect: 'Disconnect', disconnected: 'Disconnected from YouTube.', connectedNow: 'Connected: {channel}',
-      keyOn: 'There is also an API key (DEV_TEAM_OFFICE_YOUTUBE_KEY): public playlists are read without signing in.',
-      client: 'The OAuth app', fromEnv: 'From the environment (DEV_TEAM_OFFICE_GOOGLE_CLIENT_ID and _SECRET).', fromFile: 'From the JSON file ({type} app).', noClient: 'None yet.',
-      file: 'Google\'s JSON file (its path)', fileBad: 'That file cannot be read or is not Google\'s client JSON.',
-      redirect: 'The address Google sends you back to (a Desktop app accepts it as it is; a Web app needs it in its «Authorized redirect URIs»):',
-      howTo: 'Google Cloud Console › APIs & Services: enable «YouTube Data API v3», create an OAuth client ID (type Desktop app) and download its JSON. Its path goes here: the secret stays in that file.',
+    plugins: {
+      hint: 'A plugin is a character who brings a whole feature, like a WordPress plugin. Turn it on or off whenever you like and pick the departments it works in: you find it on their floors, ready to be used. Everything of its own (its code, its settings, its tables) is its own: turning it off takes nothing from the office, and its data stays for when it comes back.',
+      on: 'On', off: 'Off', builtin: 'comes with the office', yours: 'yours', version: 'v{v}',
+      where: 'Works in', auto: 'Automatic: the departments of kind {kinds}', nowhere: 'No department yet.', choose: 'Choose', pickAuto: 'Back to automatic',
+      persona: 'Its character', personaName: 'Their name', skills: 'Its skills (they go to the folder of whoever does its work): {list}',
+      worker: 'Who does its work', workerAuto: "The department's agent (never a code repository)", workerNow: 'Now: {list}.', workerNone: 'Nobody yet: its departments only have code repositories. Pick an agent here.',
+      data: 'Its data: {tables}', noData: 'No data saved.', purge: '🗑 Delete its data', purgeAsk: 'Delete all the data of "{name}"? It cannot be recovered.', purged: 'Deleted its data ({n} table(s)).',
+      error: 'It could not load: {error}', none: 'No plugins.', settings: 'Its settings', folder: 'Yours go in {dir} (one folder per plugin, with its plugin.json).',
+      configure: 'Configure', noSettings: 'This plugin has nothing to configure.',
+      enabledNow: '"{name}" on.', disabledNow: '"{name}" off.', open: 'Open',
     },
     about: {
       version: 'Version', address: 'Address', data: 'Database', installed: 'Installed in', terminal: 'herdr', herdrOn: 'connected', herdrOff: 'not in use',
@@ -886,7 +882,7 @@ export default {
       keys: 'Keys in the office',
       pgKey: 'PgUp / PgDn', key: { t: 'a new brief', a: 'the activity', w: 'the work', d: 'the daily', c: 'these settings', v: 'front or top-down view', o: 'the next floor', r: 'answer what an agent asks you', pg: 'a floor up or down', esc: 'close what is open', l: 'background services', i: 'the loops', e: 'the E2E tests', f: 'full screen' },
     },
-    tabs: { general: 'General', offices: 'Projects', repos: 'Repositories', look: 'Characters', models: 'Models', mine: 'Mine' },
+    tabs: { general: 'General', offices: 'Departments', repos: 'Repositories', look: 'Characters', models: 'Models', mine: 'Mine' },
     // what is yours, not the company's: your private skills and your own tools (server/mine.js)
     mine: {
       intro: 'Yours, not the company’s: it does not go to the archive or the briefs, nor to any repo. It travels in your settings file.',
@@ -906,27 +902,28 @@ export default {
       ioSkillsFromFile: 'from the file', ioSkillsNoRepos: 'There are no registered repositories yet.', ioSkillsSafe: 'A skill that is already there and is different is never overwritten: it is left as it was, and said.', ioSkillsGo: 'Import', ioSkillIn: 'skill {name} in {dir}',
       resetTitle: 'Start over', resetHint: 'Choose what goes back to how it was the first day. It cannot be undone:', resetExportFirst: 'export your settings first', resetBtn: 'Start over what I chose',
       reset_prefs: 'General settings', resetWhat_prefs: 'language, view, theme, models, intelligence, autonomy, context…',
-      reset_look: 'Characters and experts', resetWhat_look: 'how everyone looks and is called, in every project and theme, and the experts',
-      reset_company: 'The company', resetWhat_company: 'areas, projects, registered repositories, their relations, infrastructure, loops and directives (their folders are not touched)',
+      reset_look: 'Characters and experts', resetWhat_look: 'how everyone looks and is called, in every department and theme, and the experts',
+      reset_company: 'The company', resetWhat_company: 'areas, departments, registered repositories, their relations, infrastructure, loops and directives (their folders are not touched)',
       reset_activity: 'The activity', resetWhat_activity: 'the history of briefs, the questions and the dailies',
       reset_archive: 'The archive', resetWhat_archive: 'notes, decisions, documents, minutes, skills and connectors of the archive, and its index',
       resetKeeps: 'Your private skills and tools (⚙ › Mine) stay: they live in your folders.', resetConfirm: 'Start over this? It cannot be undone.\n\n{list}', resetDone: 'Done: it is as the first day.',
       cardLanguage: 'Interface', languageHint: 'The language of the game, the log, the terminal and what the office writes to the agents.',
+      cardActivity: '📊 Activity', activityRecord: 'Keep a log of what happens in the office', activityKeep: 'Keep it', activityDays: '{n} days', activityHint: 'What you use of the office, what the agents work on and how it ends, and what the office asks its models: counted per day, never the text of a prompt or a command. To see what is useful and what to improve: `dev-team-office activity`, or ask an agent (MCP get_activity).',
       cardPlace: 'Where the company is', cardView: 'The view', cardLog: 'The log', cardAlerts: 'When they wait for you', alertsHint: 'These two are this browser’s own: they are not saved with the office.',
       clarifyHint: 'Before a brief becomes work, the manager gives it to the repository’s agent to read (read-only) and brings you only the questions that would change the result.',
       autonomousHint: 'Each brief says the agent may decide the small things and go on to the end, instead of stopping to ask.',
-      autonomyDepts: 'Each project can have its own level: ⚙ › Company →',
+      autonomyDepts: 'Each department can have its own level: ⚙ › Company →',
       cardEmbeddings: 'Search by meaning', cardIndex: 'The index', cardData: 'Where everything is kept', dataFile: 'Database',
       dataHint: 'Everything the office knows is in that one SQLite file: copy it to back it all up, history included. The export above carries only your settings.',
-      io: 'Your settings (a JSON file)', ioHint: 'Exports what is yours: the general settings, the areas and their projects (with their instructions, autonomy and characters), the registered repositories with their instructions and relations, the infrastructure, the experts and your skills with their files (the private ones, the ones in your agents’ personal folders and the ones your experts use). Not the log, the briefs, the directives, the loops or the archive. Importing replaces what the file brings and leaves the rest; you choose where its skills go; a repository whose folder is not on this machine is skipped.', ioExport: '⬇ Export settings', ioImport: '⬆ Import settings', ioDone: 'Settings imported: {prefs} settings, {areas} areas, {departments} projects, {characters} characters, {projects} repositories, {relations} relations, {skills} private skills, {installed} skills installed, {tools} tools, {experts} experts, {resources} of infrastructure.',
+      io: 'Your settings (a JSON file)', ioHint: 'Exports what is yours: the general settings, the areas and their departments (with their instructions, autonomy and characters), the registered repositories with their instructions and relations, the infrastructure, the experts and your skills with their files (the private ones, the ones in your agents’ personal folders and the ones your experts use). Not the log, the briefs, the directives, the loops or the archive. Importing replaces what the file brings and leaves the rest; you choose where its skills go; a repository whose folder is not on this machine is skipped.', ioExport: '⬇ Export settings', ioImport: '⬆ Import settings', ioDone: 'Settings imported: {prefs} settings, {areas} areas, {departments} departments, {characters} characters, {projects} repositories, {relations} relations, {skills} private skills, {installed} skills installed, {tools} tools, {experts} experts, {resources} of infrastructure.',
       archive: 'Archive (the agents’ knowledge)', archivePush: 'What the archive knows goes on top of every brief and question (the glossary terms and the most relevant passages)', embeddings: 'Semantic search', embed_off: 'Off: by words only (offline)', embed_ollama: 'Ollama, on this machine', embed_openai: 'An OpenAI-compatible API (OpenAI, Voyage…)', embedModel: 'Embedding model', embedUrl: 'Address', embedOllamaHint: 'Install Ollama and run: ollama pull nomic-embed-text. Nothing leaves this machine.', embedKeyHint: 'Its key goes in the DEV_TEAM_OFFICE_EMBED_KEY environment variable (never in the database). The archive’s text is sent to that API to be embedded.', indexStatus: '🧠 {chunks} chunk(s) indexed · {embedded} with embedding', reindex: '↻ Index it again',
-      theme: 'Style', theme_pixel: 'Pixel art (the usual team)', theme_anime: 'Anime (a team of women)', themeHint: 'How the office’s people look. Each style has its own cast, and what you change in ⚙ › Characters stays in the style you are using.', themeAnimeHint: 'A team of adult women in the style of Japanese anime, with their own names, hair styles and outfits. There are no men here. What you change in ⚙ › Characters stays in this style; the terminal stays in pixel art, with this cast.',
+      theme: 'Style', theme_pixel: 'Pixel art (the usual team)', theme_anime: 'Anime (a team of women)', themeHint: 'How the office’s people look. Each style has its own cast, and what you change in ⚙ › Company › Characters stays in the style you are using.', themeAnimeHint: 'A team of adult women in the style of Japanese anime, with their own names, hair styles and outfits. There are no men here. What you change in ⚙ › Company › Characters stays in this style; the terminal stays in pixel art, with this cast.',
       intel: '🧠 Intelligence', intelHint: 'The model the office leans on to size the impact of an order: how each repo is touched and what it needs that is not on the map (components, repos, queues, databases, APIs…). It only reads and answers; it changes nothing.', intelProvider: 'Provider', intel_off: 'None: only the order’s words', narr_off: 'None: by rules, from the log', intel_agent: 'One of your agents (its CLI, read-only)', intel_anthropic: 'The Claude API (Anthropic)', intel_openai: 'An OpenAI-compatible API (OpenAI, OpenRouter, LM Studio…)', intel_ollama: 'Ollama, on this machine',
       intelHarness: 'Agent', intelModel: 'Model', intelModelAgent: 'its own (optional: another model of its CLI)', intelUrl: 'Address', intelTimeout: 'Limit (seconds)', intelAgentHint: 'It uses that agent’s login; it runs in a neutral folder, read-only, and the office does not count it as work.', intelKeyAnthropic: 'Its key goes in the ANTHROPIC_API_KEY (or DEV_TEAM_OFFICE_MODEL_KEY) environment variable, never in the database. The order and the company’s map (names of repos, components and infrastructure) are sent to that API.', intelKeyOpenai: 'Its key goes in the DEV_TEAM_OFFICE_MODEL_KEY (or OPENAI_API_KEY) environment variable, never in the database. The order and the company’s map are sent to that API.', intelOllamaHint: 'Install Ollama and run: ollama pull llama3.1 (or the model you choose). Nothing leaves this machine.',
       intelTest: '🧪 Try it', intelTesting: 'Asking it…', intelOk: '✓ {model} answered in {s} s', intelFail: '✗ {error}',
       compact: 'The agents’ context', compactAuto: 'Compact it by itself past the limit', compactAt: 'Limit', compact_tokens: 'tokens', compact_pct: '% of its window', compactHint: 'Past the limit, the office asks the agent to compact its context when its turn ends: Pi and OpenCode do it themselves; inside herdr, /compact is typed in its pane; the Claude Code sessions the office opens compact by themselves at that limit. Otherwise the log tells you.',
       autonomy: 'Autonomy', clarify: 'Before a brief goes to work, the manager checks it has everything (and asks you only what is missing)', autonomous: 'The agents work on their own to the end (they ask only what only you can answer)',
-      language: 'Language', timezone: 'Time zone', tzSystem: 'the system one ({tz})', tzHint: 'The time zone gives the date, the time and the country. Each project can have its own (⚙ › Company).',
+      language: 'Language', timezone: 'Time zone', tzSystem: 'the system one ({tz})', tzHint: 'The time zone gives the date, the time and the country. Each department can have its own (⚙ › Company).',
       city: 'City', cityZone: 'the time zone’s ({city})', cityHint: 'The city gives the weather, the sun and the moon. Type to search among the cities of the time zone’s country: in Chile, for example, Concepción and Punta Arenas share Santiago’s time zone.',
       cityNone: 'no city like that in {country}', cityOffline: 'no connection: write the city or its coordinates (lat, lon)',
       tzSearch: 'type to search (e.g. Madrid)', country: 'Country', weather: 'Real weather', weatherOn: 'yes (Open-Meteo, free)', weatherOff: 'no (simulated for the season)',
@@ -945,47 +942,46 @@ export default {
       none: 'No infrastructure declared yet.', detected: 'Detected in the repos', kind: 'What it is', name: 'Name', namePh: 'refunds, orders.created, customers…', tech: 'What it runs on', techPh: 'SQS, Kafka, PostgreSQL, Stripe…', location: 'Where it lives', locationPh: 'account, cluster, URL…', project: 'Used by', none2: '— no repository —', how: 'How', planned: 'To create', add: '＋ Add', save: 'Save', saved: '“{name}” is on the map', remove: 'Remove “{name}”', confirmDelete: 'Remove “{name}” from the map?', removed: 'Removed from the map',
     },
     offices: {
-      companyHint: 'The company is its areas (Technology, Operations…), each with its projects (Loyalty, Payments…), and each project with its repositories, its infrastructure and its people (the characters of its floor).',
-      areasTitle: 'Areas and their projects', areasHint: 'An area groups projects; its instructions go on top of every brief of its projects. A project is a floor of the building with its people: its repositories are its work.',
-      projectsCount: '{n} project(s)', editArea: 'Edit', deleteArea: 'Delete', addProject: 'Project', addArea: 'Area', newArea: 'New area',
-      areaName: 'Name', areaNamePh: 'e.g. Technology', areaInstructions: 'Instructions of the area', areaInstructionsPh: 'What every project of this area follows… They go with every brief of its projects.',
-      areaSaved: 'Area updated.', areaCreated: 'Done: the area “{name}” is part of the company.', confirmDeleteArea: 'Delete the area “{name}”? Its projects go to the general one; nothing else changes.', areaDeleted: 'Area deleted (its projects went to the general one).',
-      area: 'Area', namePh: 'e.g. Loyalty', placeTitle: 'Time zone and city (optional)', staff: 'Its people', staffHint: 'The characters of this project (its floor)', viewHint: 'Go to this project’s floor', brief: 'Brief',
-      map: 'Map', standardsTitle: 'Standards', standardsHint: 'They go on top of every brief, directive and question, before the area’s, the project’s and the repository’s instructions.', 
-      hint: 'Each project is a floor of the building with its people (the characters), its repositories (each with its agent), its instructions (they go with every brief, directive and question to its repositories) and its area. Its time zone and its city are optional: without them, the company’s. Pick which one to view at the top left.',
+      companyHint: 'The company is its areas (Technology, Operations…), each with its departments (Loyalty, Payments…), and each department with its repositories, its infrastructure and its people (the characters of its floor).',
+      areasTitle: 'Areas and their departments', areasHint: 'An area groups departments; its instructions go on top of every brief of its departments. A department is a floor of the building with its people: its repositories are its work.',
+      projectsCount: '{n} department(s)', editArea: 'Edit', deleteArea: 'Delete', addProject: 'Department', addArea: 'Area', newArea: 'New area',
+      areaName: 'Name', areaNamePh: 'e.g. Technology', areaInstructions: 'Instructions of the area', areaInstructionsPh: 'What every department of this area follows… They go with every brief of its departments.',
+      areaSaved: 'Area updated.', areaCreated: 'Done: the area “{name}” is part of the company.', confirmDeleteArea: 'Delete the area “{name}”? Its departments go to the general one; nothing else changes.', areaDeleted: 'Area deleted (its departments went to the general one).',
+      area: 'Area', namePh: 'e.g. Loyalty', placeTitle: 'Time zone and city (optional)', staff: 'Its people', staffHint: 'The characters of this department (its floor)', viewHint: 'Go to this department’s floor', brief: 'Brief',
+      map: 'Map', standardsTitle: 'Standards', standardsHint: 'They go on top of every brief, directive and question, before the area’s, the department’s and the repository’s instructions.', 
+      hint: 'Each department is a floor of the building with its people (the characters), its repositories (each with its agent), its instructions (they go with every brief, directive and question to its repositories) and its area. Its time zone and its city are optional: without them, the company’s. Pick which one to view at the top left.',
       saveCompany: 'Save',
-      standards: 'The company’s standards (the CTO’s)', standardsPh: 'What every repository of the company follows: conventions, security, how to document… They go on top of every brief, before the area’s, the project’s and the repository’s instructions.',
-      capacity: 'Capacity', capacityHint: 'How many briefs a project takes at once from a directive (counting the ones it already has open). Operations does not overload anyone: the rest wait their turn and go as soon as one ends.',
-      autonomy: 'Autonomy', autonomyCompany: 'The company’s (⚙ › Autonomy)', autonomyCompanyHint: 'It works as ⚙ › Autonomy says.',
+      standards: 'The company’s standards (the CTO’s)', standardsPh: 'What every repository of the company follows: conventions, security, how to document… They go on top of every brief, before the area’s, the department’s and the repository’s instructions.',
+      capacity: 'Capacity', capacityHint: 'How many briefs a department takes at once from a directive (counting the ones it already has open). Operations does not overload anyone: the rest wait their turn and go as soon as one ends.',
+      autonomy: 'Autonomy', autonomyCompany: 'The company’s (⚙ › Company)', autonomyCompanyHint: 'It works as ⚙ › Company says.',
       kind: 'Kind', kinds: { dev: 'Software', research: 'R&D (research)', marketing: 'Marketing and social media' },
       kindHint: {
         dev: 'Code repositories: the usual team (backend, frontend and QA).',
         research: 'Writes papers that improve the company\'s instructions and archive. It comes with its working folder and its agent, the "paper" skill and its researcher.',
-        marketing: 'Writes and publishes on your social networks and has a graphic designer. It comes with its folder, its agent, its skills and its experts; what it makes images and publishes with is yours to pick (⚙ › Tools: Antigravity, ComfyUI, Buffer… any command, REST API or MCP server).',
+        marketing: 'Writes and publishes on your social networks and has a graphic designer. It comes with its folder and its agent; the graphic designer and the community manager are plugins, and in each one you pick what it makes images or publishes with (⚙ › Plugins: Antigravity, ComfyUI, Buffer… any command, REST API or MCP server).',
       },
       kindAgent: 'Its agent', kitReady: 'Its agent works in {path}; installed: {list}.',
       autonomyLevel: { guided: 'Guided', balanced: 'Balanced', autonomous: 'Autonomous' },
       autonomyHint: { guided: 'The manager reviews each brief and the agent asks you when in doubt.', balanced: 'The manager reviews each brief; then the agent works to the end on its own.', autonomous: 'No review: each brief goes straight to work and the agent works to the end on its own.' },
       name: 'Name', timezone: 'Time zone', inherit: 'the company’s ({tz})', location: 'City (weather)', locationPh: 'the time zone’s ({city})', cityInherit: 'the company’s ({city})',
-      reposCount: '{n} repo(s)', viewing: '● the one you are viewing', main: 'main', view: 'View', edit: 'Edit', delete: 'Delete', add: '＋ Add project', saveChanges: 'Save changes',
-      newTitle: 'New project', editTitle: 'Edit “{name}”', created: 'Done: “{name}” is now part of the company.', updated: 'Project updated.', deleted: 'Project deleted (its repositories moved to the main one).',
-      confirmDelete: 'Delete the project “{name}”? Its repositories move to the main one; their folders are not touched.', cancel: 'Cancel',
+      reposCount: '{n} repo(s)', viewing: '● the one you are viewing', main: 'comes with the company', view: 'View', edit: 'Edit', delete: 'Delete', add: '＋ Add department', saveChanges: 'Save changes',
+      newTitle: 'New department', editTitle: 'Edit “{name}”', created: 'Done: “{name}” is now part of the company.', updated: 'Department updated.', deleted: 'Department deleted (its repositories moved to the main one).',
+      confirmDelete: 'Delete the department “{name}”? Its repositories move to the main one; their folders are not touched.', cancel: 'Cancel',
       instructions: 'Instructions', instructionsPh: 'How to work in this project: conventions, what to never do, who to ask… They go with every brief, directive and question to its repositories.',
       repos: 'Repositories', noRepos: 'No repositories yet.', addRepo: '＋ Repository', hasInstructions: '📋 with instructions',
     },
     repos: {
-      addOne: 'Repository', project: 'Project', pickProject: '— which project —', kind: 'Kind', kindDetected: 'Detected: {kind}', kindAuto: 'Detect it from its folder', basics: 'The repository',
+      addOne: 'Repository', project: 'Department', pickProject: '— which department —', kind: 'Kind', kindDetected: 'Detected: {kind}', kindAuto: 'Detect it from its folder', basics: 'The repository',
       usesTitle: 'What it uses of other repositories', usesNone: 'Nothing yet: say it here or on the map (⚙ › Map), or explore the folders there.', relTo: '— which repository —', relHow: 'How',
-      agentsTitle: 'Agents on this machine', agentsHint: 'The agent CLIs I found installed. Send an instruction to the one you pick, with the model you pick: it runs it in a new session (the folder is the office\'s; use the API or MCP to pick another).', modelsN: '{n} models', noAgents: 'No agent CLI is installed (Claude Code, OpenCode, Pi, Codex).', relayAgent: 'Agent', relayModel: 'Model', relayModelOwn: 'Model (empty: the agent\'s own)', relayText: 'The instruction for the agent', relayEmpty: 'Write the instruction first', relaySend: 'Send to the agent', relaySent: 'Sent to {agent}: it shows up on the board',
-      pathMissingShort: 'no folder', cliMissingShort: 'agent missing', sessionOpenShort: 'session open',
+      agentsTitle: 'Agents on this machine', agentsHint: 'The agent CLIs I found installed. Send an instruction to the one you pick, with the model you pick: it runs it in a new session (the folder is the office\'s; use the API or MCP to pick another).', modelsN: '{n} models', noAgents: 'No agent CLI is installed (Claude Code, OpenCode, Pi, Codex).',       pathMissingShort: 'no folder', cliMissingShort: 'agent missing', sessionOpenShort: 'session open',
       instructions: 'Repository instructions', instructionsPh: 'How to work with this repository (for every agent in its folder): commands, conventions, what not to touch… They go with every brief, pipeline and question.', 
-      hint: 'Each repository is a full path, the agent (CLI) that serves it and the project it belongs to. The office detects the pipeline of that harness (Errementari, commands, prompts, .devteam/). A prompt from the board starts it: in the session open in that path, or in a new session (inside herdr, in a pane).',
+      hint: 'Each repository is a full path, the agent (CLI) that serves it and the department it belongs to. The office detects the pipeline of that harness (Errementari, commands, prompts, .devteam/). A prompt from the board starts it: in the session open in that path, or in a new session (inside herdr, in a pane).',
       registered: 'Registered repositories (the prompt starts the pipeline of their agent)', none: 'None yet: add one below with its full path.',
-      noneWeb: 'You have not registered any repository yet: ＋ Repository, with its full path and its project.', loose: 'Open sessions not registered',
+      noneWeb: 'You have not registered any repository yet: ＋ Repository, with its full path and its department.', loose: 'Open sessions not registered',
       open: '● open', missing: '✗ does not exist', pathMissing: '✗ the path does not exist', notInstalled: '✗ CLI not installed', cliMissing: '✗ {agent} is not installed',
-      promptTo: '✉ Prompt to {name}', sendPrompt: '✉ Send prompt', removeOne: '✕ Delete {name}', edit: 'Edit', delete: 'Delete', register: 'Register',
+      removeOne: '✕ Delete {name}', edit: 'Edit', delete: 'Delete', register: 'Register',
       add: 'Add repository', editTitle: 'Edit “{name}”', path: 'Path', pathPh: '/full/path/to/the/repository', pathPhWeb: '/Users/you/Workspace/my-repo  (or ~/Workspace/my-repo)',
-      pathLabel: 'Full path of the repository', agent: 'Agent', cliLabel: 'CLI that serves the path', name: 'Name', namePh: '(the folder’s)', office: 'Project',
+      pathLabel: 'Full path of the repository', agent: 'Agent', cliLabel: 'CLI that serves the path', name: 'Name', namePh: '(the folder’s)', office: 'Department',
       addBtn: '＋ Add', addAgent: '＋ Add repository', saveChanges: 'Save changes', cancel: 'Cancel', choose: '— choose —', configured: ' ✓ configured',
       detectHint: 'Type the path: the office detects which harness it has.', detectNone: '✗ That folder does not exist.', detected: 'Found: {what} — {n} entry(ies).',
       noHarness: 'no harness configured (direct prompt only)', advanced: 'Advanced', bin: 'Executable', binPh: '(the one in the PATH: claude, opencode, pi)',
@@ -1000,7 +996,7 @@ export default {
       namePh: 'Name', skill: 'Skill', skillPh: 'its name, e.g. pci-dss', topic: 'Knows about', topicPh: 'e.g. payments and PCI',
       role: 'expert in the skill “{skill}”', new: 'new: save them so they come', remove: 'Delete the expert', removeConfirm: 'Delete {name}, expert in “{skill}”?',
       save: '💾 Save', saved: '{name} is now the expert in “{skill}”.', add: '＋ New expert',
-      skillView: 'View instructions', actionsHint: 'Quick-action buttons: each one sends its task to the agent of the repository that knows the skill.', actionLabel: 'Label', actionPrompt: 'The task to dispatch', actionAdd: '＋ Action', actionRemove: 'Remove the action', actionRun: 'Run', actionSuggest: 'Suggest from the skill', actionSuggested: '{n} action(s) suggested from the skill.', actionNoSuggest: 'No actions found in the skill\'s SKILL.md.', actionSaveFirst: 'Save the expert before running.', actionPromptEmpty: 'The action has no text to dispatch.', actionSent: 'Task sent to the agent.', skillFirst: 'Pick a skill to suggest its actions.',
+      skillView: 'View instructions', actionsHint: 'Quick-action buttons: each one sends its task to the agent of the repository that knows the skill.', actionLabel: 'Label', actionPrompt: 'The task to dispatch', actionAdd: '＋ Action', actionRemove: 'Remove the action', actionSuggest: 'Suggest from the skill', actionSuggested: '{n} action(s) suggested from the skill.', actionNoSuggest: 'No actions found in the skill\'s SKILL.md.', actionPromptEmpty: 'The action has no text to dispatch.', skillFirst: 'Pick a skill to suggest its actions.',
     },
     look: {
       roster: 'The team', who: 'Who they are', looks: 'How they look',
@@ -1018,7 +1014,7 @@ export default {
     dock: 'Buttons', 
     pulse: { title: '⏱ What everyone is on', closes: 'closes in {t}', ago: '{t} ago', waiting: 'waiting for you: {text}', thinking: 'thinking…' },
     skill: { open: 'Instructions', title: '{skill}: instructions (SKILL.md)', loading: 'Loading…', none: 'No instructions to show.', noFile: 'Kept in the office ({where}), not as a file', truncated: 'Only the start is shown.' },
-    phone: { title: 'Call an expert', key: 'Call an expert (p)', none: 'No experts yet: add them in ⚙ › Characters › Experts.', placeholder: 'What do you need from them?', call: '📞 Call', empty: 'Write what you need, or pick an action.', calling: 'Calling {name}…', sent: '{name} is on it: the task went to {agent}.' },
+    phone: { title: 'Call an expert', key: 'Call an expert (p)', none: 'No experts yet: add them in ⚙ › Company › Characters › Experts.', placeholder: 'What do you need from them?', call: '📞 Call', empty: 'Write what you need, or pick an action.', calling: 'Calling {name}…', sent: '{name} is on it: the task went to {agent}.' },
     lately: 'What they did lately', newcomerOf: 'Newcomer · {role} · {project}', visitorOf: 'Visiting · {role} · {project}',
     contextNone: 'The agent’s context, as a health bar: it shows up when an agent reports it (Claude Code, Pi and OpenCode do while they work).',
     context: 'Context · {agent}', contextAria: 'Context: {pct}% free ({used} of {max} used)', contextLimit: 'Compacts by itself at {at}', contextCompacted: 'Compacted: how full it is will be known with its next answer',
@@ -1040,10 +1036,10 @@ export default {
     work: '📋 Work', workKey: 'Work: the task, the pipelines, the tasks and the demos (w)', team: 'The team',
     you: 'You', send: 'Send', talkPh: 'Write to {name}… (a question is answered by their agent)',
     talkManagerPh: 'An order for the team (it goes to work now), or a question with ?',
-    didModel: 'Said by your narrator model (⚙ › Intelligence)', didRules: 'From the log (with a narrator model in ⚙ › Intelligence it says it better)',
+    didModel: 'Said by your narrator model (⚙ › Models)', didRules: 'From the log (with a narrator model in ⚙ › Models it says it better)',
     talkIdle: '{name} is free right now: nothing to tell you about.',
     // what an agent waits for, on the sheet of whoever brings it (the manager, hand up)
-    wait: { title: '✋ {agent} is waiting for you in its terminal', nothing: 'It did not say what it needs.', how: 'The office cannot answer it for you: do it in {agent}\'s terminal{where}. Once you answer, this goes away by itself.', where: ' (project {project})' },
+    wait: { title: '✋ {agent} is waiting for you in its terminal', nothing: 'It did not say what it needs.', how: 'The office cannot answer it for you: do it in {agent}\'s terminal{where}. Once you answer, this goes away by itself.', where: ' (department {project})' },
     act: { doing: 'What are you doing?', left: 'How much is left?', teamHow: 'How is the team doing?', blocked: 'Is anything blocked?', problem: 'What problem does this project solve?', undefined: 'What is still to be defined?', built: 'How is the project built?', risks: 'What risks does the current work have?', board: '📋 Order a whole piece of work', daily: '🗣 Ask for the daily', architecture: '🗺 See the architecture' },
     setupOne: '{agent} is installed but does not tell the office what it does: its work does not show here. Connect it with:', setupMany: '{agents} are installed but do not tell the office what they do: their work does not show here. Connect them with:', setupCopy: 'Copy', setupCopied: 'Copied', setupDismiss: 'Hide this notice', tourStop: 'Stop following the directive',
     talkGuide: 'Who to talk to?',
@@ -1059,35 +1055,18 @@ export default {
     startAgentOpen: '🪟 {agent} was already open in pane {pane} ({office}): the office follows it instead of opening another', startAgent: '🪟 {agent} opened in pane {pane} ({office}): it orchestrates its work from there (and can open more panes)', startFailed: 'Could not open the agent in herdr: {error}',
     attached: 'An office was already running: opening its game', 
   },
-  // YouTube for the archive (server/youtube.js): its errors in words, and the page of the sign-in's way back
-  youtube: {
-    err: {
-      noClient: 'there is no OAuth app for YouTube: put the JSON that Google Cloud gives you in ⚙ › YouTube (or DEV_TEAM_OFFICE_GOOGLE_CLIENT_FILE)',
-      network: 'could not reach YouTube: {error}', timeout: 'it did not answer in {s} s',
-      denied: 'you did not give access to your YouTube account', google: 'Google answered: {error}', state: 'that sign-in expired or is not this office\'s: start it again',
-      noRefresh: 'Google gave no lasting access: remove the app\'s access in your Google account and sign in again',
-      reauth: 'your YouTube access is no longer valid: sign in again in ⚙ › YouTube',
-      signIn: 'sign in to YouTube first (⚙ › YouTube)', signInOrKey: 'to read a playlist, sign in to YouTube (⚙ › YouTube) or set an API key (DEV_TEAM_OFFICE_YOUTUBE_KEY)',
-      notFound: 'YouTube did not find it (it is private, deleted or the URL is wrong): {error}', quota: 'the YouTube API quota is used up for today: {error}',
-      notPlaylist: '«{ref}» is not a playlist', notVideo: '«{ref}» is not a YouTube video',
-      blocked: 'YouTube asks this machine for a captcha (too many requests): try again later', unavailable: 'the video {id} is not available (private, deleted or region-locked)',
-      none: '«{title}» has no captions', captions: 'could not read its captions: {error}', emptyTrack: 'the track came empty',
-      nothing: 'pass a video\'s or a playlist\'s URL, or the videos', tooMany: 'at most {n} videos at once',
-    },
-    page: { title: 'Dev Team Office · YouTube', done: 'Done: your YouTube account ({channel}) is connected to the office.', close: 'You can close this tab.' },
-  },
-  spend: { office: 'the office' },
   cli: {
     // `dev-team-office join`: the same as the MCP's join_office, said in the user's language
     join: {
       started: '🏢 Dev Team Office started at {url}', running: '🏢 Dev Team Office is running at {url}', notRunning: '🏢 Dev Team Office is not running: {what} for when it opens (dev-team-office)',
       saved: 'saved', registered: 'registered',
-      added: '✓ Registered: {name} — {harness} at {path} (project {office})', already: '✓ Already registered: {name} — {harness} at {path} (project {office})',
-      wholeTeam: '✓ It had no subagents with a role, so the office gave it its team ({team}): {n} subagent(s) in {dir}/.',
-      someTeam: '✓ It had no subagent for {roles}, so the office added {names} from its team ({team}) in {dir}/.',
-      reload: { 'claude-code': 'Restart Claude Code to load them (`claude --continue` keeps the conversation).', 'claude-code-warm': 'Claude Code loads them in a few seconds.', opencode: 'Restart OpenCode to load them.', pi: 'Pi uses them from the next subagent call.', codex: 'Start a new Codex session to load them.' },
+      added: '✓ Registered: {name} — {harness} at {path} (department {office})', already: '✓ Already registered: {name} — {harness} at {path} (department {office})',
+      wholeTeam: '✓ The office gave it its team ({team}) as skills: {n} in {dir}/. The agent does the whole task with its context, and each character shows when its kind of work is done.',
+      someTeam: '✓ Its subagents did not cover {roles}, so the office added those skills of its team ({team}): {names}, in {dir}/.',
+      legacy: '· {n} role subagent(s) the office left before are still there ({list}). They are not needed any more: `dev-team-office team remove --agent {harness} --project {dir}` takes them away.',
+      reload: { 'claude-code': 'Restart Claude Code to load them (`claude --continue` keeps the conversation).', 'claude-code-warm': 'Claude Code loads them in a few seconds.', opencode: 'Restart OpenCode to load them.', pi: 'In Pi, /reload loads them.', codex: 'Start a new Codex session to load them.' },
       team: 'Team ({n} subagent(s) of the repository{global}):', global: ', {n} global', globalTag: ' (global)', by: ' · by its {how}', noRole: 'no role: add `role:` to its file',
-      none: 'No subagents found: the main agent plays every role (add agents in .claude/agents, .pi/agents… with a `role:`).',
+      none: 'No subagents: the main agent does the whole task with its context, and the office shows each character when its kind of work is done.',
       issues: 'Issues: {list}', watch: 'Watch it: open {url}', watchHerdr: ' · or run `dev-team-office monitor` in a herdr pane (each subagent opens its own pane)',
       how: { name: 'name', description: 'description' },
     },
@@ -1113,7 +1092,7 @@ Usage:
   dev-team-office watch [url]     Watch an office that is already running (the local one by default).
   dev-team-office status          Is an office running? Shows the version and endpoints.
   dev-team-office demo [--pi]     Plays a sample session (Claude Code, or a Pi TDD flow).
-  dev-team-office offices         The company's projects (offices: each a floor with its people). Also: departments.
+  dev-team-office offices         The company's departments (offices: each a floor with its people). Also: departments.
   dev-team-office offices add "<name>" [--kind dev|research|marketing [--harness claude-code]] [--timezone Europe/Madrid] [--location "Madrid"] [--instructions "<how to work there>"]
   dev-team-office offices set <id> [--name …] [--timezone …] [--location …] [--instructions …]
   dev-team-office offices rm <id>
@@ -1126,12 +1105,11 @@ Usage:
                                   archive.model|archive.url <value>, intelligence.provider off|agent|anthropic|openai|ollama,
                                   intelligence.harness|intelligence.model|intelligence.url <value>, intelligence.timeout 10-600,
                                   herdr.launch|herdr.subagents on|off, herdr.direction right|down, herdr.startAgent auto|none|<id>,
-                                  tools.image|tools.publish|tools.transcribe <preset>|off|<JSON>, spend.ask on|off,
-                                  youtube.clientFile <Google's client_secret JSON>|-.
+                                  activity.record on|off, activity.keep 7-3650.
   dev-team-office agents          The agent maintainer: the registered ones and what their harness brings.
   dev-team-office agents add <full path> --agent claude|opencode|pi|codex [--name <name>] [--office <id>] [--instructions "<how to work with it>"]
   dev-team-office agents set <id> [--name …] [--office <id>] [--instructions …]
-                                  A project's instructions go on top of every brief, pipeline and question to its folder.
+                                  A department's instructions go on top of every brief, pipeline and question to its folder.
   dev-team-office agents rm <id>
   dev-team-office character export <role> [--office <id>] [--out <file or folder>]
   dev-team-office character import <file.json> [--role <role>] [--office <id>]
@@ -1158,7 +1136,7 @@ Usage:
                                   A side question to the agent on duty about the team (like /btw).
   dev-team-office settings export [--out <file or folder>] [--no-skills]
   dev-team-office settings import <file.json> [--skills global|repos|none] [--repos <repo>,…]
-                                  Your settings as JSON: the general ones, the areas and their projects (with their
+                                  Your settings as JSON: the general ones, the areas and their departments (with their
                                   instructions and characters), the repositories (with their instructions and relations),
                                   the infrastructure, the experts, your tools and your skills with their files. Importing
                                   replaces what the file brings, the rest stays; its skills go to your personal folders
@@ -1167,27 +1145,37 @@ Usage:
                                   The daily on demand, to be told the latest: what each one did since the last daily
                                   and what they are on now (in the game they gather at the table). --all: the company's.
   dev-team-office architecture [--json]
-                                  The company's architecture as an outline (also: map): each area with its projects, their
+                                  The company's architecture as an outline (also: map): each area with its departments, their
                                   repositories and how they relate, the infrastructure, the order a change goes, and the review.
                                   The same one the agents read with the MCP tool get_architecture. --json: the whole graph.
-  dev-team-office youtube [login | logout | playlists | videos <playlist> | import <url> [--office <id>]]
-                                  YouTube for the archive: your account (login opens Google's sign-in), your playlists,
-                                  a playlist's videos (with their captions) and their transcripts into the archive.
+  dev-team-office plugins [list | on <id> | off <id> | departments <id> <department>…|auto | purge <id>]
+                                  The plugins: characters who bring a whole feature (the YouTube researcher), on or off, in
+                                  the departments you pick. purge deletes the data of one that is off.
+  dev-team-office plugins tools | plugins run <tool> [key=value…]
+                                  The tools of the plugins that are on (the same as the MCP's), and running one:
+                                  plugins run import_youtube url=<playlist>.
   dev-team-office archive import <file or URL> [--office <id>] [--tags a,b]
-                                  A document into the archive (a YouTube video's or playlist's URL: its transcripts).
-  dev-team-office archive article <playlist URL> ["<direction>"]
-                                  Asks R&D for an article from a playlist's transcripts (it lands in the archive).
-  dev-team-office spend [--days 30]
-                                  What the paid tools spent: by kind, tool and department, and the latest uses.
+                                  A document into the archive (a URL a plugin takes, like a YouTube playlist's: its transcripts).
+  dev-team-office archive article <tag> ["<direction>"]
+                                  Asks R&D for an article from the documents with an archive tag (it lands in the archive).
+  dev-team-office activity [--days 30] [--json]
+                                  What happened in the office: the work by department, role, tool and expert, where it fails, what you used and what you never touched.
   dev-team-office e2e -- <command>
                                   Runs your end-to-end tests (Playwright) with the office watching: each test and each
                                   step live, and when it ends its movie (the trace, on when the command is
                                   "playwright test"). E.g.: dev-team-office e2e -- npx playwright test
   dev-team-office team [--from <packsRoot>]
-                                  The shipped teams (installable agent packs) and their roles.
+                                  The shipped teams and their roles: each role's skill (and its subagent).
+  dev-team-office team skills [<team>] --agent <cli> [--project <dir>] [--from <packsRoot>]
+                                  Leaves the team's skills in the project, where the harness reads them (pi, claude,
+                                  opencode or codex). It is what join does: one agent with its whole context, and
+                                  each character shows when its kind of work is done.
+  dev-team-office team remove [<team>] --agent <cli> [--project <dir>]
+                                  Takes away the role subagents the office left in the project before (only the
+                                  ones you did not change).
   dev-team-office team install <team> --agent <cli> [--project <dir>] [--from <packsRoot>]
-                                  Installs the team's agents into the harness's agent folder (pi, claude, opencode
-                                  or codex), each one in its format.
+                                  If you really want them: installs the team as subagents, one per role, in the
+                                  harness's agent folder, each one in its format.
                                   --from points at an external packs root (same layout as teams/).
   dev-team-office send <kind> [--text …] [--role …] [--phase …] [--tool …] [--file …] [--command …] [--source …] [--session …] [--office …]
 
@@ -1212,7 +1200,7 @@ API: docs/api.md (POST /v1/events/<source>, GET /v1/state, WS /v1/ws)`,
     e2eUsage: 'Usage: dev-team-office e2e -- <command> (for example: dev-team-office e2e -- npx playwright test)', e2eNoReporter: 'I cannot find the office’s Playwright reporter: run dev-team-office setup', e2eNoOffice: 'The office is not open at {base}: the tests run anyway, but nobody will watch them.',
     noOffice: 'There is no office at {base}.', noOfficeOpen: 'There is no office at {base}. Start it with: dev-team-office',
     status: 'dev-team-office {version} (pid {pid}, {uptime}s)\n  HTTP/WS: {url}\n  socket:  {socket}', noSocket: '(no Unix socket)',
-    demoRunning: 'Demo running.', couldNot: 'Could not: {error}', noAnswer: 'no answer',
+    demoRunning: 'Demo running.', activityOff: 'The activity log is read from the office: open it first (dev-team-office start).', couldNot: 'Could not: {error}', noAnswer: 'no answer',
     sendUsage: 'Usage: dev-team-office send <kind> [--text …] [--role …] [--phase …] [--tool …] [--file …] [--command …]',
     sendOk: 'ok ({n} event(s))', sendErr: 'error: {error}',
     sessions: 'Connected sessions (they get the task right away):', none: '  (none)', launchers: 'New runs (--launch, in {dir} or --cwd):',
@@ -1222,19 +1210,18 @@ API: docs/api.md (POST /v1/events/<source>, GET /v1/state, WS /v1/ws)`,
     promptUsage: 'Usage: dev-team-office prompt <id> "<text>" [--pipeline <entry>] [--new]   (the ids: dev-team-office agents)',
     unknownCommand: 'Unknown command: {cmd}',
     offices: 'Projects:', officeLine: '  {id}  {name}  · {tz}{country}  · {agents} repo(s){viewing}', viewing: '  ← the one being viewed',
-    officeKit: 'Its agent works in {path}; installed: {list}', officeAdded: 'Project created: {id}  ({name}, {tz})', officeSaved: 'Project updated: {id}', agentSaved: 'Repository updated: {id}', agentsUsage: 'Usage: dev-team-office agents [add <full path> --agent … | set <id> | rm <id>] [--name …] [--office …] [--instructions …]', characterUsage: 'Usage: dev-team-office character export <role> [--office <id>] [--out <file>]  ·  character import <file.json> [--role <role>] [--office <id>]', characterRole: 'Which role is it for? Add --role qa|backend|frontend|manager|devops|security', characterExported: '{name} exported to {file}', characterImported: '{name} is now the {role} of {office}', officeRemoved: 'Project deleted: {id} (its repositories moved to the main one)',
+    officeKit: 'Its agent works in {path}; installed: {list}', officeAdded: 'Department created: {id}  ({name}, {tz})', officeSaved: 'Department updated: {id}', agentSaved: 'Repository updated: {id}', agentsUsage: 'Usage: dev-team-office agents [add <full path> --agent … | set <id> | rm <id>] [--name …] [--office …] [--instructions …]', characterUsage: 'Usage: dev-team-office character export <role> [--office <id>] [--out <file>]  ·  character import <file.json> [--role <role>] [--office <id>]', characterRole: 'Which role is it for? Add --role qa|backend|frontend|manager|devops|security', characterExported: '{name} exported to {file}', characterImported: '{name} is now the {role} of {office}', officeRemoved: 'Department deleted: {id} (its repositories moved to the main one)',
     officesUsage: 'Usage: dev-team-office offices [add "<name>" | set <id> | rm <id>] [--name …] [--timezone …] [--location …]',
     config: 'Settings (in {file}):', configSaved: '{key} = {value}', configUnknown: 'Unknown setting: {key}. The settings: {keys}', configJson: '{key} is a preset, off, or its definition as JSON', configBool: '{key} is on or off', configLimit: 'compact.at is a number of tokens (400k, 400000) or a share of the window (80%)',
     paneUsage: 'Usage: dev-team-office pane [--role qa] [--title "tests"] [--agent pi|claude|opencode|codex] -- <command or prompt>',
     teams: 'Teams:', teamNone: '(no team packs shipped)',
-    teamUsage: 'Usage: dev-team-office team [list] | dev-team-office team install <team> --agent <pi|claude|opencode|codex> [--project <dir>] [--from <packsRoot>]',
-    youtubeUsage: 'Usage: dev-team-office youtube [login | logout | playlists | videos <playlist> | import <url> [--office <id>]]',
-    youtubeStatus: 'YouTube: {state}', youtubeConnected: 'signed in as {channel}', youtubeNot: 'not signed in', youtubeNoClient: 'no OAuth app: set DEV_TEAM_OFFICE_GOOGLE_CLIENT_FILE (or dev-team-office config youtube.clientFile <file>)', youtubeKey: 'an API key for public playlists',
-    youtubeLogin: 'Sign in to Google in your browser: {url}', youtubeWaiting: 'Waiting for the sign-in (Ctrl+C to stop)…', youtubeOut: 'Signed out of YouTube.',
-    youtubeImported: '{n} transcript(s) into the archive · {there} already there · {missing} without captions', youtubeMissing: '  ✖ {title} ({min} min): no captions — R&D transcribes it with ⚙ › Tools › Transcribe',
-    archiveUsage: 'Usage: dev-team-office archive import <file or URL> [--office <id>] [--tags a,b]  ·  archive article <playlist URL> ["<direction>"]',
+    teamUsage: 'Usage: dev-team-office team [list] | team skills [<team>] --agent <pi|claude|opencode|codex> [--project <dir>] | team remove [<team>] --agent <cli> [--project <dir>] | team install <team> --agent <cli> [--project <dir>] [--from <packsRoot>]',
+    teamRemoved: '✓ Took away {n} role subagent(s) the office had left: {list}', teamNothing: 'No unchanged role subagents of the office in that project.', teamKept: '· {file} was already there, different: left as it is',
+    archiveUsage: 'Usage: dev-team-office archive import <file or URL> [--office <id>] [--tags a,b]  ·  archive article <tag> ["<direction>"]',
     archiveImported: 'Into the archive: {id} {title}', articleAsked: 'Asked of R&D: the article reaches the archive when it is done.',
-    spendTitle: 'Spend, last {days} days: {total}{unknown}', spendUnknown: ' (+{n} without a price)', spendNone: 'Nothing spent in the last {days} days.',
+    pluginsUsage: 'Usage: dev-team-office plugins [list] | plugins on|off <id> | plugins departments <id> <department>…|auto | plugins purge <id> | plugins tools | plugins run <tool> [key=value…] [--json \'{…}\']',
+    pluginsNone: 'No plugins.', pluginsYours: 'yours', pluginsIn: 'works in: {where}', pluginsNowhere: 'no department', pluginsAuto: 'automatic: kind {kinds}', pluginsPurged: 'Deleted the data of {id} ({n} table(s)).',
+    importedMany: '{n} document(s) into the archive · {there} already there · {missing} without text', importedMissing: '  · {title} ({min} min): no captions; its audio needs transcribing',
     settingsUsage: 'Usage: dev-team-office settings export [--out <file>] [--no-skills]  ·  settings import <file.json> [--skills global|repos|none] [--repos <repo>,…]', skillInstalled: 'skill {name} in {dir}', settingsExported: 'Settings exported to {file}', btwUsage: 'Usage: dev-team-office btw "<question>" [--office <id>]', 
     updateGit: 'Updating the git clone at {dir} (git pull --ff-only)…',
     updateGitFailed: 'Could not update {dir} with git pull --ff-only (local changes, or another branch?): update it by hand, then dev-team-office restart',
@@ -1267,7 +1254,7 @@ API: docs/api.md (POST /v1/events/<source>, GET /v1/state, WS /v1/ws)`,
     promptHead: '[btw] A side question from the Dev Team Office game. Do not change any file and do not continue your current task: just answer.',
     promptQuestion: 'Question: {question}',
     promptRules: 'Answer briefly (at most 3 short sentences, plain text, no markdown headings), in {lang}.',
-    // the character's style (⚙ › Characters): how they answer
+    // the character's style (⚙ › Company › Characters): how they answer
     rules: {
       concise: 'Answer in one or two short sentences, straight to the point, plain text, in {lang}.',
       explanatory: 'Answer explaining the why, with a concrete example from the project if it helps (up to 8 sentences, plain text, no markdown headings), in {lang}.',
@@ -1299,7 +1286,7 @@ API: docs/api.md (POST /v1/events/<source>, GET /v1/state, WS /v1/ws)`,
     removedProfile: '✓ removed our PATH line from {file}',
     profileAsk: 'Add {dir} to your PATH in {file}, so new terminals find `dev-team-office`?',
     profileAdded: '✓ {file}: new terminals will find `dev-team-office`',
-    keptData: '· kept your data in {path} (repositories, projects, settings): --purge deletes it too',
+    keptData: '· kept your data in {path} (repositories, departments, settings): --purge deletes it too',
     nothing: 'Nothing to remove.',
     done: 'Ready. Open the office with: dev-team-office   ·   check it with: dev-team-office doctor',
     doneNewTerminal: 'Ready. Open a new terminal and run: dev-team-office   ·   right now, in this one: {cmd}',

@@ -1,7 +1,7 @@
 // The departments that are not software (server/departments.js): R&D writes papers whose proposals are
-// incorporated into the instructions, and marketing publishes and has a graphic designer (skills that use
-// the tools the company picks: test/tools.test.js). What each one comes with when it is created, what the
-// executive floor sends it, and the tour the game makes from the executive floor to the offices.
+// incorporated into the instructions, and marketing publishes and has a graphic designer (two plugins:
+// plugins/graphic-design and plugins/social-media, each with its own tool). What each one comes with when it is
+// created, what the executive floor sends it, and the tour the game makes from the executive floor to the offices.
 import './es.js';
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,7 +11,8 @@ import path from 'node:path';
 import { openStore } from '../server/store.js';
 import { startServer } from '../server/server.js';
 import { Archive, researchAgent } from '../server/archive.js';
-import { dutyKinds, kitOf, setupDepartment, BUFFER_MCP, DEPT_KINDS } from '../server/departments.js';
+import { dutyKinds, kitOf, saysDuty, setupDepartment, refreshDepartments, DEPT_KINDS, OLD_TOOLS_MARK } from '../server/departments.js';
+import { BUFFER_MCP } from '../plugins/social-media/client/tool.js';
 import { skillAgent, parseSkillActions } from '../server/experts.js';
 import { createTour, tourStops } from '../public/tour.js';
 import { exportSettings, importSettings } from '../server/settings-io.js';
@@ -27,34 +28,42 @@ test('las palabras de cada trabajo: redes y campañas a marketing, papers a I+D;
   assert.deepEqual(kinds('Publica un post en LinkedIn sobre el lanzamiento'), ['marketing']);
   assert.deepEqual(kinds('Una campaña en Instagram para el Black Friday'), ['marketing']);
   assert.deepEqual(kinds('Escribe un paper sobre cómo testear los pagos'), ['research']);
-  assert.deepEqual(kinds('Necesito un post para redes sociales y un artículo sobre IA'), ['marketing', 'research']);
+  assert.deepEqual(kinds('Necesito un post para redes sociales y un artículo sobre IA'), ['marketing'], 'un artículo sin playlist no es de nadie');
+  assert.deepEqual(kinds('Un artículo con la playlist de YouTube del curso de IA'), [], 'lo de YouTube lo trae su plugin (plugins/youtube), no el núcleo');
+  const yt = JSON.parse(fs.readFileSync(new URL('../plugins/youtube/plugin.json', import.meta.url), 'utf8')).duties;
+  assert.equal(saysDuty('Un artículo con la playlist de YouTube del curso de IA', yt), true, 'las palabras del plugin sí lo reconocen');
+  assert.equal(saysDuty('Agrega un endpoint POST /users', yt), false);
   for (const code of ['Agrega un endpoint POST /users', 'publica el paquete en npm', 'investiga por qué falla el login', 'Haz el build de la imagen de Docker']) assert.deepEqual(kinds(code), [], code);
   assert.deepEqual(DEPT_KINDS, ['dev', 'research', 'marketing']);
 });
 
-test('lo que trae cada tipo: skills con su tabla de acciones, que no nombran ninguna herramienta, y los expertos con sus botones', () => {
+test('lo que trae cada tipo: marketing no trae skills ni expertos propios (son plugins); I+D, su paper', () => {
   const mk = kitOf('marketing');
-  assert.deepEqual(mk.skills.map((s) => s.name), ['graphic-design', 'social-media']);
-  assert.deepEqual(mk.connectors, [], 'los conectores salen de las herramientas que elijas');
-  for (const sk of mk.skills) {
-    assert.match(sk.body, /TOOLS\.md/, 'el con qué está en TOOLS.md');
-    assert.doesNotMatch(sk.body, /agy|Antigravity|Buffer|addToQueue|Nano Banana/, `${sk.name} no queda atada a una herramienta`);
-  }
-  assert.match(mk.skills[0].body, /never fake an image/, 'si la herramienta no puede, se dice');
-  assert.deepEqual(parseSkillActions(mk.skills[0].body), ['Generate image', 'Post image', 'Variations']);
-  assert.match(mk.skills[1].body, /goes to the queue/, 'por defecto a la cola');
-  assert.deepEqual(mk.experts.map((x) => [x.skill, x.look.title]), [['graphic-design', 'Diseñadora gráfica'], ['social-media', 'Community manager']]);
-  assert.match(mk.instructions, /TOOLS\.md/);
-  assert.doesNotMatch(mk.instructions, /Buffer|Antigravity/);
+  assert.deepEqual(mk.skills, [], 'la diseñadora y el community manager vienen con sus plugins');
+  assert.deepEqual(mk.experts, []);
+  assert.deepEqual(mk.connectors, [], 'los conectores salen de la herramienta de cada plugin');
+  assert.doesNotMatch(mk.instructions, /Buffer|Antigravity|TOOLS\.md/);
   const rd = kitOf('research');
-  assert.deepEqual(rd.skills.map((s) => s.name), ['paper']);
+  assert.deepEqual(rd.skills.map((s) => s.name), ['paper'], 'la de YouTube viene con su plugin');
+  assert.deepEqual(rd.experts.map((x) => x.look.name), ['Elena'], 'su investigadora de papers');
   assert.match(rd.skills[0].body, /proposals/);
   assert.deepEqual(rd.connectors, []);
   assert.deepEqual(kitOf('dev'), { instructions: '', titles: {}, skills: [], connectors: [], experts: [] });
   assert.deepEqual(kitOf('otro').skills, [], 'un tipo desconocido es software');
 });
 
-test('crear un departamento de marketing: su carpeta, su agente, sus skills, sus herramientas, sus expertos y sus títulos', async () => {
+test('las skills de los plugins de marketing no nombran ninguna herramienta: leen tools/<plugin>.md', () => {
+  for (const [id, skill] of [['graphic-design', 'graphic-design'], ['social-media', 'social-media']]) {
+    const body = fs.readFileSync(new URL(`../plugins/${id}/skills/${skill}/SKILL.md`, import.meta.url), 'utf8');
+    assert.match(body, new RegExp(`tools/${id}\\.md`), `${id}: el con qué está en tools/${id}.md`);
+    assert.doesNotMatch(body, /agy|Antigravity|Buffer|addToQueue|Nano Banana|TOOLS\.md/, `${id} no queda atada a una herramienta`);
+    assert.ok(parseSkillActions(body).length >= 2, `${id}: su tabla de acciones`);
+  }
+  assert.match(fs.readFileSync(new URL('../plugins/graphic-design/skills/graphic-design/SKILL.md', import.meta.url), 'utf8'), /never fake an image/, 'si la herramienta no puede, se dice');
+  assert.match(fs.readFileSync(new URL('../plugins/social-media/skills/social-media/SKILL.md', import.meta.url), 'utf8'), /goes to the queue/, 'por defecto a la cola');
+});
+
+test('crear un departamento de marketing: su carpeta y su agente; sus plugins le ponen sus skills y la herramienta que elijas', async () => {
   const s = await server();
   const call = caller(s);
   const dir = tmp();
@@ -62,40 +71,63 @@ test('crear un departamento de marketing: su carpeta, su agente, sus skills, sus
     let r = await call('POST', '/v1/offices', { name: 'Marketing', kind: 'marketing', path: dir, bin: path.join(dir, 'no-claude') });
     assert.equal(r.status, 201, JSON.stringify(r.body));
     assert.equal(r.body.office.kind, 'marketing');
-    assert.deepEqual(r.body.setup.installed.map((x) => [x.name, x.ok, x.action]), [['graphic-design', true, 'created'], ['social-media', true, 'created']]);
     assert.equal(r.body.setup.agent.path, dir);
     assert.equal(r.body.setup.agent.office, 'marketing');
-    assert.ok(fs.existsSync(path.join(dir, '.claude/skills/graphic-design/SKILL.md')));
     assert.ok(fs.existsSync(path.join(dir, 'README.md')));
-    // no tool chosen yet: TOOLS.md says so, and nothing is installed for one
-    assert.match(fs.readFileSync(path.join(dir, 'TOOLS.md'), 'utf8'), /## Image[^\n]*\n\nNot configured/);
+    // the plugins (on by default) put their skills and their tools/<id>.md in the folder
+    assert.ok(fs.existsSync(path.join(dir, '.claude/skills/graphic-design/SKILL.md')));
+    assert.ok(fs.existsSync(path.join(dir, '.claude/skills/social-media/SKILL.md')));
+    assert.match(fs.readFileSync(path.join(dir, 'tools/social-media.md'), 'utf8'), /Not configured/, 'sin herramienta todavía');
     assert.ok(!fs.existsSync(path.join(dir, '.mcp.json')));
-    // Buffer chosen as the publishing tool: its MCP server and its permission in the folder
-    r = await call('PUT', '/v1/settings', { prefs: { tools: { publish: 'buffer' } } });
+    assert.ok(!fs.existsSync(path.join(dir, 'TOOLS.md')), 'ya no hay un TOOLS.md de la oficina');
+    // Buffer chosen on the community manager's page: its MCP server and its permission in the folder
+    r = await call('PUT', '/v1/plugins/social-media/api', { tool: 'buffer' });
     assert.equal(r.status, 200, JSON.stringify(r.body));
-    assert.deepEqual(r.body.tools.map((x) => [x.office, x.connectors.map((c) => [c.name, c.action])]), [['marketing', [['buffer', 'created']]]]);
+    assert.equal(r.body.tool.preset, 'buffer');
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, '.mcp.json'), 'utf8')).mcpServers.buffer, { type: 'http', url: BUFFER_MCP });
     assert.ok(JSON.parse(fs.readFileSync(path.join(dir, '.claude/settings.json'), 'utf8')).permissions.allow.includes('mcp__buffer'));
-    // the designer is a skill: the expert phone finds the agent that knows it
-    assert.equal(skillAgent(s.store, 'graphic-design')?.id, s.store.listAgents().find((a) => a.office === 'marketing').id);
-    const experts = s.store.listExperts();
-    assert.deepEqual(experts.map((x) => [x.skill, x.look.name]), [['graphic-design', 'Valentina'], ['social-media', 'Tomás']]);
-    assert.deepEqual(experts[0].actions.map((a) => a.label), ['Generar imagen', 'Imagen para un post']);
-    assert.match(s.store.getOffice('marketing').instructions, /social-media/);
+    assert.match(fs.readFileSync(path.join(dir, 'tools/social-media.md'), 'utf8'), /Buffer/);
+    // a tool that is not one is refused, in words
+    r = await call('PUT', '/v1/plugins/graphic-design/api', { tool: { via: 'cli', name: '' } });
+    assert.equal(r.status, 400);
+    assert.equal(typeof r.body.error, 'string');
+    // the personas are the plugins': no expert rows of the office
+    assert.deepEqual(s.store.listExperts().map((x) => x.skill), []);
+    const personas = s.plugins.personas().filter((p) => p.offices.includes('marketing')).map((p) => p.look.name).sort();
+    assert.deepEqual(personas, ['Tomás', 'Valentina']);
     assert.equal(s.store.getAppearance('marketing').frontend.title, 'Redactor(a)');
+    // off: its skill and its tools/<id>.md leave the folder; the MCP server stays (it may be yours too)
+    assert.equal((await call('PUT', '/v1/plugins/social-media', { enabled: false })).status, 200);
+    assert.ok(!fs.existsSync(path.join(dir, '.claude/skills/social-media')));
+    assert.ok(!fs.existsSync(path.join(dir, 'tools/social-media.md')));
+    assert.ok(fs.existsSync(path.join(dir, 'tools/graphic-design.md')), 'la otra sigue');
     // set up again (the kind changes back and forth): nothing is duplicated or stepped on
     s.store.updateOffice('marketing', { instructions: 'Las mías' });
-    r = await call('PUT', '/v1/offices/marketing', { kind: 'dev' });
+    await call('PUT', '/v1/offices/marketing', { kind: 'dev' });
     r = await call('PUT', '/v1/offices/marketing', { kind: 'marketing' });
     assert.equal(r.status, 200);
-    assert.deepEqual(r.body.setup.installed.map((x) => x.action), ['same', 'same']);
-    assert.equal(r.body.setup.tools[0].action, 'same', 'TOOLS.md ya estaba al día');
     assert.equal(s.store.listAgents().filter((a) => a.office === 'marketing').length, 1);
-    assert.equal(s.store.listExperts().length, 2);
     assert.equal(s.store.getOffice('marketing').instructions, 'Las mías', 'las indicaciones que ya tenía se quedan');
     // an unknown kind is refused
     assert.equal((await call('POST', '/v1/offices', { name: 'X', kind: 'ventas' })).status, 400);
   } finally { await s.close(); }
+});
+
+test('el TOOLS.md que escribía la oficina se va (ahora cada plugin escribe el suyo); uno tuyo, sin la marca, se queda', () => {
+  const store = openStore(':memory:');
+  const [mk, mine] = [tmp(), tmp()];
+  try {
+    store.createOffice({ name: 'Marketing', kind: 'marketing' });
+    store.createOffice({ name: 'Otra', kind: 'marketing' });
+    store.createAgent({ path: mk, harness: 'claude-code', name: 'mk', office: 'marketing', bin: path.join(mk, 'no') });
+    store.createAgent({ path: mine, harness: 'claude-code', name: 'otra', office: 'otra', bin: path.join(mine, 'no') });
+    fs.writeFileSync(path.join(mk, 'TOOLS.md'), `${OLD_TOOLS_MARK}\n# Tools\n`);
+    fs.writeFileSync(path.join(mine, 'TOOLS.md'), '# Mis herramientas\n');
+    const out = refreshDepartments({ store, archive: new Archive({ store }) });
+    assert.deepEqual(out.removed, [path.join(mk, 'TOOLS.md')]);
+    assert.ok(!fs.existsSync(path.join(mk, 'TOOLS.md')));
+    assert.ok(fs.existsSync(path.join(mine, 'TOOLS.md')), 'el tuyo no se toca');
+  } finally { store.close(); }
 });
 
 test('la dirección reparte: lo de redes va a marketing, el paper a I+D, sin nombrarlos; el código no se toca', async () => {

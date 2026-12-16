@@ -207,9 +207,10 @@ export default function (pi: ExtensionAPI) {
     const roles = Object.entries(p?.agent?.roles || {});
     const added = (given?.agents || []).map((x: any) => `${x.name} (${x.role})`).join(', ');
     const gave = !given?.installed ? '' : given.whole
-      ? `\nno subagents with a role here, so the office gave you its team (${given.team}): ${given.files?.length || 0} in .pi/agents, ready for the next subagent call`
-      : `\nyour team had no ${(given.agents || []).map((x: any) => x.role).join(', ')}, so the office added ${added} to .pi/agents, ready for the next subagent call`;
-    const team = withTeam ? `${gave}\n${roles.length ? `team: ${roles.slice(0, 12).map(([n, role]) => `${n} → ${role}`).join(' · ')}` : 'team: no subagents with a role in this project (add `role:` to .pi/agents/*.md)'}` : '';
+      ? `\nthe office gave you its team (${given.team}) as skills: ${given.files?.length || 0} in .pi/skills (/reload loads them). Do the whole task in your own context: each character shows when you do its kind of work`
+      : `\nyour subagents did not cover ${(given.agents || []).map((x: any) => x.role).join(', ')}, so the office added ${added} to .pi/skills (/reload loads them)`;
+    const old = given?.legacy?.length ? `\n${given.legacy.length} role subagent(s) the office left before are still in .pi/agents: \`dev-team-office team remove --agent pi\` takes them away` : '';
+    const team = withTeam ? `${gave}${old}\n${roles.length ? `team: ${roles.slice(0, 12).map(([n, role]) => `${n} → ${role}`).join(' · ')}` : 'team: one agent, its whole context; each character is a kind of work'}` : '';
     return `Dev Team Office${r.started ? ' started at' : ':'} ${URL_BASE}${what}${team}`;
   }
   // in Pi's footer, while connected: the notice goes away, the address stays in sight
@@ -224,7 +225,7 @@ export default function (pi: ExtensionAPI) {
         c.ui?.notify?.(launcher() ? `Dev Team Office did not start: see ~/.dev-team-office/office.log` : 'Dev Team Office is not installed: run `npx github:fmunoztorrent/dev-office setup`', 'warning');
         return;
       }
-      // the roles its subagents do not cover are filled with the office team in .pi/agents (gentle-pi reads it on every call)
+      // the roles its subagents do not cover get the office team's skills in .pi/skills
       const given = r.project ? await api('POST', `/v1/agents/${encodeURIComponent(r.project.agent.id)}/team`, {}) : null;
       if (given?.installed && r.project) { r.project.agent = given.agent || r.project.agent; reportAgentRoles(); }
       c.ui?.notify?.(officeLine(r, true, given), 'info');

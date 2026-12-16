@@ -30,7 +30,7 @@ test('desde la TUI: t + texto + Enter manda el prompt a la sesión de Pi conecta
     term.type('t');
     term.type('Agrega paginación al listado');
     await sleep(120);
-    assert.match(term.stdout.out, /tienda · Pi · ● abierta/); // the target agent, visible on screen
+    assert.match(term.stdout.out, /Encargo a/); // only what you need: the manager decides where it goes
     term.type('\r');
     await sleep(150);
     assert.equal(received.length, 1);

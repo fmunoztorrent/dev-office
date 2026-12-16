@@ -1,0 +1,137 @@
+// What a plugin's persona did, in the browser (server/works.js is the office's side): each work with what its agent
+// delivered (its text, its images and files), what came out of it (the works made from it) and who can go on from
+// it ("Next:": the actions of the plugins that are on that take its kind). Handing it over sends one brief to the
+// next persona's agent with this work attached (POST /v1/works). The persona dialog (public/plugins.js) draws a
+// plugin's works here; a plugin's own dialog uses `nextSteps` for what it keeps elsewhere (the YouTube researcher's
+// articles, in the archive) and may add its own part to each of its works (`extra(box, work)`: the community
+// manager's "publish on…").
+
+import { t } from './i18n.js';
+import { netError } from './net.js';
+import { renderMarkdown } from './markdown.js';
+
+const W = (k, v) => t(`works.ui.${k}`, v);
+const kindName = (k) => { const s = t(`works.kind.${k}`); return s === `works.kind.${k}` ? k : s; };
+
+function el(tag, attrs = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith('on') && typeof v === 'function') n[k] = v;
+    else if (k === 'class') n.className = v;
+    else if (k === 'text') n.textContent = v;
+    else if (k === 'html') n.innerHTML = v;
+    else n.setAttribute(k, v === true ? '' : v);
+  }
+  n.append(...kids.flat(Infinity).filter((x) => x !== null && x !== undefined && x !== false));
+  return n;
+}
+
+const call = (method, url, body) => fetch(url, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
+  .then((r) => r.json()).catch((err) => ({ ok: false, error: netError(err) }));
+
+/**
+ * "Next:" — who can go on from a work (or an archive entry): a button per action that takes its kind; a click opens
+ * a short form (anything else you want, how many) and hands it over.
+ *   kind     the kind of what it starts from (post, image, article…)
+ *   source   { work } or { knowledge }
+ *   next     the list, if you have it (a work brings its own); else it is asked for
+ *   onSent   (out, step) => after it was handed over (a flash, a redraw)
+ */
+export async function nextSteps(box, { kind, source, office = null, next = null, onSent = () => {} } = {}) {
+  const list = next || (await call('GET', `/v1/works/next?kind=${encodeURIComponent(kind)}`)).next || [];
+  box.replaceChildren();
+  if (!list.length) return box;
+  const form = el('div', { class: 'pw-hand', hidden: true });
+  const open = (step) => {
+    const more = el('textarea', { rows: 2, maxlength: 8000, placeholder: W('more') });
+    const count = step.count ? el('select', { 'aria-label': W('count') }, Array.from({ length: step.count }, (_, i) => el('option', { value: i + 1 }, String(i + 1)))) : null;
+    const msg = el('p', { class: 'b-problem', role: 'status' });
+    const go = el('button', { type: 'button', class: 'btn', text: W('go') });
+    go.onclick = async () => {
+      go.disabled = true;
+      const out = await call('POST', '/v1/works', { plugin: step.plugin, action: step.action, source, text: more.value, count: count ? Number(count.value) : undefined, office });
+      go.disabled = false;
+      if (!out.ok) { msg.textContent = out.error || '?'; return; }
+      form.hidden = true;
+      onSent(out, step);
+    };
+    form.replaceChildren(...[
+      el('p', { class: 'pw-step' }, `${step.icon} ${step.name ? `${step.name} · ` : ''}${step.label}`),
+      count ? el('label', { class: 'pw-count' }, `${W('count')} `, count) : null,
+      el('label', { class: 'note' }, more), msg, el('div', { class: 's-row' }, go)].filter(Boolean));
+    form.hidden = false;
+    more.focus();
+  };
+  box.append(el('div', { class: 'pw-next' }, el('span', { class: 'pw-label', text: W('next') }),
+    list.map((step) => el('button', { type: 'button', class: 's-mini', onclick: () => open(step) }, `${step.icon} ${step.name ? `${step.name} · ` : ''}${step.label}`))), form);
+  return box;
+}
+
+/** A work's files: its images as thumbnails (click: full size), the rest by name. */
+function files(w) {
+  if (!w.files?.length) return null;
+  return el('div', { class: 'pw-files' }, w.files.map((f) => (f.image
+    ? el('a', { href: f.url, target: '_blank', rel: 'noopener', title: f.path }, el('img', { src: f.url, alt: f.name, loading: 'lazy' }))
+    : el('code', { title: f.path, text: f.name }))));
+}
+
+/**
+ * One work: what it is, how it is going, what it delivered, what came out of it and who goes on from it.
+ *   extra    (box, work) => the part its plugin adds, or null
+ *   hhmm     (ts) => the time, in the office's zone
+ */
+export function workCard(w, { office = null, extra = null, hhmm = (ts) => new Date(ts).toLocaleTimeString(), onChange = () => {}, onSent = () => {} } = {}) {
+  const status = t(`works.status.${w.status}`);
+  const head = el('div', { class: 'pw-head' },
+    el('span', { class: 'pw-kind', text: `${w.icon} ${kindName(w.kind)}` }),
+    el('b', { class: 'pw-title', text: w.title }),
+    el('span', { class: `pw-status ${w.status}`, text: `${status} · ${hhmm(w.updatedAt)}` }),
+    el('button', { type: 'button', class: 'pw-forget', title: W('forget'), 'aria-label': W('forget'), text: '✕', onclick: async () => {
+      if (!confirm(W('forgetAsk', { title: w.title }))) return;
+      const out = await call('DELETE', `/v1/works/${encodeURIComponent(w.id)}`);
+      if (out.ok) onChange();
+    } }));
+  const text = w.text ? el('div', { class: 'pw-text md', html: renderMarkdown(w.text) }) : null;
+  const toggle = text && w.text.length > 400 ? el('button', { type: 'button', class: 'link', text: W('show') }) : null;
+  if (toggle) { text.classList.add('cut'); toggle.onclick = () => { const cut = text.classList.toggle('cut'); toggle.textContent = W(cut ? 'show' : 'hide'); }; }
+  const kids = w.children?.length ? el('div', { class: 'pw-kids' }, el('span', { class: 'pw-label', text: W('made') }),
+    w.children.map((c) => el('div', { class: 'pw-kid' },
+      el('span', { text: `${c.icon} ${c.who} · ${c.title}` }), el('span', { class: `pw-status ${c.status}`, text: t(`works.status.${c.status}`) }),
+      c.status === 'failed' && c.error ? el('span', { class: 'hint bad', text: c.error }) : null,
+      files(c)))) : null;
+  const own = el('div', { class: 'pw-extra' });
+  if (extra) { try { extra(own, w); } catch { /* its part, not the card's */ } }
+  const next = el('div');
+  if (w.next?.length) nextSteps(next, { kind: w.kind, source: { work: w.id }, office, next: w.next, onSent });
+  return el('li', { class: `pw-work ${w.status}`, 'data-work': w.id },
+    head,
+    w.status === 'failed' && w.error ? el('p', { class: 'hint bad', text: w.error }) : null,
+    text, toggle, files(w), kids, own, next);
+}
+
+/**
+ * A plugin's works, newest first (GET /v1/works?plugin=). `extra(w)` gives the part a work's plugin adds to it (or
+ * null). Returns { refresh } so the dialog redraws them when one changes.
+ */
+export function worksList(box, { plugin, office = null, extra = () => null, hhmm, onSent = () => {}, limit = 8 } = {}) {
+  const list = el('ul', { class: 'pw-list' });
+  box.replaceChildren(el('h3', { class: 'pw-h', text: W('title') }), list);
+  let later = null;
+  // while you write or tick something in it, a change waits (a redraw would take what you were doing)
+  const busy = () => { const a = document.activeElement; return box.contains(a) && /^(TEXTAREA|SELECT|INPUT)$/.test(a?.tagName || ''); };
+  async function refresh() {
+    clearTimeout(later);
+    if (busy()) { later = setTimeout(refresh, 3000); return; }
+    const out = await call('GET', `/v1/works?plugin=${encodeURIComponent(plugin)}&limit=${limit}`);
+    if (!box.isConnected) return;
+    if (!out.ok) { list.replaceChildren(el('li', { class: 'hint bad', text: out.error || '?' })); return; }
+    // reading your channels is the publisher's business, not something she made
+    const shown = out.works.filter((w) => w.kind !== 'channels');
+    list.replaceChildren(...(shown.length
+      ? shown.map((w) => workCard(w, { office, extra: extra(w), hhmm, onChange: refresh, onSent: (r, step) => { onSent(r, step); refresh(); } }))
+      : [el('li', { class: 'hint', text: W('none') })]));
+  }
+  refresh();
+  return { refresh };
+}

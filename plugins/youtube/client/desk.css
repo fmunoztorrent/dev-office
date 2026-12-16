@@ -1,0 +1,57 @@
+/* The YouTube researcher's desk (the youtube plugin, client/desk.js): the archive's card with one scrolling body,
+   loaded by public/plugins.js while the plugin is on. The office's own classes (.brief, .ar-card, .btn…) do the rest. */
+.yt-body { padding: 10px 22px 14px; overflow: auto; display: grid; gap: 10px; align-content: start; grid-auto-rows: max-content; min-height: 0; }
+.yt-summary { flex: 1; }
+#ytdesk .yt-tools select { width: auto; flex: 0 0 auto; }
+#ytdesk .yt-summary { min-width: 0; }
+.yt-body h3 { margin: 6px 0 0; font-size: 15px; }
+.yt-tools { justify-content: space-between; align-items: center; }
+.yt-check { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; }
+.yt-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.yt-list li { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 6px 8px; border: 1px solid #e3dcc8; border-radius: 6px; background: #fffdf7; }
+.yt-list li.yt-hidden { opacity: .7; }
+.yt-open { flex: 1; text-align: left; background: none; border: 0; padding: 0; cursor: pointer; font: inherit; color: inherit; }
+.yt-open:hover b { text-decoration: underline; }
+.yt-state { display: inline-block; font-size: 12px; padding: 1px 6px; border-radius: 10px; white-space: nowrap; }
+.yt-state.yes { background: #d8f3dc; color: #1b5e3b; } .yt-state.likely { background: #e7f1ff; color: #1d4e89; }
+.yt-state.unknown { background: #eee; color: #555; } .yt-state.no { background: #fff0d6; color: #8a4b00; }
+.yt-state-btn { background: none; border: 0; padding: 0; cursor: pointer; }
+.yt-reader { border: 1px solid #e3dcc8; border-radius: 6px; padding: 8px; background: #fffdf7; }
+.yt-transcript { max-height: 30vh; overflow: auto; white-space: pre-wrap; font: 12px/1.45 ui-monospace, "SF Mono", Menlo, monospace; margin: 6px 0 0; }
+.yt-ask { border-top: 1px dashed #d8ceb4; padding-top: 10px; }
+.yt-ask textarea { min-height: 56px; }
+.yt-hint { margin: -4px 0 0; font-size: 12px; }
+.yt-quote { border: 1px solid #e9a23b; background: #fff6e5; border-radius: 6px; padding: 8px 10px; font-size: 13px; }
+.yt-quote p { margin: 0 0 4px; } .yt-cost { color: #8a4b00; font-weight: 600; }
+.yt-tpls { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+.yt-tpl { border: 1px solid #e3dcc8; border-radius: 6px; padding: 8px 10px; background: #fff8d6; display: grid; gap: 4px; }
+.yt-tpl.preset { background: #fff1f1; }
+.yt-tpl p { margin: 0; font-size: 12px; }
+.yt-tpl-body { white-space: pre-wrap; }
+.yt-req .yt-status.working { color: #b5651d; } .yt-req .yt-status.failed { color: #c1121f; }
+.yt-conclusions { border: 1px solid #e3dcc8; border-radius: 6px; padding: 8px 10px; background: #fffdf7; }
+.yt-conclusions h4 { margin: 0 0 6px; } .yt-conclusions ul { margin: 0 0 8px; padding-left: 4px; list-style: none; display: grid; gap: 4px; font-size: 13px; }
+.yt-nodept { border: 1px solid #e9a23b; background: #fff6e5; border-radius: 6px; padding: 8px 10px; }
+.yt-nodept p { margin: 0 0 6px; }
+.yt-dept { margin: 0; }
+.yt-signin { border: 1px solid #e3dcc8; background: #fffdf7; border-radius: 6px; padding: 10px 12px; }
+.yt-signin p { margin: 0 0 8px; }
+.yt-signin .btn.disabled { opacity: .5; cursor: not-allowed; }
+.yt-client { display: flex; gap: 8px; align-items: end; margin-bottom: 10px; }
+.yt-client .note { flex: 1; display: grid; gap: 4px; }
+.yt-client .note input { width: 100%; }
+.yt-go { justify-content: flex-start; }
+/* the article being written: a pixel loader (three blocks), then the article or what went wrong */
+.yt-writing { display: flex; gap: 12px; align-items: flex-start; border: 2px solid #1b1f33; background: #fff8e1; border-radius: 6px; padding: 10px 12px; margin: 0 0 10px; box-shadow: 3px 3px 0 #1b1f3333; }
+.yt-writing.done { background: #eef9ee; }
+.yt-writing.failed, .yt-writing.answered, .yt-writing.cancelled { background: #fff0ee; }
+.yt-writing p { margin: 2px 0; }
+.yt-writing .yt-grow { flex: 1; min-width: 0; }
+.yt-writing .ar-row { margin-top: 6px; }
+.yt-x { border: 0; background: none; cursor: pointer; font: inherit; color: #555; padding: 0 4px; }
+
+.yt-social { border: 1px dashed #d9488f; background: #fff5fa; border-radius: 6px; padding: 8px 10px; margin: 8px 0; }
+.yt-social p { margin: 0 0 6px; }
+.yt-done { margin: 6px 0 0; color: #1f7a3a; font-weight: 600; }
+.yt-done.bad { color: #b3261e; }
+.yt-done:empty { display: none; }

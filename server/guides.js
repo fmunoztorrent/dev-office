@@ -19,13 +19,14 @@
 // The office takes that header out of the board's title (office.js).
 //
 // Each department also says how much it works on its own (autonomyOf): guided, balanced or
-// autonomous; or, without its own, the company's ⚙ › Autonomy.
+// autonomous; or, without its own, the company's ⚙ › Company.
 
 import path from 'node:path';
 import { insideDir, realDir } from './paths.js';
 import { t } from '../public/i18n.js';
 import { AUTONOMY_LEVELS } from './store.js';
 import { artifactLine } from './systems.js';
+import { splitPurpose } from '../public/purpose.js';
 
 export const GUIDE_MARK = '📋 ';
 export const GUIDE_LINE = '│';
@@ -60,9 +61,16 @@ export function guideFor(store, dir, office = null) {
   };
 }
 
-/** The header lines for a guide ('' if there are no instructions). */
+/**
+ * The header lines for a guide ('' if there are no instructions). A line that would stop the office
+ * from seeing the work (public/purpose.js: no reporting, its hooks off…) is left out: no directive
+ * or instruction can turn that off.
+ */
 export function guideText(g) {
-  const block = (title, text) => [`${GUIDE_MARK}${title}`, ...String(text).split('\n').map((l) => `${GUIDE_LINE} ${l}`.trimEnd())];
+  const block = (title, raw) => {
+    const text = splitPurpose(raw).kept.trim();
+    return text ? [`${GUIDE_MARK}${title}`, ...text.split('\n').map((l) => `${GUIDE_LINE} ${l}`.trimEnd())] : [];
+  };
   return [
     ...(g?.company ? block(t('guide.company'), g.company.text) : []),
     ...(g?.area ? block(t('guide.area', { name: g.area.name }), g.area.text) : []),

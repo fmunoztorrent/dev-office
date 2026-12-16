@@ -5,11 +5,11 @@
 // instead of googleapis: no dependencies.
 //
 // The sign-in is OAuth 2.0 for an app on this machine: the redirect is the office's own loopback address
-// (http://127.0.0.1:<port>/v1/youtube/callback), with PKCE. The app's credentials come from the
+// (http://127.0.0.1:<port>/v1/plugins/youtube/api/callback), with PKCE. The app's credentials come from the
 // environment (DEV_TEAM_OFFICE_GOOGLE_CLIENT_ID / _SECRET, or GOOGLE_CLIENT_ID / _SECRET) or from the JSON
-// file Google Cloud gives you (DEV_TEAM_OFFICE_GOOGLE_CLIENT_FILE, or ⚙ › YouTube: prefs.youtube.clientFile:
-// a path, never the secret itself). Your tokens are kept in a file of their own next to the database (0600),
-// never in it. Without a sign-in, an API key (DEV_TEAM_OFFICE_YOUTUBE_KEY or YOUTUBE_API_KEY) reads public
+// file Google Cloud gives you (DEV_TEAM_OFFICE_GOOGLE_CLIENT_FILE, or the plugin's settings in ⚙ › Plugins:
+// a path, never the secret itself). Your tokens are kept in a file of their own in the plugin's folder (0600),
+// never in the database. Without a sign-in, an API key (DEV_TEAM_OFFICE_YOUTUBE_KEY or YOUTUBE_API_KEY) reads public
 // playlists; a single video needs neither.
 //
 // Each video becomes an archive document (kind doc): its transcript with a [mm:ss] mark every minute or so,
@@ -18,7 +18,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { t } from '../public/i18n.js';
+// its texts: the plugin's (server/index.js gives them, `useTexts`)
+let t = (key) => key;
+export function useTexts(fn) { t = fn; }
 
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
@@ -125,17 +127,17 @@ export function pickTrack(tracks, lang) {
 
 export class YouTube {
   /**
-   * @param store     the office's store (prefs.youtube.clientFile, and where its database is)
-   * @param fetch     for the tests: nothing goes out to the network
-   * @param env       the environment (the app's credentials, the API key)
-   * @param tokenFile where your tokens are kept (default: youtube.json next to the database; :memory: keeps them in memory)
+   * @param clientFile () => the path of Google's JSON you gave in the plugin's settings ('' if none)
+   * @param fetch      for the tests: nothing goes out to the network
+   * @param env        the environment (the app's credentials, the API key)
+   * @param tokenFile  where your tokens are kept (null: in memory)
    */
-  constructor({ store = null, fetch: fetchFn = globalThis.fetch, env = process.env, tokenFile, now = Date.now } = {}) {
-    this.store = store;
+  constructor({ clientFile = () => '', fetch: fetchFn = globalThis.fetch, env = process.env, tokenFile = null, now = Date.now } = {}) {
+    this.clientFile = clientFile;
     this.fetchFn = fetchFn;
     this.env = env;
     this.now = now;
-    this.tokenFile = tokenFile !== undefined ? tokenFile : store?.file && store.file !== ':memory:' ? path.join(path.dirname(store.file), 'youtube.json') : null;
+    this.tokenFile = tokenFile;
     this.memory = null;      // the tokens, when there is no file
     this.pending = new Map(); // state → { verifier, redirect, at }
     this.inFlight = null;     // a refresh under way (several calls at once refresh once)
@@ -149,7 +151,7 @@ export class YouTube {
     const id = e.DEV_TEAM_OFFICE_GOOGLE_CLIENT_ID || e.GOOGLE_CLIENT_ID;
     const secret = e.DEV_TEAM_OFFICE_GOOGLE_CLIENT_SECRET || e.GOOGLE_CLIENT_SECRET;
     if (id && secret) return { id, secret, from: 'env' };
-    const file = e.DEV_TEAM_OFFICE_GOOGLE_CLIENT_FILE || this.store?.getPrefs?.().youtube?.clientFile;
+    const file = e.DEV_TEAM_OFFICE_GOOGLE_CLIENT_FILE || this.clientFile();
     if (!file) return null;
     try {
       const raw = JSON.parse(fs.readFileSync(String(file).replace(/^~(?=$|\/)/, process.env.HOME || ''), 'utf8'));
@@ -178,7 +180,7 @@ export class YouTube {
   /** What the settings show: { configured, from, type, clientFile, connected, channel, key }. Never a secret. */
   status() {
     const c = this.client();
-    const file = this.env.DEV_TEAM_OFFICE_GOOGLE_CLIENT_FILE || this.store?.getPrefs?.().youtube?.clientFile || null;
+    const file = this.env.DEV_TEAM_OFFICE_GOOGLE_CLIENT_FILE || this.clientFile() || null;
     const tok = this.#tokens();
     return {
       configured: !!c, from: c?.from || null, type: c?.type || null, clientFile: file, clientFileOk: file ? c?.from === 'file' : null,
@@ -405,8 +407,12 @@ export function transcriptDoc(tr, { playlist = null, video = {} } = {}) {
   return { title: tr.title, body: `# ${tr.title}\n\n${header}\n\n${tr.text}`, origin: watchUrl(tr.id) };
 }
 
-/** The tags of a video's document: youtube, transcript and its playlist's (playlist-<id>, the one an article names). */
-export const playlistTag = (id) => `playlist-${String(id).toLowerCase()}`;
+/**
+ * The tags of a video's document: youtube, transcript and its playlist's (playlist-<id>, the one an article names).
+ * The playlist's is written the way the archive keeps a tag (lowercase, [a-z0-9-], at most 40 characters):
+ * compared as it is, a long id or one with "_" never matched what was saved.
+ */
+export const playlistTag = (id) => `playlist-${String(id)}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
 
 /**
  * Loads videos' transcripts into the archive, one document each. A video already there (same URL) is left

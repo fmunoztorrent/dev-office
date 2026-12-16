@@ -1,4 +1,4 @@
-// The expert phone (📞 in the HUD): when the company has experts (⚙ › Characters › Experts), you can call
+// The expert phone (📞 in the HUD): when the company has experts (⚙ › Company › Characters › Experts), you can call
 // one whenever you need them. The dialog lists them with their quick actions and a free text; a call
 // dispatches its task to the project agent that knows their skill (POST /v1/experts/:id/run).
 

@@ -1,6 +1,6 @@
 // The narrator: what someone of the team did lately, in one short and concrete sentence ("Fixed the
 // rounding in pagos.js; 2 of 3 test runs failed"), for their card and, when a turn ends, their bubble.
-// With a fast model you choose (⚙ › Intelligence › Narrator: Haiku, a DeepSeek flash, a local Ollama…)
+// With a fast model you choose (⚙ › Models › Narrator: Haiku, a DeepSeek flash, a local Ollama…)
 // the model writes it from the facts; without one, the office says it by rules. Either way it comes from
 // the real log (the events of that character), never invented, and each answer is cached by what it saw.
 import { t, getLanguage } from '../public/i18n.js';

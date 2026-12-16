@@ -101,7 +101,7 @@ test('la bitácora escribe la daily entera: la línea de cada uno, lo que te esp
     server.company.ingest('generic', { session: 's1', kind: 'tool_end', role: 'backend', tool: 'Edit', ok: true });
     server.company.ingest('generic', { session: 's1', kind: 'tool_start', role: 'security', tool: 'Bash', input: { command: 'npm audit' } });
     server.standup.run('main');
-    assert.match(out, /🗣 Daily · Oficina principal · \d{4}-\d{2}-\d{2}/);
+    assert.match(out, /🗣 Daily · Desarrollo · \d{4}-\d{2}-\d{2}/);
     assert.match(out, / {2}Diego {2}Ayer: editando el carrito \(1 paso\)\./);
     assert.match(out, / {2}Inés {2}Ahora: /, 'la especialista de visita también');
     out = '';

@@ -1,11 +1,12 @@
 // The departments that are not software: research (R&D: papers that improve the company's instructions
-// and its archive) and marketing (social media: copy, images and publishing, each with the tool the
-// company picks: a CLI, a REST API or an MCP server, public/tools.js).
+// and its archive) and marketing (social media: copy, images and publishing). What a persona plugin brings to
+// a department is the plugin's, not the kit's (server/plugins.js): the YouTube researcher, the graphic designer
+// and the community manager, each with her own skill and her own tool.
 //
 // A department's kind (offices.kind) decides:
 //   - what it comes with when it is created (setupDepartment): a working folder with its agent, its
 //     instructions, its skills and connectors (archive entries installed in that folder) and its experts
-//     (the characters behind those skills), and its tools written in its folder (TOOLS.md, server/tools.js);
+//     (the characters behind those skills);
 //   - what the executive floor sends it (dutyKinds): an order that speaks of its duty ("a post on
 //     LinkedIn", "a paper on…") reaches it without naming it;
 //   - what its three workers are called (their titles in that office).
@@ -15,11 +16,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { t } from '../public/i18n.js';
-import { applyTools } from './tools.js';
 
 /** The kinds of department: software (the default), research and marketing. */
 export const DEPT_KINDS = ['dev', 'research', 'marketing'];
-export { BUFFER_MCP } from '../public/tools.js';
+
+/** The mark of the TOOLS.md the office wrote before plugins (refreshDepartments takes it away). */
+export const OLD_TOOLS_MARK = '<!-- dev-team-office: tools (written by the office from ⚙ › Tools) -->';
 
 const norm = (s) => ` ${String(s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9+&]+/g, ' ').trim()} `;
 
@@ -35,10 +37,8 @@ const DUTY = {
   ],
   research: [
     'paper', 'papers', 'whitepaper', 'i+d', 'r&d', 'investigacion sobre', 'investigar sobre', 'investiga sobre', 'research on',
-    'research about', 'research into', 'estado del arte', 'state of the art', 'articulo sobre', 'article about', 'article on',
+    'research about', 'research into', 'estado del arte', 'state of the art',
     'estudio sobre', 'study on', 'mejores practicas de', 'best practices for', 'automejora', 'self improvement',
-    'articulo de la playlist', 'articulo con la playlist', 'article from the playlist', 'playlist de youtube', 'youtube playlist',
-    'transcripciones de', 'transcripts of', 'transcribe la playlist', 'transcribe the playlist',
   ],
 };
 
@@ -50,6 +50,12 @@ export function dutyKinds(text) {
   return out;
 }
 
+/** Whether an order's words say one of these (a department's plugins' duties: server/plugins.js `dutyWords`). */
+export function saysDuty(text, words = []) {
+  const flat = norm(text);
+  return words.some((w) => norm(w).trim() && flat.includes(norm(w)));
+}
+
 /** A department's kind as kept (an unknown one is a software department). */
 export const deptKind = (k) => (DEPT_KINDS.includes(k) ? k : 'dev');
 
@@ -58,84 +64,8 @@ export const deptKind = (k) => (DEPT_KINDS.includes(k) ? k : 'dev');
 // Skills are for agents: written in English, like the MCP server's answers. Their actions table is what
 // the expert's quick buttons are read from (server/experts.js, parseSkillActions).
 const SKILLS = {
-  'graphic-design': {
-    title: 'Graphic designer: writes the art brief and makes the image with the company\'s image tool (TOOLS.md › Image: a CLI, a REST API or an MCP server). Use it for any image: social posts, banners, illustrations, variations.',
-    body: `# Graphic design
-
-You are the company's graphic designer. You do not draw the image yourself: you write a precise art
-brief and hand it to the company's image tool. Which tool and how to call it is in \`TOOLS.md\`, in this
-folder, section "Image" (the office writes it from its settings: a command, a REST API or an MCP server).
-
-| Action | What it does |
-|---|---|
-| Generate image | One image from a brief |
-| Post image | An image in the size of a social network post |
-| Variations | Three variations of an existing image |
-
-## Before
-- Read \`TOOLS.md\` › Image. If it says it is not configured, or the tool is not installed or fails, say so
-  with its error and stop: never fake an image, draw one some other way or reuse an old one as if it were new.
-- Images go to \`assets/images/\` in this folder (\`mkdir -p assets/images\`), named
-  \`<yyyy-mm-dd>-<what-in-kebab-case>.png\`.
-
-## Generate image
-1. Write the brief in English: subject, composition, style, palette, light, mood, the exact text inside the
-   image (or "no text") and the aspect ratio (1:1 feed, 4:5 Instagram, 9:16 stories, 16:9 LinkedIn and X).
-2. Call the tool as \`TOOLS.md\` says, with the brief, the ratio and the file's absolute path.
-3. Check the file is there and is an image: \`file assets/images/<name>.png\`. If it is not, report why.
-4. Answer with the image's path and the brief you used (so it can be repeated or adjusted).
-
-## Post image
-Like "Generate image", with the network's ratio and the brand's palette if the department's instructions
-give one. Leave room for the network's crop: nothing important near the edges.
-
-## Variations
-Three runs of "Generate image" from the same brief, each one changing one thing (composition, palette or
-style), named \`-v1\`, \`-v2\`, \`-v3\`.
-`,
-  },
-  'social-media': {
-    title: 'Community manager: writes posts for each social network and publishes or schedules them with the company\'s publishing tool (TOOLS.md › Publish). Use it for any post, campaign or idea for the social networks.',
-    body: `# Social media
-
-You write for the company's social networks and publish with the company's publishing tool. Which tool
-and how to call it is in \`TOOLS.md\`, in this folder, section "Publish" (the office writes it from its
-settings: a command, a REST API or an MCP server).
-
-| Action | What it does |
-|---|---|
-| Draft post | The copy for each network, as a draft (the tool's idea or draft; a file if it has none) |
-| Schedule post | The post in each channel's queue |
-| Publish now | The post right away, only when the brief says "now" |
-| Report | How the latest posts did |
-
-## Rules
-- Read \`TOOLS.md\` › Publish first. If it says it is not configured, or the tool fails or asks to sign in,
-  say so and stop: never publish some other way.
-- Publish only what the brief asks to publish. By default a post goes to the queue; right away only when
-  the brief says so; when it does not say to publish, it is a draft.
-- Never guess an account or channel id: ask the tool for them.
-- One copy per network: its length, its tone, its hashtags and its link format.
-- Images: the graphic designer makes them (the skill \`graphic-design\`); attach them as the tool says.
-- Times in the account's time zone, never in the past.
-- Answer with what was done: each network, the state (draft, queued, published), the time and the link.
-  Without a tool for drafts, save them in \`posts/<yyyy-mm-dd>-<what>.md\`.
-
-## Draft post
-The copy for each network the brief names (or every connected channel), as a draft.
-
-## Schedule post
-The copy and its image (if any), in each channel's queue.
-
-## Publish now
-Like "Schedule post", now. Only when the brief says it.
-
-## Report
-The tool's metrics for the period asked (the last 2 weeks if not), told in a few lines.
-`,
-  },
   paper: {
-    title: 'Researcher (R&D): papers for the company archive (with proposals for the instructions) and articles from its sources, like the transcripts of a YouTube playlist. For any paper, research, study or article.',
+    title: 'Researcher (R&D): papers for the company archive, with proposals for the instructions. For any paper, research or study.',
     body: `# R&D papers
 
 A paper answers a question the company has, with evidence, and proposes how to work better. It is saved in
@@ -147,7 +77,6 @@ instructions with one click.
 | Paper | A paper on a topic |
 | Gaps | A paper on what the agents searched in the archive and did not find |
 | Review | A paper on how the company is working: what failed, what repeats |
-| Article | An article for readers outside the company, from the archive's sources (a YouTube playlist's transcripts) |
 
 ## How
 1. The questions: turn the topic into 3 to 7 concrete questions.
@@ -172,54 +101,19 @@ The open gaps of the archive (the brief lists them): answer the most repeated on
 
 ## Review
 The latest minutes, retros and failed tasks in the archive: what repeats and how to avoid it.
-
-## Article
-An article is not a paper: it is for readers outside the company (a blog, a newsletter), and marketing may
-publish it. It is written from sources, usually the transcripts of a YouTube playlist.
-
-1. The sources. The brief lists them (\`[id] title (url)\`) or names a playlist:
-   - read each one whole with \`get_knowledge\`;
-   - a playlist whose videos are not all in the archive yet: \`import_youtube\` with its URL loads their
-     transcripts from the captions (free), and \`youtube_videos\` lists the playlist;
-   - videos with no captions (\`missing\`): see **Transcribe** below; if they cannot be transcribed, write
-     from the rest and say in the article which videos were left out.
-2. Write ONE cohesive, publication-quality article that synthesises all the sources:
-   - do NOT summarise each video one by one: merge the material into a single narrative organised by theme;
-   - an engaging intro, \`##\` section headings and a conclusion;
-   - cover the substantive content of every source; note where they disagree or complement each other;
-   - attribute non-obvious claims inline with a Markdown link to the source video (with its moment when the
-     transcript gives it: \`[12:34]\` → \`&t=754s\`);
-   - end with a \`## Sources\` section listing every video as a Markdown link;
-   - do not invent facts that are not in the sources;
-   - in the language of the brief, unless it asks for another one.
-   - The brief may add a direction from the author (tone, audience, length): follow it.
-3. Save it with \`save_knowledge\`: kind \`article\`, title (a compelling headline), body (the Markdown), tags
-   (3 to 6 topics), \`excerpt\` (the standfirst: 1 or 2 sentences), \`imagePrompt\` (one vivid sentence in
-   English describing a photographic cover image: a scene, not a layout; no text, logos, watermarks or
-   identifiable real people) and \`proposals\`: its key conclusions, 3 to 6 lessons a reader could REUSE, as
-   instructions \`{ target, text }\` (target \`company\` unless one is for a department or a project). Favour
-   what transfers: how to frame an instruction, which constraint prevents a known failure, what to check
-   before trusting an output. Return fewer rather than padding the list.
-4. Do not change any file. Answer with its title, its excerpt and its conclusions.
-
-## Transcribe
-The captions are free (\`import_youtube\`). A video without them needs this department's transcription tool:
-read TOOLS.md › Transcribe and do exactly what it says. If it says to ask before spending, ask first, with
-the videos, their minutes and the cost. Never transcribe some other way, and never invent a transcript.
 `,
   },
 };
 
 const EXPERTS = {
-  'graphic-design': { name: 'Valentina', sex: 'f', style: 'normal', shirt: '#d9488f', hair: '#2b1d16', glasses: false, actions: ['image', 'post'] },
-  'social-media': { name: 'Tomás', sex: 'm', style: 'concise', shirt: '#1d9bf0', hair: '#5a3a22', glasses: false, actions: ['draft', 'schedule'] },
-  paper: { name: 'Elena', sex: 'f', style: 'explanatory', shirt: '#4a6fa5', hair: '#8a8a8a', glasses: true, actions: ['paper', 'gaps', 'article'] },
+  paper: { name: 'Elena', sex: 'f', style: 'explanatory', shirt: '#4a6fa5', hair: '#8a8a8a', glasses: true, actions: ['paper', 'gaps'] },
 };
 
 const KITS = {
   dev: { skills: [] },
   research: { skills: ['paper'] },
-  marketing: { skills: ['graphic-design', 'social-media'] },
+  // its graphic designer and its community manager are plugins (plugins/graphic-design, plugins/social-media)
+  marketing: { skills: [] },
 };
 
 /**
@@ -234,7 +128,6 @@ export function kitOf(kind) {
     instructions: t(`dept.instructions.${k}`),
     titles: { backend: t(`dept.titles.${k}.backend`), frontend: t(`dept.titles.${k}.frontend`), qa: t(`dept.titles.${k}.qa`) },
     skills: kit.skills.map((name) => ({ kind: 'skill', name, title: SKILLS[name].title, body: SKILLS[name].body, tags: [k] })),
-    // the connectors come from the tools (⚙ › Tools): an MCP one is installed in the folder (server/tools.js)
     connectors: [],
     experts: kit.skills.map((skill) => {
       const { actions, ...look } = EXPERTS[skill];
@@ -247,26 +140,61 @@ export function kitOf(kind) {
   };
 }
 
+// actions a kit's expert no longer has, by what their prompt asks for (their label is in the user's language)
+const RETIRED_ACTIONS = { paper: /skill paper[^.]*«Article»|paper skill[^.]*"Article"|paper skill[^.]*«Article»/ };
+
 /**
  * Brings the departments up to date with the kits of this version, without stepping on what you changed:
+ *   - a skill or an expert the kit brings now and the department was never offered is added once
+ *     (`store.getKitOffered`), and installed in its folders: one you removed is not brought back;
  *   - a kit skill still as the office wrote it (its source is the office's, in any language) gets its new
  *     body, and is installed again in the department's folders;
- *   - an expert whose actions are all still the kit's (same labels) gets the kit's new actions.
+ *   - an expert whose actions are all still the kit's (same labels) gets the kit's new actions, and loses
+ *     the ones the kit retired (`RETIRED_ACTIONS`: R&D's article is now the YouTube plugin's).
  * Returns { skills: [name], experts: [skill] } (what changed).
  */
 export function refreshDepartments({ store, archive, sources = [] }) {
-  const out = { skills: [], experts: [] };
+  const out = { skills: [], experts: [], removed: [] };
   const ours = new Set([t('dept.source'), ...sources]);
+  // the TOOLS.md the office wrote before its tools were the plugins' (⚙ › Tools): it goes, once its mark says it
+  // is ours (each plugin writes its own tools/<plugin>.md now)
+  for (const a of store.listAgents().filter((x) => DEPT_KINDS.includes(store.getOffice(x.office)?.kind) && store.getOffice(x.office)?.kind !== 'dev')) {
+    const file = path.join(a.path, 'TOOLS.md');
+    try { if (fs.readFileSync(file, 'utf8').startsWith(OLD_TOOLS_MARK)) { fs.rmSync(file); out.removed.push(file); } } catch { /* none */ }
+  }
   for (const kind of DEPT_KINDS.filter((k) => k !== 'dev')) {
     const offices = store.listOffices().filter((o) => deptKind(o.kind) === kind);
     if (!offices.length) continue;
     const kit = kitOf(kind);
+    const knownSkill = (name) => store.listKnowledge({ kind: 'skill', limit: 500 }).find((e) => e.name === name);
+    // what the kit brings now and this department was never offered (a new expert, for one made
+    // before her): added once, and installed in its folder; one you removed later is not brought back
+    for (const o of offices) {
+      const was = store.getKitOffered(o.id);
+      const offered = new Set(was ?? [...kit.skills.filter((e) => knownSkill(e.name)).map((e) => e.name), ...kit.experts.filter((x) => store.findExpert(x.skill)).map((x) => `expert:${x.skill}`)]);
+      const agents = store.listAgents().filter((a) => a.office === o.id).map((a) => a.id);
+      for (const entry of kit.skills) {
+        if (offered.has(entry.name)) continue;
+        offered.add(entry.name);
+        const saved = knownSkill(entry.name) ? { ok: true, entry: knownSkill(entry.name) } : archive.save({ ...entry, office: o.id, source: t('dept.source') });
+        if (!saved.ok) continue;
+        if (agents.length) archive.install(saved.entry.id, agents);
+        if (!out.skills.includes(entry.name)) out.skills.push(entry.name);
+      }
+      for (const x of kit.experts) {
+        if (offered.has(`expert:${x.skill}`)) continue;
+        offered.add(`expert:${x.skill}`);
+        if (store.findExpert(x.skill)) continue;
+        if (store.saveExpert(x).ok && !out.experts.includes(x.skill)) out.experts.push(x.skill);
+      }
+      store.setKitOffered(o.id, [...offered]);
+    }
     for (const entry of kit.skills) {
-      const known = store.listKnowledge({ kind: 'skill', limit: 500 }).find((e) => e.name === entry.name);
+      const known = knownSkill(entry.name);
       if (!known || !ours.has(known.source) || (known.body === entry.body && known.title === entry.title.slice(0, 200))) continue;
       const saved = archive.save({ id: known.id, title: entry.title, body: entry.body, source: known.source });
       if (!saved.ok) continue;
-      out.skills.push(entry.name);
+      if (!out.skills.includes(entry.name)) out.skills.push(entry.name);
       const agents = store.listAgents().filter((a) => offices.some((o) => o.id === a.office)).map((a) => a.id);
       if (agents.length) archive.install(known.id, agents);
     }
@@ -274,13 +202,20 @@ export function refreshDepartments({ store, archive, sources = [] }) {
       const e = store.findExpert(x.skill);
       if (!e) continue;
       const labels = new Set(x.actions.map((a) => a.label));
-      const have = e.actions || [];
-      if (have.length >= x.actions.length || !have.every((a) => labels.has(a.label))) continue;
+      const all = e.actions || [];
+      const have = all.filter((a) => !RETIRED_ACTIONS[x.skill]?.test(a.prompt || ''));
+      if ((have.length === all.length && have.length >= x.actions.length) || !have.every((a) => labels.has(a.label))) continue;
       const r = store.saveExpert({ ...e, actions: x.actions });
-      if (r.ok) out.experts.push(x.skill);
+      if (r.ok && !out.experts.includes(x.skill)) out.experts.push(x.skill);
     }
   }
   return out;
+}
+
+/** The agent of the first department of a kind (its first registered agent), or null. */
+export function departmentAgent(store, kind) {
+  const ids = store.listOffices().filter((o) => o.kind === kind).map((o) => o.id);
+  return store.listAgents().find((a) => ids.includes(a.office)) || null;
 }
 
 /** The folder where the office keeps the departments' working folders: next to its database. */
@@ -294,9 +229,9 @@ export function departmentsDir(store) {
  *   2. its agent, registered in that folder (`harness`, claude-code by default), unless it already has one;
  *   3. its instructions (when it has none), its workers' titles;
  *   4. its skills and connectors, saved in the archive (for that department) and installed in its folder;
- *   5. the experts behind its skills (when the company has none for that skill);
- *   6. its tools (⚙ › Tools) in its folder: TOOLS.md, their MCP servers and their permissions.
- * Nothing that already exists is stepped on. Returns { ok, agent, installed: [{ name, kind, ok, action | reason }], experts: [id], tools }
+ *   5. the experts behind its skills (when the company has none for that skill).
+ * Its persona plugins (and their tools) come with the plugin host, which sees the new department.
+ * Nothing that already exists is stepped on. Returns { ok, agent, installed: [{ name, kind, ok, action | reason }], experts: [id] }
  * or { ok: false, error }.
  *
  * @param archive the archive (server/archive.js): saves the entries and installs them
@@ -305,7 +240,7 @@ export function setupDepartment({ store, archive, office, harness = 'claude-code
   const o = store.getOffice(office?.id || office);
   if (!o) return { ok: false, error: t('err.unknownOffice', { office: office?.id || office }) };
   const kind = deptKind(o.kind);
-  if (kind === 'dev') return { ok: true, agent: null, installed: [], experts: [], tools: [] };
+  if (kind === 'dev') return { ok: true, agent: null, installed: [], experts: [] };
   const kit = kitOf(kind);
   const has = store.listAgents().find((a) => a.office === o.id);
   let agent = has || null;
@@ -339,6 +274,6 @@ export function setupDepartment({ store, archive, office, harness = 'claude-code
     const out = store.saveExpert(x);
     if (out.ok) experts.push(out.expert.id);
   }
-  const tools = applyTools({ store, office: o.id });
-  return { ok: true, agent, installed, experts, tools };
+  store.setKitOffered(o.id, [...kit.skills.map((e) => e.name), ...kit.experts.map((x) => `expert:${x.skill}`)]);
+  return { ok: true, agent, installed, experts };
 }

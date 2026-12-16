@@ -73,7 +73,7 @@ test('el orden: primero lo que otros usan; sin decir qué usa cada uno, se propo
   assert.deepEqual(orderParts(parts).order, ['ui', 'core', 'bff', 'web']);
   assert.deepEqual(consumersOf(parts, 'core'), ['bff', 'web'], 'cambiar el core alcanza al BFF y, por él, al front');
   assert.match(orderParts([{ name: 'a', uses: ['b'] }, { name: 'b', uses: ['a'] }]).error, /círculo: a, b/);
-  assert.match(orderParts([{ name: 'a', uses: ['x'] }]).error, /«a» usa «x», que no está en el proyecto/);
+  assert.match(orderParts([{ name: 'a', uses: ['x'] }]).error, /«a» usa «x», que no está en el departamento/);
   // without a bff, the screens use the backends
   assert.deepEqual(suggestUses([{ name: 'app', kind: 'mobile' }, { name: 'api', kind: 'backend' }])[0].uses, ['api']);
 });
@@ -90,7 +90,7 @@ test('un proyecto: sus repos, los que usan de otro proyecto (compartidos), sus t
     assert.match(store.saveRelation({ from: bff.id, to: '/no/registrado' }).error, /repositorio desconocido/);
     assert.match(store.saveRelation({ from: bff.id, to: bff.id }).error, /no se usa a sí mismo/);
     assert.match(store.saveRelation({ from: bff.id, to: web.id, how: 'adora' }).error, /uno de: calls/);
-    assert.match(store.saveRelation({ from: bff.id, to: web.id }).error, /no puede usar «pagos-web»: dentro de un proyecto/);
+    assert.match(store.saveRelation({ from: bff.id, to: web.id }).error, /no puede usar «pagos-web»: dentro de un departamento/);
     // between projects it may (the core calling back the bff is Platform's business)
     const back = store.saveRelation({ from: core.id, to: bff.id, how: 'consumes', note: 'eventos de reembolso' });
     assert.equal(back.ok, true, back.error);
@@ -116,13 +116,13 @@ test('un encargo a un artefacto lleva quién es en su sistema, qué usa y quién
   const { store, bff, dirs } = payments();
   try {
     const head = guideText(guideFor(store, bff.path));
-    assert.match(head, /^🧩 Artefacto pagos-bff \(BFF\) del proyecto Pagos · usa pagos-core · lo usan pagos-web$/m);
-    assert.match(head, /📋 Indicaciones del proyecto «Pagos»:\n│ Los montos van en centavos\./);
+    assert.match(head, /^🧩 Artefacto pagos-bff \(BFF\) del departamento Pagos · usa pagos-core · lo usan pagos-web$/m);
+    assert.match(head, /📋 Indicaciones del departamento «Pagos»:\n│ Los montos van en centavos\./);
     // the folders it may read (what it uses), without changing them
     const brief = scoped('Agrega el endpoint de reembolsos', bff.path, head, [dirs.core]);
     assert.match(brief, new RegExp(`^📁 Trabaja sólo dentro de .*pagos-bff: no cambies archivos fuera de esa carpeta\\. Puedes leer, sin cambiar nada, .*pagos-core: lo que usa este artefacto`));
     assert.equal(unguided(brief), 'Agrega el endpoint de reembolsos', 'en la pizarra, sólo el pedido');
-    assert.equal(artifactLine({ name: 'S', parts: [{ name: 'x', kind: 'other' }] }, { name: 'x', kind: 'other' }), '🧩 Artefacto x (otro) del proyecto S');
+    assert.equal(artifactLine({ name: 'S', parts: [{ name: 'x', kind: 'other' }] }, { name: 'x', kind: 'other' }), '🧩 Artefacto x (otro) del departamento S');
   } finally { store.close(); }
 });
 

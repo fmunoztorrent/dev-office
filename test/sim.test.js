@@ -690,3 +690,43 @@ test('en una conversación hablan de a uno: el siguiente contesta cuando el ante
   }
   assert.ok(checked >= 3, `respuestas revisadas: ${checked}`);
 });
+
+test('la oficina tranquila tiene vida: llega gente del edificio (tele, café, charla, baño), nunca a un escritorio, y se va cuando llega el equipo', async () => {
+  const { EXTRAS } = await import('../public/sim.js');
+  const { buildScene } = await import('../public/scene.js');
+  const { sim, run } = office(11, { present: false });
+  run(5);
+  assert.equal(sim.extras.length, 0, 'no llegan de golpe');
+  // only the manager is here: the office wants company
+  const seen = new Set();
+  let most = 0;
+  run(300, () => {
+    most = Math.max(most, sim.extras.filter((e) => !e.leaving).length);
+    for (const e of sim.extras) {
+      assert.equal(e.desk, -1, 'nunca toman un escritorio');
+      assert.ok(!e.seated, 'nunca se sientan a trabajar');
+      if (e.tvSeat != null && e.back) seen.add('tv');
+      if (e.coffeeAt != null) seen.add('coffee');
+      if (e.scene?.kind === 'extrachat') seen.add('chat');
+      if (sim.bath.line.includes(e.id) || sim.bath.stalls.includes(e.id)) seen.add('bath');
+    }
+  });
+  assert.equal(most, EXTRAS.max, `hasta ${EXTRAS.max} con la oficina casi vacía`);
+  assert.ok(seen.size >= 3, `hacen vida de oficina: ${[...seen].join(', ')}`);
+  // they are in the scene, as their own kind (not the team, not a newcomer)
+  const scene = buildScene(sim, { now: 305_000 });
+  assert.ok(scene.visitors.some((v) => v.kind === 'extra'));
+  assert.ok(Object.keys(scene.team).every((id) => !id.startsWith('extra:')));
+  // the team comes with work: the office fills up, and the extras leave by the elevator
+  for (const role of ['backend', 'frontend', 'qa']) sim.handle({ kind: 'tool_start', role, tool: 'Edit', text: 'Editando', ok: true });
+  run(120);
+  assert.equal(sim.extras.length, 0, 'con el equipo completo, se fueron todos');
+  assert.ok(sim.agents.backend.seated && !sim.agents.backend.offsite, 'el equipo trabaja en su escritorio');
+});
+
+test('sin extras: createSim({ extras: false }) deja la oficina sólo con su gente', () => {
+  let t = 0;
+  const sim = createSim({ clock: () => t, random: () => 0.5, extras: false });
+  for (let i = 0; i < 2000; i++) { t += 50; sim.step(0.05, t); }
+  assert.equal(sim.extras.length, 0);
+});

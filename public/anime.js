@@ -461,7 +461,7 @@ export function drawAnime(ctx, a, now, { x, y }) {
 }
 
 /**
- * A portrait of a person of the anime theme on its canvas (the character's sheet, ⚙ › Characters):
+ * A portrait of a person of the anime theme on its canvas (the character's sheet, ⚙ › Company › Characters):
  * the whole figure, drawn at the canvas' real resolution.
  */
 export function drawAnimePortrait(canvas, c, { id = '', bg = '#c9b48a', width = 64, height = 100, k = 3 } = {}) {

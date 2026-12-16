@@ -58,7 +58,7 @@ A subagent's resolution order is fixed:
 
 In other words: if a harness declares `role: frontend`, that subagent lands in frontend **even if the task's text mentions an endpoint** (which the heuristic would read as `backend`). The declaration is authoritative.
 
-If the harness has no subagent for a role at all, `join` fills it with the office team (see [installation.md](installation.md#if-your-agent-brings-no-team)).
+If the harness has no subagent for a role at all, `join` gives it that role's skill from the office team: one agent keeps the whole task in its context, and the character shows when its kind of work is done (see [installation.md](installation.md#if-your-agent-brings-no-team-the-team-as-skills)).
 
 ## Installation
 
@@ -245,7 +245,7 @@ All of them observed while verifying.
 
 - **Symptom:** you ran `dev-team-office setup` and the role map is empty; no subagent lands on its character.
 - **Cause:** `setup` leaves the shared library, the skills and each harness's integration (extension, plugin or hook). Your agents' `.md` files are not its business. If they are not in the scanned directories (`~/.pi/agent/agents/`, etc.), `detectHarness` finds none and `roles` comes out `{}`.
-- **What to do:** run the harness's own sync step to expose its agents (for example, symlinking them into `~/.pi/agent/agents/`), or run `join` so the office fills the missing roles with its own team.
+- **What to do:** run the harness's own sync step to expose its agents (for example, symlinking them into `~/.pi/agent/agents/`), or run `join` so the office fills the missing roles with its team's skills.
 
 ### 2. `detectHarness` only lists `pi` if the repo has `.pi/`
 
