@@ -137,6 +137,7 @@ export class ClarifyDesk extends EventEmitter {
     const out = this.registry.run({ ...c.msg, text, clarified: true });
     c.status = out.ok ? 'sent' : 'failed';
     c.error = out.ok ? null : out.error;
+    c.task = out.task?.id || null; // what it became, to follow it from here
     this.#event(c, out.ok ? 'sent' : 'failed');
     this.emit('change', this.#public(c));
     this.emit('sent', { clarify: this.#public(c), out });

@@ -356,6 +356,19 @@ export default {
     trip: 'hits a snag', tripN: 'hits {n} snags', more: '{n} more things',
   },
   // the development flow by level (public/flow.js): the brief's 🧭 lines and the whiteboard's picker
+  // who is who (server/cast.js): what each character does and what makes them show up
+  cast: {
+    manager: { does: 'Takes what you ask for, decides which project it goes to, brings you the agents\' questions and permissions, and keeps the board.', when: 'Always there. Moves when you send a brief, when an agent plans and when something waits for your answer.' },
+    backend: { does: 'Writes the server\'s code: APIs, logic, data and architecture.', when: 'When an agent reads, edits or runs code that is not interface, tests or infrastructure.' },
+    frontend: { does: 'Makes the interface: components, styles and design.', when: 'When an agent works on interface files or uses the browser.' },
+    qa: { does: 'Tests the work: writes and runs the tests, and checks it does what was asked.', when: 'When an agent touches or runs tests.' },
+    devops: { does: 'Takes care of deploys, containers, CI and infrastructure.', when: 'Visiting: comes in when an agent does that work and leaves when the turn ends.' },
+    security: { does: 'Reviews security: audits, secrets, permissions and vulnerabilities.', when: 'Visiting: comes in when an agent does that work and leaves when the turn ends.' },
+    persona: { when: 'Works every day in their departments while their plugin is on. You ask, and their agent does it.', other: '{title}: another persona of the "{plugin}" plugin, with an agent of their own.', off: 'their plugin is off', nobody: 'nobody does their work yet: pick their agent in ⚙ › Plugins' },
+    expert: { does: 'Knows the skill "{skill}".', when: 'Visiting: comes in when an agent uses the skill "{skill}".' },
+    newcomer: { name: 'Newcomers', does: 'The subagents an agent opens when the character of that role is already busy. They leave when they finish.' },
+    extra: { name: 'The building\'s people', does: 'They only liven up the office when it is quiet: they do no agent\'s work.' },
+  },
   answers: {
     task: 'Working on “{task}”.', doing: 'Right now: {what}.', before: 'Before that: {what}.', lately: "I'm not doing anything now; the last thing: {what}.",
     left: '{done} of {total} done.', leftNow: 'Now: {what}.', leftNext: 'Next: {list}.', more: 'And {n} more.', leftNone: 'Nothing: the {total} steps of the plan are done.',

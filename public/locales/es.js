@@ -356,6 +356,19 @@ export default {
     trip: 'se topa con un problema', tripN: 'se topa con {n} problemas', more: '{n} cosas más',
   },
   // el flujo de desarrollo por nivel (public/flow.js): las líneas 🧭 del encargo y el selector de la pizarra
+  // who is who (server/cast.js): what each character does and what makes them show up
+  cast: {
+    manager: { does: 'Recibe lo que pides, decide a qué proyecto va, te trae las preguntas y los permisos de los agentes y lleva la pizarra.', when: 'Siempre está. Se mueve cuando mandas un encargo, cuando un agente planifica y cuando algo espera tu respuesta.' },
+    backend: { does: 'Hace el código del servidor: APIs, lógica, datos y arquitectura.', when: 'Cuando un agente lee, edita o corre código que no es de la interfaz, de los tests ni de infraestructura.' },
+    frontend: { does: 'Hace la interfaz: componentes, estilos y diseño.', when: 'Cuando un agente trabaja en archivos de interfaz o usa el navegador.' },
+    qa: { does: 'Prueba el trabajo: escribe y corre los tests, y revisa que cumpla lo pedido.', when: 'Cuando un agente toca o corre tests.' },
+    devops: { does: 'Se ocupa de despliegues, contenedores, CI e infraestructura.', when: 'De visita: entra cuando un agente hace ese trabajo y se va al terminar el turno.' },
+    security: { does: 'Revisa la seguridad: auditorías, secretos, permisos y vulnerabilidades.', when: 'De visita: entra cuando un agente hace ese trabajo y se va al terminar el turno.' },
+    persona: { when: 'Trabaja todos los días en sus departamentos, mientras su plugin está encendido. Le pides algo y lo hace su agente.', other: '{title}: otra persona del plugin «{plugin}», con su propio agente.', off: 'su plugin está apagado', nobody: 'nadie hace su trabajo todavía: elige su agente en ⚙ › Plugins' },
+    expert: { does: 'Sabe de la skill «{skill}».', when: 'De visita: entra cuando un agente usa la skill «{skill}».' },
+    newcomer: { name: 'Recién llegados', does: 'Los subagentes que abre un agente cuando el personaje de ese rol ya está ocupado. Se van al terminar.' },
+    extra: { name: 'Gente del edificio', does: 'Sólo ambientan la oficina cuando está tranquila: no hacen el trabajo de ningún agente.' },
+  },
   answers: {
     task: 'Trabajo en «{task}».', doing: 'Ahora estoy {what}.', before: 'Antes: {what}.', lately: 'Ahora no estoy haciendo nada; lo último: {what}.',
     left: 'Vamos {done} de {total}.', leftNow: 'Ahora: {what}.', leftNext: 'Después: {list}.', more: 'Y {n} más.', leftNone: 'Nada: los {total} pasos del plan están hechos.',

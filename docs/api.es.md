@@ -260,6 +260,7 @@ Formato y protocolo con los agentes: [pipelines.es.md](pipelines.es.md).
 |---|---|---|
 | `GET` | `/v1/settings?office=<id>` | Responde `{ office: { id, file, appearance, prefs }, offices, systemZone, herdr }` (`file`: la base SQLite; `appearance`: la de esa oficina) |
 | `PUT` | `/v1/settings` | `{ prefs?: { … }, appearance?: { rol: { name?, title?, sex?, personality?, style?, shirt?, pants?, hair?, skin?, long?, beard?, glasses? } \| null }, office? }` |
+| `GET` | `/v1/characters?office=<id>` | Quién es quién (toda la empresa, o un departamento): `{ ok, characters: [{ id, name, title, kind: "team" \| "visitor" \| "persona" \| "expert", does, when, … }], others }`; una persona trae además `plugin`, `persona`, `agent`, `available`, `why` y `actions` |
 | `GET` | `/v1/characters/<rol>?office=<id>` | Contesta el personaje como JSON, para compartirlo: `{ kind: "dev-team-office/character", version: 1, role, name, sex, personality, style, shirt, … }` |
 | `PUT` | `/v1/characters/<rol>?office=<id>` | Ese JSON: pasa a ser el `<rol>` de esa oficina (las claves desconocidas o inválidas se ignoran; `400` si no es un personaje) |
 | `GET` | `/v1/settings/export?skills=0` | Tus ajustes como archivo JSON (`attachment`): `{ kind: "dev-team-office/settings", version: 2, app, exportedAt, prefs, areas: [{ id, name, instructions }], departments: [{ id, name, area, timezone, location, instructions, autonomy, characters }], projects: [{ name, path, harness, bin?, args?, department, kind?, instructions }], relations: [{ from, to, how, note? }], instructions: [{ path, instructions }], mine: { skills, tools }, skills: [{ name, from, description, files: { "SKILL.md": "…", … } }], experts, resources }`. `skills` son tus skills con sus archivos de texto (las de las carpetas personales de tus agentes y las skills de proyecto que usan tus expertos; `?skills=0`: ninguna). No van el historial (la bitácora, los encargos, las directivas, las dailies, las preguntas), el archivo, ni el piso u oficina que miras (`prefs.view` guarda sólo `mode`). No se guarda ningún secreto, así que ninguno viaja |
@@ -461,6 +462,7 @@ La oficina también funciona al revés: puedes mandarle una tarea al agente.
 |---|---|---|---|
 | `GET` | `/v1/tasks` | | `{ tasks, agents, launchers, defaultCwd }` (`launchers[].available`: hay un agente conectado que puede lanzar) |
 | `POST` | `/v1/tasks` | `{ text, agent, session?, mode?: "session" \| "launch", cwd? }` | `{ ok, task }` o `{ ok: false, error }` |
+| `GET` | `/v1/tasks/<id>` | | `{ ok, task }`: una tarea con la salida que guardó (`output`) y su `result`; `404` si la oficina no la conoce |
 | `POST` | `/v1/tasks/<id>/cancel` | | `{ ok }` |
 | `POST` | `/v1/hooks/claude-code` | JSON del hook | Lo que la oficina tiene para esa sesión: `{ task?: { id, text }, pipeline?: { id, pipeline, task }, cancel?: [id] }`. Qué hacer con eso lo decide el hook ([`hook.mjs`](../integrations/claude-code/hook.mjs)) |
 

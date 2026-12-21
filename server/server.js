@@ -38,6 +38,7 @@ import { addItems, archiveSchema, itemsOf } from './archive-items.js';
 import { Sources } from './sources.js';
 import { Antenna, officeStatus } from './antenna.js';
 import { PluginHost } from './plugins.js';
+import { characters, passersBy } from './cast.js';
 import { AskDesk } from './asks.js';
 import { Archive } from './archive.js';
 import { setupDepartment, refreshDepartments } from './departments.js';
@@ -650,8 +651,9 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
       const open = all.filter((x) => x.sessions?.some((s) => s.live));
       return open.length === 1 ? toRepo(open[0]) : { ok: false, error: to.error };
     }
-    const plan = directives.plan({ text, offices: [office] });
-    const reached = plan.ok ? plan.map.departments.flatMap((o) => o.projects).filter((p) => p.impacted && p.why !== 'chosen' && here.some((x) => x.id === p.id)) : [];
+    // nothing chosen by hand (it would count every project as reached); a whole department or its duties do not say which one
+    const plan = directives.plan({ text });
+    const reached = plan.ok ? plan.map.departments.flatMap((o) => o.projects).filter((p) => p.impacted && !['department', 'duty'].includes(p.why) && here.some((x) => x.id === p.id)) : [];
     if (reached.length === 1) return toRepo(here.find((x) => x.id === reached[0].id));
     if (reached.length > 1) {
       const out = directives.create({ text, targets: reached.map((p) => p.id), exact: true, ask: false, from, ...who });
@@ -976,6 +978,12 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
           return json(res, out.ok ? 200 : out.status || 400, out);
         }
       }
+      // Who is who: what each character does, and what can be asked of the plugins' personas (server/cast.js)
+      if (req.method === 'GET' && p === '/v1/characters') {
+        const id = q('office');
+        if (id && !store.getOffice(id)) return json(res, 404, { ok: false, error: t('err.unknownOffice', { office: id }) });
+        return json(res, 200, { ok: true, characters: characters({ store, plugins, office: id || null }), others: passersBy() });
+      }
       // A character as JSON, to share it (public/character.js): GET exports it, PUT imports one
       if ((m = p.match(/^\/v1\/characters\/([^/]+)$/))) {
         const role = normRole(decodeURIComponent(m[1]));
@@ -1127,6 +1135,10 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
         return json(res, out.ok ? 200 : 400, out);
       }
       if (req.method === 'GET' && p === '/v1/tasks') return json(res, 200, hub.snapshot(q('office')));
+      if (req.method === 'GET' && (m = p.match(/^\/v1\/tasks\/([^/]+)$/))) {
+        const task = hub.view(decodeURIComponent(m[1]));
+        return task ? json(res, 200, { ok: true, task }) : json(res, 404, { ok: false, error: t('err.unknownTask') });
+      }
       if (req.method === 'POST' && p === '/v1/tasks') {
         const out = hub.submit(publicTask(await body(req)));
         return json(res, out.ok ? 200 : 400, out);

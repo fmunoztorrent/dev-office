@@ -552,6 +552,11 @@ export class TaskHub extends EventEmitter {
   connOffice(c) { return (c.session && this.office.officeOfSession?.(c.session)) || this.office.officeForPath?.(c.cwd) || MAIN_OFFICE; }
 
   /** @param office only that office's (without an office: everything) */
+  /** One task as the clients see it, with all the output it kept and its result (or null). */
+  view(id) {
+    const task = this.tasks.get(String(id));
+    return task ? { ...this.#public(task), output: task.output, result: task.result || '' } : null;
+  }
   snapshot(office) {
     const mine = (o) => !office || (o || MAIN_OFFICE) === office;
     return {
