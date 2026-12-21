@@ -67,6 +67,7 @@ export default {
     const draft = {};
     // what her card shows when you hover her: her tool's credits (asked once, again after a read of them or an image)
     const seen = new Map(); // slug → the balance, or 'asking'
+    let openBalance = null; // { box, slug } while her settings' balance box is on screen
     const ask = (slug) => {
       seen.set(slug, 'asking');
       ctx.api(`/balance${slug ? `?persona=${encodeURIComponent(slug)}` : ''}`).then((b) => seen.set(slug, b.ok ? b : {})).catch(() => seen.delete(slug));
@@ -80,6 +81,11 @@ export default {
         return [`${ctx.t('balance.label')}: ${b.credits !== null && b.credits !== undefined ? ctx.t('balance.credits', { n: b.credits }) : ctx.t('balance.unread')}`];
       },
       onWork(w) { if (w?.plugin === ctx.id) seen.delete(w.persona || ''); },
+      // the credits changed (an image finished and the balance was read): redraw the open balance box too
+      onState() {
+        seen.clear();
+        if (openBalance?.box?.isConnected) balanceBox(ctx, openBalance.box, openBalance.slug);
+      },
       // ui.persona: which of its personas ('' its own); ui.servers: the MCP servers her agent already has
       async settings(box, ui = {}) {
         const q = ui.persona ? `?persona=${encodeURIComponent(ui.persona)}` : '';
@@ -93,6 +99,7 @@ export default {
         const credits = document.createElement('div');
         box.replaceChildren(hint, credits, picker);
         balanceBox(ctx, credits, ui.persona || '');
+        openBalance = { box: credits, slug: ui.persona || '' };
         // another persona: the plugin's tool, unless her agent calls it differently
         const theirs = ui.persona ? await ctx.api('') : null;
         const name = theirs?.tool ? labels[theirs.tool.preset] || theirs.tool.name : null;

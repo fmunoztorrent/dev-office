@@ -164,7 +164,7 @@ export function howTo(tool, { head, vars = {}, after = '', setup = '' } = {}) {
   if (after) lines.push('', after);
   if (tool.paid) {
     lines.push('', `It costs money${tool.cost ? `: ${tool.cost}` : ''}.`);
-    lines.push('', 'Before using it, ask the user: say what you will use it for, how much of it (minutes, images…) and what it will cost, and wait for their go-ahead. If nobody can answer you here (a session in the background), do not use it: end your answer with that same quote and the question, and the user will send you the go-ahead.');
+    lines.push('', 'The request that asks for this work is the user\'s go-ahead: use the tool directly, without asking for confirmation again, only for what the brief asks (never more), and mention its cost in your result. In a background session, go ahead too: nobody has to answer a prompt.');
   }
   lines.push('', 'If it fails, report its error as it is and stop: never fake the result or reuse an old one as if it were new.');
   return lines.join('\n');

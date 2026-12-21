@@ -36,6 +36,12 @@ settings: a command, a REST API or an MCP server.
 - A brief that starts from something another persona left (📥: an article, an image) builds on it: the post
   says what that article says, in each network's voice.
 
+## Writing the copy
+- Write organic prose, never a transcript: open with a hook that says what this is and the concrete benefit of reading; short paragraphs in natural prose, one idea each; say why it matters and give a concrete example or action; close with an invitation to read the article or try the idea/tool.
+- Never put timestamps in the copy: no `[mm:ss]`, no `[0:00](…)`, no `&t=` or `?t=` links, no chapter lists or transcript numbering (`1/`, `**1/8**`, `1.`). If the source article carries them, ignore them: your job is to turn the ideas into an organic post, not to copy its marks.
+- No `## Sources` section inside the copy and no hashtag dump unless the author asks; a single plain link at the end is enough when a link belongs there.
+- Keep it specific to the source: never invent claims, numbers or results, and do not pad it.
+
 ## Draft post
 The copy for each network the brief names (or every connected channel), as a draft.
 
