@@ -409,3 +409,18 @@ test('cada acción trae su badge (lo que hace, en un ícono y una palabra), y pe
   const [think] = o.ingest('pi', { session: 'p1', kind: 'thinking' });
   assert.equal(think.badge, '💭 piensa');
 });
+
+test('el modelo de cada sesión: se guarda el que informan los agentes, en su contexto o en cualquier evento', () => {
+  const o = new Office();
+  const pi = (e) => o.ingest('pi', { session: 'm1', cwd: '/p', ...e });
+  pi({ kind: 'session_start', model: 'opencode-go/claude-haiku-5-5' });
+  assert.equal(o.sessionSummary('m1').model, 'opencode-go/claude-haiku-5-5');
+  pi({ kind: 'context', context: { used: 10, max: 100, model: 'opencode-go/gpt-5' } });
+  assert.equal(o.sessionSummary('m1').model, 'opencode-go/gpt-5');
+  // Claude Code: el hook lo lee del transcript y viene dentro de devteam_context
+  o.ingest('claude-code', cc({ session_id: 'm2', hook_event_name: 'PostToolUse', tool_name: 'Read', tool_input: { file_path: 'a.js' }, tool_response: {}, devteam_context: { used: 10, max: 200, model: 'claude-sonnet-5-5' } }));
+  assert.equal(o.sessionSummary('m2').model, 'claude-sonnet-5-5');
+  // un subagente no cambia el modelo de la sesión
+  pi({ child: '7', kind: 'context', context: { used: 1, max: 10, model: 'otro' } });
+  assert.equal(o.sessionSummary('m1').model, 'opencode-go/gpt-5');
+});

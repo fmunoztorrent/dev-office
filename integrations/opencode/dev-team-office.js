@@ -160,7 +160,8 @@ export const DevTeamOffice = async ({ client, directory }) => {
     if (info.providerID && info.modelID) modelOf.set(info.sessionID, { providerID: info.providerID, modelID: info.modelID });
     const used = Number(tk.total) || (tk.input || 0) + (tk.cache?.read || 0) + (tk.cache?.write || 0) + (tk.output || 0) + (tk.reasoning || 0);
     const max = used ? await windowOf(info.providerID, info.modelID) : 0;
-    return used && max ? { used, max } : null;
+    const model = info.providerID && info.modelID ? `${info.providerID}/${info.modelID}` : '';
+    return used && max ? { used, max, ...(model ? { model } : {}) } : null;
   }
 
   // The office asks to compact a session's context (past your threshold, ⚙ › General): OpenCode
@@ -301,7 +302,7 @@ export const DevTeamOffice = async ({ client, directory }) => {
         case 'message.updated': {
           if (at.child) return; // a subagent's context is its own
           const context = await contextOf(p.info);
-          const key = context && `${Math.round(context.used / 1000)}/${context.max}`;
+          const key = context && `${context.model || ''}|${Math.round(context.used / 1000)}/${context.max}`;
           if (!context || lastContext.get(session) === key) return;
           lastContext.set(session, key);
           return send({ ...at, cwd, kind: 'context', context });

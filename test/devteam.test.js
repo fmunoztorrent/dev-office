@@ -323,7 +323,7 @@ test('agentCommand: una sesión nueva sin shell y con la tarea como un solo argu
   assert.deepEqual(lib.agentCommand('claude', { text: `/task ${evil}` }, { bin: node }), { exe: node, argv: ['-p', `/task ${evil}`, '--permission-mode', 'acceptEdits', ...allows] });
   assert.deepEqual(lib.agentCommand('opencode', { text: '/task x', command: 'task', args: 'bug: x' }, { bin: node }).argv, ['run', '--command', 'task', 'bug: x']);
   assert.deepEqual(lib.agentCommand('opencode', { text: 'hola' }, { bin: node }).argv, ['run', 'hola']);
-  assert.deepEqual(lib.agentCommand('pi', { text: '/architect algo' }, { bin: node, args: ['--model', 'x'] }).argv, ['-p', '--model', 'x', '/architect algo']);
+  assert.deepEqual(lib.agentCommand('pi', { text: '/architect algo' }, { bin: node, args: ['--model', 'x'] }).argv, ['-p', '--approve', '--model', 'x', '/architect algo']);
   assert.deepEqual(lib.agentCommand('claude-code', { text: 'x' }, { bin: node, args: ['--permission-mode', 'auto'] }).argv, ['-p', 'x', '--permission-mode', 'auto', ...allows]);
   assert.match(lib.agentCommand('emacs', { text: 'x' }).error, /no sé lanzar/);
   assert.match(lib.agentCommand('pi', { text: 'x' }, { bin: 'no-existe-este-comando-xyz' }).error, /no encuentro/);
@@ -389,6 +389,8 @@ test('perfiles de modelos: el agente arranca con el modelo del perfil y las etap
   assert.deepEqual(lib.effortArgs('pi', null), []);
   const cmd = lib.agentCommand('pi', { text: 'hola', model: 'x/y' }, { bin: process.execPath });
   assert.ok(cmd.argv.join(' ').includes('--model x/y'), cmd.argv.join(' '));
+  assert.ok(cmd.argv.includes('--approve'), 'Pi confía en la carpeta que lanza la oficina: sin preguntar al usuario');
+  assert.ok(!lib.agentCommand('pi', { text: 'hola' }, { bin: process.execPath, args: ['--no-approve'] }).argv.includes('--approve'));
   const pipeline = { stages: [{ id: 'a', role: 'qa', model: null }, { id: 'b', role: 'backend', model: null }, { id: 'c', role: 'tl', model: false }, { id: 'd', role: 'tl', model: 'mine' }].map((s) => ({ ...s, needs: [] })) };
   const run = new lib.PipelineRun({ id: 'r', project: { dir: '/p', name: 'p' }, pipeline, task: 't', models: { default: 'p/def', qa: 'p/qa' } });
   assert.deepEqual(run.stages.map((s) => s.model), ['p/qa', 'p/def', null, 'mine'], 'su rol, si no el default; el de la sesión y el propio se respetan');

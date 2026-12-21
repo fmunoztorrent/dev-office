@@ -113,7 +113,7 @@ function contextOf(file) {
       const used = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.output_tokens || 0);
       if (!used) continue;
       const max = /\[1m\]/i.test(String(e.message.model || '')) || used > 200_000 ? 1_000_000 : 200_000;
-      return { used, max };
+      return { used, max, ...(e.message.model ? { model: String(e.message.model).slice(0, 120) } : {}) };
     }
   } catch { /* no transcript: no bar */ } finally {
     if (fd !== undefined) try { fs.closeSync(fd); } catch { /* closed */ }
