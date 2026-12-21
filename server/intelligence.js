@@ -184,10 +184,12 @@ export class Intelligence {
 
   /**
    * One question, one JSON answer: { ok, json, ms, model } or { ok: false, error, ms }. `schema`: what
-   * the answer must look like (enforced by the APIs that can; in the prompt for the CLIs).
+   * the answer must look like (enforced by the APIs that can; in the prompt for the CLIs). `timeout`:
+   * seconds for this call (never more than the configured one).
    */
-  async ask({ system, user, schema = null } = {}) {
-    const c = this.config;
+  async ask({ system, user, schema = null, timeout = null } = {}) {
+    const base = this.config;
+    const c = timeout == null ? base : { ...base, timeout: Math.max(1, Math.min(Number(base.timeout) || 120, Number(timeout) || 120)) };
     const t0 = Date.now();
     const done = (out) => ({ ...out, ms: Date.now() - t0, model: this.label });
     if (c.provider === 'off') return done({ ok: false, error: 'off' });

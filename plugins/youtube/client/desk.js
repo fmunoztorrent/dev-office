@@ -270,10 +270,27 @@ export function createDesk(ctx) {
   /**
    * Who goes on from an article (server/works.js): the actions of the plugins that are on that take one — a post
    * for social media by the community manager, its images by the graphic designer… Nothing when none is on.
+   * When done image works from this article exist, the social-media step uses the image as its source so the
+   * post agent gets both the image files and the article text.
    */
-  function nextBox(id) {
+  function nextBox(id, imageWorks = []) {
     const box = el('div', { class: 'yt-next' });
-    ctx.lib.nextSteps(box, { kind: 'article', source: { knowledge: id }, onSent: (out, step) => say(t('works.ui.sent', { name: step.name || '', title: out.work?.title || '' }), true) });
+    if (imageWorks.length) {
+      // social-media posts go from the image (which already knows its article); other steps go from the article
+      const doneImage = imageWorks[0];
+      ctx.lib.nextSteps(box, {
+        kind: 'image', source: { work: doneImage.id },
+        filterKinds: ['post'],
+        onSent: (out, step) => say(t('works.ui.sent', { name: step.name || '', title: out.work?.title || '' }), true),
+      });
+      ctx.lib.nextSteps(box, {
+        kind: 'article', source: { knowledge: id },
+        filterKinds: ['image'],
+        onSent: (out, step) => say(t('works.ui.sent', { name: step.name || '', title: out.work?.title || '' }), true),
+      });
+    } else {
+      ctx.lib.nextSteps(box, { kind: 'article', source: { knowledge: id }, onSent: (out, step) => say(t('works.ui.sent', { name: step.name || '', title: out.work?.title || '' }), true) });
+    }
     return box;
   }
 
@@ -533,10 +550,16 @@ export function createDesk(ctx) {
   }
 
   async function article(box) {
-    const out = await api(`/v1/knowledge/${encodeURIComponent(st.article)}`);
+    const [out, imagesOut] = await Promise.all([
+      api(`/v1/knowledge/${encodeURIComponent(st.article)}`),
+      api(`/v1/works?sourceKnowledge=${encodeURIComponent(st.article)}&status=done&limit=20`),
+    ]);
     add(box, el('div', { class: 'ar-row yt-tools' }, el('button', { type: 'button', class: 'btn ghost', onclick: () => { st.article = null; render(); } }, U('backList'))));
     if (!out.ok) { say(out.error || '?'); return; }
     const e = out.entry;
+    // only the most recent image work (the "cover"): one at a time keeps the article view clean
+    const allImageWorks = (imagesOut.ok ? imagesOut.works : []).filter((w) => w.kind === 'image' && w.files?.some((f) => f.image));
+    const imageWorks = allImageWorks.slice(0, 1);
     const proposals = e.config?.proposals || [];
     // a conclusion that would stop the office from seeing the work is never incorporated (public/purpose.js)
     const off = proposals.map((p) => silencesOffice(p.text));
@@ -556,6 +579,10 @@ export function createDesk(ctx) {
     };
     const skill = el('button', { type: 'button', class: 'btn ghost', disabled: !st.desk?.department?.agent }, U('skill'));
     skill.onclick = async () => { skill.disabled = true; const r = await api(`/v1/youtube/articles/${encodeURIComponent(e.id)}/skill`, { office: st.desk?.department?.office?.id || undefined }); say(r.ok ? U('skillAsked') : r.error || '?', !!r.ok); };
+    // the article as input for a prompt to any agent the office can launch: the prompt dialog shows it attached
+    const usePrompt = el('button', { type: 'button', class: 'btn ghost', onclick: () => ctx.lib.openPrompt?.({
+      input: { kind: 'article', id: e.id, title: e.title, body: e.body, excerpt: e.config?.excerpt, icon: '📰', label: U('inputArticle') },
+    }) }, U('useAsPrompt'));
     const where = (p) => (p.target === 'company' ? U('targets.company') : p.target === 'office' ? U('targets.office', { name: getOffices().find((o) => o.id === p.ref)?.name || p.ref }) : p.target === 'none' ? U('targets.none') : p.ref);
     const body = el('div', { class: 'md yt-md' });
     body.innerHTML = renderMarkdown(e.body || '');
@@ -566,8 +593,11 @@ export function createDesk(ctx) {
       proposals.length ? el('section', { class: 'yt-conclusions' },
         el('h4', {}, U('conclusions')),
         el('ul', {}, proposals.map((p, i) => el('li', {}, el('label', {}, ticks[i], ' ', p.text), el('span', { class: 'fl-dim' }, ` · ${where(p)}${p.applied ? ` · ✔ ${U('applied')}` : ''}`), off[i] ? el('span', { class: 'purpose-off', title: t('purpose.refused') }, ` · ⛔ ${t('purpose.short')}`) : null))),
-        el('div', { class: 'ar-row' }, copy, skill, inc), done) : el('div', { class: 'ar-row' }, skill),
-      nextBox(e.id),
+        el('div', { class: 'ar-row' }, copy, skill, usePrompt, inc), done) : el('div', { class: 'ar-row' }, skill, usePrompt),
+      imageWorks.length ? el('div', { class: 'yt-images' },
+        el('p', { class: 'fl-dim' }, `🎨 ${U('articleImages', { n: allImageWorks.length })}`),
+        el('div', { class: 'pw-files' }, imageWorks.flatMap((w) => w.files.filter((f) => f.image).map((f) => el('a', { href: f.url, target: '_blank', rel: 'noopener', class: 'pw-img-wrap' }, el('img', { src: f.url, alt: f.name, loading: 'lazy' })))))) : null,
+      nextBox(e.id, imageWorks),
       e.config?.imagePrompt ? el('p', { class: 'fl-dim' }, `🎨 ${U('cover')}: ${e.config.imagePrompt}`) : null,
       body,
     );

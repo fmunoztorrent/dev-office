@@ -75,7 +75,7 @@ export interface Actor {
   /** Their card: name, title and look (colors #rrggbb), what is on their desk and their chair. */
   cfg: {
     name?: string; title?: string; sex?: 'f' | 'm'; shirt?: string; pants?: string; hair?: string; skin?: string;
-    long: boolean; beard: boolean; glasses: boolean; prop: string | null; seat: { x: number; y: number } | null;
+    long: boolean; beard: boolean; glasses: boolean; prop: string | null; icon?: string | null; seat: { x: number; y: number } | null;
   };
   /** Where their feet are (seated: their chair), in world units. */
   x: number; y: number;

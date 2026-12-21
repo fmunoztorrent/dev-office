@@ -24,6 +24,9 @@ const STATUS = new Set(['idle', 'working', 'blocked', 'done']);
 // A pane the user is already using answers `agent_pane_busy`: it is left alone and the agent tries a
 // fresh pane, this many times at most.
 const MAX_PANE_ATTEMPTS = 3;
+// After the office un-sets the inherited keys in the pane's shell, a moment for the shell to run it
+// before the agent starts from it (its process inherits the shell's environment).
+const SCRUB_SETTLE_MS = 150;
 export const quote = (s) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${String(s).replace(/'/g, `'\\''`)}'`);
 
 /** Which office role a pane stands for: the requested one, or by its agent or its command. */
@@ -156,7 +159,7 @@ export class Herdr extends EventEmitter {
   }
 
   /** Opens the agent in a new pane (one attempt): the pane, its tracking and the prompt. */
-  async #openInPane({ harness, cwd, prompt, bin, args = [], env = {}, direction, office, officeName = '', role = 'manager', title, taskId, label } = {}) {
+  async #openInPane({ harness, cwd, prompt, bin, args = [], env = {}, scrub = [], direction, office, officeName = '', role = 'manager', title, taskId, label } = {}) {
     const kind = HERDR_KIND[harness] || harness;
     const pane = await this.split({ cwd, direction, env });
     const id = pane.pane_id;
@@ -165,11 +168,19 @@ export class Herdr extends EventEmitter {
     await this.rename(id, `🏢 ${officeName ? `${officeName} · ` : ''}${label || kind}`);
     try {
       if (bin) {
-        // a custom executable: it is typed into the pane and we wait for herdr to recognize the agent
-        await this.runIn(id, [bin, ...args].map(quote).join(' '));
+        // a custom executable: it is typed into the pane and we wait for herdr to recognize the agent.
+        // `env -u` clears what the pane's shell re-exported from the user's dotfiles (a stale key).
+        const clear = scrub.length ? `env ${scrub.map((k) => `-u ${k}`).join(' ')} ` : '';
+        await this.runIn(id, clear + [bin, ...args].map(quote).join(' '));
         await this.call(['agent', 'wait', id, '--until', 'idle', '--timeout', '30000'], 40_000).catch(() => {});
         if (prompt) await this.#promptAgent(id, prompt);
       } else {
+        // the agent starts from the pane's shell: clear the keys there first (the shell re-exports its
+        // dotfiles over the office's own env), and give it a moment to run before the agent inherits it.
+        if (scrub.length) {
+          await this.runIn(id, ['unset', ...scrub].join(' '));
+          await new Promise((r) => setTimeout(r, SCRUB_SETTLE_MS));
+        }
         await this.call(['agent', 'start', name, '--kind', kind, '--pane', id, ...(args.length ? ['--', ...args] : [])], 45_000);
         if (prompt) await this.#promptAgent(name, prompt);
       }

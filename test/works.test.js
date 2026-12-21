@@ -109,6 +109,7 @@ test('la cadena: el artículo de YouTube → el post del community manager → l
     assert.match(brief, new RegExp(`deliver_work \\(work: "${post.work.id}"\\)`));
     assert.ok(brief.length <= 3800, `un encargo cabe en una tarea (${brief.length})`);
     assert.equal(c.runs.at(-1).target, c.store.listAgents()[0].id);
+    assert.equal(c.runs.at(-1).background, true, 'el trabajo de un plugin corre en segundo plano: sin pane que pida confirmaciones');
     assert.match(c.runs.at(-1).title, /^Tomás · Post para redes · Subagentes por rol/);
     assert.deepEqual([post.work.kind, post.work.status, post.work.source, post.work.next], ['post', 'working', { knowledge: article.id }, []]);
 
@@ -203,6 +204,31 @@ test('la diseñadora: el saldo de su herramienta lo lee su agente (no gasta nada
     const img = host.brief('graphic-design', { action: 'image', text: 'un logo' });
     host.works.deliver(img.work.id, { text: 'listo', data: { credits: 106 } });
     assert.equal((await api('GET', '/balance')).json.credits, 106);
+    // an image (or several) that finished without telling the balance: the office asks her agent for it by itself
+    const many = host.brief('graphic-design', { action: 'post', text: 'varias imágenes', count: 3 });
+    const runsBefore = c.runs.length;
+    const made = path.join(c.dept, 'assets/images');
+    fs.mkdirSync(made, { recursive: true });
+    const imgs = [1, 2, 3].map((i) => { const f = path.join(made, `varias-${i}.png`); fs.writeFileSync(f, PNG); return f; });
+    host.works.deliver(many.work.id, { text: 'listo', files: imgs });
+    assert.equal(c.runs.length, runsBefore + 1, 'una lectura de saldo automática después de las imágenes');
+    assert.equal(host.works.list({ plugin: 'graphic-design' }).find((w) => w.status === 'working').kind, 'balance');
+    const read = c.runs.at(-1);
+    assert.match(read.text, /lee el saldo de tu herramienta de imágenes/, 'lee el saldo, sin generar nada');
+    assert.equal(read.background, true);
+    const balWork = host.store.listWorks({ plugin: 'graphic-design', limit: 20 }).find((w) => w.kind === 'balance' && w.status === 'working');
+    // a second image finishing while that read is going does not start another one; when the read ends it reads again
+    const next = host.brief('graphic-design', { action: 'image', text: 'otra' });
+    const beforeNext = c.runs.length;
+    host.works.deliver(next.work.id, { text: 'listo' });
+    assert.equal(c.runs.length, beforeNext, 'una lectura a la vez');
+    host.works.deliver(balWork.id, { text: 'Quedan 100 créditos.', data: { credits: 100, plan: 'Lite' } });
+    const mid = (await api('GET', '/balance')).json;
+    assert.deepEqual([mid.credits, mid.plan, mid.checking], [100, 'Lite', true], 'las imágenes que terminaron mientras tanto piden otra lectura');
+    assert.equal(c.runs.length, beforeNext + 1);
+    const balWork2 = host.store.listWorks({ plugin: 'graphic-design', limit: 20 }).find((w) => w.kind === 'balance' && w.status === 'working');
+    host.works.deliver(balWork2.id, { text: 'Quedan 99 créditos.', data: { credits: 99 } });
+    assert.equal((await api('GET', '/balance')).json.credits, 99);
     assert.equal(balanceOf({ text: 'Saldo: 1.250 créditos (plan Pro)' }).credits, 1250);
     assert.equal(balanceOf({ text: 'sin datos' }).credits, null);
   } finally { await host.stop(); c.store.close(); }

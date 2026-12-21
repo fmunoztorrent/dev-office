@@ -55,7 +55,7 @@ export const BUILTIN_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)
 export const PLUGIN_ID = SDK_ID;
 // an agent CLI installed on this machine, picked for a plugin's persona: `cli:<harness>` (pi, claude-code…)
 const CLI_AGENT = /^cli:(claude-code|opencode|pi|codex|antigravity)$/;
-const PERSONA_KEYS = ['name', 'sex', 'style', 'shirt', 'hair', 'glasses', 'skin', 'beard', 'personality', 'title'];
+const PERSONA_KEYS = ['name', 'sex', 'style', 'shirt', 'hair', 'glasses', 'skin', 'beard', 'personality', 'title', 'icon'];
 const TOOL_NAME = /^[a-z][a-z0-9_]{1,63}$/;
 // what of a plugin's folder the browser may load (never its server code)
 const SERVED = /^(client|locales|assets)\/[\w./-]+\.(js|css|png|svg|jpg|webp|json)$/;
@@ -220,8 +220,10 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
     if (slug && !other) return null;
     const own = (other ? other.look : this.state(id).persona) || {};
     const T = (k) => t(`plugins.${id}.persona.${k}`);
+    // the plugin's own icon is her badge in the game unless the persona (or you) gives her another
+    const icon = P.icon || p?.manifest?.icon || '';
     // another persona is someone else at her own desk: unless you gave her a look, hers comes from her slug
-    const look = { ...(P.look || {}), ...(other ? variantOf(slug) : {}), title: T('title') === `plugins.${id}.persona.title` ? '' : T('title'), ...own };
+    const look = { ...(icon ? { icon } : {}), ...(P.look || {}), ...(other ? variantOf(slug) : {}), title: T('title') === `plugins.${id}.persona.title` ? '' : T('title'), ...own };
     return { id: slug ? `plugin:${id}:${slug}` : `plugin:${id}`, plugin: id, slug, skill: P.skill || null, topic: T('topic') === `plugins.${id}.persona.topic` ? '' : T('topic'), look, actions: this.actions(id) };
   }
 
@@ -668,6 +670,7 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
       },
       // the office's internals: still here for old plugins, never part of the contract (they may change)
       store: this.store, archive: S.archive, registry: S.registry, hub: S.hub, company: S.company,
+      get directives() { return S.directives; },
       /** The departments it works in, and the agent of one (its first registered one). */
       departments: () => this.departmentsOf(id),
       /** The agent that does its work in a department (`workerOf`), or null. */

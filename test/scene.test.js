@@ -69,6 +69,15 @@ test('la escena de un cuadro: datos planos con todo lo que se dibuja (la gente, 
   assert.equal(back.visitors.length, 3);
 });
 
+test('el ícono del agente viaja en la escena: el de su personaje, como el de YouTube sobre Sofía', () => {
+  const sim = createSim({ clock: () => 0, random: () => 0.5, extras: false });
+  sim.setResidents([{ id: 'plugin:youtube', skill: 'youtube-research', look: { name: 'Sofía', sex: 'f', icon: '🎬' } }]);
+  const scene = buildScene(sim, { now: 0 });
+  const sofia = scene.visitors.find((v) => v.cfg.name === 'Sofía');
+  assert.equal(sofia?.cfg.icon, '🎬');
+  assert.equal(scene.team.backend.cfg.icon, null, 'quien no tiene ícono, ninguno');
+});
+
 test('el mundo que no se mueve: salas, puertas, la pared de vidrio, los muebles (un escritorio por personaje) y los lugares', () => {
   // the office takes the whole floor (its wing of desks on the left); the archive and the café on the right
   assert.deepEqual(WORLD.rooms.map((r) => r.id), ['office', 'archive', 'cafe']);

@@ -76,6 +76,20 @@ export default {
       return { status: 202, json: { ok: true, task: out.task || null, product: p.name, po: p.po.name } };
     }
 
+    /**
+     * What you ask the head of product (Martina): the impact of the request on the architecture (the map by
+     * the request's words, the same DirectiveDesk plan the office uses) and she goes to talk with the manager.
+     */
+    function ask(b = {}) {
+      const text = String(b.text || '').trim();
+      if (!text) return fail(400, T('err.empty'));
+      const plan = ctx.directives?.plan ? ctx.directives.plan({ text, offices: [officeOf(b)] }) : null;
+      if (!plan || !plan.ok) return fail(400, plan?.error || T('err.impact'));
+      ctx.send({ kind: 'ask', text: clip(text, 300), office: officeOf(b), ts: Date.now() });
+      ctx.log(T('log.ask', { text: clip(text, 80) }));
+      return { status: 200, json: { ok: true, map: plan.map, text: plan.text } };
+    }
+
     // before one PO per product: her list of projects (state 'products') becomes a PO for each one, once
     const old = ctx.state.get('products', null);
     if (Array.isArray(old)) {
@@ -91,6 +105,7 @@ export default {
       snapshot: () => ({ products: products().length }),
       async route({ method, path: sub, body }) {
         if (method === 'GET' && (sub === '' || sub === '/')) return { json: { ok: true, products: products(), harnesses: HARNESSES } };
+        if (method === 'POST' && sub === '/ask') return ask(await body());
         if (method === 'POST' && sub === '/products') return add(await body());
         let m = sub.match(/^\/products\/([^/]+)$/);
         if (m && method === 'DELETE') {

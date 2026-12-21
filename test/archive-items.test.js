@@ -14,7 +14,7 @@ const server = () => startServer({ port: 0, socket: null, db: ':memory:', weathe
 test('el esquema: un item para todos los tipos del archivo, con su contenido como texto, archivo o URL', () => {
   const s = archiveSchema();
   assert.equal(s.item.$schema, 'https://json-schema.org/draft/2020-12/schema');
-  assert.deepEqual(s.kinds.map((k) => k.kind), ['note', 'decision', 'doc', 'term', 'minute', 'skill', 'connector', 'paper', 'article']);
+  assert.deepEqual(s.kinds.map((k) => k.kind), ['note', 'decision', 'doc', 'term', 'minute', 'skill', 'connector', 'paper', 'article', 'prompt']);
   assert.ok(s.kinds.every((k) => k.description), 'cada tipo dice qué es');
   for (const f of ['kind', 'title', 'body', 'file', 'fetch', 'origin', 'tags', 'office', 'proposals']) assert.ok(ITEM_SCHEMA.properties[f], f);
   assert.equal(ITEM_SCHEMA.additionalProperties, false);

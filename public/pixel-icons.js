@@ -1983,7 +1983,7 @@ export function leadingIcon(text) {
  * Where emoji stay emoji: what people and agents write and say (a chat, the log, the archive's entries,
  * the whiteboard's post-its, the daily's minutes, an agent's question), and the fields.
  */
-export const KEEP = '.talk, .log, #log, .feed-body, .ar-read, .ar-body, .btw-a, .btw-q, .bv-postit, .daily-body li, .pr-q, .inbox-text span, .sheet-history, .sheet-did, .sheet-say, [data-raw], input, textarea, select, option, script, style';
+export const KEEP = '.talk, .log, #log, .feed-body, .ar-read, .ar-body, .ask-thread, .btw-a, .btw-q, .bv-postit, .daily-body li, .pr-q, .inbox-text span, .sheet-history, .sheet-did, .sheet-say, [data-raw], input, textarea, select, option, script, style';
 
 /**
  * A <select> draws its options' text itself, so an emoji there would be the system's. The options keep

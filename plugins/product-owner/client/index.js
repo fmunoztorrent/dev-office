@@ -96,6 +96,29 @@ export default {
           ...((([agent, ...rest]) => [el('b', { text: p.name }), agent, el('span', { class: 'po-who', text: `PO · ${p.po.name}` }), ...rest])(agentLine(p, installed, l)))),
         el('button', { type: 'button', class: 'btn ghost po-x', title: U('remove'), 'aria-label': U('remove'), onclick: async () => { if (!confirm(U('removeAsk', { name: p.name, po: p.po.name }))) return; await ctx.api(`/products/${encodeURIComponent(p.id)}`, undefined, 'DELETE'); draw(); } }, '✕')));
 
+      // what you ask the head of product: the impact on the architecture and she talks with the manager
+      const askText = el('textarea', { rows: '3', placeholder: U('askPh'), 'aria-label': U('askPh'), 'data-keep': 'ask' });
+      askText.value = kept.ask || '';
+      const askNote = el('p', { class: 'hint', role: 'status' });
+      const askGo = el('button', { type: 'submit', class: 'btn', text: U('askSend') });
+      const askForm = el('form', { class: 'po-ask po-head-ask', onsubmit: async (e) => {
+        e.preventDefault();
+        const text = askText.value.trim();
+        if (!text) { askNote.textContent = U('empty'); askNote.className = 'b-problem'; return; }
+        askGo.disabled = true;
+        const out = await ctx.api('/ask', { text, office: office || undefined });
+        askGo.disabled = false;
+        if (!out.ok) { askNote.textContent = out.error || '?'; askNote.className = 'b-problem'; return; }
+        askText.value = '';
+        askNote.className = 'hint';
+        askNote.textContent = U('askSent');
+        ctx.lib.openImpactGraph?.(out.map, { title: text });
+      } },
+      el('label', { class: 'note' }, askText),
+      el('div', { class: 's-row' }, askGo), askNote);
+      const askCard = el('section', { class: 'po-card po-ask-card' },
+        el('b', { text: U('askTitle') }), el('p', { class: 'hint', text: U('askHint', { name: ctx.persona()?.look?.name || '' }) }), askForm);
+
       // a new product: its name, its folder, its agent (Pi by default) and, if you like, its PO's name
       const field = (key, attrs) => { const f = el('input', { type: 'text', 'data-keep': key, ...attrs }); f.value = kept[key] || ''; return f; };
       const pname = field('name', { placeholder: U('namePh'), maxlength: '60' });
@@ -120,6 +143,7 @@ export default {
       el('div', { class: 's-row' }, el('button', { type: 'submit', class: 'btn ghost', text: `＋ ${U('add')}` })), addNote);
 
       return [
+        askCard,
         el('p', { class: 'hint', text: U('hint') }),
         list.length ? el('ul', { class: 'po-list' }, rows) : el('p', { class: 'hint', text: U('none') }),
         // a new product's form stays open across a redraw (the installed agents arrive after the first one)
@@ -140,8 +164,17 @@ export default {
         draw();
       },
       onState() { if (dialog?.open) draw(); },
-      // the PO who passed it on says so, at her desk
-      onEvent(ev = {}) { return ev.kind === 'sent' ? { say: ctx.t('said', { name: ev.product || '' }), ms: 4000, working: 6000, persona: ev.persona || '' } : null; },
+      // the PO who passed it on says so, at her desk; the head of product goes to talk with the manager
+      onEvent(ev = {}) {
+        if (ev.kind === 'sent') return { say: ctx.t('said', { name: ev.product || '' }), ms: 4000, working: 6000, persona: ev.persona || '' };
+        if (ev.kind === 'ask') return {
+          meet: {
+            with: 'manager',
+            lines: [[ctx.persona()?.look?.name || '', U('askSaid', { text: ev.text || '' })], ['manager', U('askReply')]],
+          },
+        };
+        return null;
+      },
       deactivate() { dialog?.remove(); dialog = null; },
     };
   },

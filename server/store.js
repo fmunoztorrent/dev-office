@@ -47,7 +47,7 @@ const PROMPTS_KEEP = 2000;
 const WORK_LOG_KEEP = 2000; // conclusions kept (the oldest go when it grows past this)
 const DIRECTIVES_KEEP = 200;
 const KNOWLEDGE_MAX = 5000;
-export const KNOWLEDGE_KINDS = ['note', 'decision', 'doc', 'term', 'minute', 'skill', 'connector', 'paper', 'article'];
+export const KNOWLEDGE_KINDS = ['note', 'decision', 'doc', 'term', 'minute', 'skill', 'connector', 'paper', 'article', 'prompt'];
 /** What the knowledge loop proposes (server/curation.js): knowledge entries, plus a guideline (an instruction). */
 export const SUGGESTION_KINDS = ['note', 'decision', 'doc', 'term', 'guideline'];
 /** What the activity log keeps (⚙ › General › Activity): your use of the office, the agents' work, the models. */
@@ -1610,13 +1610,14 @@ export class Store {
   }
   getWork(id) { return this.#work(this.db.prepare('SELECT * FROM works WHERE id = ?').get(String(id))); }
   /** Newest first: a plugin's, a work's children, or any (`limit`, 50 by default). */
-  listWorks({ plugin = null, persona, parent = null, status = null, limit = 50 } = {}) {
+  listWorks({ plugin = null, persona, parent = null, status = null, sourceKnowledge = null, limit = 50 } = {}) {
     const where = [], args = [];
     if (plugin) { where.push('plugin = ?'); args.push(String(plugin)); }
     // a persona's (its slug; '' or null: the plugin's own); undefined: all of them
     if (persona !== undefined) { if (persona) { where.push('persona = ?'); args.push(String(persona)); } else where.push('persona IS NULL'); }
     if (parent) { where.push('parent = ?'); args.push(String(parent)); }
     if (status) { where.push('status = ?'); args.push(String(status)); }
+    if (sourceKnowledge) { where.push("json_extract(source, '$.knowledge') = ?"); args.push(String(sourceKnowledge)); }
     const sql = `SELECT * FROM works${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY created_at DESC, rowid DESC LIMIT ?`;
     return this.db.prepare(sql).all(...args, Math.max(1, Math.min(500, Number(limit) || 50))).map((r) => this.#work(r));
   }
@@ -1834,6 +1835,21 @@ export class Store {
     if (kind === 'article') {
       const pick = (k, max) => { const v = e[k] !== undefined ? e[k] : e.config?.[k] !== undefined ? e.config[k] : current.config?.[k]; return String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, max); };
       config = { ...this.#proposals(e.proposals !== undefined ? e.proposals : e.config?.proposals, current.config?.proposals || []), excerpt: pick('excerpt', 500), imagePrompt: pick('imagePrompt', 600) };
+    }
+    // a prompt sent to an agent (saved automatically by server/prompt-ledger.js): its agent/model,
+    // the session that took it, whether it finished, and the prompt and result it keeps in the entry
+    if (kind === 'prompt') {
+      const src = isObj(e.config) ? e.config : {};
+      const was = isObj(current.config) ? current.config : {};
+      const raw = (k) => (src[k] !== undefined ? src[k] : was[k]);
+      const pick = (k, max) => { const v = raw(k); return v === undefined || v === null ? '' : String(v).slice(0, max); };
+      const word = (k, max) => pick(k, max).trim();
+      const status = ['new', 'queued', 'sent', 'running', 'done', 'failed', 'cancelled'].includes(raw('status')) ? raw('status') : 'done';
+      config = {
+        prompt: pick('prompt', 200000), result: pick('result', 200000),
+        agent: word('agent', 30), model: word('model', 80), session: word('session', 100) || null,
+        status, mode: word('mode', 20) || 'prompt', taskId: word('taskId', 30) || null, cwd: word('cwd', 300) || null,
+      };
     }
     const source = e.source !== undefined ? (e.source ? String(e.source).slice(0, 60) : null) : current.source ?? null;
     // a project folder (its scope: only that project's agents get it), where it came from, until when it holds

@@ -5,6 +5,8 @@
 //   repositories ─ call / use / consume / read ─▶ repositories (their relations: declared, or found
 //                                                  exploring their folders, server/explore.js)
 //   repositories ─ publish / consume / read / call… ─▶ infrastructure (server/resources.js)
+//   repositories ─ contain ─▶ modules (their internal architecture, read from their folders:
+//                             server/internals.js) ─ import / use ─▶ modules
 //
 // A project is composed of its repositories and of the ones of other projects they use (a shared core):
 // the order a change goes in follows what each one uses. buildArchitecture() is pure (it takes the map,
@@ -16,6 +18,8 @@ import fs from 'node:fs';
 import { companyMap } from './components.js';
 import { knownResources } from './resources.js';
 import { orderParts } from './systems.js';
+import { inferRelations } from './explore.js';
+import { detectInternals, clearInternalCache } from './internals.js';
 
 /**
  * The graph: {
@@ -30,7 +34,7 @@ import { orderParts } from './systems.js';
  * ones it composes), shared }. A resource: { kind, tech, location, state, source: 'declared' |
  * 'detected', techOnly, users: [{ id, name, how }] }.
  */
-export function buildArchitecture({ areas = [], departments = [], relations = [], resources = [], exists = () => true } = {}) {
+export function buildArchitecture({ areas = [], departments = [], relations = [], resources = [], exists = () => true, internals = {} } = {}) {
   const nodes = [], edges = [], findings = [];
   const byId = new Map();
   const node = (n) => { if (!byId.has(n.id)) { byId.set(n.id, n); nodes.push(n); } return byId.get(n.id); };
@@ -50,6 +54,26 @@ export function buildArchitecture({ areas = [], departments = [], relations = []
     if (!(o.projects || []).length) finding('info', 'emptyProject', project.id, { name: o.name });
   }
   for (const r of repos) if (!r.exists) finding('warn', 'repoMissing', r.id, { name: r.name, path: r.path });
+
+  // each repository's internal architecture: its modules and which of them import or use which
+  for (const r of repos) {
+    const data = internals?.[r.key];
+    if (!data || !Array.isArray(data.modules) || data.modules.length < 2) continue;
+    const prefix = `module:${r.key}:`;
+    for (const m of data.modules) {
+      if (!m?.id) continue;
+      node({ id: `${prefix}${m.id}`, type: 'module', name: m.name || m.id, key: m.id, repo: r.key, path: m.path || '', group: m.group || '', kind: m.kind || 'module', files: m.files || 0, src: m.src || 0 });
+    }
+    let count = 0;
+    for (const e of data.edges || []) {
+      const from = `${prefix}${e.from}`, to = `${prefix}${e.to}`;
+      if (!byId.has(from) || !byId.has(to)) continue;
+      edge({ from, to, kind: 'imports', repo: r.key, via: e.via || 'import', count: e.count || 1 });
+      count++;
+    }
+    r.moduleCount = data.modules.length;
+    r.internalEdges = count;
+  }
 
   // what each repository uses of another
   for (const rel of relations) {
@@ -104,16 +128,39 @@ export function buildArchitecture({ areas = [], departments = [], relations = []
 }
 
 /** The office's architecture, from its database. `name`: how a project and an area are called (the main ones have no name of their own). */
-export function architecture(store, { name = (o) => o.name || o.id, areaName = (a) => a.name || a.id } = {}) {
+export function architecture(store, { name = (o) => o.name || o.id, areaName = (a) => a.name || a.id, internals = null } = {}) {
   const departments = companyMap(store, { name });
   const projects = departments.flatMap((o) => o.projects);
+  const internal = internals || Object.fromEntries(projects.map((p) => [p.id, detectInternals(p.path)]));
   return buildArchitecture({
     areas: (store.listAreas?.() || []).map((a) => ({ ...a, name: areaName(a) })),
     departments,
     relations: store.listRelations?.() || [],
     resources: knownResources({ declared: store.listResources(), projects }),
     exists: (dir) => { try { return fs.statSync(dir).isDirectory(); } catch { return false; } },
+    internals: internal,
   });
+}
+
+/**
+ * Re-explores all the registered repositories and keeps the relations their code says (the found ones;
+ * a relation you declared stays yours). This is the architecture monitor's look: it updates the map
+ * without touching any folder and costs no tokens. Returns { repos, found, added, skipped }.
+ */
+export function refreshArchitecture(store) {
+  clearInternalCache();
+  const agents = store.listAgents();
+  const departments = companyMap(store);
+  const projects = departments.flatMap((o) => o.projects);
+  const found = inferRelations(agents, { resources: knownResources({ declared: store.listResources?.() || [], projects }) });
+  const have = new Set((store.listRelations?.() || []).map((r) => `${r.from}>${r.to}`));
+  const added = [], skipped = [];
+  for (const f of found) {
+    if (have.has(`${f.from}>${f.to}`)) { skipped.push(f); continue; }
+    const out = store.saveRelation({ ...f, source: 'found' });
+    if (out.ok) added.push(out.relation); else skipped.push({ ...f, error: out.error });
+  }
+  return { repos: agents.filter((a) => a.path && fs.existsSync(a.path)).length, found: found.length, added, skipped };
 }
 
 // The outline's words, in English: what the MCP gives the agents (they read English). The CLI passes the
@@ -122,7 +169,7 @@ const OUTLINE = {
   head: 'Company: {areas} area(s), {projects} project(s), {repos} repositories, {relations} relation(s) between them, {resources} infrastructure resource(s).',
   area: 'Area "{name}"', project: 'Project "{name}" ({key}): a change goes {order}', noRepos: '(no repositories)',
   repo: 'repository {name} [{kind}] {path}', shared: '(of the project {project}, shared)', uses: 'uses {list}', usedBy: 'used by {list}',
-  found: '(found in its code)', infra: 'infrastructure: {list}', infraHead: 'Infrastructure',
+  found: '(found in its code)', infra: 'infrastructure: {list}', infraHead: 'Infrastructure', internal: 'internal modules: {list}',
   planned: '[planned]', detected: '[detected]', nobody: 'nobody linked', review: 'Review',
 };
 const english = (key, vars = {}) => OUTLINE[key].replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ''));
@@ -158,6 +205,15 @@ export function architectureText(g, { say = english, how = (h) => h, relHow = ho
         if (ins.length) out.push(`        ${say('usedBy', { list: ins.map((e) => rel(e, 'from')).join('; ') })}`);
         const infra = g.edges.filter((e) => e.kind === 'link' && e.from === r.id).map((e) => `${how(e.how)} ${nameOf(e.to)}`);
         if (infra.length) out.push(`        ${say('infra', { list: infra.join('; ') })}`);
+        const mods = g.nodes.filter((n) => n.type === 'module' && n.repo === r.key);
+        if (mods.length) {
+          const imports = g.edges.filter((e) => e.kind === 'imports' && e.repo === r.key);
+          const list = mods.map((m) => {
+            const deps = imports.filter((e) => e.from === m.id).map((e) => nameOf(e.to)).filter(Boolean);
+            return deps.length ? `${m.name} → ${deps.join(', ')}` : m.name;
+          });
+          out.push(`        ${say('internal', { list: list.join('; ') })}`);
+        }
       }
     }
   }

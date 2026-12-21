@@ -36,7 +36,8 @@ function actorOf(a, kind) {
     // the character's card: name, title, look and their desk
     cfg: {
       name: c.name, title: c.title, sex: c.sex, shirt: c.shirt, pants: c.pants, hair: c.hair, skin: c.skin,
-      long: !!c.long, beard: !!c.beard, glasses: !!c.glasses, prop: c.prop || null, seat: c.seat ? { x: c.seat.x, y: c.seat.y } : null,
+      long: !!c.long, beard: !!c.beard, glasses: !!c.glasses, prop: c.prop || null, icon: c.icon || null,
+      seat: c.seat ? { x: c.seat.x, y: c.seat.y } : null,
     },
     x: a.x, y: a.y, face: a.face || 1, sideways: a.sideways !== false,
     // the pose's details (the 2D renderers use them as they are; `pose` sums them up)

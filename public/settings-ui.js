@@ -299,9 +299,11 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
     $('cfg-title-ic').textContent = st.sub && tab === 'plugins' ? plugins?.list?.find((p) => p.id === st.sub)?.icon || ICON[tab] : ICON[parts[0]] || ICON[tab];
     $('cfg-title').textContent = titleOf(tab, st.sub);
     $('cfg-desc').textContent = st.sub ? '' : t(`settings.desc.${tab}`);
-    // ← says where it takes you: the page before, or the office
-    const label = $('settings-close').querySelector('[data-i18n="settings.back"]') || $('settings-close').lastElementChild;
-    if (label) label.textContent = st.depth > 0 && st.from ? t('settings.backTo', { page: st.from }) : t('settings.back');
+    // ← only when there is a page before; the office button always goes back to the office
+    const canBack = st.depth > 0 && !!st.from;
+    $('settings-close').hidden = !canBack;
+    const label = $('settings-close').querySelector('[data-i18n="settings.backStep"]') || $('settings-close').lastElementChild;
+    if (label) label.textContent = canBack ? t('settings.backTo', { page: st.from }) : t('settings.back');
     for (const p of body.children) p.hidden = p.dataset.panel !== tab;
     for (const box of panelOfSection(tab).children) box.hidden = !parts.includes(box.dataset.part);
     $('settings-save').hidden = !parts.some((x) => DRAFTS.has(x));
@@ -1642,6 +1644,7 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
   };
 
   $('settings-close').onclick = back;
+  $('settings-office').onclick = close;
   $('settings-save').onclick = () => (showing('look') ? saveLook() : showing('models') ? setPref({ models: st.models }) : null);
   $('settings-form').onsubmit = (e) => e.preventDefault();
   $('cfg-jump').onchange = (e) => go(e.target.value);

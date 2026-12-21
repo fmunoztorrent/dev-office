@@ -11,12 +11,17 @@ export const LOCAL_ASKS = new Set(['doing', 'left', 'teamHow', 'blocked']);
 const STUCK = new Set(['blocked', 'waiting', 'red']);
 const BUSY = new Set(['working', 'thinking', 'red', 'blocked', 'waiting']);
 const itemText = (x) => String(x?.content || x?.text || x?.title || '').trim();
+// the requirement's title, one line and short: the answer is spoken, not a document
+const titleText = (title) => {
+  const s = String(title || '').replace(/\s+/g, ' ').trim();
+  return s.length > 90 ? `${s.slice(0, 89)}…` : s;
+};
 
 /**
  * The answer to one of the sheet's questions, or null when the office does not know it (then an agent is asked).
  *   person  { name, state, text }: who you asked (text: what they do now, in words)
  *   lines   their latest story lines, newest first ([{ text }])
- *   session the session they work in ({ todos: [{ content, status }] })
+ *   session the session they work in ({ title, todos: [{ content, status }] })
  *   people  the office's people ([{ name, state, text, busy }])
  *   prompts how many questions of the agents wait for you
  */
@@ -28,7 +33,12 @@ export function localAnswer(key, { person = null, lines = [], session = null, pe
     const last = String(lines[0]?.text || '').trim();
     if (!now && !last) return null;
     if (!now) return t('answers.lately', { what: last });
-    return [t('answers.doing', { what: now }), last && last !== now ? t('answers.before', { what: last }) : ''].filter(Boolean).join(' ');
+    const task = titleText(session?.title);
+    return [
+      task ? t('answers.task', { task }) : '',
+      t('answers.doing', { what: now }),
+      last && last !== now ? t('answers.before', { what: last }) : '',
+    ].filter(Boolean).join(' ');
   }
   if (key === 'left') {
     if (!todos.length) return null;

@@ -566,6 +566,29 @@ export function createCanvasRenderer(host) {
     return text + '…';
   }
 
+  /** What someone's agent is about, as an icon: its pixel drawing if it has one, else the emoji. */
+  function drawAgentIcon(icon, x, y, size = 16, color = '#f1f3fa') {
+    const px = iconOf(icon);
+    if (px) return drawIcon(ctx, px, x, y, size, color);
+    ctx.save();
+    ctx.font = `${Math.max(8, Math.round(size))}px ${EMOJI}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = color;
+    ctx.fillText(icon, x + size / 2, y + size / 2 + 1);
+    ctx.restore();
+    return false;
+  }
+
+  /** A small emblem over the head (and the name when walking), edged in their shirt's color. */
+  function drawAgentEmblem(icon, x, y, seated, cc, now) {
+    const is = 16, bob = Math.round(Math.sin(now / 500 + x) * 1);
+    const bx = Math.round(x - is / 2), by = Math.round(y - tall() - (seated ? 4 : fpx(16) + 4) - is + bob);
+    const edge = cc.shirt || '#8d99ae';
+    R(bx - 2, by - 2, is + 4, is + 4, '#161a2bee');
+    R(bx - 2, by - 2, is + 4, 1, edge); R(bx - 2, by + is + 1, is + 4, 1, edge);
+    R(bx - 2, by - 2, 1, is + 4, edge); R(bx + is + 1, by - 2, 1, is + 4, edge);
+    drawAgentIcon(icon, bx, by, is, '#f1f3fa');
+  }
+
   function drawPerson(a, now) {
     if (a.hidden) return;
     const c = a.cfg;
@@ -643,6 +666,8 @@ export function createCanvasRenderer(host) {
 
     }
 
+    // the agent's emblem, above the head (and above the name when walking)
+    if (c.icon) drawAgentEmblem(c.icon, x, y, sitting(a), c, now);
     // name if walking, status icon
     if (!sitting(a)) {
       ctx.font = `${fpx(14)}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
@@ -710,11 +735,20 @@ export function createCanvasRenderer(host) {
   }
   // name plate
   function drawNamePlate(a) {
-    const s = a.cfg.seat, c = a.cfg;
+    const s = a.cfg.seat, c = a.cfg, full = `${c.name} · ${c.title}`;
     R(s.x - 38, s.y + 6, 76, 14, '#1b1f33');
-    ctx.font = `${fpx(14)}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    // the PO is you (the user): the plate says so
-    ctx.fillStyle = c.shirt; ctx.fillText(fit(`${c.name} · ${c.title}`, 72), s.x, s.y + 13);
+    ctx.font = `${fpx(14)}px ${FONT}`; ctx.textBaseline = 'middle';
+    if (c.icon) {
+      const is = 11, gap = 2, label = fit(full, 70 - is - gap), tw = ctx.measureText(label).width;
+      const x0 = Math.round(s.x - (is + gap + tw) / 2);
+      drawAgentIcon(c.icon, x0, s.y + 8, is, c.shirt);
+      ctx.font = `${fpx(14)}px ${FONT}`; ctx.fillStyle = c.shirt; ctx.textAlign = 'left';
+      ctx.fillText(label, x0 + is + gap, s.y + 13);
+    } else {
+      // the PO is you (the user): the plate says so
+      ctx.textAlign = 'center'; ctx.fillStyle = c.shirt;
+      ctx.fillText(fit(full, 72), s.x, s.y + 13);
+    }
   }
   /**
    * A screen: off, or on with code (typed line by line and scrolling while they work; still, with
@@ -810,12 +844,20 @@ export function createCanvasRenderer(host) {
     drawLaptop(i, now);
   }
   function drawHotPlate(i) {
-    const s = HOT_DESKS[i], g = atDesk(i);
+    const s = HOT_DESKS[i], g = atDesk(i), full = g ? `${g.cfg.name} · ${g.project || g.cfg.title || ''}` : '';
     R(s.x - 33, s.y + 5, 66, 13, '#1b1f33');
-    ctx.font = `${fpx(13)}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = g ? g.cfg.shirt : '#8d99ae';
-    // who sits there and for which project (an office can hold several)
-    ctx.fillText(fit(g ? `${g.cfg.name} · ${g.project || g.cfg.title || ''}` : '', 62), s.x, s.y + 12);
+    ctx.font = `${fpx(13)}px ${FONT}`; ctx.textBaseline = 'middle';
+    if (g?.cfg.icon) {
+      const is = 10, gap = 2, label = fit(full, 60 - is - gap), tw = ctx.measureText(label).width;
+      const x0 = Math.round(s.x - (is + gap + tw) / 2);
+      drawAgentIcon(g.cfg.icon, x0, s.y + 7, is, g.cfg.shirt);
+      ctx.font = `${fpx(13)}px ${FONT}`; ctx.fillStyle = g.cfg.shirt; ctx.textAlign = 'left';
+      ctx.fillText(label, x0 + is + gap, s.y + 12);
+    } else {
+      ctx.textAlign = 'center'; ctx.fillStyle = g ? g.cfg.shirt : '#8d99ae';
+      // who sits there and for which project (an office can hold several)
+      ctx.fillText(fit(full, 62), s.x, s.y + 12);
+    }
   }
   function drawLaptop(i, now) {
     const s = HOT_DESKS[i], g = atDesk(i);
@@ -2008,6 +2050,7 @@ export function createGame(canvas, { onSelect, onBoardClick, onRackClick, onRugC
     select(id) { selected = id; },
     person,
     reset: sim.reset,
+    restore: sim.restore,
     /** The renderer drawing the office: 'canvas' (this canvas's own) or a registered one (public/sdk/index.js). */
     get renderer() { return other?.id || 'canvas'; },
     /** Draws the office with a registered renderer (null or 'canvas': this canvas's own). false if there is no such renderer. */

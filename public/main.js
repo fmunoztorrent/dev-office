@@ -12,6 +12,7 @@ import { createLoops } from './loops-ui.js';
 import { createCuration } from './curation-ui.js';
 import { createPhone } from './phone-ui.js';
 import { createPrompt } from './prompt-ui.js';
+import { createAsk } from './ask-ui.js';
 import { skillButton } from './skill-ui.js';
 import { createPulse } from './pulse-ui.js';
 import { createE2E } from './e2e-ui.js';
@@ -29,6 +30,7 @@ import { thresholdOf, kTokens } from './compact.js';
 import { createStory } from './story.js';
 import { sheetActions, waitHolder, ADVISORS } from './sheet.js';
 import { localAnswer, LOCAL_ASKS } from './answers.js';
+import { modelsInUse } from './models-hud.js';
 
 const $ = (id) => document.getElementById(id);
 const OFFICE_SESSION = 'office'; // chat, greetings and panes: not an agent session
@@ -100,6 +102,7 @@ onLanguage(() => {
   select(selected);
   renderSessions();
   renderContext();
+  renderModelsHud();
   renderTeam();
   renderOffices();
   onTasks(tasks);
@@ -218,21 +221,23 @@ const doing = new Map();
 createPulse({ getSessions: () => [...sessions.values()], getDoing: () => doing, agentName: (src) => AGENT_NAME[src] || src });
 // The dock's bubble: hovering (or focusing) a button says what it does. The native tooltip is moved aside so both do not show.
 {
-  const dock = $('dock');
+  const screen = $('screen');
   const tip = el('div', 'dock-tip');
   tip.hidden = true;
   tip.setAttribute('role', 'tooltip');
-  dock.append(tip);
+  screen.append(tip);
   const show = (b) => {
     if (b.title) { b.dataset.tip = b.title; b.removeAttribute('title'); }
     if (!b.dataset.tip) return;
     tip.textContent = b.dataset.tip;
-    tip.style.left = `${b.offsetLeft + b.offsetWidth / 2}px`;
     tip.hidden = false;
+    const br = b.getBoundingClientRect(), sr = screen.getBoundingClientRect();
+    tip.style.left = `${br.left - sr.left + br.width / 2}px`;
+    tip.style.top = `${br.top - sr.top - tip.offsetHeight - 12}px`;
   };
   const hide = () => { tip.hidden = true; };
-  for (const ev of ['mouseover', 'focusin']) dock.addEventListener(ev, (e) => { const b = e.target.closest?.('.hud-btn'); if (b) show(b); });
-  for (const ev of ['mouseout', 'focusout']) dock.addEventListener(ev, (e) => { if (e.target.closest?.('.hud-btn')) hide(); });
+  for (const ev of ['mouseover', 'focusin']) screen.addEventListener(ev, (e) => { const b = e.target.closest?.('.hud-btn'); if (b) show(b); });
+  for (const ev of ['mouseout', 'focusout']) screen.addEventListener(ev, (e) => { if (e.target.closest?.('.hud-btn')) hide(); });
 }
 let experts = []; // the company's experts (⚙ › Company › Characters › Experts)
 const phone = createPhone({ getExperts: () => experts, personOf: (x) => expertPerson(x) });
@@ -250,6 +255,8 @@ const plugins = createPlugins({
   // ⚙ › Plugins too: its buttons («Configure», a persona's own page) are there once its browser part loaded
   onChange: () => { setExperts([...experts, ...plugins.allPersonas()]); syncResidents(); settings?.pluginsChanged?.(); },
   onError: (text) => sysLine(text),
+  // a plugin may open the direct prompt with one of its things attached (the YouTube article)
+  openPrompt: (opts) => promptUi.open(opts),
 });
 /** The plugin whose persona a character of the game is (at their desk), or null. */
 function personaAt(id) {
@@ -266,7 +273,11 @@ function syncResidents() { game.sim.setResidents(plugins.personasFor(office?.id)
 /** Something a plugin said: its persona says it on this floor, if she works here. */
 function onPluginEvent(id, ev = {}) {
   const out = plugins.event(id, ev);
-  const r = out?.say && game.sim.resident(`plugin:${id}${out.persona ? `:${out.persona}` : ''}`);
+  const persona = out?.persona || ev.persona || '';
+  const expert = `plugin:${id}${persona ? `:${persona}` : ''}`;
+  // she goes to talk with the manager (the head of product asking about an order)
+  if (out?.meet) game.sim.deliberate(expert, out.meet.with || 'manager', out.meet.lines || []);
+  const r = out?.say && game.sim.resident(expert);
   if (!r) return;
   r.say(out.say, out.ms || 5000);
   if (out.working) r.setState('working', out.working);
@@ -309,8 +320,10 @@ function renderLoopChip() {
 }
 $('loop-chip').onclick = () => loopsUi.open();
 $('open-loops-dock').onclick = () => loopsUi.open();
-// a prompt straight to an agent (⌨, `k`): it continues that agent's context there, or starts one
-const promptUi = createPrompt({ getSessions: () => sessions, getLive: () => tasks.agents || [], defaultCwd: () => tasks.defaultCwd || '', hhmm });
+// a prompt straight to an agent (⌨, `k`): it continues that agent's context there, or starts one; with an
+// input attached (the YouTube article), a question is answered in the ask modal's thread instead
+const askUi = createAsk();
+const promptUi = createPrompt({ getSessions: () => sessions, getLive: () => tasks.agents || [], defaultCwd: () => tasks.defaultCwd || '', hhmm, onAsk: (q) => askUi.open(q) });
 
 // ---------------------------------------------------------------- what the agents ask you
 
@@ -409,7 +422,7 @@ setInterval(renderAttention, 15_000); // the "for N min" grows
 // The card on the right sits between the waiting banner and the dock (their heights go to the stylesheet:
 // --attention-h, --dock-h), and the game keeps people's bubbles and badges out of everything the page lays
 // over its canvas (scene.covered, as fractions of it).
-const OVERLAYS = ['attention', 'tour', 'setup-note', 'dock', 'sheet', 'feed', 'e2e-mini'];
+const OVERLAYS = ['attention', 'tour', 'setup-note', 'dock', 'sheet', 'feed', 'e2e-mini', 'open-prompt', 'models-hud'];
 const overlayEls = () => [...OVERLAYS.map((id) => $(id)), ...document.querySelectorAll('.screen .hud-tl')].filter(Boolean);
 const shownEl = (el) => !el.hidden && el.getClientRects().length > 0;
 // ---------------------------------------------------------------- agents that are not connected
@@ -513,8 +526,6 @@ async function openRetro() {
   const note = el('p', 'b-problem', r.ok ? '' : r.error || '✖');
   const save = el('button', 'btn', t('ui.retro.save'));
   save.type = 'submit';
-  const close = el('button', 'btn ghost', t('ui.cancel'));
-  close.type = 'button'; close.onclick = () => dlg.close();
   const form = document.createElement('form');
   form.method = 'dialog';
   form.onsubmit = async (e) => {
@@ -526,14 +537,16 @@ async function openRetro() {
     dlg.close();
   };
   const head = el('header', 'brief-head');
-  head.append(el('span', 'pin', ''), el('h2', '', `🔁 ${t('ui.retro.title')} · ${office?.name || id}`));
+  const x = el('button', 'brief-x', '✕');
+  x.type = 'button'; x.setAttribute('aria-label', t('settings.close')); x.onclick = () => dlg.close();
+  head.append(el('span', 'pin', ''), el('h2', '', `🔁 ${t('ui.retro.title')} · ${office?.name || id}`), x);
   const body = el('div', 'brief-body');
   body.append(
     el('p', 'hint', r.task ? t('ui.retro.about', { task: r.task.text, status: t(`ui.retro.status.${['done', 'failed', 'running'].includes(r.task.status) ? r.task.status : 'other'}`) }) : t('ui.retro.noTask')),
     el('p', 'hint', r.suggestions?.length ? t('ui.retro.suggested', { n: r.suggestions.length }) : t('ui.retro.write')),
     text, note);
   const foot = el('footer', 'brief-foot');
-  foot.append(el('span', 'muted', t('ui.retro.where')), close, save);
+  foot.append(el('span', 'muted', t('ui.retro.where')), save);
   form.append(head, body, foot);
   dlg.replaceChildren(form);
   if (!dlg.open) dlg.showModal();
@@ -676,6 +689,7 @@ function onPrefs(p) {
   setLanguage(p.lang);
   settings?.refresh?.();
   renderContext(); // the auto-compaction's limit on the bar
+  renderModelsHud();
 }
 
 // ---------------------------------------------------------------- the offices
@@ -716,7 +730,7 @@ function nextOffice() { moveFloor(1); }
 
 const directivesUi = createDirectivesUi({ getStandards: () => prefs?.standards || '' });
 const orderUi = createOrderUi({ getDirectives: () => directives, getOffices: () => offices, getOverview: () => overview, hhmm: (ts) => hhmm(ts), onSent: (d) => tour.start(d, offices) });
-const archiveUi = createArchiveUi({ getOffices: () => offices, hhmm: (ts) => `${new Date(ts).toLocaleDateString(getLanguage())} ${hhmm(ts)}` });
+const archiveUi = createArchiveUi({ getOffices: () => offices, hhmm: (ts) => `${new Date(ts).toLocaleDateString(getLanguage())} ${hhmm(ts)}`, openPrompt: (o) => promptUi.open(o) });
 const mapRoom = createMapRoom({
   orders: () => orderUi.open(),
   directives: () => directivesUi.open(),
@@ -843,12 +857,15 @@ function onSnapshot(state) {
   game.reset();
   sessions.clear();
   for (const s of state.sessions) if (s.id !== OFFICE_SESSION) sessions.set(s.id, s);
+  // restore working characters and subagent ghosts without animations (transparent to the user)
+  if (state.roles || state.sessions) game.restore(state.roles || {}, state.sessions || []);
   $('log').querySelectorAll('li[data-ev]').forEach((li) => li.remove()); // the events arrive again with the snapshot
   story.clear();
   state.log.forEach((ev) => addLog(ev, { quiet: true }));
   if (focus && !sessions.has(focus)) focus = null;
   renderSessions();
   renderContext();
+  renderModelsHud();
   renderTeam();
   renderSheet(true);
 }
@@ -865,6 +882,7 @@ function onEvent(ev, session) {
   addLog(ev);
   renderSessions();
   renderContext();
+  renderModelsHud();
   renderTeam();
   if (ev.kind === 'waiting' || session?.status === 'waiting' || $('screen').classList.contains('waiting')) renderAttention();
   if (selected === ev.role) renderSheet();
@@ -953,6 +971,25 @@ function renderContext() {
   $('ctx-meter').setAttribute('aria-label', label);
   bar.classList.toggle('mid', pct <= 50 && pct > 25);
   bar.classList.toggle('low', pct <= 25);
+}
+
+/**
+ * The models in use, bottom left, as a game's counter: each session mid-turn (the agents report its model),
+ * the running tasks' and pipeline stages'. It goes away when nothing is running: never a stale line.
+ */
+function renderModelsHud() {
+  const box = $('models-hud');
+  if (!box) return;
+  const lines = modelsInUse({
+    sessions: [...sessions.values()].map((s) => ({ ...s, source: AGENT_NAME[s.source] || s.source || '?' })),
+    tasks: (tasks.tasks || []).map((t) => ({ ...t, agent: AGENT_NAME[t.agent] || t.agent || '?' })),
+    runs: (runs || []).map((r) => ({ ...r, stages: (r.stages || []).map((st) => ({ ...st, role: personOf(st.role)?.name || st.role })) })),
+  });
+  if (!lines.length) { box.hidden = true; box.replaceChildren(); return; }
+  box.replaceChildren(
+    el('div', 'mh-title', t('ui.models.title')),
+    ...lines.map(([who, model]) => { const line = el('div', 'mh-line'); line.append(el('span', 'mh-who', who), document.createTextNode(` · ${model}`)); return line; }));
+  box.hidden = false;
 }
 
 // An office can hold several projects (a few backends and their BFFs…): each session's project is
@@ -1195,7 +1232,8 @@ function answerHere(key) {
   const p = who();
   if (!p || !selected) return false;
   const people = [...Object.values(game.agents), ...game.sim.ghosts.filter((g) => !g.gone)].map((x) => ({ name: x.cfg?.name || x.role, state: x.state, text: x.text, busy: busyNow(x) }));
-  const session = (p.session && sessions.get(p.session)) || currentSession();
+  // the session they are working in now (its title is the requirement their answer names), or the latest one
+  const session = sessions.get(sessionOfActor(p)) || (p.session && sessions.get(p.session)) || currentSession();
   const text = localAnswer(key, { person: { name: p.cfg.name, state: p.state, text: p.text }, lines: story.recent(p.ghost ? { subId: p.subId } : { role: selected }, 2), session, people, prompts: asking.length });
   if (!text) return false;
   talk(selected, { who: 'you', text: t(`ui.act.${key}`) });
@@ -1345,7 +1383,7 @@ function renderTeam() {
     if (onclick) li.onclick = onclick;
     const dot = el('span', 'dot'); dot.style.background = cfg.shirt; dot.style.color = cfg.shirt;
     const who = el('div');
-    const name = el('span', 'who', `${cfg.name} · ${cfg.title || ''}`.replace(/ · $/, ''));
+    const name = el('span', 'who', `${cfg.icon ? `${cfg.icon} ` : ''}${cfg.name} · ${cfg.title || ''}`.replace(/ · $/, ''));
     name.style.color = cfg.shirt;
     who.append(name, el('span', 'what', what || t('ui.noActivity')), agentLine(session, harness));
     li.append(dot, who, action || el('span', `pill ${actor?.state || 'idle'}`, actor ? moodOf(actor) : t('ui.roster.idle')));
@@ -1421,7 +1459,7 @@ function renderSheet(full) {
   if (full || portraitOf !== look) {
     portraitOf = look;
     drawSprite($('sheet-portrait'), cfg, { P: 4, bg: a.ghost ? '#c7d6e6' : '#c9b48a', id: a.expert || a.role || a.id });
-    $('sheet-name').textContent = cfg.name;
+    $('sheet-name').textContent = `${cfg.icon ? `${cfg.icon} ` : ''}${cfg.name}`;
     $('sheet-name').style.color = cfg.shirt;
     const role = a.ghost ? t(a.specialist ? 'ui.visitorOf' : 'ui.newcomerOf', { role: (a.expert && cfg.title) || personOf(a.role)?.title || a.role, project: a.project || '' }).replace(/ · $/, '') : cfg.title;
     $('sheet-role').textContent = `${role}${a.badges.size ? ` · ${t('ui.subagents', { n: a.badges.size })}` : ''}`;
@@ -1519,7 +1557,7 @@ function deskTip(id, at) {
   // the agent doing their work now, and how much context it has left
   const doing = sessionOfActor(a) && sessions.get(sessionOfActor(a)) ? agentLine(sessionOfActor(a)) : null;
   tip.replaceChildren(...[
-    el('b', '', cfg.name), el('span', 'tip-role', ` · ${role}`),
+    el('b', '', `${cfg.icon ? `${cfg.icon} ` : ''}${cfg.name}`), el('span', 'tip-role', ` · ${role}`),
     el('div', `tip-now${busy ? ' busy' : ''}`, `${busy ? '●' : '○'} ${now}`),
     doing,
     extra.length ? (() => { const ul = el('ul', 'tip-plugin'); ul.append(...extra.map((x) => el('li', '', x))); return ul; })() : null,
@@ -1540,6 +1578,7 @@ function onTasks(snap) {
   tasks = snap;
   $('agents-count').textContent = tasks.agents.length ? t('ui.connected', { n: tasks.agents.length }) : '';
   renderTasks();
+  renderModelsHud();
 }
 
 function renderTasks() {
@@ -1588,6 +1627,7 @@ const STAGE_ICON = { pending: '◷', running: '▶', done: '✔', failed: '✖',
 
 function onRuns(list) {
   runs = list || [];
+  renderModelsHud();
   const ul = $('runs');
   ul.innerHTML = '';
   for (const r of runs.slice(-3).reverse()) {
@@ -1636,7 +1676,7 @@ function openBrief() {
 }
 $('b-text').oninput = () => { $('b-problem').textContent = ''; };
 $('b-text').onkeydown = (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('brief-form').requestSubmit(); };
-$('brief-close').onclick = $('brief-cancel').onclick = () => $('brief').close();
+$('brief-close').onclick = () => $('brief').close();
 $('new-brief').onclick = () => openBrief();
 
 // ⚙ Settings: an area of its own over the game (settings-ui.js), at #settings/<section>.

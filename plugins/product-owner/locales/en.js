@@ -3,10 +3,10 @@ export default {
   persona: { title: 'Head of product', topic: 'Your products, each one with its PO' },
   poOf: 'PO of {product}',
   said: "I passed it to {name}'s agent.",
-  log: { added: 'New product: {name} ({agent}), with {po} as its PO', sent: "{po} passed a request to {name}'s agent" },
+  log: { added: 'New product: {name} ({agent}), with {po} as its PO', sent: "{po} passed a request to {name}'s agent", ask: 'The head of product asked the manager about: {text}' },
   err: {
     path: "Write the product folder's full path.", noDir: 'I cannot find the folder {path}.', harness: 'The agent is one of: {list}.',
-    unknown: 'That product is gone.', empty: 'Write what you need.',
+    unknown: 'That product is gone.', empty: 'Write what you need.', impact: 'The impact of what you asked could not be measured.',
   },
   ui: {
     title: 'Your products · {name}', poTitle: '{name} · PO of {product}',
@@ -17,6 +17,9 @@ export default {
     open: 'Ask {name} for something', all: 'Every product',
     remove: 'Remove the product', removeAsk: 'Remove {name}? {po} leaves the office; the project stays registered.',
     placeholder: 'What does this product need?', fresh: 'In a new session', send: 'Send', empty: 'Write what you need.', sent: "On its way to {name}'s agent.",
+    askTitle: 'Ask the head of product', askHint: 'What you ask {name} is taken to the manager so they can talk it over, and its impact on the architecture opens on the map.',
+    askPh: 'What do you need? (e.g. add payments to the shop)', askSend: 'Talk to the manager', askSent: 'Seen with the manager: the impact on the architecture is on the map.',
+    askSaid: '{text}', askReply: 'Let us look at the architecture map: this is what it touches.',
     new: 'Add a product', name: 'Name', namePh: 'My website', folder: 'Folder', agent: 'Worked by', po: 'Its PO', poPh: 'A name (optional)', add: 'Add', missing: 'not installed',
   },
 };

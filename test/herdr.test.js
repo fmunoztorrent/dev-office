@@ -96,6 +96,25 @@ test('herdr: un agente en un pane nuevo (con su entorno y su prompt), y una acti
   assert.deepEqual(opened.map((p) => [p.pane, p.kind, p.role]), [['w1:p2', 'agent', 'manager'], ['w1:p3', 'agent', 'manager'], ['w1:p4', 'command', 'qa']]);
 });
 
+test('herdr: las claves que el agente no debe heredar se limpian en el pane (unset) y con env -u en el ejecutable', async () => {
+  const fake = fakeHerdr();
+  const herdr = new Herdr({ env: ENV, run: fake.run });
+  // herdr starts the agent from the pane's shell: the office un-sets the keys there first
+  // (the shell re-exports its dotfiles over the office's own env, which a blank --env cannot beat)
+  const { name } = await herdr.launchAgent({ harness: 'pi', cwd: '/x', prompt: 'hola', scrub: ['OPENCODE_API_KEY', 'PI_MODEL'] });
+  const unset = fake.calls.find((c) => c[1] === 'run');
+  assert.deepEqual(unset, ['pane', 'run', 'w1:p2', 'unset OPENCODE_API_KEY PI_MODEL']);
+  const start = fake.calls.find((c) => c[1] === 'start');
+  assert.deepEqual(start, ['agent', 'start', name, '--kind', 'pi', '--pane', 'w1:p2']);
+  assert.ok(fake.calls.indexOf(unset) < fake.calls.indexOf(start), 'el unset va antes de que arranque el agente');
+
+  // a custom executable: env -u right before it clears the keys for that process, whatever the shell holds
+  fake.calls.length = 0;
+  await herdr.launchAgent({ harness: 'pi', cwd: '/x', bin: '/opt/mi pi', args: ['--modelo', 'x'], prompt: 'hola', scrub: ['OPENCODE_API_KEY'] });
+  assert.deepEqual(fake.calls.find((c) => c[1] === 'run'), ['pane', 'run', 'w1:p3', "env -u OPENCODE_API_KEY '/opt/mi pi' --modelo x"]);
+  assert.ok(!fake.calls.some((c) => c[1] === 'run' && c[3].startsWith('unset ')), 'con env -u no hace falta el unset');
+});
+
 test('herdr: los panes que se cierran, los cambios de estado y los panes que abre un agente por su cuenta', async () => {
   const fake = fakeHerdr();
   const herdr = new Herdr({ env: ENV, run: fake.run });

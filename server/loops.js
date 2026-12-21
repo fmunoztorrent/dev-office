@@ -17,16 +17,20 @@
 
 import { EventEmitter } from 'node:events';
 import { clip } from './roles.js';
-import { t as tr } from '../public/i18n.js';
+import { t as tr, getLanguage, LANGUAGES } from '../public/i18n.js';
 import { MAIN_OFFICE } from './store.js';
 import { insideDir } from './paths.js';
 
 export const LOOP_INTERVAL = 5; // minutes between looks, by default
 export const LOOP_TRIES = 5; // rounds of a step before it asks you, by default
 export const LOOP_STATUS = ['running', 'paused', 'blocked', 'done'];
+export const ARCH_LOOP_ID = 'sys-architecture';
+export const ARCH_LOOP_INTERVAL = 720; // minutes between looks of the architecture monitor, by default (12 hours)
+const ARCH_LOOP_LEGACY_INTERVAL = 10; // the old default: an existing monitor still on it moves to 12 hours once
 const STEPS_MAX = 50;
 const CRITERIA_MAX = 20;
 const TEXT_MAX = 2000;
+const PROMPT_MAX = 4000;
 const ENDED = new Set(['done', 'failed', 'cancelled']);
 // what an agent does when it works (until its turn ends it is not free)
 const WORK = new Set(['task', 'thinking', 'tool_start', 'tool_end', 'subagent_start', 'phase', 'todos']);
@@ -109,6 +113,64 @@ export function stepBrief(loop, step, { kind = 'start', index = 0 } = {}) {
   return lines.join('\n');
 }
 
+/**
+ * The prompt an agent gets to turn a prompt you wrote into a loop: its name, interval, tries, the
+ * criteria of the whole loop and its steps (each with its own criteria).
+ */
+export function loopDraftPrompt({ prompt, project = '', lang = getLanguage() } = {}) {
+  const language = LANGUAGES[lang] || 'English';
+  const system = [
+    'You design a project loop for Dev Team Office: a loop works a repository step by step on its own, every interval of minutes, and sends each step to the project\'s agent as a brief, with success criteria that the agent reports.',
+    'Read what the user wants the loop to do and answer with one JSON object only, no prose and no code fences:',
+    '{ "name": short name (at most 60 chars), "interval": minutes between looks (1 to 1440; 5 by default), "tries": rounds of a step before asking the user (1 to 50; 5 by default), "criteria": [success criteria every step has, as short strings; a criterion that a command can check may be "text :: command"], "steps": [{ "text": what the agent must do in this step, concrete and complete, "criteria": [strings] }] }.',
+    'Rules: give at least one step; keep the steps in order; each step must be self-contained (the agent may not see the others); use the criteria to prove each step is done; do not invent things the user did not ask for.',
+    `Write name, criteria and steps in ${language}.`,
+  ].join('\n');
+  const user = `REPOSITORY: ${project || '(the project)'}\n\nWHAT THE USER WANTS THE LOOP TO DO:\n${String(prompt || '').trim().slice(0, PROMPT_MAX)}`;
+  return { system, user };
+}
+
+/** The agent's draft checked and trimmed: { name, prompt, interval, tries, criteria, steps } or null. */
+export function normalizeLoopDraft(raw, { prompt = '' } = {}) {
+  if (!raw || typeof raw !== 'object') return null;
+  const name = oneLine(raw.name ?? raw.title, 60);
+  if (!name) return null;
+  const interval = Number(raw.interval);
+  const tries = Number(raw.tries);
+  const crit = (list) => (Array.isArray(list) ? list : []).map((c) => {
+    const x = typeof c === 'string' ? { text: c } : c || {};
+    const text = oneLine(x.text, 300);
+    return text ? { text, ...(oneLine(x.check, 300) ? { check: oneLine(x.check, 300) } : {}) } : null;
+  }).filter(Boolean).slice(0, CRITERIA_MAX);
+  const steps = (Array.isArray(raw.steps) ? raw.steps : []).map((s) => {
+    const x = typeof s === 'string' ? { text: s } : s || {};
+    return { text: String(x.text ?? '').trim().slice(0, TEXT_MAX), criteria: crit(x.criteria) };
+  }).filter((s) => s.text).slice(0, STEPS_MAX);
+  if (!steps.length) return null;
+  return {
+    name, prompt: String(prompt || '').trim().slice(0, PROMPT_MAX),
+    interval: Number.isInteger(interval) && interval >= 1 && interval <= 1440 ? interval : LOOP_INTERVAL,
+    tries: Number.isInteger(tries) && tries >= 1 && tries <= 50 ? tries : LOOP_TRIES,
+    criteria: crit(raw.criteria), steps,
+  };
+}
+
+/**
+ * Asks an agent (through the office's model or an agent CLI, `ask`) to turn a prompt into a loop:
+ * { ok, draft, model } or { ok: false, error }.
+ */
+export async function draftLoop({ prompt, project = '', lang = getLanguage(), ask } = {}) {
+  const text = String(prompt ?? '').trim();
+  if (!text) return { ok: false, error: tr('err.loopPrompt') };
+  if (typeof ask !== 'function') return { ok: false, error: tr('err.loopDraft') };
+  const { system, user } = loopDraftPrompt({ prompt: text, project, lang });
+  const out = await ask({ system, user });
+  if (!out?.ok) return { ok: false, error: out?.error || tr('err.loopDraft') };
+  const draft = normalizeLoopDraft(out.json, { prompt: text });
+  if (!draft) return { ok: false, error: tr('err.loopDraft') };
+  return { ok: true, draft, model: out.model || null };
+}
+
 export class LoopDesk extends EventEmitter {
   /**
    * @param store     the database: the loops and the registered projects
@@ -118,17 +180,39 @@ export class LoopDesk extends EventEmitter {
    * @param archive   the archive (server/archive.js): the minutes of each loop that ends
    * @param now       () => the time (the tests move it)
    */
-  constructor({ store, registry, hub, pipelines, company, archive, now = () => Date.now(), tickMs = 15_000 }) {
+  constructor({ store, registry, hub, pipelines, company, archive, architecture = null, now = () => Date.now(), tickMs = 15_000 }) {
     super();
     Object.assign(this, { store, registry, hub, pipelines, company, archive, now, tickMs });
     this.sessions = new Map(); // session → { cwd, busy, waiting, at }: who is in the middle of a turn
     this.items = new Map();
+    this.arch = architecture && typeof architecture.refresh === 'function' ? architecture : null;
+    this.archStarted = false;
     for (const l of store.listLoops()) {
       // what was going when the office closed is not followed any more (its brief lived in its memory):
       // the step is checked again on its next look
       for (const s of l.steps || []) if (s.ref) { s.ref = null; s.kind = null; }
       l.activity = 'idle';
       l.nextTick = 0;
+      this.items.set(l.id, l);
+    }
+    // the architecture monitor: a loop of the office itself that scans the repositories and updates the map
+    if (this.arch) {
+      let l = this.items.get(ARCH_LOOP_ID) || store.getLoop?.(ARCH_LOOP_ID) || null;
+      if (!l) {
+        const now = this.now();
+        l = { id: ARCH_LOOP_ID, name: 'Arquitectura HLA', agent: 'system:architecture', system: 'architecture', interval: this.arch.interval || ARCH_LOOP_INTERVAL, tries: 1, criteria: [], steps: [], status: 'running', activity: 'idle', activitySince: now, detail: '', lastTick: null, nextTick: 0, createdAt: now, updatedAt: now, archMigrated: true };
+        store.saveLoop?.(l);
+      }
+      l.system = 'architecture';
+      // an existing monitor saved with the old default (10 min) moves to the new 12-hour default once; a custom interval stays
+      const migrate = l.archMigrated !== true && Number(l.interval) === ARCH_LOOP_LEGACY_INTERVAL;
+      if (migrate) l.interval = this.arch.interval || ARCH_LOOP_INTERVAL;
+      if (!(Number(l.interval) >= 1)) l.interval = this.arch.interval || ARCH_LOOP_INTERVAL;
+      if (migrate || l.archMigrated !== true) { l.archMigrated = true; store.saveLoop?.(l); }
+      l.steps ||= [];
+      l.criteria ||= [];
+      l.activity ||= 'idle';
+      l.nextTick ||= 0;
       this.items.set(l.id, l);
     }
     this.seq = 0;
@@ -168,6 +252,8 @@ export class LoopDesk extends EventEmitter {
   /** Looks at the loops that are due, every few seconds (each one at its own interval). */
   start() {
     if (this.timer) return;
+    // the architecture monitor's first look initializes the map of every registered repository
+    if (this.arch && this.items.get(ARCH_LOOP_ID) && !this.archStarted) { this.archStarted = true; try { this.#archTick(this.items.get(ARCH_LOOP_ID), true); } catch { /* the monitor cannot stop the office */ } }
     this.timer = setInterval(() => this.tickAll(), this.tickMs);
     this.timer.unref?.();
   }
@@ -228,7 +314,8 @@ export class LoopDesk extends EventEmitter {
     if (!Number.isInteger(tries) || tries < 1 || tries > 50) fail(tr('err.loopTries'));
     const criteria = input.criteria === undefined ? current?.criteria || [] : cleanCriteria(input.criteria, 'g');
     const steps = this.#cleanSteps(input.steps, current?.steps || []);
-    return { name, agent: a.id, interval, tries, criteria, steps };
+    const prompt = String(input.prompt ?? current?.prompt ?? '').trim().slice(0, PROMPT_MAX);
+    return { name, agent: a.id, interval, tries, criteria, steps, prompt };
   }
 
   #run(fn) {
@@ -266,6 +353,15 @@ export class LoopDesk extends EventEmitter {
     const loop = this.#find(id);
     if (!loop) return { ok: false, status: 404, error: tr('err.unknownLoop', { loop: id }) };
     return this.#run(() => {
+      // the architecture monitor only takes its interval: the office runs it, not an agent
+      if (loop.system === 'architecture') {
+        const interval = input.interval === undefined ? loop.interval : Number(input.interval);
+        if (!Number.isInteger(interval) || interval < 1 || interval > 1440) fail(tr('err.loopInterval'));
+        loop.interval = interval;
+        this.#save(loop);
+        this.#changed();
+        return { ok: true, loop: this.#public(loop) };
+      }
       const def = this.#define(input, loop);
       const before = { ...loop };
       Object.assign(loop, def);
@@ -282,6 +378,7 @@ export class LoopDesk extends EventEmitter {
   addCriteria(id, { criteria, step } = {}) {
     const loop = this.#find(id);
     if (!loop) return { ok: false, status: 404, error: tr('err.unknownLoop', { loop: id }) };
+    if (loop.system === 'architecture') return { ok: false, error: tr('err.loopSystem') };
     const list = [].concat(criteria ?? []);
     if (!list.length) return { ok: false, error: tr('err.loopCriterionEmpty') };
     const s = step === undefined || step === null || step === '' ? null : this.#step(loop, step);
@@ -296,6 +393,7 @@ export class LoopDesk extends EventEmitter {
   addSteps(id, steps) {
     const loop = this.#find(id);
     if (!loop) return { ok: false, status: 404, error: tr('err.unknownLoop', { loop: id }) };
+    if (loop.system === 'architecture') return { ok: false, error: tr('err.loopSystem') };
     return this.update(loop.id, { steps: [...loop.steps, ...[].concat(steps ?? [])] });
   }
 
@@ -339,6 +437,7 @@ export class LoopDesk extends EventEmitter {
   remove(id) {
     const loop = this.#find(id);
     if (!loop) return { ok: false, status: 404, error: tr('err.unknownLoop', { loop: id }) };
+    if (loop.system === 'architecture') return { ok: false, status: 400, error: tr('err.loopSystem') };
     this.items.delete(loop.id);
     this.store.deleteLoop(loop.id);
     this.#changed();
@@ -428,6 +527,7 @@ export class LoopDesk extends EventEmitter {
 
   #tick(loop, force) {
     if (loop.status !== 'running') return;
+    if (loop.system === 'architecture') return this.#archTick(loop, force);
     const now = this.now();
     if (!force && now < (loop.nextTick || 0)) return;
     loop.lastTick = now;
@@ -479,6 +579,30 @@ export class LoopDesk extends EventEmitter {
   }
 
   #done(loop) { this.#save(loop); this.#changed(); }
+
+  /**
+   * The architecture monitor's look: explores every registered repository's folder, saves the relations
+   * its code says (found ones), and keeps what it saw so the loop (and its graph) show it. No agent, no tokens.
+   */
+  #archTick(loop, force = false) {
+    const now = this.now();
+    if (!force && now < (loop.nextTick || 0)) return;
+    let out;
+    try { out = this.arch.refresh() || {}; } catch (err) { out = { error: String(err?.message || err), repos: 0, found: 0, added: [], skipped: [] }; }
+    loop.lastTick = now;
+    loop.nextTick = now + loop.interval * 60_000;
+    loop.activity = 'idle';
+    loop.activitySince = now;
+    const added = out.added || [];
+    loop.arch = {
+      at: now, repos: out.repos || 0, found: out.found ?? added.length, added: added.length, skipped: (out.skipped || []).length, error: out.error || '',
+      relations: added.map((r) => ({ from: r.from, to: r.to, how: r.how || 'calls' })),
+    };
+    loop.detail = out.error ? tr('loop.arch.error', { error: out.error }) : added.length ? tr('loop.arch.added', { n: added.length, repos: out.repos || 0 }) : tr('loop.arch.checked', { repos: out.repos || 0 });
+    this.#log(loop, 'arch', tr('loop.arch.log', { n: added.length, repos: out.repos || 0 }), !out.error);
+    this.#save(loop);
+    this.#changed();
+  }
 
   /** What a step's agent answered, when it went to a session in the background: its «✅ n» lines. */
   #collect(loop, s) {
@@ -543,13 +667,21 @@ export class LoopDesk extends EventEmitter {
   #changed() { this.emit('change', this.list()); }
 
   #public(l) {
+    if (l.system === 'architecture') {
+      return {
+        id: l.id, name: tr('loop.arch.name'), system: 'architecture', agent: 'system:architecture', project: tr('loop.arch.project'), path: null, office: MAIN_OFFICE,
+        interval: l.interval, tries: 1, status: l.status, activity: l.activity || 'idle', activitySince: l.activitySince, detail: l.detail || '',
+        lastTick: l.lastTick || null, nextTick: l.status === 'running' ? l.nextTick : null, current: -1, createdAt: l.createdAt, updatedAt: l.updatedAt,
+        criteria: [], steps: [], arch: l.arch || null,
+      };
+    }
     const a = this.store.listAgents().find((x) => x.id === l.agent);
     const i = currentIndex(l);
     return {
       id: l.id, name: l.name, agent: l.agent, project: a?.name || null, path: a?.path || null, office: a?.office || MAIN_OFFICE,
       interval: l.interval, tries: l.tries, status: l.status, activity: l.activity, activitySince: l.activitySince, detail: l.detail,
       lastTick: l.lastTick, nextTick: l.status === 'running' ? l.nextTick : null, current: i, createdAt: l.createdAt, updatedAt: l.updatedAt,
-      criteria: l.criteria,
+      prompt: l.prompt || '', criteria: l.criteria,
       steps: l.steps.map((s) => ({
         id: s.id, text: s.text, criteria: s.criteria, status: s.status, tries: s.tries, detail: s.detail, sentAt: s.sentAt, endedAt: s.endedAt, ref: s.ref,
         results: Object.fromEntries(criteriaOf(l, s).map((c) => [c.id, s.results?.[c.id] || null])),

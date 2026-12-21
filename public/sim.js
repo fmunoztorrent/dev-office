@@ -59,9 +59,11 @@ const EXPERTS = new Map();
 export function setExperts(list) { EXPERTS.clear(); for (const x of Array.isArray(list) ? list : []) if (x?.id) EXPERTS.set(x.id, x); }
 /** An expert's person: their look over the default one, and their title (their topic, or "expert in <skill>"). */
 export function expertPerson(ref) {
-  const x = EXPERTS.get(ref?.id ?? ref) || (ref && typeof ref === 'object' ? { id: ref.id, skill: ref.skill, look: { name: ref.name, title: ref.title, shirt: ref.shirt || undefined } } : null);
+  const x = EXPERTS.get(ref?.id ?? ref) || (ref && typeof ref === 'object'
+    ? { id: ref.id, skill: ref.skill, icon: ref.icon, look: ref.look ? { ...ref.look } : { name: ref.name, title: ref.title, shirt: ref.shirt || undefined } }
+    : null);
   if (!x) return null;
-  const look = Object.fromEntries(Object.entries(x.look || {}).filter(([, v]) => v !== undefined && v !== null && v !== ''));
+  const look = Object.fromEntries(Object.entries({ ...(x.look || {}), ...(x.icon && !x.look?.icon ? { icon: x.icon } : {}) }).filter(([, v]) => v !== undefined && v !== null && v !== ''));
   const dflt = theme === 'anime' ? { ...DEFAULT_EXPERT, ...ANIME_EXPERT } : DEFAULT_EXPERT;
   const base = themed({ ...dflt, ...lookForSex(look.sex || dflt.sex), ...look });
   return { ...base, title: look.title || x.topic || t('team.titles.sme', { skill: x.skill, g: base.sex }), expert: x.id, skill: x.skill };
@@ -827,6 +829,36 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
       .then(() => { a.say(line, stay + 1200); a.carry = false; after?.(); })
       .wait(stay)
       .goHome();
+    return true;
+  }
+
+  /**
+   * Someone (a resident of a plugin, or an agent) walks to the manager to talk with them: the lines are
+   * [['manager'|other, text]], one after the other; then they go back to their desk. Used when the head of
+   * product asks to talk about an order (plugin events): `actor` is a role id or a resident's expert id
+   * (`plugin:product-owner`), `target` a role id (the manager by default). Returns whether it could walk.
+   */
+  function deliberate(actor, target = 'manager', lines = []) {
+    const a = agents[actor] || ghosts.get(residentKey(actor)) || [...ghosts.values()].find((g) => g.expert === actor) || null;
+    const m = agents[target] || agents.manager;
+    if (!a || !m || a.gone) return false;
+    const spot = { x: m.cfg.seat.x - 70, y: m.cfg.seat.y - 6 };
+    const from = { x: a.x, y: a.y };
+    const arrive = simNow + (pathLength(route(from, spot), from) / SPEED) * 1000;
+    a.queue = [];
+    a.goTo(spot);
+    let at = arrive + 450;
+    const list = Array.isArray(lines) && lines.length ? lines : [[actor, '']];
+    for (const entry of list) {
+      const [who, text] = Array.isArray(entry) ? entry : [actor, entry];
+      if (!text) continue;
+      const speaker = who === 'manager' ? m : a;
+      const wait = Math.max(0, at - simNow);
+      const sayIt = () => { speaker.say(String(text), 3200); speaker.setState('talking', 3200); };
+      if (wait <= 0) sayIt(); else later(wait, sayIt);
+      at += 2800;
+    }
+    later(Math.max(0, at - simNow) + 400, () => { if (!a.gone) { a.queue = []; a.goHome(); } });
     return true;
   }
 
@@ -2303,6 +2335,8 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     /** The newcomers: one per running subagent (translucent, at the hot desks), while they last. */
     get ghosts() { return [...ghosts.values()]; },
     setResidents,
+    /** Someone (a plugin's resident or an agent) goes to the manager to talk, then back to their desk. */
+    deliberate,
     /** A resident expert by their id (null if they do not work in this office). */
     resident: (id) => ghosts.get(residentKey(id)) || null,
     get scenes() { return scenes; },
@@ -2348,6 +2382,51 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
       entrance = { doorAt: -Infinity };
       // if it is lunchtime, they go out again on the next tick
       lunch = null; lunchDay = null; fire = null; extinguisher = 'floor'; heat = 0; timers = []; fatigue = null;
+    },
+
+    /**
+     * Restores the game state silently after a page reload, without animations. The roles and sessions come
+     * from the server's snapshot. Workers and visitors that were active reappear at their desks; open
+     * subagents reappear as ghosts at the hot desks, all in their last known state.
+     */
+    restore(roles = {}, sessions = []) {
+      const ACTIVE = new Set(['working', 'red', 'waiting', 'thinking']);
+      const now = simNow;
+      // Restore the role's own character to their desk, in their last state, without walking in
+      for (const [role, r] of Object.entries(roles)) {
+        if (!ACTIVE.has(r.status)) continue;
+        const a = agents[role] || null;
+        if (a && !a.ghost) {
+          // bring them in without the door animation: place them at their desk directly
+          Object.assign(a, { offsite: false, hidden: false, seated: true, x: a.cfg.seat.x, y: a.cfg.seat.y, state: r.status, stateUntil: Infinity, queue: [], going: false, taskAt: now });
+          if (r.text) memory.doing[a.id] = { text: r.text, at: now };
+          if (r.status === 'waiting') a.handUp = true;
+        } else if (!a && VISITORS[role]) {
+          // visitor (devops / security): hire a solid ghost at the first available hot desk
+          const fake = { kind: 'tool_start', role, subId: `restore:${role}`, session: r.session || null, text: r.text || role };
+          const v = hire(fake, `visit:${r.session || 'x'}:${role}`, { solid: true });
+          if (v) Object.assign(v, { seated: true, x: v.cfg.seat.x, y: v.cfg.seat.y, state: r.status, stateUntil: Infinity, fade: 1, leaving: false, gone: false, queue: [] });
+        }
+      }
+      // Restore open subagents as ghosts at hot desks, without the door-walk animation
+      for (const s of sessions) {
+        if (!s || s.status === 'done' || s.status === 'ended') continue;
+        for (const sub of (s.subagents || []).filter((x) => x.open)) {
+          const key = sub.id ? `new:${sub.id}` : null;
+          if (!key || ghosts.has(key) || lent.has(sub.id)) continue;
+          const fake = { kind: 'subagent_start', role: sub.role, subId: sub.id, session: s.id, text: sub.desc || '' };
+          // the role's own character is free and not yet doing something: lend it without hiring a ghost
+          const own = agents[sub.role];
+          if (own && !occupied(own) && !ACTIVE.has(own.state)) {
+            lent.set(sub.id, own);
+            own.badges.set(sub.id, sub.desc || '');
+            Object.assign(own, { offsite: false, hidden: false, seated: true, x: own.cfg.seat.x, y: own.cfg.seat.y, state: 'working', stateUntil: Infinity, queue: [], taskAt: now });
+          } else {
+            const g = hire(fake, sub.id);
+            if (g) Object.assign(g, { seated: true, x: g.cfg.seat.x, y: g.cfg.seat.y, state: 'working', stateUntil: Infinity, fade: 1, leaving: false, gone: false, queue: [] });
+          }
+        }
+      }
     },
   };
 }

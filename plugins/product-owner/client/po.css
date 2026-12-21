@@ -18,3 +18,8 @@
 .po-who { grid-column: 1 / -1; font-size: .85em; color: var(--text-2, #4a5068); }
 .po-card { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 8px 10px; margin: 4px 0 8px; border: 2px solid var(--brand-edge, #e9b23c); border-radius: 6px; background: var(--brand-wash, #fff6dc); color: var(--text-1, #1d2134); }
 .po-back { margin-top: 8px; width: auto; align-self: flex-start; justify-self: start; }
+.po-ask-card { display: grid; grid-template-columns: 1fr; gap: 6px; border-color: var(--rule-2, #d3c8ae); background: var(--surface-3, #f4f0e6); }
+.po-ask-card > b { font-size: 15px; }
+.po-head-ask .s-row { justify-content: flex-start; }
+.po-head-ask textarea { width: 100%; box-sizing: border-box; }
+.po-pick:hover { border-color: var(--brand-edge, #e9b23c); }

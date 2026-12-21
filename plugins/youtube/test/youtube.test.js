@@ -295,6 +295,10 @@ test('la galería: las plantillas fijas no se cambian, las tuyas sí, con sus to
     const lib = desk.library();
     assert.deepEqual(lib.presets.map((x) => x.id), PRESETS.map((id) => `${BUILTIN}${id}`));
     assert.ok(lib.presets.every((x) => x.name && x.body));
+    const social = lib.presets.find((x) => x.id === 'builtin:social');
+    assert.match(social.body, /prosa orgánica|organic prose/i, 'redes se escribe como prosa orgánica');
+    assert.match(social.body, /marcas de tiempo|timestamps/i, 'sin marcas de tiempo');
+    assert.doesNotMatch(social.body, /hilo numerado|numbered thread/i, 'no un hilo numerado de la transcripción');
     assert.equal(desk.template('builtin:standards').target, 'company');
     assert.equal(desk.template('builtin:skill').target, 'skill');
     assert.equal(desk.updateTemplate('builtin:tutorial', { name: 'x' }).status, 400);
@@ -387,6 +391,12 @@ test('pedir un artículo a la investigadora de YouTube de I+D: subtítulos grati
     assert.match(noneBrief, /sólo para leer, no para incorporar nada al juego/);
     assert.match(noneBrief, /sin proposals/);
     assert.doesNotMatch(noneBrief, /conclusiones clave \(proposals\) son para/);
+    // un pedido para redes: el brief pide prosa orgánica y prohíbe marcas de tiempo, aunque la plantilla no las mencione
+    const soc = await desk.article({ playlist: PL, videos: ['bbbbbbbbbbb'], template: 'builtin:social', prompt: 'Para LinkedIn', for: 'none' });
+    assert.ok(soc.ok, soc.error);
+    assert.equal(soc.request.social, true);
+    assert.match(runs.at(-1).text, /Es un texto para redes sociales: escribe prosa orgánica de post/);
+    assert.match(runs.at(-1).text, /prohibido incluir marcas de tiempo/);
   } finally { store.close(); }
 });
 
@@ -505,7 +515,7 @@ test('el agente configurado se encuentra aunque el plugin no tenga departamento 
 
 test('qué artículo es para redes: el preset social, o una plantilla o tu texto que nombra una red', async () => {
   // which articles are for social media: the social preset, or a template or your text that names a network
-  assert.equal(isSocial({ id: 'builtin:social', name: 'Hilo para redes' }), true);
+  assert.equal(isSocial({ id: 'builtin:social', name: 'Post para redes' }), true);
   assert.equal(isSocial({ id: 'tpl-1', name: 'Para LinkedIn' }), true);
   assert.equal(isSocial(null, 'un carrusel para Instagram'), true);
   assert.equal(isSocial({ id: 'builtin:executive', name: 'Resumen ejecutivo', description: 'para gente ocupada' }, 'Para gerentes de producto'), false);
@@ -593,6 +603,7 @@ test('su persona trabaja sola o en I+D: con I+D llega con el departamento, con s
     let yt = (await call('GET', '/v1/plugins')).body.plugins.find((p) => p.id === 'youtube');
     assert.deepEqual([yt.builtin, yt.enabled, yt.running, yt.departments, yt.kinds], [true, true, true, ['main'], ['research']], 'viene encendido, y sin I+D trabaja sola en el primer piso (un agente suyo se lo das tú)');
     assert.equal(yt.persona.look.name, 'Sofía');
+    assert.equal(yt.persona.look.icon, '🎬', 'su ícono de YouTube va con ella, sobre su nombre');
     // an R&D department: she works there, and her skill goes to its agent's folder
     const made = await call('POST', '/v1/offices', { name: 'I+D', kind: 'research', harness: 'claude-code', bin: path.join(dir, 'no-claude') });
     assert.ok(made.body.ok, made.body.error);

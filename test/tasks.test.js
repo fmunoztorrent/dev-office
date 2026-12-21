@@ -7,6 +7,7 @@ import path from 'node:path';
 import WebSocket from 'ws';
 import { startServer } from '../server/server.js';
 import { Herdr } from '../server/herdr.js';
+import { piScrubKeys } from '../server/tasks.js';
 import { t } from '../public/i18n.js';
 
 const post = (base, path, body) => fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -221,6 +222,59 @@ function stalledPaneHerdr() {
   return { run, calls };
 }
 
+test('dentro de herdr: un Pi que lanza la oficina arranca con --approve (sin preguntar si confía en la carpeta)', async () => {
+  const calls = [];
+  const panes = new Map([['w1:p1', { pane_id: 'w1:p1', workspace_id: 'w1', agent_status: 'unknown' }]]);
+  let n = 1;
+  const ok = (result = {}) => JSON.stringify({ id: 'cli', result });
+  const run = async (args) => {
+    calls.push(args);
+    const [group, cmd] = args;
+    if (group === 'pane' && cmd === 'split') { const id = `w1:p${++n}`; panes.set(id, { pane_id: id, workspace_id: 'w1', agent_status: 'idle' }); return ok({ pane: panes.get(id) }); }
+    if (group === 'pane' && cmd === 'list') return ok({ panes: [...panes.values()] });
+    if (group === 'pane' && (cmd === 'rename' || cmd === 'run')) return ok();
+    if (group === 'agent' && cmd === 'get') return ok({ agent: { status: 'working' } });
+    if (group === 'agent') return ok();
+    throw new Error(`herdr ${args.join(' ')}: no lo conozco`);
+  };
+  const herdr = new Herdr({ env: { HERDR_ENV: '1', HERDR_PANE_ID: 'w1:p1' }, run, every: 60_000 });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dto-pane-pi-'));
+  try {
+    await withServer({ herdr }, async (server) => {
+      const res = server.hub.submit({ agent: 'pi', mode: 'launch', text: 'Revisa esto', cwd: dir });
+      assert.equal(res.ok, true, res.error);
+      const start = await until(() => calls.find((c) => c[0] === 'agent' && c[1] === 'start'));
+      assert.ok(start?.includes('--approve'), `launch args: ${JSON.stringify(start)}`);
+    });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('dentro de herdr: una tarea en segundo plano (el trabajo de un plugin) no abre pane ni espera confirmaciones', async () => {
+  const calls = [];
+  const ok = (result = {}) => JSON.stringify({ id: 'cli', result });
+  const run = async (args) => {
+    calls.push(args);
+    const [group, cmd] = args;
+    if (group === 'pane' && cmd === 'list') return ok({ panes: [{ pane_id: 'w1:p1', workspace_id: 'w1', agent_status: 'unknown' }] });
+    throw new Error(`herdr ${args.join(' ')}: no debería llamarse`);
+  };
+  const herdr = new Herdr({ env: { HERDR_ENV: '1', HERDR_PANE_ID: 'w1:p1' }, run, every: 60_000 });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dto-bg-'));
+  try {
+    await withServer({ herdr }, async (server) => {
+      const res = server.hub.submit({ agent: 'opencode', mode: 'launch', text: 'Revisa esto', cwd: dir, background: true, launch: { bin: '/usr/bin/true' } });
+      assert.equal(res.ok, true, res.error);
+      const done = await until(() => server.hub.snapshot().tasks.find((x) => x.id === res.task.id && x.status === 'done'));
+      assert.equal(done.pane, null);
+      assert.ok(!calls.some((c) => c[0] === 'agent' && c[1] === 'start'), 'no abre pane de agente');
+    });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('dentro de herdr: si el prompt no arranca el turno ni con reintento, la tarea falla y libera el rol del pane', async () => {
   const fake = stalledPaneHerdr();
   const herdr = new Herdr({ env: { HERDR_ENV: '1', HERDR_PANE_ID: 'w1:p1' }, run: fake.run, every: 60_000 });
@@ -236,6 +290,49 @@ test('dentro de herdr: si el prompt no arranca el turno ni con reintento, la tar
       assert.equal(server.company.get('main').roles.manager.status, 'idle');
       // two sends: the first one and a single retry
       assert.equal(fake.calls.filter((c) => c[1] === 'prompt').length, 2);
+    });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('dentro de herdr: terminada la tarea, la oficina cierra su pane; una fallida lo deja para ver por qué', async () => {
+  const calls = [];
+  const panes = new Map([['w1:p1', { pane_id: 'w1:p1', workspace_id: 'w1', agent_status: 'unknown' }]]);
+  let n = 1;
+  const ok = (result = {}) => JSON.stringify({ id: 'cli', result });
+  const run = async (args) => {
+    calls.push(args);
+    const [group, cmd, id] = args;
+    if (group === 'pane' && cmd === 'split') { const p = `w1:p${++n}`; panes.set(p, { pane_id: p, workspace_id: 'w1', agent_status: 'idle' }); return ok({ pane: panes.get(p) }); }
+    if (group === 'pane' && cmd === 'list') return ok({ panes: [...panes.values()] });
+    if (group === 'pane' && cmd === 'close') { panes.delete(id); return ok(); }
+    if (group === 'pane' && (cmd === 'rename' || cmd === 'run')) return ok();
+    if (group === 'agent' && cmd === 'get') return ok({ agent: { status: 'working' } });
+    if (group === 'agent') return ok();
+    throw new Error(`herdr ${args.join(' ')}: no lo conozco`);
+  };
+  const herdr = new Herdr({ env: { HERDR_ENV: '1', HERDR_PANE_ID: 'w1:p1' }, run, every: 60_000 });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dto-pane-close-'));
+  const closed = () => calls.filter((c) => c[0] === 'pane' && c[1] === 'close').map((c) => c[2]);
+  try {
+    await withServer({ herdr }, async (server) => {
+      server.hub.paneCloseMs = 0;
+      const send = async (text) => {
+        assert.equal(server.hub.submit({ agent: 'opencode', mode: 'launch', text, cwd: dir, launch: { bin: process.execPath } }).ok, true);
+        return (await until(() => server.hub.snapshot().tasks.find((x) => x.text === text && x.pane && x.status === 'running'))).pane;
+      };
+      const done = await send('Reembolsos parciales');
+      server.hub.paneSettled(done);
+      await until(() => closed().includes(done));
+      assert.equal(herdr.tracked.has(done), false);
+
+      const failed = await send('Envío gratis');
+      server.hub.paneSession(failed, 'oc-1');
+      server.hub.sessionSettled('oc-1', 'el proveedor rechazó el modelo');
+      await until(() => server.hub.snapshot().tasks.find((x) => x.pane === failed)?.status === 'failed');
+      await new Promise((r) => setTimeout(r, 20));
+      assert.equal(closed().includes(failed), false);
     });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -300,6 +397,28 @@ test('dentro de herdr: si el pane está ocupado en cada intento, la tarea falla 
       assert.equal(fake.calls.filter((c) => c[1] === 'run').length, 3);
     });
   } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// What a child agent must not inherit from the office's own environment: the Pi session's markers
+// always, and the provider's key when a Pi agent has its own login (auth.json).
+test('piScrubKeys: lo que un agente lanzado no debe heredar de la sesión de Pi', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dto-scrub-'));
+  const prev = process.env.PI_CODING_AGENT_DIR;
+  process.env.PI_CODING_AGENT_DIR = dir;
+  try {
+    // no auth.json: only the session markers, for any harness
+    assert.deepEqual(piScrubKeys({ agent: 'opencode', model: 'anthropic/claude-sonnet-5-5' }), ['PI_CODING_AGENT', 'PI_SESSION_ID', 'PI_SESSION_FILE', 'PI_PROVIDER', 'PI_MODEL', 'PI_REASONING_LEVEL']);
+    // a Pi agent with its own login: its provider's key joins them (the stale env key must not win over the login)
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'auth.json'), '{}');
+    assert.deepEqual(piScrubKeys({ agent: 'pi', model: 'opencode-go/claude-haiku-5-5' }), [...['PI_CODING_AGENT', 'PI_SESSION_ID', 'PI_SESSION_FILE', 'PI_PROVIDER', 'PI_MODEL', 'PI_REASONING_LEVEL'], 'OPENCODE_API_KEY']);
+    assert.deepEqual(piScrubKeys({ agent: 'pi', model: 'anthropic/claude-sonnet-5-5' }), [...['PI_CODING_AGENT', 'PI_SESSION_ID', 'PI_SESSION_FILE', 'PI_PROVIDER', 'PI_MODEL', 'PI_REASONING_LEVEL'], 'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_OAUTH_TOKEN']);
+    // another harness never loses a key: its own login is not in Pi's folder
+    assert.deepEqual(piScrubKeys({ agent: 'opencode', model: 'opencode/claude-haiku-5-5' }), ['PI_CODING_AGENT', 'PI_SESSION_ID', 'PI_SESSION_FILE', 'PI_PROVIDER', 'PI_MODEL', 'PI_REASONING_LEVEL']);
+  } finally {
+    if (prev === undefined) delete process.env.PI_CODING_AGENT_DIR; else process.env.PI_CODING_AGENT_DIR = prev;
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

@@ -141,12 +141,12 @@ export class Archive extends EventEmitter {
     return e;
   }
 
-  /** Saves an entry (with `id`, it changes that one). */
-  save(input = {}, { source } = {}) {
+  /** Saves an entry (with `id`, it changes that one). `silent`: no floor event or plugin notice (the automatic prompt log). */
+  save(input = {}, { source, silent = false } = {}) {
     const body = { ...input, ...(source && !input.source ? { source } : {}) };
     const out = input.id ? this.store.updateKnowledge(input.id, body) : this.store.createKnowledge(body);
     if (!out.ok) return out;
-    this.emit('saved', out.entry, out.created);
+    this.emit('saved', out.entry, out.created, { silent });
     this.emit('change');
     return out;
   }

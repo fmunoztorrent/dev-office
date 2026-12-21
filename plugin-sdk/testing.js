@@ -28,8 +28,13 @@ export function fakeContext(manifest, o = {}) {
   const others = [];
   const registered = (o.registered || []).map((a) => ({ office: 'main', exists: true, available: true, live: false, ...a }));
   const text = (key, vars = {}) => String(o.texts?.[key] ?? key).replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? `{${k}}`);
+  const lookOf = (slug = '') => {
+    const look = { ...(manifest.persona?.look || {}), ...(slug ? (others.find((x) => x.slug === slug)?.look || {}) : {}) };
+    const icon = manifest.persona?.icon || manifest.icon;
+    return icon && !look.icon ? { icon, ...look } : look;
+  };
   const persona = (slug = '') => ({
-    slug, state: state(slug), persona: () => (manifest.persona ? { id: `plugin:${id}${slug ? `:${slug}` : ''}`, look: (slug && others.find((x) => x.slug === slug)?.look) || manifest.persona.look } : null),
+    slug, state: state(slug), persona: () => (manifest.persona ? { id: `plugin:${id}${slug ? `:${slug}` : ''}`, look: lookOf(slug) } : null),
     agentOf: (office) => agents.find((a) => a.office === (office?.id || office)) || null,
     departments: () => offices.map((x) => x.id),
   });
@@ -39,7 +44,7 @@ export function fakeContext(manifest, o = {}) {
     t: (key, vars) => text(`plugins.${id}.${key}`, vars), tr: text,
     state: state(''), dataDir: o.dataDir || null,
     db: o.db || { exec() { throw new Error('fakeContext: no database (give one in o.db)'); }, prepare() { throw new Error('fakeContext: no database'); } },
-    personas: () => [{ slug: '', id: `plugin:${id}`, name: manifest.persona?.look?.name || id, look: manifest.persona?.look || {}, agent: null, departments: offices.map((x) => x.id) }, ...others.map((x) => structuredClone(x))],
+    personas: () => [{ slug: '', id: `plugin:${id}`, name: manifest.persona?.look?.name || id, look: lookOf(''), agent: null, departments: offices.map((x) => x.id) }, ...others.map((x) => structuredClone(x))],
     addPersona: (p = {}) => {
       const name = String(p.name || '').trim();
       if (!name || !p.agent) return { ok: false, status: 400, error: 'name and agent' };
@@ -87,6 +92,7 @@ export function fakeContext(manifest, o = {}) {
     kit: o.kit || { cleanTool: (v) => ({ ok: true, tool: v }), toolOf: () => null, howTo: (tool) => JSON.stringify(tool) },
     say: (t, extra) => calls.say.push({ text: t, ...extra }),
     send: (e) => calls.send.push(e),
+    directives: o.directives || null,
     changed: () => { calls.changed++; },
     log: (t) => calls.log.push(t),
     floor: () => {},

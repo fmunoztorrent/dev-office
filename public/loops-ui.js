@@ -4,7 +4,7 @@
 // working or idle and when it looks next. A loop is created and changed here: its project, its interval
 // (5 min by default), its tries per step, the criteria every step has and each step with its own.
 
-import { t } from './i18n.js';
+import { t, getLanguage } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 const L = (k, v) => t(`loop.ui.${k}`, v);
@@ -87,7 +87,34 @@ export function createLoops({ getLoops = () => [], getProjects = () => [], offic
     return s ? L('nextIn', { t: s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s} s` }) : L('nextNow');
   };
 
+  function archView(l) {
+    const base = `/v1/loops/${encodeURIComponent(l.id)}`;
+    const running = l.status === 'running';
+    const a = l.arch || {};
+    const LA = (k, v) => t(`loop.arch.${k}`, v);
+    const names = new Map(getProjects().map((p) => [p.id, p.name]));
+    const label = (id) => names.get(id) || id;
+    const when = a.at ? new Date(a.at).toLocaleTimeString(getLanguage(), { hour: '2-digit', minute: '2-digit' }) : '—';
+    return el('div', { class: 'lp-view lp-arch' },
+      el('div', { class: 'lp-head' },
+        el('h3', {}, `🗺 ${l.name}`),
+        el('span', { class: `lp-status ${l.status}` }, t(`loopStatus.${l.status}`))),
+      el('p', { class: 'lp-meta' }, LA('projectLine'), ' · ', LA('lastLook'), ': ', when, ' ', el('b', {}, next(l))),
+      l.detail ? el('p', { class: `lp-detail-msg ${l.status}` }, l.detail) : null,
+      el('div', { class: 'lp-btns' },
+        el('button', { type: 'button', class: 'btn ghost', disabled: !running, onclick: act(`${base}/tick`) }, L('tick')),
+        running ? el('button', { type: 'button', class: 'btn ghost', onclick: act(`${base}/pause`) }, L('pause'))
+          : el('button', { type: 'button', class: 'btn ghost', onclick: act(`${base}/resume`) }, L('resume')),
+        el('button', { type: 'button', class: 'btn ghost', onclick: () => { dialog.close(); location.hash = '#settings/architecture'; } }, LA('openMap'))),
+      el('p', { class: 'lp-meta' }, `📦 ${a.repos ?? 0} ${LA('repos')} · 🔗 ${a.found ?? 0} ${LA('relations')}`),
+      el('span', { class: 'fl-label' }, LA('criteria')),
+      el('ul', { class: 'lp-gcrit' }, el('li', {}, `✅ ${LA('criterion')}`)),
+      a.relations?.length ? el('div', { class: 'lp-arch-rel' }, el('span', { class: 'fl-label' }, LA('newRelations')),
+        el('ul', { class: 'lp-gcrit' }, a.relations.map((r) => el('li', {}, `${label(r.from)} → ${label(r.to)} · ${t(`arch.text.how.${r.how || 'calls'}`)}`)))) : null);
+  }
+
   function view(l) {
+    if (l.system === 'architecture') return archView(l);
     const base = `/v1/loops/${encodeURIComponent(l.id)}`;
     const running = l.status === 'running';
     const add = (placeholder, onAdd) => {
@@ -113,6 +140,7 @@ export function createLoops({ getLoops = () => [], getProjects = () => [], offic
         el('span', { class: `lp-status ${l.status}` }, t(`loopStatus.${l.status}`)),
         el('span', { class: 'lp-act' }, `${ACTIVITY_ICON[l.activity] || ''} ${L(`activity.${l.activity}`)}`)),
       el('p', { class: 'lp-meta' }, L('meta', { project: l.project || '?', every: l.interval, tries: l.tries }), ' ', el('b', {}, next(l))),
+      l.prompt ? el('blockquote', { class: 'lp-prompt' }, l.prompt) : null,
       l.detail ? el('p', { class: `lp-detail-msg ${l.status}` }, l.detail) : null,
       el('div', { class: 'lp-btns' },
         el('button', { type: 'button', class: 'btn ghost', disabled: !running, onclick: act(`${base}/tick`) }, L('tick')),
@@ -145,8 +173,11 @@ export function createLoops({ getLoops = () => [], getProjects = () => [], offic
   function edit(l) {
     st.editing = l ? l.id : 'new';
     const projects = getProjects();
-    const steps = (l?.steps || [{ text: '', criteria: [] }]).map((s) => ({ ...s }));
+    let steps = (l?.steps || [{ text: '', criteria: [] }]).map((s) => ({ ...s }));
     const field = (label, input) => el('label', { class: 'b-field' }, el('span', {}, label), input);
+    const prompt = el('textarea', { rows: '3', maxlength: '4000', placeholder: L('promptPh'), 'aria-label': L('prompt') });
+    prompt.value = l?.prompt || '';
+    const genNote = el('span', { class: 'hint lp-gen-note', role: 'status' });
     const name = el('input', { type: 'text', maxlength: '60', value: l?.name || '', required: true });
     const project = el('select', {}, projects.map((p) => el('option', { value: p.id, selected: l ? p.id === l.agent : undefined }, p.name)));
     const every = el('input', { type: 'number', min: '1', max: '1440', value: String(l?.interval ?? 5) });
@@ -168,9 +199,29 @@ export function createLoops({ getLoops = () => [], getProjects = () => [], offic
         what, el('span', { class: 'lp-flabel' }, L('stepCriteria')), cr);
     }));
     drawSteps();
+    // ✨ the agent turns the prompt into the loop's name, steps and criteria (the form stays editable)
+    const generate = async () => {
+      const text = prompt.value.trim();
+      if (!text) { say(L('prompt'), true); prompt.focus(); return; }
+      gen.disabled = true;
+      genNote.textContent = L('generating');
+      say('');
+      const r = await api('POST', '/v1/loops/draft', { prompt: text, project: project.value });
+      gen.disabled = false;
+      if (!r.ok) { genNote.textContent = ''; say(r.error || L('offline'), true); return; }
+      const d = r.draft || {};
+      name.value = d.name || name.value;
+      every.value = String(d.interval ?? every.value);
+      tries.value = String(d.tries ?? tries.value);
+      gcrit.value = (d.criteria || []).map(criterionLine).join('\n');
+      steps = (d.steps || []).map((s) => ({ text: s.text || '', criteria: s.criteria || [], lines: (s.criteria || []).map(criterionLine).join('\n') }));
+      drawSteps();
+      genNote.textContent = L('generated', { model: r.model || '—' });
+    };
+    const gen = el('button', { type: 'button', class: 'btn ghost', onclick: generate }, L('generate'));
     const save = async () => {
       const body = {
-        name: name.value, project: project.value, interval: Number(every.value), tries: Number(tries.value),
+        name: name.value, project: project.value, interval: Number(every.value), tries: Number(tries.value), prompt: prompt.value,
         criteria: linesToCriteria(gcrit.value, l?.criteria || []),
         steps: steps.filter((s) => s.text.trim()).map((s) => ({ ...(s.id ? { id: s.id } : {}), text: s.text, criteria: linesToCriteria(s.lines ?? (s.criteria || []).map(criterionLine).join('\n'), s.criteria || []) })),
       };
@@ -186,6 +237,8 @@ export function createLoops({ getLoops = () => [], getProjects = () => [], offic
       el('h3', {}, l ? L('editTitle', { name: l.name }) : L('newTitle')),
       el('p', { class: 'b-desc' }, L('intro')),
       projects.length ? null : el('p', { class: 'b-problem' }, L('noProjects')),
+      el('span', { class: 'fl-label' }, L('prompt')), el('small', { class: 'fl-dim' }, L('promptHint')), prompt,
+      el('div', { class: 'lp-gen' }, gen, genNote),
       field(L('name'), name), field(L('project'), project),
       el('div', { class: 'lp-nums' }, field(L('every'), every), field(L('triesLabel'), tries)),
       el('span', { class: 'fl-label' }, L('loopCriteria')), el('small', { class: 'fl-dim' }, L('loopCriteriaHint')), gcrit,

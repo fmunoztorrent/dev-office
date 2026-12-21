@@ -26,6 +26,7 @@ import { silencesOffice } from './purpose.js';
 import { toolPicker, toolError } from './tool-picker.js';
 import { cleanTool, howTo } from './tool-kit.js';
 import { worksList, nextSteps, HOUSEKEEPING } from './works-ui.js';
+import { openImpactGraph } from './impact-ui.js';
 
 const PERSONA_ID = /^plugin:([a-z][a-z0-9-]+)(?::([a-z0-9][a-z0-9-]*))?$/;
 /** The plugin of a persona's expert id ('plugin:youtube', 'plugin:social-media:clara' → its id), or null. */
@@ -49,8 +50,9 @@ export const allPersonas = (list) => (Array.isArray(list) ? list : []).filter((p
  * @param hhmm       (ts) => a date and time in the office's zone
  * @param onChange   () => the list changed (the game redraws its residents, ⚙ › Plugins its cards)
  * @param onError    (text) => a plugin that did not load, said where you see it
+ * @param openPrompt (opts) => the office's direct prompt dialog, with an input attached ({ input })
  */
-export function createPlugins({ getOffices = () => [], hhmm = (ts) => new Date(ts).toLocaleString(), onChange = () => {}, onError = () => {} } = {}) {
+export function createPlugins({ getOffices = () => [], hhmm = (ts) => new Date(ts).toLocaleString(), onChange = () => {}, onError = () => {}, openPrompt = () => {} } = {}) {
   let list = [];
   let shown = null; // the persona dialog's works, while it is open ({ refresh })
   const loaded = new Map(); // id → { live, links: [<link>], version }
@@ -70,7 +72,7 @@ export function createPlugins({ getOffices = () => [], hhmm = (ts) => new Date(t
         t: (key, vars) => t(`plugins.${p.id}.${key}`, vars), tr: t,
         /** Its own routes on the office: api('/desk') → GET /v1/plugins/<id>/api/desk. */
         api: api(p.id),
-        lib: { netError, renderMarkdown, silencesOffice, toolPicker, toolError, cleanTool, howTo, nextSteps },
+        lib: { netError, renderMarkdown, silencesOffice, toolPicker, toolError, cleanTool, howTo, nextSteps, openImpactGraph, openPrompt: (o) => openPrompt(o) },
         offices: () => getOffices(),
         persona: () => list.find((x) => x.id === p.id)?.persona || null,
         /** What the office last said of it (its snapshot). */

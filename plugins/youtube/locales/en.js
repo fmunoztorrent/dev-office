@@ -29,9 +29,9 @@ export default {
         "body": "Organise the article as a comparison of the approaches, tools or positions in the sources, with at least one Markdown table contrasting them on what actually tells them apart. Give each option a fair treatment, and say when each one is the right pick. Only compare on what the sources support: leave a cell blank rather than guess."
       },
       "social": {
-        "name": "Social thread",
-        "description": "Short and chained, ready to publish.",
-        "body": "Write the body as a numbered thread of short, self-contained posts rather than prose. Cap each post at about 280 characters; the first one must work on its own, as a hook. One idea per post, no filler. The sources section stays a normal Markdown list at the end, outside the thread."
+        "name": "Post for social media",
+        "description": "Organic prose, ready to publish.",
+        "body": "Write the body as an organic social media post ready to publish: organic prose, natural and flowing, not a transcript and not a numbered list of points. Open with a hook that says what this is and the concrete benefit of reading; develop it in short paragraphs, one idea each, explaining why it matters with a concrete example or action; close with a clear invitation to read the article or try the tool or idea. No timestamps, no `[mm:ss]`, no `?t=` links, no numbering of the transcript's points (`1/`, `**1/8**`, `1.`) and no sources section with minutes. If you mention the source, one discreet line at the end with the video link, no timestamp."
       },
       "skill": {
         "name": "For a skill",
@@ -73,6 +73,7 @@ export default {
       "forSkill": "Its key conclusions (proposals) are the base of a skill for the agents: write them as rules a skill can carry as they are (target \"company\").",
       "forNone": "The article is only for reading, not to add anything to the game: do not write key conclusions (leave proposals empty or omit proposals).",
       "direction": "Direction from the author:",
+      "social": "This is for social media: write organic post prose, with a hook and a call to action to read on; never include timestamps (`[mm:ss]`), `?t=` links, numbered transcript points (`1/`, `**1/8**`) or a chapter-by-chapter dump.",
       "sources": "The sources, in order:",
       "transcribe": "No captions, AUTHORIZED to transcribe ({min} min): {title} ({url})",
       "titleOnly": "No transcript (goes in by its title only; do not transcribe it): {title} ({url})",
@@ -230,7 +231,10 @@ export default {
       "applied": "incorporated",
       "skill": "🧩 Make a skill from this",
       "skillAsked": "Given: the skill lands in the archive.",
+      "useAsPrompt": "Use as input for a prompt",
+      "inputArticle": "the article",
       "cover": "Cover (for marketing's designer)",
+      "articleImages": "{n, plural, one {# image} other {# images}} ready",
       "backList": "← Articles",
       "reqLine": "{n} videos of \"{playlist}\""
     }
