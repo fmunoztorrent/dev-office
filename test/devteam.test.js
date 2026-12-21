@@ -300,8 +300,8 @@ test('detectHarness: el pipeline que trae el harness del proyecto (Errementari, 
   assert.equal(d.entries.find((e) => e.id === 'devteam:mini').needsSession, true);
   // which subagent is which character
   assert.deepEqual([d.roles.pipeline, d.roles.spec, d.roles.architect, d.roles.qa], ['manager', 'manager', 'backend', 'qa']);
-  // a folder without a harness: only the direct prompt
-  assert.deepEqual(lib.detectHarness(tmp()).entries.filter((e) => !e.id.startsWith('pi:')).map((e) => e.id), ['prompt']);
+  // a folder without a harness: only the direct prompt (the user's global commands are not from that folder)
+  assert.deepEqual(lib.detectHarness(tmp()).entries.filter((e) => !e.label.endsWith('(global)')).map((e) => e.id), ['prompt']);
 });
 
 test('invocation y expandClaudeCommand: cómo se arranca cada entrada', () => {
