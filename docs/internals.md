@@ -132,9 +132,10 @@ The browser (public/)
   public/sim.js            the simulation (characters, routes, reactions, office life); shared with the terminal
   public/scene.js          what is on screen each frame, as plain data: the layer between the game and its renderers
   public/sdk/              the renderer SDK: the interfaces with any graphics engine (index.js, index.d.ts) and its
-                           conformance kit; renderers/plan.js (the reference) and renderers/blocks.js (3D, WebGL)
-  public/game.js · iso.js  the office on canvas, in front view and in the isometric top-down view
-  public/themes.js · anime.js  the graphic themes, and the anime cast drawn with vector strokes
+                           conformance kit; kit.js, what the game lends to an add-on; manifest.js, the check of its manifest
+  public/game.js           the game's host: the simulation, the loop, the pointer and the engine that draws
+  public/addons.js · themes.js  loads the engine and the theme that are on (or the base ones), and the themes there are
+  public/interface.js      the base interface as data: which parts an engine may replace (OVERRIDES) and every button (ACTIONS)
   public/sprite.js         a character's portrait (sheet and settings)
   public/sky.js · clock.js · zones.js  what is seen through the glass, the office's time, each zone's country and city
   public/maproom.js · floors-ui.js  the map room: its tabs, and its dialogs (orders, directives, the archive)
@@ -147,6 +148,11 @@ The browser (public/)
   public/character.js · models.js · compact.js  a character as JSON, the model profiles, the compaction limit
   public/markdown.js       a small, safe Markdown renderer (the archive)
   public/i18n.js · locales/  the languages, and every text of the interface (en.js, es.js)
+
+The graphic add-ons (engines/, themes/; server/addons.js, server/addon-kit.js, server/marketplaces.js)
+  engines/canvas/          the base engine: the office in pixel art, front and isometric views (index.js, iso.js)
+  engines/plan/ · blocks/  the reference plan, and the 3D one (WebGL)
+  themes/anime/            the anime cast (theme.json) and its drawing, with vector strokes
 
 The terminal (tui/)
   tui/app.js · view.js · screen.js  the terminal game: its loop and keys, the scene drawn in half blocks, the framebuffer

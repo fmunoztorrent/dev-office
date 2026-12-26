@@ -1,12 +1,10 @@
-// The reference renderer: a plain top-down plan of the office drawn ONLY from the scene (public/scene.js):
+// The plan engine, the SDK's reference: a plain top-down plan of the office drawn ONLY from the scene (public/scene.js):
 // its rooms, doors and furniture from `scene.world`, each person as a dot of their shirt's color with their
 // name, what they say and their badge, the whiteboard's task and the time of day. It is not a game view:
 // it proves the scene is enough to draw the office and is where a new renderer (a 3D one) can start from.
-// It uses the renderer SDK (public/sdk/index.js) and nothing else, and has no pick of its own: it says
+// It uses only what its host gives it (host.kit; the SDK is in public/sdk/), and has no pick of its own: it says
 // where the world lands on its canvas (project) and where the pointer is on the floor (toWorld), and the
-// SDK finds what is there. Open the game with `?renderer=plan`.
-
-import { registerRenderer, peopleOf } from '../sdk/index.js';
+// SDK finds what is there.
 
 const KIND_COLOR = {
   desk: '#a0703f', hotdesk: '#b48450', whiteboard: '#f8f9fa', tv: '#1b1f33', sofa: '#2c5470', rack: '#3a3f58', table: '#8c5a33',
@@ -14,6 +12,8 @@ const KIND_COLOR = {
   shelf: '#5d3b20', cabinet: '#6c757d', switch: '#3a3f58', room: '#2f4a43', extinguisher: '#d62828', rug: '#7f6a8c',
 };
 const ROOM_COLOR = { office: '#e9ecef', cafe: '#efe1c6', archive: '#2f4a43' };
+
+const everyone = (scene) => [...Object.values(scene.team), ...scene.visitors];
 
 /**
  * Draws a scene on a 2D context of `w` × `h` pixels.
@@ -45,7 +45,7 @@ export function drawPlan(ctx, scene, w, h) {
   const board = scene.world.props.find((p) => p.kind === 'whiteboard');
   if (board && scene.board.title) { ctx.fillStyle = '#1b1f33'; ctx.font = `${Math.max(9, 11 * k)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText(scene.board.title.slice(0, 40), X(board.x), Y(board.y) - 8); }
   // the people
-  const people = peopleOf(scene).filter((a) => a.pose !== 'hidden' && !a.gone);
+  const people = everyone(scene).filter((a) => a.pose !== 'hidden' && !a.gone);
   ctx.textAlign = 'center';
   for (const a of people) {
     const r = Math.max(4, 9 * k);
@@ -74,10 +74,7 @@ function fit(world, w, h) {
   return { k, ox: (w - (bounds.x1 - bounds.x0) * k) / 2, oy: (h - (bounds.y1 - bounds.y0) * k) / 2 };
 }
 
-registerRenderer({
-  id: 'plan',
-  label: 'Plan (reference)',
-  sdk: 1,
+export default {
   create(host) {
     const { canvas, world } = host;
     const ctx = canvas.getContext('2d');
@@ -106,4 +103,4 @@ registerRenderer({
       },
     };
   },
-});
+};

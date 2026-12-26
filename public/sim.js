@@ -21,7 +21,7 @@
 import { daylight, simulatedWeather, strikeStart, WEATHER, WET } from './sky.js';
 import { t, ta, listOf, onLanguage } from './i18n.js';
 import { zoned, zoneInfo, systemZone, validZone } from './clock.js';
-import { THEMES, ANIME_TEAM, ANIME_VISITORS, ANIME_EXPERT } from './themes.js';
+import { getTheme, PIXEL } from './themes.js';
 export { daylight } from './sky.js';
 
 // The office is x 0..W; to its left, its wing (more desks, and the glass door at the back); below the
@@ -64,14 +64,14 @@ export function expertPerson(ref) {
     : null);
   if (!x) return null;
   const look = Object.fromEntries(Object.entries({ ...(x.look || {}), ...(x.icon && !x.look?.icon ? { icon: x.icon } : {}) }).filter(([, v]) => v !== undefined && v !== null && v !== ''));
-  const dflt = theme === 'anime' ? { ...DEFAULT_EXPERT, ...ANIME_EXPERT } : DEFAULT_EXPERT;
+  const dflt = { ...DEFAULT_EXPERT, ...(theme.cast.expert || {}) };
   const base = themed({ ...dflt, ...lookForSex(look.sex || dflt.sex), ...look });
   return { ...base, title: look.title || x.topic || t('team.titles.sme', { skill: x.skill, g: base.sex }), expert: x.id, skill: x.skill };
 }
 /** A role's person: the team's character or the visiting specialist (null if neither). */
 export const personOf = (role) => TEAM[role] || VISITORS[role] || null;
 /** A role's default look (before ⚙ › Company › Characters): the team's, or the visiting specialist's. */
-export const defaultLook = (role) => (theme === 'anime' ? ANIME_DEFAULTS[role] : null) || DEFAULT_TEAM[role] || DEFAULT_VISITORS[role];
+export const defaultLook = (role) => themeDefaults[role] || DEFAULT_TEAM[role] || DEFAULT_VISITORS[role];
 export const TECH = ['backend', 'frontend', 'qa'];      // the workers: they come when their agent has work
 export const WORKERS = TECH;
 // how long a worker stays in the office after their last work (a coffee, a chat) before going home
@@ -119,24 +119,29 @@ const defaults = (people) => Object.fromEntries(Object.entries(people).map(([id,
 }));
 export const DEFAULT_TEAM = defaults(TEAM);
 export const DEFAULT_VISITORS = defaults(VISITORS);
-// the anime theme's cast (public/themes.js): its own names and looks, all of them women
-const ANIME_DEFAULTS = { ...defaults(ANIME_TEAM), ...defaults(ANIME_VISITORS) };
 
 // ------------------------------------------------------------------------------------ the theme
-// The graphic theme (⚙ › General › Style): pixel art (the default) or anime. It decides the default
-// cast, and in the anime one there are no men: every look is a woman's (her face, her titles).
-let theme = 'pixel';
-export const currentTheme = () => theme;
-/** Changes the theme: the cast's defaults change, and the customizations are applied again over them. */
+// The graphic theme (public/themes.js): the usual one, in pixel art, or an installed one (themes/<id>). It decides
+// the default cast, and may force something on every look (in the anime one: a woman, without a beard).
+let theme = getTheme(PIXEL);
+let themeDefaults = {}; // its cast's looks, by role, over the usual ones
+export const currentTheme = () => theme.id;
+/**
+ * Changes the theme (one that is not registered: the usual one): the cast's defaults change, and the
+ * customizations are applied again over them. false: it was already that one.
+ */
 export function setTheme(id) {
-  const next = THEMES.includes(id) ? id : 'pixel';
+  const next = getTheme(id) || getTheme(PIXEL);
   if (next === theme) return false;
   theme = next;
+  const usual = { ...DEFAULT_TEAM, ...DEFAULT_VISITORS };
+  themeDefaults = defaults(Object.fromEntries(Object.entries({ ...(theme.cast.team || {}), ...(theme.cast.visitors || {}) })
+    .filter(([role]) => usual[role]).map(([role, look]) => [role, { ...usual[role], ...look, ...(theme.cast.everyone || {}) }])));
   applyAppearance(appearance);
   return true;
 }
-/** What the theme forces on any look (in the anime one: a woman, without a beard). */
-const themed = (look) => (theme === 'anime' ? { ...look, sex: 'f', beard: false } : look);
+/** What the theme forces on any look (its cast's `everyone`). */
+const themed = (look) => (theme.cast.everyone ? { ...look, ...theme.cast.everyone } : look);
 // Palettes to pick colors without typing hex (the terminal cycles them with ◂ ▸; the web also has a free picker).
 export const LOOK_PALETTES = {
   shirt: ['#e0607e', '#f0a73a', '#3f73f0', '#22a68e', '#8ac926', '#6b5bd6', '#ff7a45', '#c86bfa', '#ef476f', '#118ab2', '#06d6a0', '#ffd166'],
@@ -159,8 +164,8 @@ export function applyAppearance(overrides = {}) {
     const o = appearance[id] || {};
     for (const k of APPEARANCE_KEYS) if (k !== 'title') cfg[k] = o[k] ?? defaultLook(id)[k];
     Object.assign(cfg, themed({}));
-    // after the sex: the default title agrees with it (in the anime theme, always hers)
-    cfg.title = o.title ?? (theme === 'anime' ? t(`team.titles.${id}`, { g: 'f' }) : defaultLook(id).title);
+    // after the sex: the default title agrees with it (also when the theme forces it)
+    cfg.title = o.title ?? (theme.cast.everyone?.sex ? t(`team.titles.${id}`, { g: cfg.sex }) : defaultLook(id).title);
   }
 }
 applyAppearance();
@@ -249,8 +254,8 @@ export const HOT_DESKS = [
 // the visiting specialists and the building's people come in and leave by it (they fade in and out there).
 export const ENTRANCE = { x: -244, w: 60, spot: { x: -214, y: 134 } };
 const NEWCOMER_NAMES = ['Nico', 'Sam', 'Alex', 'Robin', 'Fran', 'Dani', 'Cami', 'Juli', 'Ale', 'Gabi', 'Santi', 'Vale', 'Noa', 'Eli'];
-// in the anime theme the newcomers are women too
-const ANIME_NEWCOMER_NAMES = ['Yui', 'Aoi', 'Miyu', 'Riko', 'Saki', 'Nao', 'Kana', 'Shiori', 'Chika', 'Eri', 'Mana', 'Tomoe', 'Ayaka', 'Fumi'];
+/** The newcomers' names: the theme's, or the usual ones. */
+const newcomerNames = () => theme.cast.newcomers || NEWCOMER_NAMES;
 const FADE_MS = 900;
 /**
  * The building's people (extras): when the office is quiet or nearly empty, people of other areas come up
@@ -1454,7 +1459,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     const present = [...ghosts.values()].filter((g) => !g.gone);
     const used = new Set(present.map((g) => g.cfg.name));
     const specialist = solid && !used.has(look.name);
-    const name = specialist ? look.name : P((theme === 'anime' ? ANIME_NEWCOMER_NAMES : NEWCOMER_NAMES).filter((n) => !used.has(n))) || `${look.name} 2`;
+    const name = specialist ? look.name : P(newcomerNames().filter((n) => !used.has(n))) || `${look.name} 2`;
     const cfg = themed(specialist ? { ...look, title: look.title, name, seat }
       : { ...look, title: look.title, name, seat, prop: 'laptop', hair: P(LOOK_PALETTES.hair), skin: P(LOOK_PALETTES.skin), long: chance(0.5), beard: chance(0.25), glasses: chance(0.3) });
     const g = new Agent(`new:${key}`, cfg, now_, random);
@@ -1591,9 +1596,9 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
   /** Someone of another area comes in by the office's door, on a break. */
   function extraArrives() {
     const used = new Set([...ghosts.values(), ...extras.values()].map((g) => g.cfg.name));
-    const sex = theme === 'anime' ? 'f' : P(['f', 'm']);
+    const sex = theme.cast.everyone?.sex || P(['f', 'm']);
     const id = `extra:${++extraN}`;
-    const name = P((theme === 'anime' ? ANIME_NEWCOMER_NAMES : NEWCOMER_NAMES).filter((n) => !used.has(n))) || `#${extraN}`;
+    const name = P(newcomerNames().filter((n) => !used.has(n))) || `#${extraN}`;
     const cfg = themed({ name, title: P(L('sim.extras.titles')), sex, ...randomLook(sex, random), prop: null, seat: { ...ENTRANCE.spot } });
     const e = new Agent(id, cfg, now_, random);
     Object.assign(e, { extra: true, ghost: true, specialist: true, role: 'extra', desk: -1, x: ENTRANCE.spot.x, y: ENTRANCE.spot.y, seated: false, fade: 0, leaving: false, gone: false, breakEnds: simNow + R(...EXTRAS.stayMs) });

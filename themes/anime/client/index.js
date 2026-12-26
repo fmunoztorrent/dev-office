@@ -1,13 +1,13 @@
-// The anime theme's people (public/themes.js), drawn with vector strokes instead of pixels: adult women
+// The anime theme's people (its cast is in theme.json), drawn with vector strokes instead of pixels: adult women
 // in the style of Japanese anime (big eyes, long legs, their hair style and their outfit). The same
-// poses as the pixel ones (game.js drawPerson): standing, walking, sitting at a desk or a table, from
+// poses as the pixel ones (engines/canvas, drawPerson): standing, walking, sitting at a desk or a table, from
 // behind on the sofa, a hand up, typing, eating, carrying a card or the extinguisher.
 //
 // Everything is in world units (a person is about 68 tall, a bit more than the pixel one), with the
 // feet at (x, y): it is drawn under any transform (the front view, the isometric one's billboards, a
 // portrait). The head is drawn in its own coordinates, centered at HEAD.
 
-import { animeStyle } from './themes.js';
+import { styleOf } from './style.js';
 
 /** How tall the anime people are, to the top of the hair (name tags go over it). */
 export const ANIME_HEIGHT = 70;
@@ -419,9 +419,9 @@ function carried(ctx, a, P) {
 
 /**
  * Draws a person of the anime theme with the feet at (x, y) (sitting: the same anchor the pixel one
- * uses). `a`: the scene's actor (or a floor person): its cfg, its pose, its state.
+ * uses). `a`: the scene's actor (or a floor person): its cfg, its pose, its state. `animeStyle`: styleOf(theme).
  */
-export function drawAnime(ctx, a, now, { x, y }) {
+export function drawAnime(ctx, a, now, { x, y }, animeStyle) {
   const c = a.cfg || {};
   const st = animeStyle(a.expert || (a.role === 'sme' ? a.id : a.role) || a.id, c);
   const o = OUTFIT[st.outfit] || OUTFIT.blouse;
@@ -464,7 +464,7 @@ export function drawAnime(ctx, a, now, { x, y }) {
  * A portrait of a person of the anime theme on its canvas (the character's sheet, ⚙ › Company › Characters):
  * the whole figure, drawn at the canvas' real resolution.
  */
-export function drawAnimePortrait(canvas, c, { id = '', bg = '#c9b48a', width = 64, height = 100, k = 3 } = {}) {
+export function drawAnimePortrait(canvas, animeStyle, c, { id = '', bg = '#c9b48a', width = 64, height = 100, k = 3 } = {}) {
   const ctx = canvas.getContext('2d');
   canvas.width = width * k; canvas.height = height * k;
   canvas.style.imageRendering = 'auto';
@@ -474,6 +474,18 @@ export function drawAnimePortrait(canvas, c, { id = '', bg = '#c9b48a', width = 
   ctx.fillStyle = g; ctx.fillRect(0, 0, canvas.width, canvas.height);
   const s = (canvas.height * 0.96) / ANIME_HEIGHT;
   ctx.setTransform(s, 0, 0, s, canvas.width / 2, canvas.height - 2 * k);
-  drawAnime(ctx, { id, role: id, cfg: c, state: 'idle', face: 0 }, 1, { x: 0, y: 0 });
+  drawAnime(ctx, { id, role: id, cfg: c, state: 'idle', face: 0 }, 1, { x: 0, y: 0 }, animeStyle);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
+
+/** The theme's art (registerThemeArt, public/sdk/index.js): what an engine with a 2D context draws its people with. */
+export default {
+  create({ theme }) {
+    const style = styleOf(theme);
+    return {
+      height: ANIME_HEIGHT,
+      person: (ctx, actor, now, at) => drawAnime(ctx, actor, now, at, style),
+      portrait: (canvas, cfg, opts) => drawAnimePortrait(canvas, style, cfg, opts),
+    };
+  },
+};

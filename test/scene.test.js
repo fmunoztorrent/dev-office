@@ -9,7 +9,8 @@ import fs from 'node:fs';
 import { createSim, setExperts, TEAM, HOT_DESKS } from '../public/sim.js';
 import { buildScene, peopleOf, personIn, WORLD, SCENE_VERSION } from '../public/scene.js';
 import { registerRenderer, getRenderer, listRenderers, unregisterRenderer } from '../public/sdk/index.js';
-import { drawPlan } from '../public/renderers/plan.js';
+import { drawPlan } from '../engines/plan/client/index.js';
+import '../public/game.js';
 import { Screen } from '../tui/screen.js';
 import { computeLayout, drawFrame } from '../tui/view.js';
 
@@ -105,7 +106,7 @@ test('los renderers se registran; el plano de referencia dibuja la oficina sólo
   getRenderer('prueba-3d').create({}).draw({ v: 1 });
   assert.deepEqual(seen, [1]);
   unregisterRenderer('prueba-3d');
-  assert.ok(listRenderers().some((r) => r.id === 'plan'));
+  assert.ok(listRenderers().some((r) => r.id === 'canvas'), 'el motor base se registra con el juego');
   const { sim, now } = office();
   const calls = [];
   const ctx = new Proxy({}, { get: (_, k) => (k in ctx ? undefined : (...a) => calls.push([k, ...a])), set: () => true });
@@ -127,11 +128,10 @@ test('la terminal es otro renderer de la misma escena', () => {
 });
 
 test('los renderers no leen la simulación: el canvas y la terminal dibujan sólo desde la escena', () => {
-  const game = fs.readFileSync(new URL('../public/game.js', import.meta.url), 'utf8');
+  const game = fs.readFileSync(new URL('../engines/canvas/client/index.js', import.meta.url), 'utf8');
   // (without the comments: they may name the simulation)
   const code = (src) => src.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*\*)/.test(l)).map((l) => l.replace(/\s\/\/ .*$/, '')).join('\n');
-  // the canvas's renderer: from createCanvasRenderer to its registration with the SDK
-  const drawing = code(game.slice(game.indexOf('export function createCanvasRenderer'), game.indexOf("registerRenderer({ id: 'canvas'")));
+  const drawing = code(game.slice(game.indexOf('export function createCanvasRenderer')));
   assert.ok(drawing.length > 50000, 'el renderer del canvas está entero');
   assert.deepEqual([...drawing.matchAll(/\bsim\.(\w+)/g)].map((m) => m[1]).filter((k) => k !== 'js'), [], 'el canvas no toca la simulación');
   assert.doesNotMatch(drawing, /\bagents\b|\bcreateSim\b|\bbuildScene\b/);

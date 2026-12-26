@@ -1,15 +1,12 @@
-// A 3D renderer of the office, in plain WebGL (no library): the example of another graphics engine plugged
-// in through the renderer SDK (public/sdk/index.js). The world's rooms, walls and furniture (scene.world)
+// The blocks engine: the office in 3D, in plain WebGL (no library), plugged in through the renderer SDK
+// (public/sdk/index.js). The world's rooms, walls and furniture (scene.world)
 // become lit blocks built once; every frame the people become blocks too (legs, body, head and hair in
 // their colors), with the light of the hour. It has two cameras, `orbit` (a perspective from the front
 // that sways slowly) and `top` (from above), and no pick of its own: it says where the world lands on its
 // canvas (project) and where the pointer is on the floor (toWorld), and the SDK finds what is there, so the
 // game's clicks (people, the whiteboard, the rack, the rug, the archive, the switch, the door) work as in the pixel-art views.
-// Open the game with `?renderer=blocks`.
 //
 // World → GL: X = x, Y = height (z), Z = y (depth, towards the front), in world units.
-
-import { registerRenderer, peopleOf } from '../sdk/index.js';
 
 const COLOR = {
   desk: '#a0703f', hotdesk: '#b48450', whiteboard: '#f4f6f8', clock: '#e9ecef', alarm: '#d62828', sign: '#1b1f33', tv: '#23263a',
@@ -110,13 +107,10 @@ function personBlocks(out, a, selected, t) {
   if (a.id === selected) block(out, x - 3, x + 3, y - 3, y + 3, base + 74, base + 80, '#06d6a0');
 }
 
-registerRenderer({
-  id: 'blocks',
-  label: '3D (WebGL)',
-  sdk: 1,
-  views: ['orbit', 'top'],
+export default {
   create(host) {
     const { canvas, world } = host;
+    const { peopleOf } = host.kit;
     const gl = canvas.getContext('webgl', { antialias: true });
     if (!gl) throw new Error('the blocks renderer needs WebGL');
     const shader = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
@@ -195,4 +189,4 @@ registerRenderer({
       dispose() { gl.deleteBuffer(stat); gl.deleteBuffer(live); gl.deleteProgram(program); },
     };
   },
-});
+};

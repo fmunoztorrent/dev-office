@@ -13,28 +13,31 @@ The game and what draws it are separate, and they only talk through the **render
 - **The scene** (`public/scene.js`) is what must be on screen in a frame, as **plain data**: no methods and no references to the simulation's objects. It can be sent over the network, saved or compared in a test.
 - **The SDK** (`public/sdk/index.js`, with its types in [`public/sdk/index.d.ts`](../public/sdk/index.d.ts)) is the contract: what a renderer is, what it gets (a host and each frame's scene), what it answers (what is under the pointer, where the world lands on its canvas), and the vocabulary for what can be clicked (targets) and what clicking does (actions).
 - **A renderer** draws the scene, and only the scene. It never reads the simulation, and the game never reads a renderer's insides.
-- **The host** (`createGame` in `public/game.js`) runs the simulation every frame, builds the scene, hands it to the renderer, and turns the pointer into actions through the SDK. The page (its HUD, its dialogs, the log) stays the same whatever draws.
+- **The host** (`createGame` in `public/game.js`) runs the simulation every frame, builds the scene, hands it to the renderer, and turns the pointer into actions through the SDK. The page (its HUD, its dialogs, the log) stays the same whatever draws, except for the parts an engine says it brings ([its interface](#the-engines-interface)).
 
 ## The renderers there are
 
 | Id | What it is | How it answers the pointer |
 |---|---|---|
-| `canvas` | The game's own pixel art (`createCanvasRenderer`, `public/game.js`), in two views: front (`flat`) and isometric top-down (`iso`). Registered with the SDK like any other (`builtIn: true`); it also draws the two shared floors | Its own `pick` (people by their sprite, desks, the whiteboard, the rack, the rug, the door, the archive, the switch), plus `project` and `toWorld` |
-| `plan` | The reference (`public/renderers/plan.js`): a plain top-down plan drawn only from the scene. Where a new renderer can start from. `?renderer=plan` | No pick: `project` and `toWorld`, and the SDK finds what is there |
-| `blocks` | A 3D one in plain WebGL (`public/renderers/blocks.js`): the world and the people as lit blocks, with two cameras, `orbit` and `top` (the `v` key). `?renderer=blocks` | No pick: `project` (through its camera) and `toWorld` (a ray onto the floor) |
+| `canvas` | The game's own pixel art (`engines/canvas`), in two views: front (`flat`) and isometric top-down (`iso`). **The base**: it is always there, and draws when no other engine is on or the one that is on fails | Its own `pick` (people by their sprite, desks, the whiteboard, the rack, the rug, the door, the archive, the switch), plus `project` and `toWorld` |
+| `plan` | The reference (`engines/plan`): a plain top-down plan drawn only from the scene. Where a new renderer can start from. | No pick: `project` and `toWorld`, and the SDK finds what is there |
+| `blocks` | A 3D one in plain WebGL (`engines/blocks`): the world and the people as lit blocks, with two cameras, `orbit` and `top` (the `v` key). | No pick: `project` (through its camera) and `toWorld` (a ray onto the floor) |
+
+Each one is a folder you install, turn on and off like a plugin: [Engines and themes](engines.md). `public/addons.js` loads the one that is on and registers it.
 
 The terminal (`tui/view.js`) draws the same scene into a screen of characters; it is not a canvas renderer, but it follows the same rule: only the scene.
 
 ## A renderer
 
-A renderer is a **spec**, registered with `registerRenderer(spec)`:
+A renderer is a **spec**, registered with `registerRenderer(spec)`. For an engine in its folder the game makes it: `id`, `label`, `sdk` and `views` come from its `engine.json`, and `create` from its `client/index.js`:
 
 | Field | What it is |
 |---|---|
-| `id` | Lowercase letters, digits and dashes. The game draws with it when opened with `?renderer=<id>` |
+| `id` | Lowercase letters, digits and dashes. The game draws with it when it is on, or on one screen with `?renderer=<id>` |
 | `label` | Its name, for people |
 | `sdk` | The SDK it was written for (`SDK_VERSION`, now `1`). A newer one is refused with a message |
 | `views` | Its views (the first is its default). The game's `v` key goes through them; the canvas's are `flat` and `iso` |
+| `fluid` | Optional: `true` if it draws well on a canvas of any shape. On a phone, upright or on its side, the game then gives it the whole screen instead of a 16:10 strip. An engine in its folder exports it next to `create` |
 | `create(host)` | Makes an **instance** (below) |
 
 `defineRenderer(spec)` checks a spec and says what is wrong (the id, `create`, the views, the SDK).
@@ -48,9 +51,24 @@ What `create(host)` gets:
 | `canvas` | A canvas of its own, laid over the game's (`.renderer-layer`, it does not take the clicks). Ask it for `2d`, `webgl` or `webgl2` |
 | `width`, `height`, `pixelRatio` | The canvas's size on the page (CSS pixels) and the screen's pixel ratio. The host sizes the canvas to `width × pixelRatio` by `height × pixelRatio` before `create` |
 | `view` | The view to start in: one of its `views` |
-| `theme` | `pixel` or `anime`: how the people look (their `cfg`, and `animeStyle` in `public/anime.js`) |
+| `theme` | The id of the theme that is on (`pixel`, `anime`…): how the people look ([below](#themes)) |
 | `world` | `WORLD`: the world that does not move (below) |
 | `sdk` | The SDK's version |
+| `kit` | What the game lends, so an engine imports nothing: the SDK's helpers (`peopleOf`, `layoutLabels`, `pickAt`, `themeArt`…), the map of the office, how people walk, what the screens and the TV show, the sky, `t(key)` and the pixel-art icons (`public/sdk/kit.js`) |
+| `ui` | The game's interface, for an engine that brings its own ([below](#the-engines-interface)) |
+
+### The engine's interface
+
+An engine that brings its interface (`overrides` in its `engine.json`: [the parts](engines.md#bringing-its-own-interface)) builds it with `host.ui`:
+
+| Field | What it is |
+|---|---|
+| `root` | A layer over the canvas for its HTML (`null` without a page). It lets the pointer through: what is pressed says `pointer-events: auto`. The game removes it with the engine |
+| `state()` | How everything is now, as data: `lang`, `actions`, `offices`, `office`, `time`, `connected`, `context`, `models` and `attention` |
+| `on(fn)` | Tells when something of the state changes. Returns how to stop listening |
+| `run(id, arg)` | Does an action, as its button would. Also `'answer'` (with the `key` of who waits for you) and `'office'` (go to one). Answers whether there was one |
+
+`state().actions` are **all** the game's buttons (`ACTIONS`), each with its `id`, `icon`, `key`, `group`, `label`, `hint`, `count`, `hidden` and `on`. A new button of the game shows up there by itself, so an engine that goes through the list never falls short. `test/interface.test.js` checks that none is missing.
 
 ### An instance
 
@@ -65,6 +83,9 @@ Only `draw` is required:
 | `toWorld(fx, fy)` | The point of the floor under a point of the canvas: `{ x, y }`, or `null` |
 | `setView(view)` | Changes the view (one of its `views`) |
 | `setTheme(theme)` | Changes the theme |
+| `press(fx, fy)` | A click on the canvas, before the game's own. `true`: it was for the engine, and the game does nothing |
+| `key(event)` | A key, before the game's own (never while you write, nor with a dialog or the settings open). `true`: it was for the engine |
+| `portrait(canvas, cfg, options)` | Draws someone's portrait on a 2D canvas, with `portraits` in its `overrides`. `options`: `id`, `bg`, `width`, `height` |
 | `dispose()` | It is no longer used: free what it holds |
 
 **Lifecycle:** `create(host)` → `resize` whenever the screen changes → `draw(scene)` every frame (while the office is on screen: the shared floors are the canvas's) → `setView` / `setTheme` when the viewer changes them → `dispose` when another renderer takes over. **A renderer that throws while drawing is dropped**, and the game goes back to its own canvas.
@@ -98,20 +119,15 @@ Whatever it answers, the game only gets a valid target or `null` (`isTarget`). A
 
 ## Labels over the drawing
 
-What people say and the badges over their heads are placed together, on the screen, so that none covers another: `layoutLabels(items, { bounds, gap, previous, avoid })` takes each label's anchor (where its tail points) and size and gives back where it goes. Each one prefers to sit centered just above its anchor; if that place is taken it goes up a row or to the side, the closest free place first, always inside the bounds and out of `avoid` (the boxes the page lays over the drawing: the waiting banner, the HUD, the dock, the card); only when nothing above or beside is free does it go below its anchor, with its tail pointing up. With `previous` (each label's offset in the last frame) a label keeps its place while it stays free, so nothing jumps around. The canvas places its bubbles and badges with it, in both views and on the shared floors, and glides a label when it has to move; another renderer can use the same helper with its own `project`.
+What people say and the badges over their heads are placed together, on the screen, so that none covers another: `layoutLabels(items, { bounds, gap, previous, avoid })` takes each label's anchor (where its tail points) and size and gives back where it goes. Each one prefers to sit centered just above its anchor; if that place is taken it goes up a row or to the side, the closest free place first, always inside the bounds and out of `avoid` (the boxes the page lays over the drawing: the waiting banner, the HUD, the dock, the card); only when nothing above or beside is free does it go below its anchor, with its tail pointing up. With `previous` (each label's offset in the last frame) a label keeps its place while it stays free, so nothing jumps around. The canvas places its bubbles and badges with it, in both views, and glides a label when it has to move; another renderer can use the same helper with its own `project`.
 
 ## Writing a renderer
 
 ```js
-// public/renderers/mine.js
-import { registerRenderer, peopleOf } from '../sdk/index.js';
-
-registerRenderer({
-  id: 'mine',
-  label: 'Mine',
-  sdk: 1,
-  views: ['orbit', 'top'],
+// engines/mine/client/index.js (next to its engine.json: { "id": "mine", "sdk": 1, "views": ["orbit", "top"], … })
+export default {
   create(host) {
+    const { peopleOf } = host.kit;                   // it imports nothing from the game
     const gl = host.canvas.getContext('webgl');      // or '2d'
     // build the world once, from host.world (rooms, doors, windows, props)
     return {
@@ -125,15 +141,15 @@ registerRenderer({
       dispose() { /* free buffers, textures */ },
     };
   },
-});
+};
 ```
 
-1. **Register it** in its own module, and import it from `public/main.js` (as `plan.js` and `blocks.js` are).
-2. **Open the game** with `?renderer=mine`. The HUD, the dialogs, the log and the clicks are the game's; your renderer only draws and answers.
+1. **Create it** with `dev-team-office engines new mine`: a folder that already draws, in your data folder. The scaffold's code is a good place to start; `engines/plan` is another.
+2. **Turn it on** with `dev-team-office engines on mine` (or in ⚙ › Plugins). The HUD, the dialogs, the log and the clicks are the game's; your engine only draws and answers. If it fails, the base one draws and the game says why.
 3. **Check it** against the contract:
 
    ```bash
-   node scripts/check-renderer.mjs public/renderers/mine.js
+   dev-team-office engines check mine
    ```
 
    The conformance kit (`public/sdk/conformance.js`) creates it in each of its views, draws sample scenes (frozen: it fails if the renderer changes them), resizes it, changes its theme and view, asks it what is at points of the canvas, checks that `project`, `toWorld` and what it picks agree (people and the whiteboard are found where it draws them), and disposes it. It runs in Node with a canvas that takes any 2D call; a WebGL renderer is checked in a browser with a real canvas: `checkRenderer(spec, { canvas: () => document.createElement('canvas') })`.
@@ -208,7 +224,17 @@ The types (`Scene`, `Actor`, `World`, `Prop`, `Host`, `RendererInstance`, `Rende
 
 ## Themes
 
-How the people look is a theme (`prefs.theme`, public/themes.js): the pixel art one, or the anime one, whose actors the front and top-down views draw with vector strokes (`public/anime.js`, `drawAnime(ctx, actor, now, { x, y })`, about `ANIME_HEIGHT` tall). A theme changes nothing in the scene but who its actors are (their `cfg`: the anime cast, all women) and how a renderer draws them: it arrives as `host.theme` and `setTheme`, and a 3D renderer can read the same `cfg` and `animeStyle(role, cfg)` (hair style, outfit, eyes) to dress its models.
+How the people look is a theme (`prefs.theme`, `themes/<id>`): [Engines and themes](engines.md#a-themes-people) says what its folder has. A theme changes nothing in the scene but who its actors are (their `cfg`, from its cast). An engine learns which one is on by `host.theme` and `setTheme`.
+
+A theme can also **draw its people**, for the engines with a 2D context. Its `client/index.js` exports `{ create({ theme, kit }) }`, which returns its art:
+
+| Field | What it is |
+|---|---|
+| `height` | How tall they are, in world units: the name tags and the bubbles go over it |
+| `person(ctx, actor, now, { x, y })` | Draws an actor of the scene with their feet at `(x, y)`, under any transform |
+| `portrait(canvas, cfg, { id, bg, width, height })` | Optional: their portrait, for their sheet and the settings |
+
+An engine asks for it with `kit.themeArt(theme)` and draws the people its own way when it is `null`; the base engine does so in both views, and goes back to its pixel art if the theme's drawing fails. The anime theme (`themes/anime`) is an example. A 3D engine dresses its models from the same `cfg`.
 
 ## What is left out
 

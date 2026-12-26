@@ -51,6 +51,8 @@ And **subject matter experts** (SME), the ones you make: in ⚙ › Plugins, eac
 - **`Stop`:** confetti, and the whole team celebrates at the meeting table.
 - **No activity:** every now and then someone goes for coffee or sits down to watch TV.
 
+**On a phone** the office is not shrunk to the screen: it fills it at a size where you can touch people, upright or on its side, and you move over it with a finger in any direction (tap someone for their card, as always). Picking someone from the staff list brings them into sight; the buttons stay in place.
+
 ## Office life
 
 On top of that, each character has **a life of their own**: needs that grow over time (talking, coffee, consulting, imagining) and a personality that decides what they do when nobody asks them for anything:
@@ -100,7 +102,7 @@ The simulation is the same in the terminal and in the browser ([`public/sim.js`]
 
 ## Styles: pixel art or anime
 
-⚙ › General › **Style** changes how the office's people look. **Pixel art** is the usual team. **Anime** is another cast: a team of adult women drawn in the style of Japanese anime, with vector strokes instead of pixels (big eyes, long legs), each one with her own name, hair style and outfit (short skirts, crop tops, bare shoulders, thigh-highs), the visiting specialists, the experts, and the newcomers too. There are no men in it: a look customized as a man is drawn and named as a woman there. Each style keeps its own customizations in ⚙ › Company › Characters. The terminal keeps drawing in pixel art, with the style's cast.
+⚙ › General › **Style** changes how the office's people look. **Pixel art** is the usual team. **Anime** is another cast: a team of adult women drawn in the style of Japanese anime, with vector strokes instead of pixels (big eyes, long legs), each one with her own name, hair style and outfit (short skirts, crop tops, bare shoulders, thigh-highs), the visiting specialists, the experts, and the newcomers too. There are no men in it: a look customized as a man is drawn and named as a woman there. Each style keeps its own customizations in ⚙ › Company › Characters. The terminal keeps drawing in pixel art, with the style's cast. A style is a **theme**, an add-on you can install and uninstall; pixel art is the base one and is always there. What draws the whole office is one too: see [Engines and themes](engines.md).
 
 ## The weather outside
 
@@ -108,4 +110,4 @@ The office asks Open-Meteo for the weather every 15 minutes, for each office (th
 
 ## The scene: the layer between the game and what draws it
 
-The game and its drawing are separate: the simulation (`public/sim.js`) decides who is where and what happens, and each frame becomes a **scene** (`public/scene.js`): plain data — the people with their look, pose, position, bubble and badge; the world that does not move (rooms, doors, the glass wall, the furniture, in world units with their height); the light, the weather and the season; the whiteboard, the fire, the door, the switch. The canvas (front and top-down views) and the terminal draw **only from the scene**, and any other graphics engine plugs in through the **renderer SDK** (`public/sdk/`): it registers itself, draws the same scene and says what is under the pointer, and the game's clicks keep working, without touching the game. `?renderer=plan` opens the reference renderer (a plain plan drawn only from the scene) and `?renderer=blocks` a 3D one in WebGL. The SDK is in [docs/rendering.md](rendering.md).
+The game and its drawing are separate: the simulation (`public/sim.js`) decides who is where and what happens, and each frame becomes a **scene** (`public/scene.js`): plain data — the people with their look, pose, position, bubble and badge; the world that does not move (rooms, doors, the glass wall, the furniture, in world units with their height); the light, the weather and the season; the whiteboard, the fire, the door, the switch. The canvas (front and top-down views) and the terminal draw **only from the scene**, and any other graphics engine plugs in through the **renderer SDK** (`public/sdk/`): it registers itself, draws the same scene and says what is under the pointer, and the game's clicks keep working, without touching the game. Engines are installed and turned on like the plugins ([Engines and themes](engines.md)): the office brings a plain plan (`plan`) and a 3D one in WebGL (`blocks`), and falls back to its own pixel art when none is on. The SDK is in [docs/rendering.md](rendering.md).

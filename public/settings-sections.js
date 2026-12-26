@@ -18,7 +18,7 @@ export const SETTINGS_SECTIONS = SETTINGS_GROUPS.flatMap(([, ids]) => ids);
 export const SETTINGS_PARTS = {
   general: ['general', 'game'],
   company: ['company', 'autonomy'],
-  plugins: ['plugins'],
+  plugins: ['plugins', 'engines'],
   repos: ['repos'],
   architecture: ['architecture', 'infra'],
   models: ['models', 'intelligence', 'context', 'embeddings'],

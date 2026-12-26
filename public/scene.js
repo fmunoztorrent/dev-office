@@ -3,10 +3,10 @@
 // simulation into plain data (no methods, no references to the simulation's objects: it could go over
 // the network or be saved) and every renderer draws only from it:
 //
-//   - the canvas one in the browser (public/game.js), front view (`flat`) or isometric top-down (`iso`);
+//   - the canvas one in the browser (engines/canvas), front view (`flat`) or isometric top-down (`iso`);
 //   - the terminal one (tui/view.js), with half blocks;
-//   - the reference one (public/renderers/plan.js): a plain top-down plan, to check the contract and to
-//     start a new renderer from (open the game with `?renderer=plan`);
+//   - the reference one (engines/plan): a plain top-down plan, to check the contract and to
+//     start a new renderer from (docs/engines.md: each engine is a folder you turn on);
 //   - whatever comes next (a 3D one): it registers itself with the renderer SDK (public/sdk/index.js) and
 //     reads the same scene.
 //

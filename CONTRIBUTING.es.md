@@ -65,7 +65,7 @@ Y abre `http://127.0.0.1:4320`. Con `dev-team-office demo --pi --port 4320` corr
 | Que una herramienta o un archivo lo haga otro personaje | [`server/roles.js`](server/roles.js) y `TEXT_RULES` en [`integrations/common/devteam.mjs`](integrations/common/devteam.mjs) |
 | Conectar otro agente | [docs/connect-a-harness.es.md](docs/connect-a-harness.es.md): adaptador, integración, `setup` |
 | Un evento nuevo | [`server/office.js`](server/office.js) (`#enrich`), la simulación ([`public/sim.js`](public/sim.js)) y [docs/api.es.md](docs/api.es.md) |
-| Algo nuevo en la oficina (un mueble, una reacción) | [`public/sim.js`](public/sim.js) para la lógica y [`public/game.js`](public/game.js) para dibujarlo en las dos vistas (la cenital usa [`public/iso.js`](public/iso.js)). La terminal está en [`tui/view.js`](tui/view.js) |
+| Algo nuevo en la oficina (un mueble, una reacción) | [`public/sim.js`](public/sim.js) para la lógica y [`engines/canvas/client/index.js`](engines/canvas/client/index.js) para dibujarlo en las dos vistas (la cenital usa [`iso.js`](engines/canvas/client/iso.js)). La terminal está en [`tui/view.js`](tui/view.js) |
 | Un ajuste | [`server/store.js`](server/store.js), [`public/settings-ui.js`](public/settings-ui.js) (una sección nueva: su id en [`public/settings-sections.js`](public/settings-sections.js) y sus `settings.nav`, `settings.desc` y `settings.words` en los dos idiomas), [`tui/settings.js`](tui/settings.js), `dev-team-office config` y [docs/settings.es.md](docs/settings.es.md) |
 | Una guía nueva | `docs/<nombre>.md` y `docs/<nombre>.es.md`, en la lista de [docs/README.es.md](docs/README.es.md) y de su versión en inglés |
 | Una herramienta MCP | [`server/mcp.js`](server/mcp.js) y [docs/mcp.es.md](docs/mcp.es.md) |

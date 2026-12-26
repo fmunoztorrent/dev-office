@@ -1,0 +1,21 @@
+{
+  "id": "canvas",
+  "sdk": 1,
+  "version": "1.0.0",
+  "icon": "🎨",
+  "name": {
+    "en": "Pixel art",
+    "es": "Pixel art"
+  },
+  "description": {
+    "en": "The office in pixel art, seen from the front or from above. The base engine: always there, and the one that draws when no other is in use.",
+    "es": "La oficina en pixel art, de frente o desde arriba. El motor base: siempre está, y es el que dibuja cuando no hay otro en uso."
+  },
+  "author": "Dev Team Office",
+  "license": "MIT",
+  "views": [
+    "flat",
+    "iso"
+  ],
+  "context": "2d"
+}

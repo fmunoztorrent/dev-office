@@ -144,6 +144,29 @@ Los plugins de personas (`server/plugins.js`): cuáles hay, encendidos o apagado
 | cualquiera | `/v1/plugins/<id>/api/…` | | Las rutas propias del plugin (`409` si está apagado). Las de la investigadora de YouTube: [Plugins](plugins.es.md#sus-rutas) |
 | `GET` | `/plugins/<id>/client/…` · `locales/…` · `assets/…` | | Su parte del navegador (nunca su código de servidor) |
 
+## Motores y temas
+
+Lo que dibuja la oficina y cómo se ve su gente (`server/addons.js`). Los temas contestan lo mismo en `/v1/themes`. [Más](engines.es.md)
+
+| Método | Ruta | Cuerpo | Respuesta |
+|---|---|---|---|
+| `GET` | `/v1/engines` | | `{ ok, engines: [{ id, version, icon, name, description, author, license, homepage, preview, base, builtin, installed, active, error, client, views, context, sdk, overrides, look, from }] }` (un tema: su `cast` en vez de `views`, `context`, `sdk`, `overrides` y `look`) |
+| `PUT` | `/v1/engines/<id>` | `{ active?, installed? }` | `{ ok, engine }`: `active: true` lo enciende (y apaga el otro), `false` vuelve al base; `installed: false` lo desinstala. `404` no existe, `409` el base no se desinstala, o no se puede encender |
+| `POST` | `/v1/engines/scan` | | `{ ok, engines, themes }`: mira otra vez las carpetas |
+| `GET` | `/engines/<id>/client/…` · `assets/…` | | Sus archivos, para el navegador (sólo de los instalados) |
+
+De dónde salen más: tus fuentes (`server/marketplaces.js`). [Más](engines.es.md#tus-fuentes-un-marketplace-privado)
+
+| Método | Ruta | Cuerpo | Respuesta |
+|---|---|---|---|
+| `GET` | `/v1/marketplaces` | | `{ ok, marketplaces: [{ id, kind, source, name, description, items: [{ type, id, version, state }] }] }`. `state`: `new`, `installed`, `update` (trae otra versión) o `taken` (ese id ya es de otro) |
+| `POST` | `/v1/marketplaces` | `{ source }` | Agrega una: `usuario/repositorio`, una URL de git o una carpeta. `400` si no se entiende o trae una clave |
+| `POST` | `/v1/marketplaces/<id>/update` | | La lee otra vez (un repositorio se vuelve a clonar) |
+| `POST` | `/v1/marketplaces/<id>/install` | `{ type: "engine" \| "theme", id }` | Instala o actualiza uno de los suyos |
+| `DELETE` | `/v1/marketplaces/<id>` | | La quita; lo instalado queda |
+
+Cuando uno cambia, el servidor manda `{ type: "addons", engines, themes }` por WebSocket; las dos listas también llegan en el primer mensaje.
+
 ## Actividad
 
 La bitácora de actividad (`server/activity.js`, ⚙ › General › Actividad): lo que usas de la oficina, en qué trabajan los agentes y cómo termina, y las llamadas de la oficina a su modelo, contado por día. Nunca el texto de un prompt o de un comando.
@@ -277,7 +300,8 @@ Formato y protocolo con los agentes: [pipelines.es.md](pipelines.es.md).
 | `models` | los perfiles de modelos: `{ active, profiles: { <id>: { label, harnesses, roles: { default, manager, qa… } } } }`. `active` es el que usa un encargo (`null`: el modelo de cada agente). `{ models: { active } }` sólo elige uno. Una sesión nueva arranca con el `default` del perfil; las etapas de un pipeline sin modelo toman el de su rol |
 | `weather` | `true` / `false` (clima real o simulado) |
 | `view` | `{ office: <id>, mode: "flat" \| "iso" }`: la oficina que se mira y cómo se ve en el navegador (frontal, por defecto, o cenital isométrica) |
-| `theme` | `"pixel"` (por defecto) o `"anime"`: cómo se ve la gente y quiénes son (public/themes.js). El anime es su propio elenco, todas mujeres. Cada tema guarda sus propios personajes: `appearance` (en `GET\|PUT /v1/settings`, `/v1/characters/<rol>`, el archivo de ajustes) es siempre la del tema en uso; cambiar de tema manda el `{ type: "appearance" }` de cada oficina |
+| `engine` | el motor gráfico que dibuja la oficina: `"canvas"` (por defecto, el base) o uno instalado (`"plan"`, `"blocks"`, los tuyos). [Más](engines.es.md) |
+| `theme` | `"pixel"` (por defecto, el base) o uno instalado (`"anime"`, los tuyos): cómo se ve la gente y quiénes son. [Más](engines.es.md). Cada tema guarda sus propios personajes: `appearance` (en `GET\|PUT /v1/settings`, `/v1/characters/<rol>`, el archivo de ajustes) es siempre la del tema en uso; cambiar de tema manda el `{ type: "appearance" }` de cada oficina |
 | `herdr` | `{ launch: bool, subagents: bool, direction: "right" \| "down", startAgent: "auto" \| "none" \| <id de agente> }` (`subagents`: un pane por subagente) |
 | `log` | `{ life: bool }` (la vida de la oficina en la bitácora) |
 | `archive` | `{ push: bool, embeddings: "off" \| "ollama" \| "openai", model, url }`: lo que sabe el archivo va arriba de cada encargo y pregunta; el proveedor de embeddings para la búsqueda por significado (su clave en `$DEV_TEAM_OFFICE_EMBED_KEY`) |

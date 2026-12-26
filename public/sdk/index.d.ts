@@ -176,10 +176,62 @@ export interface Host {
   width: number; height: number; pixelRatio: number;
   /** The view to start in: one of the renderer's `views`. */
   view: string;
-  /** The graphic theme: 'pixel' or 'anime' (how the people look: their cfg, and animeStyle in public/anime.js). */
+  /** The id of the theme that is on ('pixel', 'anime'…): how the people look (their cfg; kit.themeArt(id) may draw them). */
   theme: string;
   world: World;
+  /** What the game lends: the SDK's helpers and public/sdk/kit.js. An engine imports nothing of the game. */
+  kit: Readonly<Record<string, any>>;
+  /** The game's interface, for an engine that brings its own (`overrides`). */
+  ui: HostUI;
   [extra: string]: unknown;
+}
+
+/** The parts of the game's interface an engine may take over (public/interface.js, OVERRIDES). */
+export type Override = 'controls' | 'status' | 'attention' | 'hover' | 'portraits' | 'look';
+
+/** A button of the game: what it is called, what it is for, and how it is now. */
+export interface UIAction {
+  /** 'prompt', 'brief', 'board', 'work', 'activity', 'daily'…: what run(id) does. New ones may come: show `icon` for one you do not know. */
+  id: string;
+  /** Its short name and what it does, in the game's language. */
+  label: string; hint: string;
+  /** An emoji, and its key ('' without one). */
+  icon: string; key: string;
+  group: 'work' | 'company' | 'machine' | 'screen';
+  /** How many are waiting there (0: none). */
+  count: number;
+  /** Nothing behind it now (nobody asks you anything): do not offer it. */
+  hidden: boolean;
+  /** It is on, or open. */
+  on: boolean;
+}
+
+/** What the game's interface shows, as data. */
+export interface UIState {
+  lang: string;
+  actions: UIAction[];
+  /** The company's departments, and the one you watch. */
+  offices: Array<{ id: string; name: string }>; office: string | null;
+  /** The office's time, like '14:05'. */
+  time: string;
+  /** The page hears the office. */
+  connected: boolean;
+  /** How much context the agent has left (0..1), or null when none says. */
+  context: { agent: string; left: number; used: number; max: number; compacted: boolean } | null;
+  /** The models in use: who, and which. */
+  models: Array<{ who: string; model: string }>;
+  /** Who waits for your answer, the oldest first; run('answer', key) takes you to it. */
+  attention: Array<{ key: string; who: string; what: string; since: number; label: string }>;
+}
+
+export interface HostUI {
+  /** A layer over the canvas for its HTML (null without a page). It lets the pointer through: what is pressed says `pointer-events: auto`. The game removes it. */
+  root: HTMLElement | null;
+  state(): UIState;
+  /** Tells you when something of the state changes; returns how to stop (disposing the renderer stops it too). */
+  on(fn: () => void): () => void;
+  /** Does what a button of the game does ('answer' and 'office' too, with a key or an id). false: there is no such thing now. */
+  run(id: string, arg?: string): boolean;
 }
 
 /** A renderer at work. Only draw is required. */
@@ -196,31 +248,42 @@ export interface RendererInstance {
   toWorld?(fx: number, fy: number): { x: number; y: number } | null;
   /** Changes the view (one of the spec's `views`; the game's `v` key). */
   setView?(view: string): void;
-  /** Changes the theme ('pixel' or 'anime'). */
+  /** Changes the theme (its id). */
   setTheme?(theme: string): void;
+  /** A click on the canvas, before the game's own (fractions of it). true: it was for the engine, and the game does nothing. */
+  press?(fx: number, fy: number): boolean;
+  /** A key, before the game's own (never while you write, nor with a dialog or the settings open). true: it was for the engine. */
+  key?(event: KeyboardEvent): boolean;
+  /** Draws someone's portrait on a 2D canvas (with 'portraits' in `overrides`): their cfg; id, whose; bg, its background. */
+  portrait?(canvas: HTMLCanvasElement, cfg: Actor['cfg'], options: { id: string; bg: string; width: number; height: number }): void;
   /** It is no longer used: free what it holds. */
   dispose?(): void;
 }
 
 /** A renderer: what registerRenderer gets. */
 export interface RendererSpec {
-  /** Lowercase letters, digits and dashes: the game opens with ?renderer=<id>. */
+  /** Lowercase letters, digits and dashes: the game draws with it when it is on (prefs.engine), or with ?renderer=<id>. */
   id: string;
   label?: string;
   /** The SDK it was written for (1). */
   sdk?: number;
   /** The views it has (the first is its default); the game's are 'flat' and 'iso'. */
   views?: string[];
+  /** It draws well on a canvas of any shape: on a phone, upright or on its side, the game gives it the whole screen instead of its 16:10. */
+  fluid?: boolean;
+  /** The parts of the game's interface it brings its own of: the game hides its own while this renderer draws. */
+  overrides?: Override[];
   create(host: Host): RendererInstance;
 }
 
-export interface Renderer extends Required<Pick<RendererSpec, 'id' | 'label' | 'sdk' | 'views' | 'create'>> { builtIn: boolean }
+export interface Renderer extends Required<Pick<RendererSpec, 'id' | 'label' | 'sdk' | 'views' | 'overrides' | 'create'>> { builtIn: boolean }
 
 // ---------------------------------------------------------------- the SDK's functions
 
 export const SDK_VERSION: number;
 export const SCENE_VERSION: number;
 export const WORLD: Readonly<World>;
+export const OVERRIDES: Readonly<Record<Override, string[]>>;
 export const INSTANCE_METHODS: ReadonlyArray<keyof RendererInstance>;
 export const PERSON: Readonly<{ height: number; reach: number }>;
 export const INTERACTIVE: ReadonlyArray<Prop>;
@@ -230,7 +293,7 @@ export function registerRenderer(spec: RendererSpec): Renderer;
 export function getRenderer(id: string): Renderer | null;
 export function listRenderers(): Array<{ id: string; label: string; views: string[]; builtIn: boolean }>;
 export function unregisterRenderer(id: string): boolean;
-export function createHost(canvas: HTMLCanvasElement, options?: Partial<Omit<Host, 'sdk' | 'canvas' | 'world'>>): Host;
+export function createHost(canvas: HTMLCanvasElement, options?: Partial<Omit<Host, 'sdk' | 'canvas' | 'world' | 'kit'>>): Host;
 export function createRenderer(spec: RendererSpec | Renderer, host: Host): RendererInstance;
 
 export function peopleOf(scene: Scene): Actor[];
@@ -254,3 +317,20 @@ export function layoutLabels(
   items: LabelItem[],
   options?: { bounds?: { x0: number; y0: number; x1: number; y1: number } | null; gap?: number; previous?: Map<string, { dx: number; dy: number }> | null; avoid?: Array<{ x: number; y: number; w: number; h: number }> },
 ): Map<string, LabelPlace>;
+
+// ---------------------------------------------------------------- the themes' art (themes/<id>/client/index.js)
+
+/** How a theme draws its people, for the engines with a 2D context. */
+export interface ThemeArt {
+  /** How tall they are, in world units: the name tags and the bubbles go over it. */
+  height: number;
+  /** Draws an actor of the scene with their feet at (x, y), under any transform. */
+  person(ctx: CanvasRenderingContext2D, actor: Actor, now: number, at: { x: number; y: number }): void;
+  /** Their portrait, for their sheet and the settings. */
+  portrait?(canvas: HTMLCanvasElement, cfg: Actor['cfg'], opts: { id?: string; bg?: string; width: number; height: number }): void;
+}
+/** What the game lends to an add-on (host.kit). */
+export const KIT: Readonly<Record<string, any>>;
+export function registerThemeArt(id: string, art: ThemeArt): ThemeArt;
+export function themeArt(id: string): ThemeArt | null;
+export function dropThemeArt(id: string): boolean;

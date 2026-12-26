@@ -20,6 +20,7 @@ Dev Team Office muestra a tus agentes de código trabajando como un equipo de de
 | [El loop de conocimiento](curation.es.md) | La memoria propia de la oficina: conclusiones del trabajo terminado, y el conocimiento y las directrices que propone cuando está libre, para que apruebes o descartes |
 | [La empresa](company.es.md) | Departamentos, repositorios, componentes, proyectos, infraestructura, y el mapa de la arquitectura |
 | [Plugins](plugins.es.md) | Personajes que traen una funcionalidad entera (la investigadora de YouTube): encenderlos y apagarlos, dónde trabajan, y escribir el tuyo con el SDK de plugins |
+| [Motores y temas](engines.es.md) | Lo que dibuja la oficina y cómo se ve su gente, como agregados: encenderlos y apagarlos, instalarlos y desinstalarlos, y escribir el tuyo |
 | [Fuentes de datos](sources.es.md) | Los cables del switch: bases de datos, APIs REST, comandos, servidores MCP y archivos, enchufados para los agentes y los plugins; y la antena, por la que Claude Duet y las sesiones remotas llegan a la oficina |
 | [Ajustes](settings.es.md) | Cada sección del área de ajustes, y dónde se guarda todo |
 | [herdr](herdr.es.md) | El agente en un pane, y cada subagente en el suyo |

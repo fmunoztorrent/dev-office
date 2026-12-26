@@ -51,6 +51,8 @@ Y los **expertos** (SME, *subject matter experts*), los que tú creas: en ⚙ �
 - **`Stop`:** confeti y todo el equipo celebra en la mesa de reuniones.
 - **Sin actividad:** de vez en cuando alguien va por café o se sienta a ver tele.
 
+**En el celular** la oficina no se achica a la pantalla: la llena, en vertical o acostado, a un tamaño en que se puede tocar a la gente, y la mueves con un dedo en cualquier dirección (un toque sobre alguien abre su ficha, como siempre). Elegir a alguien en la lista del personal lo trae a la vista; los botones se quedan en su lugar.
+
 ## La vida de la oficina
 
 Además, cada personaje tiene **vida propia**: necesidades que crecen con el tiempo (conversar, café, consultar, imaginar) y una personalidad que decide qué hace cuando nadie le pide nada:
@@ -100,7 +102,7 @@ La simulación es la misma en la terminal y en el navegador ([`public/sim.js`](.
 
 ## Estilos: pixel art o anime
 
-⚙ › General › **Estilo** cambia cómo se ve la gente de la oficina. **Pixel art** es el equipo de siempre. **Anime** es otro elenco: un equipo de mujeres adultas al estilo del anime japonés, dibujadas con trazos vectoriales en vez de pixeles (ojos grandes, piernas largas), cada una con su nombre, su peinado y su ropa (faldas cortas, tops cortos, hombros al aire, medias altas); también las especialistas de visita, las expertas, y las recién llegadas. Aquí no hay hombres: un look personalizado como hombre se dibuja y se nombra como mujer. Cada estilo guarda sus propias personalizaciones en ⚙ › Empresa › Personajes. La terminal sigue dibujando en pixel art, con el elenco del estilo.
+⚙ › General › **Estilo** cambia cómo se ve la gente de la oficina. **Pixel art** es el equipo de siempre. **Anime** es otro elenco: un equipo de mujeres adultas al estilo del anime japonés, dibujadas con trazos vectoriales en vez de pixeles (ojos grandes, piernas largas), cada una con su nombre, su peinado y su ropa (faldas cortas, tops cortos, hombros al aire, medias altas); también las especialistas de visita, las expertas, y las recién llegadas. Aquí no hay hombres: un look personalizado como hombre se dibuja y se nombra como mujer. Cada estilo guarda sus propias personalizaciones en ⚙ › Empresa › Personajes. La terminal sigue dibujando en pixel art, con el elenco del estilo. Un estilo es un **tema**, un agregado que se instala y desinstala; el pixel art es el base y siempre está. Lo que dibuja la oficina entera también lo es: ver [Motores y temas](engines.es.md).
 
 ## El clima de afuera
 
@@ -108,4 +110,4 @@ La oficina le pide el clima a Open-Meteo cada 15 minutos, para cada oficina (las
 
 ## La escena: la capa entre el juego y lo que lo dibuja
 
-El juego y su dibujo están separados: la simulación (`public/sim.js`) decide quién está dónde y qué pasa, y cada cuadro se convierte en una **escena** (`public/scene.js`): datos planos — la gente con su aspecto, pose, posición, burbuja y badge; el mundo que no se mueve (salas, puertas, la pared de vidrio, los muebles, en unidades del mundo y con su altura); la luz, el clima y la estación; la pizarra, el incendio, la puerta, el switch. El canvas (vista frontal y cenital) y la terminal dibujan **sólo desde la escena**, y cualquier otro motor gráfico se conecta por el **SDK de renderers** (`public/sdk/`): se registra, dibuja la misma escena y dice qué hay bajo el puntero, y los clics del juego siguen funcionando, sin tocar el juego. `?renderer=plan` abre el renderer de referencia (un plano simple dibujado sólo con la escena) y `?renderer=blocks` uno en 3D con WebGL. El SDK está en [docs/rendering.es.md](rendering.es.md).
+El juego y su dibujo están separados: la simulación (`public/sim.js`) decide quién está dónde y qué pasa, y cada cuadro se convierte en una **escena** (`public/scene.js`): datos planos — la gente con su aspecto, pose, posición, burbuja y badge; el mundo que no se mueve (salas, puertas, la pared de vidrio, los muebles, en unidades del mundo y con su altura); la luz, el clima y la estación; la pizarra, el incendio, la puerta, el switch. El canvas (vista frontal y cenital) y la terminal dibujan **sólo desde la escena**, y cualquier otro motor gráfico se conecta por el **SDK de renderers** (`public/sdk/`): se registra, dibuja la misma escena y dice qué hay bajo el puntero, y los clics del juego siguen funcionando, sin tocar el juego. Los motores se instalan y encienden como los plugins ([Motores y temas](engines.es.md)): la oficina trae un plano simple (`plan`) y uno en 3D con WebGL (`blocks`), y vuelve a su pixel art cuando no hay ninguno encendido. El SDK está en [docs/rendering.es.md](rendering.es.md).

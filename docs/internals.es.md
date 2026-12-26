@@ -132,9 +132,10 @@ El navegador (public/)
   public/sim.js            la simulación (personajes, rutas, reacciones, vida de la oficina); la comparte con la terminal
   public/scene.js          lo que hay en pantalla cada cuadro, como datos planos: la capa entre el juego y sus renderers
   public/sdk/              el SDK de renderers: las interfaces con cualquier motor gráfico (index.js, index.d.ts) y su
-                           kit de conformidad; renderers/plan.js (el de referencia) y renderers/blocks.js (3D, WebGL)
-  public/game.js · iso.js  la oficina en canvas, en vista frontal y en la cenital isométrica
-  public/themes.js · anime.js  los temas gráficos, y el elenco anime dibujado con trazos vectoriales
+                           kit de conformidad; kit.js, lo que el juego le presta a un agregado; manifest.js, la revisión de su manifiesto
+  public/game.js           el anfitrión del juego: la simulación, el bucle, el puntero y el motor que dibuja
+  public/addons.js · themes.js  carga el motor y el tema encendidos (o los base), y los temas que hay
+  public/interface.js      la interfaz base como datos: qué partes puede reemplazar un motor (OVERRIDES) y todos los botones (ACTIONS)
   public/sprite.js         el retrato de un personaje (ficha y ajustes)
   public/sky.js · clock.js · zones.js  lo que se ve por el ventanal, la hora de la oficina, el país y la ciudad de cada zona
   public/maproom.js · floors-ui.js  la sala de mapas: sus pestañas, y sus diálogos (órdenes, directivas, el archivo)
@@ -147,6 +148,11 @@ El navegador (public/)
   public/character.js · models.js · compact.js  un personaje como JSON, los perfiles de modelos, el tope de la compactación
   public/markdown.js       un renderer de Markdown chico y seguro (el archivo)
   public/i18n.js · locales/  los idiomas, y cada texto de la interfaz (en.js, es.js)
+
+Los agregados gráficos (engines/, themes/; server/addons.js, server/addon-kit.js, server/marketplaces.js)
+  engines/canvas/          el motor base: la oficina en pixel art, vistas frontal e isométrica (index.js, iso.js)
+  engines/plan/ · blocks/  el plano de referencia, y el de 3D (WebGL)
+  themes/anime/            el elenco anime (theme.json) y su dibujo, con trazos vectoriales
 
 La terminal (tui/)
   tui/app.js · view.js · screen.js  el juego en la terminal: su ciclo y sus teclas, la escena en medios bloques, el framebuffer

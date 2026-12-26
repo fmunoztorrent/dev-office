@@ -65,7 +65,7 @@ And open `http://127.0.0.1:4320`. `dev-team-office demo --pi --port 4320` runs t
 | Another character to handle a tool or a file | [`server/roles.js`](server/roles.js) and `TEXT_RULES` in [`integrations/common/devteam.mjs`](integrations/common/devteam.mjs) |
 | To connect another agent | [docs/connect-a-harness.md](docs/connect-a-harness.md): adapter, integration, `setup` |
 | A new event | [`server/office.js`](server/office.js) (`#enrich`), the simulation ([`public/sim.js`](public/sim.js)) and [docs/api.md](docs/api.md) |
-| Something new in the office (furniture, a reaction) | [`public/sim.js`](public/sim.js) for the logic and [`public/game.js`](public/game.js) to draw it in both views (the top-down one uses [`public/iso.js`](public/iso.js)). The terminal is in [`tui/view.js`](tui/view.js) |
+| Something new in the office (furniture, a reaction) | [`public/sim.js`](public/sim.js) for the logic and [`engines/canvas/client/index.js`](engines/canvas/client/index.js) to draw it in both views (the top-down one uses [`iso.js`](engines/canvas/client/iso.js)). The terminal is in [`tui/view.js`](tui/view.js) |
 | A setting | [`server/store.js`](server/store.js), [`public/settings-ui.js`](public/settings-ui.js) (a new section: its id in [`public/settings-sections.js`](public/settings-sections.js) and its `settings.nav`, `settings.desc` and `settings.words` in both locales), [`tui/settings.js`](tui/settings.js), `dev-team-office config` and [docs/settings.md](docs/settings.md) |
 | A new guide | `docs/<name>.md` and `docs/<name>.es.md`, listed in [docs/README.md](docs/README.md) and its Spanish version |
 | An MCP tool | [`server/mcp.js`](server/mcp.js) and [docs/mcp.md](docs/mcp.md) |

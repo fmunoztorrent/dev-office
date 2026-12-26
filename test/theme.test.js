@@ -1,13 +1,20 @@
-// The graphic themes (public/themes.js): the anime one is its own cast, all of them women, drawn with
-// vector strokes (public/anime.js), and it keeps its own customizations apart from the pixel ones.
+// The graphic themes (public/themes.js, themes/<id>): the anime one is its own cast, all of them women, drawn with
+// vector strokes (themes/anime), and it keeps its own customizations apart from the pixel ones.
 import './es.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openStore } from '../server/store.js';
 import { startServer } from '../server/server.js';
 import { createSim, setTheme, currentTheme, TEAM, VISITORS, defaultLook, applyAppearance, setExperts, expertPerson } from '../public/sim.js';
-import { animeStyle, ANIME_TEAM, ANIME_VISITORS, HAIRSTYLES, OUTFITS } from '../public/themes.js';
-import { drawAnime, ANIME_HEIGHT } from '../public/anime.js';
+import fs from 'node:fs';
+import { registerTheme } from '../public/themes.js';
+import { styleOf, HAIRSTYLES, OUTFITS } from '../themes/anime/client/style.js';
+import { drawAnime, ANIME_HEIGHT } from '../themes/anime/client/index.js';
+
+const anime = JSON.parse(fs.readFileSync(new URL('../themes/anime/theme.json', import.meta.url), 'utf8'));
+registerTheme(anime);
+const { team: ANIME_TEAM, visitors: ANIME_VISITORS } = anime.cast;
+const animeStyle = styleOf(anime);
 
 test('el elenco anime: sus nombres, todas mujeres (aunque un look guardado diga otra cosa), y de vuelta al pixel art', (t) => {
   t.after(() => { setTheme('pixel'); applyAppearance({}); });
@@ -86,7 +93,7 @@ test('el dibujo anime: cada peinado, cada ropa y cada pose se dibujan sin romper
       const id = `${hairstyle}-${outfit}`;
       for (const p of poses) {
         const ctx = fakeCtx();
-        drawAnime(ctx, { id, role: id, cfg: { ...ANIME_TEAM.po, hairstyle, outfit, glasses: n % 2 === 0 }, state: 'idle', ...p }, 5, { x: 100, y: 200 });
+        drawAnime(ctx, { id, role: id, cfg: { ...ANIME_TEAM.po, hairstyle, outfit, glasses: n % 2 === 0 }, state: 'idle', ...p }, 5, { x: 100, y: 200 }, animeStyle);
         assert.equal(ctx.depth, 0, `${id} ${JSON.stringify(p)}: save/restore balanced`);
         assert.ok(ctx.calls > 40);
         n++;

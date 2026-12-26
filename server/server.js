@@ -38,6 +38,7 @@ import { addItems, archiveSchema, itemsOf } from './archive-items.js';
 import { Sources } from './sources.js';
 import { Antenna, officeStatus } from './antenna.js';
 import { PluginHost } from './plugins.js';
+import { ADDON_TYPES } from './addons.js';
 import { characters, passersBy } from './cast.js';
 import { AskDesk } from './asks.js';
 import { Archive } from './archive.js';
@@ -76,7 +77,7 @@ export const DEFAULT_HOST = '127.0.0.1';
 const MAX_BODY = 16 * 1024 * 1024; // PostToolUse carries the tool's full result
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const CLI = fileURLToPath(new URL('../bin/dev-team-office.js', import.meta.url));
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json; charset=utf-8', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.wasm': 'application/wasm' };
 const WS_PATHS = new Set(['/v1/ws', '/ws']);
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 
@@ -321,7 +322,7 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
       appearance: store.getAppearance(id), weather: weatherOf(id)?.current || null,
       office: company.info(id), offices: company.list(), prefs: prefs(), herdr: herdr ? herdr.status() : { available: false, panes: [] },
       asks: asks.list(id, 10), clarifications: clarify.list(id), services: services.list(id), prompts: promptsOf(id),
-      directives: directives.list(), archive: archive.snapshot(), plugins: plugins.list(), overview: overview(), systems: systemsPublic(), loops: loops.list(), experts: store.listExperts(), e2e: e2e.list(),
+      directives: directives.list(), archive: archive.snapshot(), plugins: plugins.list(), engines: engines(), themes: themes(), overview: overview(), systems: systemsPublic(), loops: loops.list(), experts: store.listExperts(), e2e: e2e.list(),
       suggestions: curation.list({ office: id }), workLog: store.listWorkLog({ office: id, limit: 20 }),
     };
   };
@@ -588,6 +589,7 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
     const out = store.setPrefs(patch);
     if (!out.ok) return out;
     if (patch.lang) setLanguage(out.prefs.lang);
+    if (patch.lang || patch.engine || patch.theme) bus.emit('addons');
     if ('timezone' in patch || 'city' in patch || 'weather' in patch) refreshWeather();
     if ('compact' in patch) syncClaudeCompact(claudeSettings, out.prefs);
     bus.emit('prefs', out.prefs);
@@ -597,12 +599,45 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
     return out;
   }
 
+  /** The engines and themes as the interfaces see them, with the one that is on of each. */
+  const engines = () => store.addons.list('engine', prefs().engine);
+  const themes = () => store.addons.list('theme', prefs().theme);
+  /** An engine or a theme was installed or uninstalled: the clients know the new ones before the settings that name them. */
+  function addonsChanged() {
+    const p = prefs();
+    bus.emit('addons');
+    const recast = setTheme(p.theme);
+    bus.emit('prefs', p);
+    if (recast) for (const o of company.list()) bus.emit('appearance', o.id, store.getAppearance(o.id));
+  }
+  /** Turns one on or off, or uninstalls it or installs it again: { active?, installed? }. */
+  function changeAddon(type, id, b) {
+    const T = ADDON_TYPES[type], A = store.addons;
+    if (!A.ids(type).includes(id)) return { ok: false, status: 404, error: t('addons.err.unknown', { id }) };
+    const was = prefs()[type] === id;
+    if (b.installed !== undefined) {
+      // its setting goes first: installed again, it starts off
+      if (!b.installed && was && id !== T.base) setPrefs({ [type]: T.base });
+      const out = b.installed ? A.restore(type, id) : A.uninstall(type, id);
+      if (!out.ok) return out;
+      addonsChanged();
+    }
+    if (b.active !== undefined && A.ids(type).includes(id)) {
+      const next = b.active ? id : prefs()[type] === id ? T.base : prefs()[type];
+      if (!A.usable(type, next)) return { ok: false, status: 409, error: A.installed(type, id) ? A.found.get(`${type}:${id}`).error : t('addons.err.notInstalled', { id }) };
+      const out = setPrefs({ [type]: next });
+      if (!out.ok) return { ...out, status: 400 };
+    }
+    return { ok: true, [type]: A.list(type, prefs()[type]).find((x) => x.id === id) || null };
+  }
+
   /** After importing settings: everything they touch is applied and the interfaces are told. */
   function settingsImported(out) {
     if (out.lang) setLanguage(out.lang);
     syncClaudeCompact(claudeSettings, store.getPrefs());
     setTheme(store.getPrefs().theme);
     officesChanged();
+    bus.emit('addons');
     bus.emit('prefs', prefs());
     for (const o of company.list()) bus.emit('appearance', o.id, store.getAppearance(o.id));
   }
@@ -786,8 +821,11 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
     try { return JSON.parse(raw); } catch (err) { throw Object.assign(err, { status: 400 }); }
   };
 
+  /** A request's address, or null when it is not one (`//`): a bad address must never take the office down. */
+  const urlOf = (req) => { try { return new URL(req.url, 'http://localhost'); } catch { return null; } };
   const handler = (viaUnix) => async (req, res) => {
-    const url = new URL(req.url, 'http://localhost');
+    const url = urlOf(req);
+    if (!url) return json(res, 400, { ok: false, error: t('err.notFound') });
     const p = url.pathname;
     const q = (k) => url.searchParams.get(k) || undefined;
     try {
@@ -1642,6 +1680,30 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
         const out = handleMessage({ ...(await body(req)), type: 'command' });
         return json(res, out.ok ? 200 : 400, out);
       }
+      // the engines that draw the office and the themes of its people (server/addons.js)
+      if ((m = p.match(/^\/v1\/(engine|theme)s$/)) && req.method === 'GET') return json(res, 200, { ok: true, [`${m[1]}s`]: m[1] === 'engine' ? engines() : themes() });
+      if (/^\/v1\/(engine|theme)s\/scan$/.test(p) && req.method === 'POST') { store.addons.scan(); addonsChanged(); return json(res, 200, { ok: true, engines: engines(), themes: themes() }); }
+      if ((m = p.match(/^\/v1\/(engine|theme)s\/([a-z][a-z0-9-]+)$/)) && req.method === 'PUT') {
+        const out = changeAddon(m[1], m[2], await body(req));
+        return json(res, out.ok ? 200 : out.status || 400, out);
+      }
+      // where more of them come from: your repositories and folders (server/marketplaces.js)
+      if (p === '/v1/marketplaces' && req.method === 'GET') return json(res, 200, { ok: true, marketplaces: store.marketplaces.list(prefs().lang) });
+      if ((m = p.match(/^\/v1\/marketplaces(?:\/([a-z][a-z0-9-]+)(?:\/(update|install))?)?$/)) && ['POST', 'DELETE'].includes(req.method)) {
+        const M = store.marketplaces, [, id, what] = m;
+        let out = null;
+        if (req.method === 'DELETE' && id && !what) out = M.remove(id);
+        else if (req.method === 'POST' && !id) out = await M.add((await body(req)).source);
+        else if (req.method === 'POST' && what === 'update') out = await M.update(id);
+        else if (req.method === 'POST' && what === 'install') { const b = await body(req); out = M.install(id, b.type, b.id); if (out.ok) addonsChanged(); }
+        if (!out) throw new HttpError(404, t('err.notFound'));
+        return json(res, out.ok ? 200 : out.status || 400, out.ok ? { ...out, marketplaces: M.list(prefs().lang) } : out);
+      }
+      // what the browser loads of them (their code and their assets)
+      if (req.method === 'GET' && (m = p.match(/^\/(engine|theme)s\/([a-z][a-z0-9-]+)\/(.+)$/))) {
+        const file = store.addons.file(m[1], m[2], decodeURIComponent(m[3]));
+        return file ? serveFile(file, res) : json(res, 404, { ok: false, error: t('err.notFound') });
+      }
       // a plugin's browser part (its client, its texts, its assets: never its server code)
       if (req.method === 'GET' && (m = p.match(/^\/plugins\/([a-z][a-z0-9-]+)\/(.+)$/))) {
         const file = plugins.file(m[1], decodeURIComponent(m[2]));
@@ -1728,6 +1790,7 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
   registry.on('change', () => perOffice((id) => ({ type: 'targets', targets: registry.targets(id) })));
   bus.on('appearance', (id, a) => toOffice(id, { type: 'appearance', appearance: a, office: id }));
   bus.on('weather', (id, w) => toOffice(id, { type: 'weather', weather: w, office: id }));
+  bus.on('addons', () => broadcast({ type: 'addons', engines: engines(), themes: themes() }));
   bus.on('prefs', (pr) => broadcast({ type: 'prefs', prefs: pr }));
   bus.on('offices', (list) => broadcast({ type: 'offices', offices: list }));
   bus.on('herdr', (st) => broadcast({ type: 'herdr', herdr: st }));
@@ -1769,7 +1832,7 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
   });
 
   const onUpgrade = (viaUnix) => (req, sock, head) => {
-    const { pathname } = new URL(req.url, 'http://localhost');
+    const pathname = urlOf(req)?.pathname;
     try {
       if (!WS_PATHS.has(pathname)) throw new HttpError(404, 'not found');
       if (!viaUnix) checkBrowserAccess(req, host, port);

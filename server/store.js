@@ -31,7 +31,8 @@ import { realDir, insideDir } from './paths.js';
 import { ARTIFACT_KINDS, PARTS_MAX, orderParts, detectKind } from './systems.js';
 import { chunkText } from './chunks.js';
 import { RESOURCE_KINDS, RESOURCE_LINKS } from '../public/impact.js';
-import { THEMES } from '../public/themes.js';
+import { Addons, ADDON_TYPES } from './addons.js';
+import { Marketplaces } from './marketplaces.js';
 import { DEPT_KINDS, deptKind } from './departments.js';
 import { silencesOffice } from '../public/purpose.js';
 
@@ -66,7 +67,8 @@ export const INTEL_PROVIDERS = ['off', 'agent', 'anthropic', 'openai', 'ollama']
 /** The general settings and their defaults. */
 export const DEFAULT_PREFS = {
   lang: DEFAULT_LANGUAGE,       // the game's language: en | es
-  theme: 'pixel',               // the graphic theme (public/themes.js): pixel art, or anime (its own cast, all women)
+  engine: 'canvas',             // the engine that draws the office (engines/<id>, server/addons.js); canvas: the base one
+  theme: 'pixel',               // how its people look and who they are (themes/<id>); pixel: the usual team
   timezone: null,               // the company's time zone (null: the system's); each office may have its own
   city: null,                   // the company's city, in that zone's country (null: the zone's city): weather, sun and moon
   weather: true,                // query the real weather (Open-Meteo); otherwise it is simulated by season
@@ -630,6 +632,13 @@ export class Store {
   constructor(db, file) {
     this.db = db;
     this.file = file;
+    /** The engines and themes there are (server/addons.js): yours, next to the database. */
+    this.addons = new Addons({
+      base: file && file !== ':memory:' ? path.dirname(path.resolve(file)) : null,
+      removed: { get: () => this.#get('addonsRemoved', []), set: (list) => this.#put('addonsRemoved', list) },
+    });
+    /** Where more of them come from (server/marketplaces.js): your repositories and folders. */
+    this.marketplaces = new Marketplaces({ base: this.addons.base, addons: this.addons, saved: { get: () => this.#get('marketplaces', []), set: (list) => this.#put('marketplaces', list) } });
   }
 
   #write(fn) {
@@ -1139,7 +1148,7 @@ export class Store {
       P = made.office;
       created = true;
       // its people are the department's (in each style)
-      for (const theme of THEMES) {
+      for (const theme of this.addons.ids('theme')) {
         const look = this.getAppearance(D.id, theme);
         if (Object.keys(look).length) this.#put(this.#appearanceKey(P.id, theme), look);
       }
@@ -1402,6 +1411,8 @@ export class Store {
       out[k] = isObj(out[k]) && isObj(v) ? { ...out[k], ...v } : v;
     }
     if (!this.getOffice(out.view.office)) out.view.office = MAIN_OFFICE;
+    // an engine or a theme that is gone (its folder was deleted, it was uninstalled, it fails): the base one
+    for (const type of ['engine', 'theme']) if (!this.addons.usable(type, out[type])) out[type] = ADDON_TYPES[type].base;
     delete out.view.floor; // saved before the executive floor became the map room
     return out;
   }
@@ -1422,7 +1433,7 @@ export class Store {
             next.city = String(v ?? '').trim().slice(0, 80) || null;
             break;
           case 'weather': next.weather = bool(k, v); break;
-          case 'theme': if (!THEMES.includes(v)) fail(t('err.prefValue', { key: k })); next.theme = v; break;
+          case 'engine': case 'theme': if (typeof v !== 'string' || !this.addons.usable(k, v)) fail(t('err.prefValue', { key: k })); next[k] = v; break;
           case 'standards':
             if (v !== null && typeof v !== 'string') fail(t('err.prefValue', { key: k }));
             next.standards = String(v ?? '').trim().slice(0, INSTRUCTIONS_MAX);

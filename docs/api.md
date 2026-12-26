@@ -144,6 +144,29 @@ The persona plugins (`server/plugins.js`): which there are, on or off, where the
 | any | `/v1/plugins/<id>/api/…` | | The plugin's own routes (`409` when it is off). The YouTube researcher's: [Plugins](plugins.md#her-routes) |
 | `GET` | `/plugins/<id>/client/…` · `locales/…` · `assets/…` | | Its browser part (never its server code) |
 
+## Engines and themes
+
+What draws the office and how its people look (`server/addons.js`). The themes answer the same under `/v1/themes`. [More](engines.md)
+
+| Method | Path | Body | Answer |
+|---|---|---|---|
+| `GET` | `/v1/engines` | | `{ ok, engines: [{ id, version, icon, name, description, author, license, homepage, preview, base, builtin, installed, active, error, client, views, context, sdk, overrides, look, from }] }` (a theme: its `cast` instead of `views`, `context`, `sdk`, `overrides` and `look`) |
+| `PUT` | `/v1/engines/<id>` | `{ active?, installed? }` | `{ ok, engine }`: `active: true` turns it on (and the other off), `false` goes back to the base; `installed: false` uninstalls it. `404` there is none, `409` the base cannot be uninstalled, or it cannot be turned on |
+| `POST` | `/v1/engines/scan` | | `{ ok, engines, themes }`: looks at the folders again |
+| `GET` | `/engines/<id>/client/…` · `assets/…` | | Its files, for the browser (only installed ones) |
+
+Where more of them come from: your sources (`server/marketplaces.js`). [More](engines.md#your-sources-a-private-marketplace)
+
+| Method | Path | Body | Answer |
+|---|---|---|---|
+| `GET` | `/v1/marketplaces` | | `{ ok, marketplaces: [{ id, kind, source, name, description, items: [{ type, id, version, state }] }] }`. `state`: `new`, `installed`, `update` (it brings another version) or `taken` (that id is already another's) |
+| `POST` | `/v1/marketplaces` | `{ source }` | Adds one: `owner/repo`, a git URL or a folder. `400` if it makes no sense or carries a password |
+| `POST` | `/v1/marketplaces/<id>/update` | | Reads it again (a repository is cloned again) |
+| `POST` | `/v1/marketplaces/<id>/install` | `{ type: "engine" \| "theme", id }` | Installs or updates one of its add-ons |
+| `DELETE` | `/v1/marketplaces/<id>` | | Removes it; what is installed stays |
+
+When one changes, the server broadcasts `{ type: "addons", engines, themes }` by WebSocket; both lists also come in the first message.
+
 ## Activity
 
 The activity log (`server/activity.js`, ⚙ › General › Activity): what you use of the office, what the agents work on and how it ends, and the office's model calls, counted per day. Never the text of a prompt or a command.
@@ -276,7 +299,8 @@ Format and protocol with the agents: [pipelines.md](pipelines.md).
 | `models` | the model profiles: `{ active, profiles: { <id>: { label, harnesses, roles: { default, manager, qa… } } } }`. `active` is the one a brief uses (`null`: each agent's own model). `{ models: { active } }` only picks one. A new session starts with the profile's `default`; a pipeline's stages without a model take their role's |
 | `weather` | `true` / `false` (real or simulated weather) |
 | `view` | `{ office: <id>, mode: "flat" \| "iso" }`: the office being watched and how it looks in the browser (front, the default, or isometric top-down) |
-| `theme` | `"pixel"` (the default) or `"anime"`: how the people look and who they are (public/themes.js). The anime one is its own cast, all women. Each theme keeps its own characters: `appearance` (in `GET\|PUT /v1/settings`, `/v1/characters/<role>`, the settings file) is always the theme in use's; changing the theme sends every office's `{ type: "appearance" }` |
+| `engine` | the graphics engine that draws the office: `"canvas"` (the default, the base) or an installed one (`"plan"`, `"blocks"`, yours). [More](engines.md) |
+| `theme` | `"pixel"` (the default, the base) or an installed one (`"anime"`, yours): how the people look and who they are. [More](engines.md). Each theme keeps its own characters: `appearance` (in `GET\|PUT /v1/settings`, `/v1/characters/<role>`, the settings file) is always the theme in use's; changing the theme sends every office's `{ type: "appearance" }` |
 | `herdr` | `{ launch: bool, subagents: bool, direction: "right" \| "down", startAgent: "auto" \| "none" \| <agent id> }` (`subagents`: one pane per subagent) |
 | `log` | `{ life: bool }` (the office's life in the log) |
 | `archive` | `{ push: bool, embeddings: "off" \| "ollama" \| "openai", model, url }`: what the archive knows goes on top of every brief and question; the embedding provider for the semantic search (its key in `$DEV_TEAM_OFFICE_EMBED_KEY`) |

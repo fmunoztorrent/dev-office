@@ -16,7 +16,9 @@ import {
 import * as sdk from '../public/sdk/index.js';
 import { checkRenderer, fakeCanvas, sampleScenes } from '../public/sdk/conformance.js';
 import { createGame } from '../public/game.js';
-import '../public/renderers/plan.js';
+import planEngine from '../engines/plan/client/index.js';
+
+registerRenderer({ id: 'plan', label: 'Plan', views: ['default'], create: planEngine.create }); // as public/addons.js does with an engine that is on
 
 /** An office with its own clock and people in it. */
 function office() {
@@ -62,6 +64,9 @@ test('un renderer se define con su id, su create y sus vistas; el SDK dice qué 
   assert.throws(() => defineRenderer({ id: 'vistas', views: [], create() {} }), /views/);
   const def = defineRenderer({ id: 'tres-d', label: '3D', views: ['orbit', 'top'], create: () => ({ draw() {} }) });
   assert.deepEqual([def.id, def.label, def.sdk, def.views, def.builtIn], ['tres-d', '3D', 1, ['orbit', 'top'], false]);
+  // whether it fills a screen of any shape: only if it says so
+  assert.equal(def.fluid, false);
+  assert.equal(defineRenderer({ id: 'llena', fluid: true, create: () => ({ draw() {} }) }).fluid, true);
   assert.ok(Object.isFrozen(def));
   // create(host) must give something that draws
   assert.throws(() => createRenderer(defineRenderer({ id: 'nada', create: () => ({}) }), createHost(fakeCanvas())), /draw/);
@@ -165,6 +170,7 @@ test('scripts/check-renderer.mjs revisa los renderers del juego, o los que regis
   const out = execFileSync(process.execPath, ['scripts/check-renderer.mjs'], { cwd: new URL('..', import.meta.url), encoding: 'utf8' });
   assert.match(out, /✓ canvas/);
   assert.match(out, /✓ plan/);
+  assert.match(out, /✓ anime/);
 });
 
 test('el juego dibuja con el renderer que se le pide y le pregunta qué hay bajo el puntero (y lo vuelve una acción)', () => {

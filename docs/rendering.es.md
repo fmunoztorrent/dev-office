@@ -13,28 +13,31 @@ El juego y lo que lo dibuja están separados, y sólo se hablan a través del **
 - **La escena** (`public/scene.js`) es lo que tiene que estar en pantalla en un cuadro, como **datos planos**: sin métodos y sin referencias a los objetos de la simulación. Se puede mandar por la red, guardar o comparar en un test.
 - **El SDK** (`public/sdk/index.js`, con sus tipos en [`public/sdk/index.d.ts`](../public/sdk/index.d.ts)) es el contrato: qué es un renderer, qué recibe (un anfitrión y la escena de cada cuadro), qué contesta (qué hay bajo el puntero, dónde cae el mundo en su canvas) y el vocabulario de lo que se puede apuntar (objetivos) y de lo que hace un clic (acciones).
 - **Un renderer** dibuja la escena, y sólo la escena. Nunca lee la simulación, y el juego nunca lee las tripas de un renderer.
-- **El anfitrión** (`createGame` en `public/game.js`) corre la simulación en cada cuadro, arma la escena, se la entrega al renderer y convierte el puntero en acciones a través del SDK. La página (su HUD, sus diálogos, la bitácora) es la misma dibuje quien dibuje.
+- **El anfitrión** (`createGame` en `public/game.js`) corre la simulación en cada cuadro, arma la escena, se la entrega al renderer y convierte el puntero en acciones a través del SDK. La página (su HUD, sus diálogos, la bitácora) es la misma dibuje quien dibuje, salvo las partes que un motor diga que trae ([su interfaz](#la-interfaz-del-motor)).
 
 ## Los renderers que hay
 
 | Id | Qué es | Cómo contesta al puntero |
 |---|---|---|
-| `canvas` | El pixel art del juego (`createCanvasRenderer`, `public/game.js`), en dos vistas: frontal (`flat`) y cenital isométrica (`iso`). Registrado en el SDK como cualquier otro (`builtIn: true`); también dibuja los dos pisos compartidos | Su propio `pick` (la gente por su sprite, los escritorios, la pizarra, el rack, la alfombra, la puerta, el archivo, el switch), y además `project` y `toWorld` |
-| `plan` | El de referencia (`public/renderers/plan.js`): un plano simple visto desde arriba, dibujado sólo con la escena. Desde donde puede partir un renderer nuevo. `?renderer=plan` | Sin pick: `project` y `toWorld`, y el SDK encuentra lo que hay |
-| `blocks` | Uno en 3D con WebGL puro (`public/renderers/blocks.js`): el mundo y la gente como bloques iluminados, con dos cámaras, `orbit` y `top` (la tecla `v`). `?renderer=blocks` | Sin pick: `project` (con su cámara) y `toWorld` (un rayo hasta el piso) |
+| `canvas` | El pixel art del juego (`engines/canvas`), en dos vistas: frontal (`flat`) y cenital isométrica (`iso`). **El base**: siempre está, y dibuja cuando no hay otro motor encendido o el que está encendido falla | Su propio `pick` (la gente por su sprite, los escritorios, la pizarra, el rack, la alfombra, la puerta, el archivo, el switch), y además `project` y `toWorld` |
+| `plan` | El de referencia (`engines/plan`): un plano simple visto desde arriba, dibujado sólo con la escena. Desde donde puede partir un renderer nuevo. | Sin pick: `project` y `toWorld`, y el SDK encuentra lo que hay |
+| `blocks` | Uno en 3D con WebGL puro (`engines/blocks`): el mundo y la gente como bloques iluminados, con dos cámaras, `orbit` y `top` (la tecla `v`). | Sin pick: `project` (con su cámara) y `toWorld` (un rayo hasta el piso) |
+
+Cada uno es una carpeta que se instala, se enciende y se apaga como un plugin: [Motores y temas](engines.es.md). `public/addons.js` carga el que está encendido y lo registra.
 
 La terminal (`tui/view.js`) dibuja la misma escena en una pantalla de caracteres; no es un renderer de canvas, pero sigue la misma regla: sólo la escena.
 
 ## Un renderer
 
-Un renderer es una **spec**, registrada con `registerRenderer(spec)`:
+Un renderer es una **spec**, registrada con `registerRenderer(spec)`. Para un motor en su carpeta la arma el juego: `id`, `label`, `sdk` y `views` salen de su `engine.json`, y `create` de su `client/index.js`:
 
 | Campo | Qué es |
 |---|---|
-| `id` | Minúsculas, dígitos y guiones. El juego dibuja con él si se abre con `?renderer=<id>` |
+| `id` | Minúsculas, dígitos y guiones. El juego dibuja con él cuando está encendido, o en una pantalla con `?renderer=<id>` |
 | `label` | Su nombre, para la gente |
 | `sdk` | El SDK para el que fue escrito (`SDK_VERSION`, hoy `1`). Uno más nuevo se rechaza con un mensaje |
 | `views` | Sus vistas (la primera es la de por defecto). La tecla `v` del juego las recorre; las del canvas son `flat` e `iso` |
+| `fluid` | Opcional: `true` si dibuja bien en un canvas de cualquier forma. En un celular, en vertical o acostado, el juego le da entonces toda la pantalla, en vez de una franja de 16:10. Un motor en su carpeta lo exporta junto a `create` |
 | `create(host)` | Crea una **instancia** (abajo) |
 
 `defineRenderer(spec)` revisa una spec y dice qué está mal (el id, `create`, las vistas, el SDK).
@@ -48,9 +51,24 @@ Lo que recibe `create(host)`:
 | `canvas` | Un canvas propio, puesto sobre el del juego (`.renderer-layer`, no recibe los clics). Pídele `2d`, `webgl` o `webgl2` |
 | `width`, `height`, `pixelRatio` | El tamaño del canvas en la página (píxeles CSS) y la densidad de la pantalla. El anfitrión deja el canvas de `width × pixelRatio` por `height × pixelRatio` antes de `create` |
 | `view` | La vista con la que parte: una de sus `views` |
-| `theme` | `pixel` o `anime`: cómo se ve la gente (su `cfg`, y `animeStyle` en `public/anime.js`) |
+| `theme` | El id del tema encendido (`pixel`, `anime`…): cómo se ve la gente ([abajo](#los-temas)) |
 | `world` | `WORLD`: el mundo que no se mueve (abajo) |
 | `sdk` | La versión del SDK |
+| `kit` | Lo que presta el juego, para que un motor no importe nada: los ayudantes del SDK (`peopleOf`, `layoutLabels`, `pickAt`, `themeArt`…), el mapa de la oficina, cómo camina la gente, lo que muestran las pantallas y la tele, el cielo, `t(clave)` y los íconos en pixel art (`public/sdk/kit.js`) |
+| `ui` | La interfaz del juego, para un motor que trae la suya ([abajo](#la-interfaz-del-motor)) |
+
+### La interfaz del motor
+
+Un motor que trae su interfaz (`overrides` en su `engine.json`: [las partes](engines.es.md#traer-su-propia-interfaz)) la arma con `host.ui`:
+
+| Campo | Qué es |
+|---|---|
+| `root` | Una capa sobre el canvas para su HTML (`null` sin página). Deja pasar el puntero: lo que se aprieta dice `pointer-events: auto`. El juego la quita con el motor |
+| `state()` | Cómo está todo ahora, como datos: `lang`, `actions`, `offices`, `office`, `time`, `connected`, `context`, `models` y `attention` |
+| `on(fn)` | Avisa cuando algo del estado cambia. Devuelve cómo dejar de escuchar |
+| `run(id, arg)` | Hace una acción, como su botón. También `'answer'` (con la `key` de quien te espera) y `'office'` (ir a una). Contesta si había una |
+
+`state().actions` son **todos** los botones del juego (`ACTIONS`), cada uno con su `id`, `icon`, `key`, `group`, `label`, `hint`, `count`, `hidden` y `on`. Un botón nuevo del juego aparece ahí solo, así que un motor que recorre la lista nunca queda corto. `test/interface.test.js` revisa que no falte ninguno.
 
 ### Una instancia
 
@@ -65,6 +83,9 @@ Sólo `draw` es obligatorio:
 | `toWorld(fx, fy)` | El punto del piso bajo un punto del canvas: `{ x, y }`, o `null` |
 | `setView(view)` | Cambia la vista (una de sus `views`) |
 | `setTheme(theme)` | Cambia el tema |
+| `press(fx, fy)` | Un clic en el canvas, antes que el juego. `true`: era para el motor, y el juego no hace nada |
+| `key(event)` | Una tecla, antes que el juego (nunca mientras escribes, ni con un diálogo o los ajustes abiertos). `true`: era para el motor |
+| `portrait(canvas, cfg, options)` | Dibuja el retrato de alguien en un canvas 2D, con `portraits` en sus `overrides`. `options`: `id`, `bg`, `width`, `height` |
 | `dispose()` | Ya no se usa: libera lo que tenga |
 
 **Ciclo de vida:** `create(host)` → `resize` cada vez que cambia la pantalla → `draw(scene)` en cada cuadro (mientras se ve la oficina: los pisos compartidos son del canvas) → `setView` / `setTheme` cuando quien mira los cambia → `dispose` cuando otro renderer toma su lugar. **Un renderer que falla al dibujar se descarta**, y el juego vuelve a su propio canvas.
@@ -103,15 +124,10 @@ Lo que dice la gente y los badges sobre sus cabezas se ubican juntos, en la pant
 ## Escribir un renderer
 
 ```js
-// public/renderers/mio.js
-import { registerRenderer, peopleOf } from '../sdk/index.js';
-
-registerRenderer({
-  id: 'mio',
-  label: 'Mío',
-  sdk: 1,
-  views: ['orbit', 'top'],
+// engines/mio/client/index.js (junto a su engine.json: { "id": "mio", "sdk": 1, "views": ["orbit", "top"], … })
+export default {
   create(host) {
+    const { peopleOf } = host.kit;                   // no importa nada del juego
     const gl = host.canvas.getContext('webgl');      // o '2d'
     // arma el mundo una vez, desde host.world (salas, puertas, ventanas, muebles)
     return {
@@ -125,15 +141,15 @@ registerRenderer({
       dispose() { /* libera buffers, texturas */ },
     };
   },
-});
+};
 ```
 
-1. **Regístralo** en su propio módulo, e impórtalo desde `public/main.js` (como `plan.js` y `blocks.js`).
-2. **Abre el juego** con `?renderer=mio`. El HUD, los diálogos, la bitácora y los clics son del juego; tu renderer sólo dibuja y contesta.
+1. **Créalo** con `dev-team-office engines new mio`: una carpeta que ya dibuja, en tu carpeta de datos. Ese código sirve para partir; `engines/plan` también.
+2. **Enciéndelo** con `dev-team-office engines on mio` (o en ⚙ › Plugins). El HUD, los diálogos, la bitácora y los clics son del juego; tu motor sólo dibuja y contesta. Si falla, dibuja el base y el juego dice por qué.
 3. **Revísalo** contra el contrato:
 
    ```bash
-   node scripts/check-renderer.mjs public/renderers/mio.js
+   dev-team-office engines check mio
    ```
 
    El kit de conformidad (`public/sdk/conformance.js`) lo crea en cada una de sus vistas, dibuja escenas de ejemplo (congeladas: falla si el renderer las cambia), le cambia el tamaño, el tema y la vista, le pregunta qué hay en puntos del canvas, comprueba que `project`, `toWorld` y lo que apunta estén de acuerdo (encuentra a la gente y la pizarra donde las dibuja) y lo descarta. Corre en Node con un canvas que acepta cualquier llamada 2D; uno en WebGL se revisa en un navegador con un canvas de verdad: `checkRenderer(spec, { canvas: () => document.createElement('canvas') })`.
@@ -208,7 +224,17 @@ Los tipos (`Scene`, `Actor`, `World`, `Prop`, `Host`, `RendererInstance`, `Rende
 
 ## Los temas
 
-Cómo se ve la gente es un tema (`prefs.theme`, public/themes.js): el de pixel art, o el anime, cuyos actores las vistas frontal y cenital dibujan con trazos vectoriales (`public/anime.js`, `drawAnime(ctx, actor, now, { x, y })`, de unos `ANIME_HEIGHT` de alto). Un tema no cambia nada de la escena salvo quiénes son sus actores (su `cfg`: el elenco anime, todas mujeres) y cómo los dibuja un renderer: le llega como `host.theme` y `setTheme`, y uno en 3D puede leer el mismo `cfg` y `animeStyle(rol, cfg)` (peinado, ropa, ojos) para vestir a sus modelos.
+Cómo se ve la gente es un tema (`prefs.theme`, `themes/<id>`): [Motores y temas](engines.es.md#la-gente-de-un-tema) dice qué trae su carpeta. Un tema no cambia nada de la escena salvo quiénes son sus actores (su `cfg`, de su elenco). Un motor sabe cuál está encendido por `host.theme` y `setTheme`.
+
+Un tema también puede **dibujar a su gente**, para los motores con un contexto 2D. Su `client/index.js` exporta `{ create({ theme, kit }) }`, que devuelve su arte:
+
+| Campo | Qué es |
+|---|---|
+| `height` | Cuánto miden, en unidades del mundo: sobre eso van los nombres y las burbujas |
+| `person(ctx, actor, now, { x, y })` | Dibuja a un actor de la escena con los pies en `(x, y)`, bajo cualquier transformación |
+| `portrait(canvas, cfg, { id, bg, width, height })` | Opcional: su retrato, para su ficha y los ajustes |
+
+Un motor lo pide con `kit.themeArt(theme)` y dibuja a la gente a su manera cuando es `null`; el motor base lo hace en las dos vistas, y vuelve a su pixel art si el dibujo del tema falla. El tema anime (`themes/anime`) es un ejemplo. Un motor 3D viste a sus modelos con el mismo `cfg`.
 
 ## Lo que queda fuera
 

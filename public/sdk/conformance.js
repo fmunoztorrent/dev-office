@@ -8,7 +8,7 @@
 // It creates the renderer in each of its views, draws sample scenes (frozen: a renderer only reads them),
 // resizes it, changes its theme and view, asks it what is at points of the canvas (a valid target or
 // nothing), checks that what it says with project and toWorld agrees with what it picks, and disposes it.
-// `node scripts/check-renderer.mjs <module>` runs it on every renderer a module registers.
+// `dev-team-office engines check <folder>` (server/addon-kit.js) runs it on an engine's folder.
 
 import { createSim } from '../sim.js';
 import { buildScene } from '../scene.js';

@@ -1,0 +1,101 @@
+// The base interface as data (public/interface.js): what an engine may take over, every button of the game as an
+// action, and how the game gives its parts away and takes them back.
+import './es.js';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { ACTIONS, OVERRIDES, EMPTY_STATE, NO_UI, createInterface } from '../public/interface.js';
+import { t, ta } from '../public/i18n.js';
+import { checkEngineManifest } from '../public/sdk/manifest.js';
+import { defineRenderer, createRenderer, createHost } from '../public/sdk/index.js';
+import { fakeCanvas } from '../public/sdk/conformance.js';
+
+const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+const html = read('public/index.html'), css = read('public/style.css'), main = read('public/main.js');
+
+test('cada botón del juego es una acción: uno nuevo no se le olvida a un motor con su propia interfaz', () => {
+  const covered = new Set(OVERRIDES.controls.map((s) => s.slice(1)));
+  const known = new Set(ACTIONS.flatMap((a) => [a.button, a.chip]).filter(Boolean));
+  const hud = [...html.matchAll(/<button id="([\w-]+)" class="([^"]*)"/g)].filter(([, , cls]) => /\bhud-btn\b|\bsvc-chip\b|\bask-chip\b/.test(cls)).map((m) => m[1]);
+  assert.ok(hud.length >= 10, hud.join());
+  for (const id of hud) assert.ok(known.has(id), `#${id} no tiene su acción en public/interface.js`);
+  for (const id of known) assert.ok(html.includes(`id="${id}"`), `#${id} ya no existe`);
+  // and what an engine hides is hidden whole, by the same list the stylesheet has
+  for (const [part, list] of Object.entries(OVERRIDES)) for (const sel of list) {
+    assert.ok(html.includes(`id="${sel.slice(1)}"`), sel);
+    const rule = css.split('\n').find((l) => l.includes(`data-own~="${part}"]`) && l.includes(sel));
+    assert.ok(rule, `${sel} no se esconde con ${part}`);
+  }
+  assert.ok(covered.has('dock'));
+  // the page does every one of them, and each has its texts
+  const block = main.slice(main.indexOf('actions: {'), main.indexOf('read: () => ({'));
+  for (const a of ACTIONS) {
+    assert.match(block, new RegExp(`\\n    ${a.id}: \\{ run`), a.id);
+    assert.equal(ta(`interface.actions.${a.id}`).length, 2, a.id);
+    assert.ok(t(`interface.actions.${a.id}.0`).length <= 12, `${a.id}: un nombre corto`);
+  }
+  // its keys are the page's
+  for (const a of ACTIONS) if (a.key) assert.ok(main.includes(`k === '${a.key}'`) || main.includes(`e.key === '${a.key}'`), `la tecla ${a.key} de ${a.id}`);
+  assert.equal(new Set(ACTIONS.map((a) => a.id)).size, ACTIONS.length);
+});
+
+/** Just enough page for own(). */
+function fakePage(t) {
+  const attrs = () => { const m = new Map(); return { m, setAttribute: (k, v) => m.set(k, v), getAttribute: (k) => m.get(k) ?? null, toggleAttribute: (k, on) => (on ? m.has(k) || m.set(k, '') : m.delete(k)) }; };
+  const links = [], before = [globalThis.document, globalThis.requestAnimationFrame], frames = [];
+  globalThis.document = { documentElement: attrs(), head: { append: (x) => links.push(x) }, createElement: () => ({ ...attrs(), remove() { links.splice(links.indexOf(this), 1); } }) };
+  globalThis.requestAnimationFrame = (fn) => frames.push(fn);
+  t.after(() => { [globalThis.document, globalThis.requestAnimationFrame] = before; });
+  return { screen: attrs(), links, root: globalThis.document.documentElement, frame: () => frames.splice(0).forEach((f) => f()) };
+}
+
+test('el estado y las acciones: lo que un motor ve y lo que puede pedir', (tt) => {
+  const page = fakePage(tt), did = [];
+  let asking = [];
+  const go = () => did.push('answer');
+  const gui = createInterface({
+    t,
+    actions: { board: { run: (x) => did.push(['board', x]) }, prompts: { run: () => did.push('prompts'), count: () => asking.length, hidden: () => !asking.length }, departments: { run() {}, go: (id) => did.push(['office', id]) } },
+    read: () => ({ lang: 'es', offices: [{ id: 'main', name: 'Desarrollo' }], attention: asking }),
+  });
+  let told = 0;
+  const off = gui.on(() => told++);
+  assert.deepEqual(gui.state().actions.map((a) => [a.id, a.hidden, a.count]), [['board', false, 0], ['prompts', true, 0], ['departments', false, 0]]);
+  assert.equal(gui.state().actions[0].label, 'Pizarra');
+  assert.equal(gui.run('prompts'), false, 'escondida, no se pide');
+  asking = [{ key: 'p:1', who: 'Claude', what: '¿Sigo?', since: 1, label: 'Responder', go }];
+  gui.changed(); gui.changed(); page.frame();
+  assert.equal(told, 1, 'muchos cambios se avisan una vez');
+  assert.deepEqual(gui.state().attention, [{ key: 'p:1', who: 'Claude', what: '¿Sigo?', since: 1, label: 'Responder' }]);
+  assert.deepEqual([gui.run('prompts'), gui.run('answer', 'p:1'), gui.run('answer', 'otra'), gui.run('office', 'main'), gui.run('office', 'x'), gui.run('toString')], [true, true, false, true, false, false]);
+  assert.deepEqual(did, ['prompts', 'answer', ['office', 'main']]);
+  off(); gui.changed(); page.frame();
+  assert.equal(told, 1);
+});
+
+test('ceder partes y recuperarlas: al irse el motor, todo vuelve a ser del juego', (tt) => {
+  const page = fakePage(tt);
+  const gui = createInterface({ t, actions: {}, read: () => ({}) });
+  assert.deepEqual(gui.own(page.screen, { id: 'x3', overrides: ['controls', 'look'], look: '/engines/x3/client/look.css' }), { look: true });
+  assert.equal(page.screen.getAttribute('data-own'), 'controls look');
+  assert.equal(page.root.getAttribute('data-look'), 'x3');
+  assert.equal(page.links.length, 1);
+  gui.own(page.screen, { id: 'x3', overrides: ['controls', 'look'], look: '/engines/x3/client/look.css' });
+  assert.equal(page.links.length, 1);
+  assert.deepEqual(gui.own(page.screen, { id: 'canvas', overrides: [] }), { look: false });
+  assert.deepEqual([page.screen.getAttribute('data-own'), page.root.getAttribute('data-look'), page.links.length, gui.owner], [null, null, 0, null]);
+});
+
+test('el manifiesto y el SDK: sólo lo que la interfaz base define', () => {
+  const ok = { id: 'voxel', sdk: 1, version: '1.0.0', name: 'Voxel', description: 'x', views: ['vista'] };
+  assert.equal(checkEngineManifest({ ...ok, overrides: ['controls', 'look'], look: 'client/look.css' }).ok, true);
+  assert.match(checkEngineManifest({ ...ok, overrides: ['settings'] }).errors.join(), /overrides/);
+  assert.match(checkEngineManifest({ ...ok, overrides: ['toString'] }).errors.join(), /overrides/);
+  assert.match(checkEngineManifest({ ...ok, overrides: ['look'] }).errors.join(), /look/);
+  assert.match(checkEngineManifest({ ...ok, overrides: ['look'], look: '../style.css' }).errors.join(), /look/);
+  assert.throws(() => defineRenderer({ id: 'voxel', create() {}, overrides: ['todo'] }), /overrides/);
+  const host = createHost(fakeCanvas());
+  assert.equal(host.ui, NO_UI);
+  assert.deepEqual(host.ui.state(), EMPTY_STATE);
+  assert.throws(() => createRenderer({ id: 'voxel', overrides: ['portraits'], create: () => ({ draw() {} }) }, host), /portrait/);
+});

@@ -500,6 +500,35 @@ export default {
     applied: 'guardada', discarded: 'descartada', empty: 'Sin propuestas',
     ui: { title: '💡 La oficina propone', chip: '{n} propuesta(s)', key: 'Propuestas (la oficina, cuando está libre)', toArchive: 'el archivo', toInstructions: 'las indicaciones', approved: 'guardada «{title}»', discarded: 'descartada «{title}»', offline: 'la oficina no responde' },
   },
+  // cada botón del juego, para un motor con su propia interfaz (public/interface.js): su nombre corto y qué hace
+  interface: {
+    actions: {
+      prompt: ['Prompt', 'Un prompt directo a un agente'],
+      brief: ['Encargo', 'Dejarle un encargo al manager'],
+      board: ['Pizarra', 'Las tareas, como tarjetas'],
+      work: ['Equipo', 'Quién está, con qué agente, y el trabajo'],
+      activity: ['Actividad', 'Lo que hacen los agentes y la vida de la oficina'],
+      daily: ['Daily', 'Lo que hizo cada uno desde la última'],
+      retro: ['Retro', 'Lo que enseñó la última tarea'],
+      loops: ['Loops', 'Los pasos con criterios de éxito'],
+      prompts: ['Responder', 'Lo que te preguntan los agentes'],
+      suggestions: ['Ideas', 'Lo que propone la oficina'],
+      experts: ['Expertos', 'Llamar a uno de tus expertos'],
+      orders: ['Órdenes', 'Una orden para toda la empresa'],
+      directives: ['Directivas', 'Los estándares de la empresa'],
+      archive: ['Archivo', 'Lo que sabe la empresa'],
+      map: ['Mapa', 'La arquitectura de la empresa'],
+      maproom: ['Sala mapas', 'Órdenes, directivas, el archivo y el mapa'],
+      departments: ['Oficinas', 'Ir a otro departamento'],
+      services: ['Servicios', 'Lo que los agentes dejaron corriendo'],
+      sources: ['Fuentes', 'Las fuentes de datos, enchufadas o no'],
+      e2e: ['Pruebas', 'Las pruebas E2E, como película'],
+      guide: ['Manager', 'Hablar con el manager'],
+      view: ['Vista', 'La siguiente vista de la oficina'],
+      fullscreen: ['Pantalla', 'Usar toda la pantalla'],
+      settings: ['Ajustes', 'Todo lo que puedes configurar'],
+    },
+  },
   floors: {
     lift: { title: 'Departamentos', here: 'estás aquí' },
     key: 'Elige el departamento que miras (o · RePág/AvPág)',
@@ -628,6 +657,18 @@ export default {
     mcpUrl: 'URL del servidor', mcpCommand: 'O su comando', mcpArgs: 'Argumentos', mcpServer: 'O uno que tu agente ya tiene (su nombre en sus herramientas: mcp__<nombre>__…)', tool: 'Sus herramientas', notes: 'Notas para el agente',
     preview: 'Lo que lee el agente (tools/{id}.md en su carpeta)', saved: 'Guardada: escrita en las carpetas de sus departamentos.', noDept: 'Todavía no la usa ningún departamento: elige uno arriba, o crea uno de su tipo en ⚙ › Empresa.',
     err: { field: 'a la herramienta le falta un {field} válido', preset: 'preset desconocido «{preset}»: usa {presets}, off, o su definición', via: 'a una herramienta se llega por {vias}', secret: 'la cabecera {header} lleva una clave: escríbela como ${…} con una variable de entorno adentro, nunca su valor', mcp: 'un servidor MCP necesita su URL, su comando o el nombre de uno que tu agente ya tiene' },
+  },
+  // los motores que dibujan la oficina y los estilos de su gente (server/addons.js, public/addons.js)
+  addons: {
+    pixel: { name: 'Pixel art', description: 'El equipo de siempre, en pixel art.' },
+    engineFailed: 'El motor «{name}» falló, así que dibuja el base: {error}', themeFailed: 'El dibujo del estilo «{name}» no cargó: {error}',
+    state: { new: 'sin instalar', installed: 'instalado (v{v})', update: 'hay otra versión (tienes la v{v})', taken: 'ya tienes uno con ese nombre' },
+    err: {
+      badSource: 'Eso no es un repositorio de git ni una carpeta.', noSource: 'No existe esa carpeta. Un repositorio se escribe usuario/repositorio, https://… o git@….', credentials: 'La dirección lleva una clave o parámetros: quítalos. El repositorio se lee con tu acceso de git (una llave SSH o su gestor de credenciales).', noGit: 'No encontré git en esta máquina.',
+      clone: 'No pude leer {source}: {error}', empty: 'No hay ningún motor ni estilo en {source} (engines/<id> o themes/<id>).', sourceThere: 'Esa fuente ya está: {id}.', sourceGone: 'No encuentro {source}.', noMarketplace: 'No hay ninguna fuente «{id}».', busy: 'Todavía estoy leyendo esa fuente: espera un momento.',
+      unknown: 'no hay ningún «{id}»', base: '«{id}» es el base: no se puede desinstalar', notInstalled: '«{id}» no está instalado', noFolder: 'con la base de datos en memoria no hay carpeta donde instalarlo',
+      builtin: '«{id}» viene con la oficina: el tuyo necesita otro id', yours: '{dir} es una carpeta tuya: muévela o bórrala antes', links: 'la carpeta tiene enlaces simbólicos: copia los archivos de verdad', big: 'pesa más de {mb} MB',
+    },
   },
   plugin: {
     agentFolder: 'La carpeta de trabajo de {plugin}: la creó Dev Team Office para el agente que elegiste. Aquí guarda lo que necesita; no es un repositorio.',
@@ -874,13 +915,14 @@ export default {
       models: 'Modelos', archive: 'Archivo', terminal: 'Terminal', mine: 'Mío', system: 'Sistema',
     },
     parts: {
+      engines: 'Motores gráficos y estilos',
       game: 'El juego', autonomy: 'Autonomía', infra: 'Infraestructura', intelligence: 'Inteligencia y narrador', context: 'Contexto', embeddings: 'Búsqueda por significado',
       look: 'Personajes', backup: 'Respaldo', about: 'Acerca de',
     },
     desc: {
       general: 'El idioma, dónde está la empresa (su zona horaria, su ciudad, el clima), cómo se ve el juego y cómo te avisa, y la bitácora de actividad.',
       company: 'La empresa como es: sus estándares y su capacidad, sus áreas con sus departamentos (un piso con su personal, 🧑), y cuánto hace el equipo por su cuenta.',
-      plugins: 'Los expertos que traen una función entera (la investigadora de YouTube, la diseñadora gráfica, el community manager…): enciéndelos o apágalos, elige sus departamentos y configura cada uno.',
+      plugins: 'Los expertos que traen una función entera (la investigadora de YouTube, la diseñadora gráfica, el community manager…): enciéndelos o apágalos, elige sus departamentos y configura cada uno. Y los motores que dibujan la oficina, con los estilos de su gente.',
       repos: 'Cada repositorio con su departamento, el agente que lo atiende, cómo trabajar en él y qué usa de otros repositorios.',
       architecture: 'Cómo se relaciona todo, desde un repositorio hasta la empresa entera, y la infraestructura sobre la que corre: quién usa qué, dónde y para qué; y un explorador que lo deduce del código.',
       models: 'Todos los modelos que usan la oficina y sus agentes: los perfiles de cada rol, el que juzga y el narrador, cuándo se compacta un contexto y la búsqueda por significado.',
@@ -893,7 +935,7 @@ export default {
     words: {
       general: 'idioma lenguaje español inglés zona horaria hora ciudad clima tiempo ubicación país reloj vista isométrica cenital frontal tema estilo pixel anime sonido notificación aviso bitácora vida apariencia actividad uso',
       company: 'empresa área departamento equipo piso indicaciones autonomía zona horaria estándares cto capacidad operaciones convenciones reglas personal gente personajes personaje apariencia aspecto nombre pelo piel camisa personalidad autónomo manager aclarar preguntas revisión',
-      plugins: 'plugins plugin extensiones complementos módulos experto expertos personaje persona activar desactivar encender apagar instalar youtube investigadora diseñadora imágenes community manager redes publicar buffer herramientas herramienta transcribir departamentos',
+      plugins: 'plugins plugin extensiones complementos módulos experto expertos personaje persona activar desactivar encender apagar instalar youtube investigadora diseñadora imágenes community manager redes publicar buffer herramientas herramienta transcribir departamentos motor motores gráfico gráficos renderer 3d webgl tema estilo anime pixel',
       repos: 'repositorio repo agente harness ruta carpeta claude codex opencode pi cli bin registrar departamento tipo usa relación',
       architecture: 'arquitectura mapa diagrama grafo dependencias relaciones usa revisión hallazgos explorar deducir conectar bff core infraestructura cola tópico base de datos caché bucket almacenamiento api scheduler cron kafka sqs postgres redis stripe recurso',
       models: 'modelo modelos perfil rol anthropic opencode proveedor inteligencia llm claude openai ollama clave api impacto narrador haiku deepseek rápido contexto compactar compactación tokens tope límite ventana embeddings semántica',
@@ -901,6 +943,17 @@ export default {
       terminal: 'herdr terminal pane subagente dividir lanzar',
       mine: 'privado skills herramientas scripts personal mcp',
       system: 'exportar importar json archivo respaldo copia base de datos migrar skills reiniciar reset empezar de cero borrar limpiar versión acerca actualizar docs documentación changelog atajos teclas ayuda',
+    },
+    engines: {
+      hint: 'Lo que dibuja la oficina. Elige uno: sólo dibuja uno a la vez. Si falla o lo desinstalas, dibuja el base.',
+      themes: 'Estilos', themesHint: 'Cómo se ve la gente y quiénes son, con cualquier motor que dibuje en 2D. También se elige uno.',
+      on: 'En uso', off: 'Usar este', base: 'base', builtin: 'viene con la oficina', yours: 'tuyo', notInstalled: 'sin instalar', install: 'Instalar', uninstall: 'Desinstalar',
+      onNow: 'Ahora en uso: {name}.', installed: '{name} está instalado: elígelo cuando quieras.', uninstalled: '{name} se desinstaló.', uninstallAsk: '¿Desinstalar {name}? La oficina borra su copia; tu carpeta original no se toca.',
+      replaces: 'Reemplaza: {list}', override: { controls: 'los botones', status: 'el estado', attention: 'los avisos de quién te espera', hover: 'los carteles al pasar el puntero', portraits: 'los retratos', look: 'el aspecto de los diálogos' }, from: 'de {source}',
+      market: 'Tus fuentes', marketHint: 'Un repositorio de git o una carpeta tuya con motores y estilos adentro. Sirve para los que no son públicos: el repositorio se lee con tu propio acceso de git, y la oficina no guarda claves. Nada se instala ni se actualiza solo.',
+      marketPh: 'usuario/repositorio, https://…, git@… o /una/carpeta', marketAdd: 'Agregar', marketAdding: 'Leyendo la fuente…', marketAdded: 'Fuente agregada: {name}.', marketNone: 'Todavía no hay ninguna.', marketUpdate: 'Buscar cambios', marketUpdated: '{name} está al día.', marketRemove: 'Quitar', marketRemoveAsk: '¿Quitar la fuente {name}? Lo que instalaste desde ella queda.', marketRemoved: 'Fuente quitada: {name}.',
+      marketTrust: 'Un motor es código que corre en esta página, con el mismo acceso que el juego: agrega sólo fuentes de confianza.', marketUpgrade: 'Actualizar a v{v}', marketAgain: 'Copiar otra vez',
+      error: 'No se puede usar: {error}', more: 'Para instalar uno sin agregar su fuente: dev-team-office engines install <carpeta> (o themes install <carpeta>).',
     },
     plugins: {
       hint: 'Un plugin es un personaje que trae una función entera, como los de WordPress. Enciéndelo o apágalo cuando quieras y elige en qué departamentos trabaja: en sus pisos lo encuentras, listo para usarse. Todo lo suyo (su código, sus ajustes, sus tablas) es suyo: apagarlo no le quita nada a la oficina, y sus datos quedan para cuando vuelva.',
@@ -961,7 +1014,7 @@ export default {
       dataHint: 'Todo lo que sabe la oficina está en ese único archivo SQLite: cópialo para respaldarlo todo, con su historial. La exportación de arriba lleva sólo tu configuración.',
       io: 'Tus ajustes (archivo JSON)', ioHint: 'Exporta lo que es tuyo: los ajustes generales, las áreas y sus departamentos (con sus indicaciones, su autonomía y sus personajes), los repositorios registrados con sus indicaciones y sus relaciones, la infraestructura, los expertos y tus skills con sus archivos (las privadas, las de las carpetas personales de tus agentes y las que usan tus expertos). No van la bitácora, los encargos, las directivas, los loops ni el archivo. Importar reemplaza lo que trae el archivo y deja lo demás; tú eliges dónde van sus skills; un repositorio cuya carpeta no está en esta máquina se salta.', ioExport: '⬇ Exportar ajustes', ioImport: '⬆ Importar ajustes', ioDone: 'Ajustes importados: {prefs} ajustes, {areas} áreas, {departments} departamentos, {characters} personajes, {projects} repositorios, {relations} relaciones, {skills} skills privadas, {installed} skills instaladas, {tools} herramientas, {experts} expertos, {resources} de infraestructura.',
       archive: 'Archivo (lo que saben los agentes)', archivePush: 'Lo que sabe el archivo va arriba de cada encargo y pregunta (los términos del glosario y los fragmentos más relevantes)', embeddings: 'Búsqueda semántica', embed_off: 'Apagada: sólo por palabras (sin internet)', embed_ollama: 'Ollama, en esta máquina', embed_openai: 'Una API compatible con OpenAI (OpenAI, Voyage…)', embedModel: 'Modelo de embeddings', embedUrl: 'Dirección', embedOllamaHint: 'Instala Ollama y corre: ollama pull nomic-embed-text. Nada sale de esta máquina.', embedKeyHint: 'Su clave va en la variable de entorno DEV_TEAM_OFFICE_EMBED_KEY (nunca en la base). El texto del archivo se manda a esa API para sacar sus embeddings.', indexStatus: '🧠 {chunks} fragmento(s) indexado(s) · {embedded} con embedding', reindex: '↻ Indexarlo de nuevo',
-      theme: 'Estilo', theme_pixel: 'Pixel art (el equipo de siempre)', theme_anime: 'Anime (un equipo de mujeres)', themeHint: 'Cómo se ve la gente de la oficina. Cada estilo tiene su propio elenco, y lo que cambies en ⚙ › Empresa › Personajes queda en el estilo que estés usando.', themeAnimeHint: 'Un equipo de mujeres adultas al estilo del anime japonés, con sus propios nombres, peinados y ropa. Aquí no hay hombres. Lo que cambies en ⚙ › Empresa › Personajes queda en este estilo; la terminal sigue en pixel art, con este elenco.',
+      engine: 'Motor gráfico', addonsLink: 'Instalar más, o ver qué es cada uno (⚙ › Plugins)', theme: 'Estilo', themeHint: 'Cómo se ve la gente de la oficina. Cada estilo tiene su propio elenco, y lo que cambies en ⚙ › Empresa › Personajes queda en el estilo que estés usando.',
       intel: '🧠 Inteligencia', intelHint: 'El modelo en que se apoya la oficina para dimensionar el impacto de un pedido (cómo toca cada repo y qué necesita que no está en el mapa: componentes, repos, colas, bases de datos, APIs…), para desempatar si un prompt directo ambiguo es una pregunta o trabajo, y para proponer conocimiento. Sólo lee y contesta; no cambia nada.', intelProvider: 'Proveedor', intel_off: 'Ninguno: sólo las palabras del pedido', narr_off: 'Ninguno: por reglas, de la bitácora', intel_agent: 'Uno de tus agentes (su CLI, sólo lectura)', intel_anthropic: 'La API de Claude (Anthropic)', intel_openai: 'Una API compatible con OpenAI (OpenAI, OpenRouter, LM Studio…)', intel_ollama: 'Ollama, en esta máquina',
       intelHarness: 'Agente', intelModel: 'Modelo', intelModelAgent: 'el suyo (opcional: otro modelo de su CLI)', intelUrl: 'Dirección', intelTimeout: 'Tope (segundos)', intelAgentHint: 'Usa el login de ese agente; corre en una carpeta neutra, en modo sólo lectura, y la oficina no lo cuenta como trabajo.', intelKeyAnthropic: 'Su clave va en la variable de entorno ANTHROPIC_API_KEY (o DEV_TEAM_OFFICE_MODEL_KEY), nunca en la base. El pedido y el mapa de la empresa (nombres de repos, componentes e infraestructura) se mandan a esa API.', intelKeyOpenai: 'Su clave va en la variable de entorno DEV_TEAM_OFFICE_MODEL_KEY (u OPENAI_API_KEY), nunca en la base. El pedido y el mapa de la empresa se mandan a esa API.', intelOllamaHint: 'Instala Ollama y corre: ollama pull llama3.1 (o el modelo que elijas). Nada sale de esta máquina.',
       intelTest: '🧪 Probar', intelTesting: 'Preguntándole…', intelOk: '✓ Contestó {model} en {s} s', intelFail: '✗ {error}',
@@ -1168,7 +1221,7 @@ Uso:
   dev-team-office offices rm <id>
   dev-team-office config [clave] [valor]
                                   Los ajustes generales (en la base SQLite), un valor cada uno; sin clave, todos:
-                                  lang en|es, theme pixel|anime, timezone <zona>|system, city <ciudad>|zone, weather on|off,
+                                  lang en|es, engine canvas|<id>, theme pixel|<id>, timezone <zona>|system, city <ciudad>|zone, weather on|off,
                                   view.office <id>, view.mode flat|iso, log.life on|off,
                                   standards "<texto>"|-, capacity 1-20, autonomy.clarify|autonomy.autonomous on|off,
                                   compact.auto on|off, compact.at 400k|80%, archive.push on|off, archive.embeddings off|ollama|openai,
@@ -1218,6 +1271,12 @@ Uso:
                                   La arquitectura de la empresa como esquema (también: map): cada área con sus departamentos,
                                   sus repositorios y cómo se relacionan, la infraestructura, el orden en que va un cambio,
                                   y la revisión. El mismo que leen los agentes con la herramienta MCP get_architecture. --json: el grafo.
+  dev-team-office engines [list | on <id> | off | install <carpeta|id> | uninstall <id> | new <id> | check [id|carpeta]]
+  dev-team-office marketplace [list | add <usuario/repo|URL|carpeta> | update [fuente] | remove <fuente>]
+                                      de dónde salen más motores y estilos: tus repositorios (también privados) y carpetas
+  dev-team-office themes  [lo mismo]
+                                  Los motores que dibujan la oficina y los estilos de su gente: uno de cada uno a la vez.
+                                  off: de nuevo el base, que siempre está. new y check: para hacer los tuyos.
   dev-team-office plugins [list | on <id> | off <id> | departments <id> <departamento>…|auto | purge <id>]
                                   Los plugins: personajes que traen una función entera (la investigadora de YouTube), encendidos
                                   o apagados, en los departamentos que elijas. purge borra los datos de uno apagado.
@@ -1297,6 +1356,11 @@ API: docs/api.es.md (POST /v1/events/<source>, GET /v1/state, WS /v1/ws)`,
     relayNoKeys: 'El relevo necesita sus tres claves en el entorno: DTO_RELAY_OFFICE_KEY, DTO_RELAY_CONNECTOR_KEY y DTO_RELAY_EVENTS_KEY. Créalas con «dev-team-office relay keys».',
     relayListening: '📡 Relevo escuchando en {url}. Ponlo detrás de HTTPS (tu proxy o tu plataforma) antes de darle su URL a Duet. Ctrl-C lo detiene.',
     relayKeys: '📡 Tres claves nuevas para tu relevo. Guárdalas como secretos: nunca en un repositorio.\n\n1. En la máquina del relevo (su entorno):\n   DTO_RELAY_OFFICE_KEY={office}\n   DTO_RELAY_CONNECTOR_KEY={connector}\n   DTO_RELAY_EVENTS_KEY={events}\n   y córrelo: dev-team-office relay\n\n2. En tu oficina (el entorno donde corre): DTO_RELAY_OFFICE_KEY={office}\n   y en el switch (n), un cable nuevo «Una antena»: URL {url}, clave {ref}\n\n3. En Claude Duet (o claude.ai › Conectores › Agregar un conector personalizado):\n   {url}/m/{connector}\n\n4. En el entorno de tus sesiones remotas de Claude Code (con el plugin dev-team-office):\n   DEV_TEAM_OFFICE_URL={url}/e/{events}',
+    marketUsage: 'Uso: dev-team-office marketplace [list] | marketplace add <usuario/repo|URL|carpeta> | marketplace update [fuente] | marketplace remove <fuente>',
+    marketNone: 'No hay ninguna fuente. Agrega un repositorio o una carpeta con motores: dev-team-office marketplace add <usuario/repo|URL|carpeta>', marketAdded: 'Para instalar: dev-team-office {kind} install {id}', marketRemoved: 'Fuente quitada: {id}. Lo que instalaste desde ella queda.', marketWhich: '{id} está en varias fuentes ({list}). Di cuál: dev-team-office {kind} install {id} <fuente>',
+    addonsUsage: 'Uso: dev-team-office {kind} [list] | {kind} on <id> | {kind} off | {kind} install <carpeta|id> | {kind} uninstall <id> | {kind} new <id> [nombre] | {kind} check [id|carpeta]',
+    addonsBase: 'base', addonsBuiltin: 'viene con la oficina', addonsYours: 'tuyo', addonsOut: 'sin instalar', addonsInstalled: 'Instalado: {id}. Enciéndelo con «dev-team-office {kind} on {id}».', addonsUpdated: 'Actualizado: {id}.', addonsUninstalled: 'Desinstalado: {id}.',
+    addonsNew: 'Listo: {id} está en {dir}. Edítalo, revísalo con «dev-team-office {kind} check {id}» y enciéndelo con «dev-team-office {kind} on {id}».',
     pluginsUsage: 'Uso: dev-team-office plugins [list] | plugins on|off <id> | plugins departments <id> <departamento>…|auto | plugins purge <id> | plugins new <id> [nombre] | plugins check [id|carpeta] | plugins tools | plugins run <herramienta> [clave=valor…] [--json \'{…}\']',
     pluginsNew: 'Listo: {id} está en {dir}. Edítalo, revísalo con «dev-team-office plugins check {id}» y préndelo con «dev-team-office plugins on {id}» (reinicia la oficina si está abierta).', pluginsNone: 'No hay plugins.', pluginsYours: 'tuyo', pluginsIn: 'trabaja en: {where}', pluginsNowhere: 'ningún departamento', pluginsAuto: 'automático: tipo {kinds}', pluginsPurged: 'Borré los datos de {id} ({n} tabla(s)).',
     importedMany: '{n} documento(s) al archivo · {there} ya estaban · {missing} sin texto', importedMissing: '  · {title} ({min} min): sin subtítulos; hay que transcribir su audio',

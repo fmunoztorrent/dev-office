@@ -20,6 +20,7 @@ Dev Team Office shows your coding agents at work as a pixel-art development team
 | [The knowledge loop](curation.md) | The office's own memory: conclusions of the finished work, and the knowledge and guidelines it proposes when it is idle, for you to approve or discard |
 | [The company](company.md) | Departments, repositories, components, projects, infrastructure, and the architecture map |
 | [Plugins](plugins.md) | Characters who bring a whole feature (the YouTube researcher): turning them on and off, where they work, and writing your own with the plugin SDK |
+| [Engines and themes](engines.md) | What draws the office and how its people look, as add-ons: turning them on and off, installing and uninstalling them, and writing your own |
 | [Data sources](sources.md) | The switch's cables: databases, REST APIs, commands, MCP servers and files, plugged in for the agents and the plugins; and the antenna, through which Claude Duet and remote sessions reach the office |
 | [Settings](settings.md) | Every section of the settings area, and where everything is kept |
 | [herdr](herdr.md) | The agent in a pane, and each subagent in its own |

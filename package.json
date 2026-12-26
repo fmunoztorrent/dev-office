@@ -40,6 +40,8 @@
     "integrations",
     "skills",
     "plugins",
+    "engines",
+    "themes",
     "plugin-sdk",
     "!plugins/*/test",
     "docs",
