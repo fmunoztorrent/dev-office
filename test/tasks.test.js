@@ -239,14 +239,19 @@ test('dentro de herdr: un Pi que lanza la oficina arranca con --approve (sin pre
   };
   const herdr = new Herdr({ env: { HERDR_ENV: '1', HERDR_PANE_ID: 'w1:p1' }, run, every: 60_000 });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dto-pane-pi-'));
+  // a `pi` to be found, whether or not this machine has the real one (herdr is the fake one: nothing runs it)
+  const PATH = process.env.PATH;
+  fs.writeFileSync(path.join(dir, 'pi'), '#!/bin/sh\n', { mode: 0o755 });
+  process.env.PATH = `${dir}${path.delimiter}${PATH}`;
   try {
     await withServer({ herdr }, async (server) => {
-      const res = server.hub.submit({ agent: 'pi', mode: 'launch', text: 'Revisa esto', cwd: dir, launch: { bin: process.execPath } });
+      const res = server.hub.submit({ agent: 'pi', mode: 'launch', text: 'Revisa esto', cwd: dir });
       assert.equal(res.ok, true, res.error);
       const start = await until(() => calls.find((c) => c[0] === 'agent' && c[1] === 'start'));
       assert.ok(start?.includes('--approve'), `launch args: ${JSON.stringify(start)}`);
     });
   } finally {
+    process.env.PATH = PATH;
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
