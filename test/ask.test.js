@@ -43,6 +43,7 @@ test('intentOf: una pregunta es una pregunta y pedir trabajo es trabajo, con inp
     'Perfecto, ejecuta el plan', 'Ahora ejecuta el plan', 'Ok, ejecuta el plan',
     'Perfecto, ahora ejecuta el plan', 'Ahora sí, ejecuta el plan', 'Vale, ejecuta el plan',
     'Realiza el plan', 'Lleva a cabo el plan', 'Procede con el plan', 'Perfecto, hazlo',
+    'Quiero que el sistema distinga pregunta con encargo y se comporte acorde', 'Necesito que la tienda cobre con tarjeta',
     'Now execute the plan', 'Perfect, do it', 'Please execute the plan', "Let's execute the plan",
   ];
   for (const text of ask) {
@@ -64,6 +65,10 @@ test('readIntent: las reglas claras no consultan al modelo; lo ambiguo queda par
   assert.deepEqual(readIntent('¿Qué hace el login?', { attached: false }), { intent: 'ask', certain: true });
   assert.deepEqual(readIntent('El login está roto', { attached: false }), { intent: 'do', certain: false });
   assert.deepEqual(readIntent('El login está roto', { attached: true }), { intent: 'ask', certain: false });
+  assert.equal(readIntent('Quiero que me ayudes con el login').certain, false);
+  // «cuando» that tells what happens is not «¿cuándo…?»
+  assert.equal(readIntent('Cuando pregunto algo a los po envían directamente una tarea').certain, false);
+  assert.equal(readIntent('Cuándo sale la versión').certain, true);
 });
 
 test('triageIntent: pregunta al servidor y cae a la regla si falla o no contesta', async () => {

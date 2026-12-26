@@ -274,6 +274,8 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
   directives.duties = (id) => plugins.dutyWords(id);
   // a plugin that needs the impact map of what the user asks (the head of product talks to the manager)
   plugins.services.directives = directives;
+  // …or that tells a question from work, and answers the question without a task (the product owners)
+  Object.assign(plugins.services, { triage, launchers });
   // the projects' loops: steps with success criteria, worked through on their own (server/loops.js)
   const { autostart: loopsStart = true, architecture: loopsArch, ...loopsRest } = loopsOpt;
   const architectureMonitor = loopsStart ? { refresh: () => refreshArchitecture(store), ...(loopsArch || {}) } : null;

@@ -1,7 +1,7 @@
 // The product-owner plugin, in the browser. A click on Martina (the plugin's own persona, the head of product) opens
 // your products, each with its PO (name, folder, the agent that works there, whether it has a session open), and a new
 // product added by its folder and its agent. A click on a product's PO (another persona of the plugin, at her own desk)
-// opens her product: what you write goes straight to its agent. Everything of the office it uses comes in ctx; the
+// opens her product and your conversation: a question is answered there, without a task; work goes to its agent. Everything of the office it uses comes in ctx; the
 // installed agents come from /v1/launchers.
 
 const el = (tag, attrs = {}, ...kids) => {
@@ -46,6 +46,9 @@ export default {
       const l = launchers || {};
       // what you had typed survives a redraw (the installed agents arrive after the first one)
       const kept = Object.fromEntries([...box.querySelectorAll('[data-keep]')].map((f) => [f.dataset.keep, f.value]));
+      const caret = document.activeElement?.selectionStart ?? null;
+      const wasAt = box.querySelector('.po-thread');
+      const up = wasAt && wasAt.dataset.of === view && wasAt.scrollHeight - wasAt.scrollTop - wasAt.clientHeight > 40 ? wasAt.scrollTop : null;
       const focused = box.contains(document.activeElement) ? document.activeElement.dataset?.keep || null : null;
       if (!s.ok) { box.replaceChildren(el('p', { class: 'hint', text: s.error || '?' })); return; }
       const installed = new Set((l.launchers || []).filter((x) => x.available).map((x) => x.id));
@@ -56,26 +59,49 @@ export default {
       title.textContent = mine ? `🧭 ${U('poTitle', { name: mine.po.name, product: mine.name })}` : `🧭 ${U('title', { name: ctx.persona()?.look?.name || '' })}`;
       box.replaceChildren(...parts.filter(Boolean));
       const back = focused && box.querySelector(`[data-keep="${focused}"]`);
-      if (back) back.focus(); else if (mine && !focused) box.querySelector('[data-keep="text"]')?.focus();
+      const thread = box.querySelector('.po-thread');
+      if (thread) { thread.dataset.of = view; thread.scrollTop = up ?? thread.scrollHeight; }
+      if (back) { back.focus(); if (caret !== null) try { back.setSelectionRange(caret, caret); } catch { /* a select */ } } else if (mine && !focused) box.querySelector('[data-keep="text"]')?.focus();
     }
 
-    /** A PO's view: her product, and what you ask her (straight to its agent). */
+    /** Her answer (Markdown). */
+    const reply = (x) => { const n = el('div', { class: 'po-msg po-reply' }); n.innerHTML = ctx.lib.renderMarkdown(x.a); return n; };
+
+    /** A PO's view: her product, your conversation and what you say to her. */
     function product(p, kept, installed, l) {
       const note = el('p', { class: 'hint', role: 'status' });
       const tell = (text, bad = false) => { note.textContent = text; note.className = bad ? 'b-problem' : 'hint'; };
-      const text = el('textarea', { rows: '6', placeholder: U('placeholder'), 'aria-label': U('placeholder'), 'data-keep': 'text' });
+      const text = el('textarea', { rows: '3', placeholder: U('placeholder'), 'aria-label': U('placeholder'), 'data-keep': 'text' });
       text.value = kept.text || '';
+      const post = (body) => ctx.api(`/products/${encodeURIComponent(p.id)}/prompt`, body);
+      const said = (p.talk || []).flatMap((x) => [
+        el('div', { class: 'po-msg po-you', title: ctx.hhmm(x.at), text: x.q }),
+        x.status === 'sent' ? el('p', { class: 'po-sys', text: `✔ ${U('task')}` })
+          : x.status === 'asking' ? el('div', { class: 'po-msg po-reply po-thinking', text: U('thinking') })
+            : x.status === 'failed' ? el('div', { class: 'po-msg po-reply po-bad', text: U('failed', { error: x.error }) }) : reply(x),
+        // not what you meant (or now you want it done): the same words, as work
+        x.status === 'answered' || x.status === 'failed' ? el('button', { type: 'button', class: 'btn ghost po-make', text: U('makeTask'), onclick: async (e) => {
+          e.target.disabled = true;
+          const out = await post({ line: x.id });
+          if (!out.ok) { e.target.disabled = false; tell(out.error || '?', true); }
+        } }) : null,
+      ]);
+      const thread = said.length ? el('div', { class: 'po-thread', role: 'log', tabindex: '0', 'aria-label': U('talk', { name: p.po.name }) }, said) : null;
       const fresh = el('input', { type: 'checkbox' });
       const go = el('button', { type: 'submit', class: 'btn', text: U('send') });
       const ask = el('form', { class: 'po-ask', onsubmit: async (e) => {
         e.preventDefault();
         if (!text.value.trim()) { tell(U('empty'), true); return; }
         go.disabled = true;
-        const out = await ctx.api(`/products/${encodeURIComponent(p.id)}/prompt`, { text: text.value, fresh: fresh.checked });
+        tell(U('deciding'));
+        const out = await post({ text: text.value, fresh: fresh.checked });
         go.disabled = false;
         if (!out.ok) { tell(out.error || '?', true); return; }
+        // the conversation changed meanwhile, so the box on screen may be a newer one
+        const box = dialog.querySelector('[data-keep="text"]');
+        if (box) box.value = '';
         text.value = '';
-        tell(`✔ ${U('sent', { name: out.product })}`);
+        draw();
       } },
       el('label', { class: 'note' }, text),
       el('div', { class: 's-row' }, el('label', { class: 's-check' }, fresh, ' ', U('fresh')), go));
@@ -83,7 +109,7 @@ export default {
       return [
         el('div', { class: 'po-card' }, el('b', { text: p.name }), ...agentLine(p, installed, l)),
         el('p', { class: 'hint', text: U('poHint', { name: p.po.name, product: p.name }) }),
-        ask, note,
+        thread, ask, note,
         el('button', { type: 'button', class: 'btn ghost po-back', onclick: () => { view = ''; draw(); } }, `← ${U('all')}`),
       ];
     }
@@ -166,6 +192,7 @@ export default {
       onState() { if (dialog?.open) draw(); },
       // the PO who passed it on says so, at her desk; the head of product goes to talk with the manager
       onEvent(ev = {}) {
+        if (['asked', 'answered', 'unanswered'].includes(ev.kind)) return { say: ctx.t(ev.kind), ms: 4000, ...(ev.kind === 'asked' ? { working: 6000 } : {}), persona: ev.persona || '' };
         if (ev.kind === 'sent') return { say: ctx.t('said', { name: ev.product || '' }), ms: 4000, working: 6000, persona: ev.persona || '' };
         if (ev.kind === 'ask') return {
           meet: {

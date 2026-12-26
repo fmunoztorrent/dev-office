@@ -57,9 +57,9 @@ test('un PO por producto: cada producto es una carpeta, su agente y su PO (un pe
     // the MCP tools: the list, and the same prompt
     const tool = (n) => live.tools.find((x) => x.name === n);
     assert.match(tool('list_products').run().text, /Mi web \(pi, PO Camila\)/);
-    tool('product_prompt').run({ product: webP.id, text: 'Revisa los enlaces' });
+    await tool('product_prompt').run({ product: webP.id, text: 'Revisa los enlaces' });
     assert.equal(ctx.calls.runs.at(-1).session, undefined, 'sin pedir sesión nueva: sigue la abierta');
-    assert.throws(() => tool('product_prompt').run({ product: 'nada', text: 'x' }));
+    await assert.rejects(tool('product_prompt').run({ product: 'nada', text: 'x' }));
 
     // removing the product: its PO leaves, the project stays registered
     assert.equal((await live.route(request('DELETE', `/products/${webP.id}`))).json.ok, true);
@@ -67,6 +67,74 @@ test('un PO por producto: cada producto es una carpeta, su agente y su PO (un pe
     assert.equal(ctx.personas().length, 2, 'Martina y Rocío');
     assert.equal(ctx.agents.list().length, 2);
   } finally { fs.rmSync(web, { recursive: true, force: true }); fs.rmSync(app, { recursive: true, force: true }); }
+});
+
+const shop = { id: 'web-pi', name: 'Web', path: '/x/web', harness: 'pi' };
+/** An office with one product (its PO, Camila), and its conversation. */
+async function withShop(o = {}) {
+  const ctx = fakeContext(manifest, { registered: [shop], ...o });
+  ctx.state.set('products', [shop.id]);
+  const live = await server.setup(ctx);
+  const say = (body) => live.route(request('POST', `/products/${shop.id}/prompt`, body));
+  const talk = async () => (await live.route(request('GET', ''))).json.products[0].talk;
+  return { ctx, live, say, talk };
+}
+const settle = () => new Promise((r) => setTimeout(r, 5));
+
+test('una pregunta a una PO se responde en la conversación, sin crear una tarea; un encargo sí es una tarea', async () => {
+  let finish;
+  const { ctx, say, talk } = await withShop({ answer: () => new Promise((r) => { finish = r; }) });
+  let out = await say({ text: '¿Qué le falta para salir a producción?' });
+  assert.equal(out.status, 202);
+  assert.equal(out.json.as, 'ask');
+  assert.equal('done' in out, false, 'la respuesta llega después: un teléfono no espera');
+  assert.equal(ctx.calls.runs.length, 0, 'ninguna tarea');
+  assert.equal(ctx.calls.answers[0].target, shop.id);
+  assert.equal((await talk())[0].status, 'asking');
+  assert.equal((await say({ text: '¿Y el pago?' })).status, 409, 'una pregunta a la vez');
+  finish({ ok: true, answer: 'Falta el pago.' });
+  await settle();
+  assert.deepEqual((await talk()).map((x) => [x.q, x.status, x.a]), [['¿Qué le falta para salir a producción?', 'answered', 'Falta el pago.']]);
+  assert.equal(ctx.calls.send.at(-1).kind, 'answered');
+  // the follow-up knows what was said
+  await say({ text: '¿Cuánto toma eso?' });
+  assert.match(ctx.calls.answers[1].text, /Falta el pago\./);
+  finish({ ok: true, answer: 'Dos días.' });
+  await settle();
+  // work: a task, which knows the last answer («do it»), with your words as its title
+  out = await say({ text: 'Hazlo' });
+  assert.equal(out.json.as, 'do');
+  assert.match(ctx.calls.runs[0].text, /^Hazlo\n[^]*Dos días\./);
+  assert.equal(ctx.calls.runs[0].title, '🧭 Hazlo');
+  assert.equal((await talk()).at(-1).status, 'sent');
+  await say({ text: 'Agrega pagos', fresh: true });
+  assert.equal(ctx.calls.runs[1].text, 'Agrega pagos', 'en una sesión nueva: tal cual');
+});
+
+test('si no se sabe si es pregunta o encargo, responde, y con un botón pasa a tarea', async () => {
+  const { ctx, say, talk } = await withShop({ intent: () => ({ intent: 'do', certain: false }), answer: () => ({ ok: true, answer: 'Es el formulario.' }) });
+  assert.equal((await say({ text: 'El login está roto' })).json.as, 'ask');
+  await settle();
+  assert.equal(ctx.calls.runs.length, 0);
+  const [asked] = await talk();
+  assert.equal((await say({ line: asked.id })).json.as, 'do');
+  assert.match(ctx.calls.runs[0].text, /^El login está roto\n[^]*Es el formulario\./);
+  // said outright, the words are not read
+  assert.equal((await say({ text: '¿Arreglas el login?', as: 'do' })).json.as, 'do');
+  const long = await say({ text: 'x'.repeat(3900), as: 'do' });
+  assert.equal(long.json.ok, true);
+  assert.ok(ctx.calls.runs.every((r) => r.text.length <= 4000), 'cabe en una tarea');
+});
+
+test('una respuesta que no llega se dice, y una pregunta que la oficina cortó no queda pensando', async () => {
+  const { ctx, live, say, talk } = await withShop({ answer: () => ({ ok: false, error: 'sin créditos' }) });
+  await say({ text: '¿Cómo va?' });
+  await settle();
+  assert.deepEqual((await talk()).map((x) => [x.status, x.error]), [['failed', 'sin créditos']]);
+  await assert.rejects(live.tools.find((x) => x.name === 'product_prompt').run({ product: shop.id, text: '¿Cómo va?' }), /sin créditos/);
+  ctx.state.set(`talk:${shop.id}`, [{ id: 'a', q: '¿Cómo va?', status: 'asking', at: 1 }]);
+  const again = await server.setup(ctx);
+  assert.equal((await again.route(request('GET', ''))).json.products[0].talk[0].status, 'failed');
 });
 
 test('pedirle algo al head of product: el impacto en la arquitectura y aviso para ir a hablar con el manager', async () => {
@@ -100,7 +168,7 @@ test('PO en una oficina de verdad: registra el producto, su PO tiene escritorio 
   const { startServer } = await import('../../../server/server.js');
   const dir = tmp();
   const pi = path.join(dir, 'pi-falso');
-  fs.writeFileSync(pi, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  fs.writeFileSync(pi, '#!/bin/sh\necho "Va bien."\n', { mode: 0o755 });
   const app = path.join(dir, 'app');
   fs.mkdirSync(app);
   const srv = await startServer({ port: 0, socket: null, db: ':memory:', weather: false, places: false, loops: { autostart: false } });
@@ -124,5 +192,15 @@ test('PO en una oficina de verdad: registra el producto, su PO tiene escritorio 
     assert.equal(task.agent, 'pi');
     assert.equal(fs.realpathSync(task.cwd), fs.realpathSync(app));
     assert.equal(task.text.includes('Arregla el login'), true);
+    // a question: answered by the same agent (its own executable), and the board does not change
+    const asked = await call('POST', `/products/${encodeURIComponent(mine.id)}/prompt`, { text: '¿Cómo va la tienda?' });
+    assert.equal(asked.as, 'ask', asked.error);
+    let line;
+    for (let i = 0; i < 100 && line?.status !== 'answered'; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      line = (await call('GET', '')).products[0].talk.find((x) => x.id === asked.line);
+    }
+    assert.equal(line.a, 'Va bien.', line.error);
+    assert.equal((await (await fetch(`${base}/v1/tasks`)).json()).tasks.length, tasks.length, 'ninguna tarea nueva');
   } finally { await srv.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });

@@ -196,17 +196,18 @@ export class Launchers {
    * or project context), read-only and in a neutral folder, and the call waits for the answer. It is the
    * agent's CLI as a text generator; the game does not count it as work. For the agent to DO the work, use `relay`.
    * @param timeout seconds to wait (120 by default, 900 at most)
+   * @param own     { bin }: a registered project's own executable. Apart, because the first argument may be a request's body.
    */
-  async answer({ text, agent, model, cwd, timeout, title, from } = {}) {
+  async answer({ text, agent, model, cwd, timeout, title, from } = {}, { bin } = {}) {
     text = String(text ?? '').trim();
     if (!text) return { ok: false, status: 400, error: tr('err.taskEmpty') };
     if (text.length > TEXT_MAX) return { ok: false, status: 413, error: tr('err.taskTooLong', { n: TEXT_MAX }) };
-    const picked = await this.#pick({ agent, model });
+    const picked = bin && harnessId(agent) ? { ok: true, h: harnessId(agent), m: String(model ?? '').trim(), exe: null } : await this.#pick({ agent, model });
     if (!picked.ok) return picked;
     const { h, m, exe } = picked;
     const dir = cwd ? path.resolve(String(cwd).replace(/^~(?=$|\/)/, os.homedir())) : os.tmpdir();
     if (!fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory()) return { ok: false, status: 400, error: tr('err.noDir', { dir }) };
-    const cmd = askCommand(h, { question: text, model: m || undefined, exe });
+    const cmd = askCommand(h, { question: text, model: m || undefined, ...(bin ? { bin } : { exe }) });
     if (cmd.error) return { ok: false, status: 409, error: cmd.error };
     const seconds = Math.min(TIMEOUT.max, Math.max(1, Number(timeout) || TIMEOUT.def));
     const started = Date.now();

@@ -21,6 +21,7 @@ All notable changes to Dev Team Office. The format follows [Keep a Changelog](ht
 
 ### Changed
 
+- **A product owner tells a question from work.** Ask a PO something and she answers in her own conversation, without a task on the board; hand her work and it goes to her product's agent as before. When it is not clear, she answers and **Make it a task** turns your words into work. The conversation is kept: closing it, a phone that goes away or a restart does not lose it. «I want the system to…» is now read as work, and plugins have `agents.intent` and `agents.answer`.
 - **Ask someone what they are doing and they tell you their goal,** «I am fixing the site so it looks right on phones», with the step they are on and what you asked for, instead of the file they have open. It comes from the agent's plan, without a model; their card and «How is the team doing?» say it too, a question written by hand is answered right away like its button, and an agent asked anything else is told to answer in those words.
 - **`stop`, `restart` and `update` wait for the agents working in the background** instead of cutting them; `--force` closes the office at once.
 - **The office learns from the failures that repeat.** Each one keeps its cause; the same one twice in a project is proposed for the archive, and the ones of the machine or the account (a restart, no session, no credit) never are.

@@ -92,7 +92,7 @@ La misma oficina se puede ver en el navegador en `http://127.0.0.1:4317`, **a pa
 | Tu agente | Directo en su sesión: la oficina lo ve igual |
 | Otro agente (MCP) | La herramienta `send_task` |
 | La sala de mapas | **Tu orden**, como CEO: haz clic en la sala de mapas (arriba a la derecha) o aprieta `m`, pestaña 🏛 Órdenes, y escribe sólo lo que tiene que hacer la empresa; la planificación ve qué áreas toca y la reparte (`send_directive` por MCP). La pestaña 📜 Directivas muestra las directivas de la empresa (sus estándares), para leerlas. Ver [La sala de mapas](work.es.md#la-sala-de-mapas-órdenes-directivas-y-el-archivo) |
-| La PO de un producto | Cada producto (una carpeta y su agente) tiene su propia product owner en su escritorio, en Desarrollo: haz clic en ella y escribe lo que necesita; va directo al agente de ese producto, sin la revisión del manager. Martina, la head of product, las lista y agrega nuevas ([Plugins](plugins.es.md#las-product-owners)) |
+| La PO de un producto | Cada producto (una carpeta y su agente) tiene su propia product owner en su escritorio, en Desarrollo: haz clic en ella y pregúntale (te responde, sin crear una tarea) o encárgale algo (va directo al agente de ese producto, sin la revisión del manager). Martina, la head of product, las lista y agrega nuevas ([Plugins](plugins.es.md#las-product-owners)) |
 
 Cada encargo va con su alcance delante (una línea que empieza con 📁): el agente trabaja sólo dentro de la carpeta de su proyecto y sólo en lo que se pidió. Esa línea no es parte del pedido: el título de la pizarra es sólo lo que escribiste. A OpenCode además le llega como regla de verdad (los archivos fuera de la carpeta se le niegan).
 

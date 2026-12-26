@@ -23,3 +23,16 @@
 .po-head-ask .s-row { justify-content: flex-start; }
 .po-head-ask textarea { width: 100%; box-sizing: border-box; }
 .po-pick:hover { border-color: var(--brand-edge, #e9b23c); }
+/* the conversation with a PO */
+.po-thread { flex: none; display: flex; flex-direction: column; gap: 8px; max-height: min(42vh, 400px); overflow-y: auto; margin: 8px 0; padding: 10px; border: 2px solid var(--rule-2, #d3c8ae); border-radius: 6px; background: var(--surface-3, #f4f0e6); }
+.po-thread:focus-visible { outline: 3px solid var(--brand, #ffd166); outline-offset: 2px; }
+.po-msg { flex: none; max-width: 92%; box-sizing: border-box; padding: 8px 10px; border-radius: 6px; color: var(--text-1, #1d2134); overflow-wrap: anywhere; }
+.po-you { align-self: flex-end; background: var(--brand-wash, #fff6dc); white-space: pre-wrap; }
+.po-reply { align-self: flex-start; background: var(--surface, #fff); }
+.po-reply :is(p, ul, ol, pre, blockquote, table) { margin: 0 0 8px; }
+.po-reply > :last-child { margin-bottom: 0; }
+.po-reply pre { overflow: auto; }
+.po-thinking { color: var(--text-3, #7b8096); font-style: italic; }
+.po-bad { color: var(--danger, #c8372d); }
+.po-sys { margin: 0; align-self: flex-end; font-size: .85em; color: var(--text-2, #4a5068); }
+.po-make { flex: none; width: auto; align-self: flex-start; }

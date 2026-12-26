@@ -9,7 +9,8 @@ export const request = (method, path = '', body = {}, query = '') => ({ method, 
 
 /**
  * @param manifest  its plugin.json (at least { id })
- * @param o         what the office around it has: { offices, agents, registered, knowledge, sources: { id: SourceRead }, texts }
+ * @param o         what the office around it has: { offices, agents, registered, knowledge, sources: { id: SourceRead }, texts,
+ *                  intent: (text) => { intent, certain }, answer: ({ target, text }) => { ok, answer | error } }
  */
 export function fakeContext(manifest, o = {}) {
   const id = manifest.id;
@@ -18,7 +19,7 @@ export function fakeContext(manifest, o = {}) {
     get: (k, fallback = null) => (kv.has(`${k}@${slug}`) ? structuredClone(kv.get(`${k}@${slug}`)) : fallback),
     set: (k, v) => { kv.set(`${k}@${slug}`, structuredClone(v)); return v; },
   });
-  const calls = { say: [], send: [], log: [], runs: [], works: [], changed: 0, resync: 0 };
+  const calls = { say: [], send: [], log: [], runs: [], answers: [], works: [], changed: 0, resync: 0 };
   const knowledge = [...(o.knowledge || [])];
   const works = new Map();
   const offices = o.offices || [{ id: 'main', name: 'Main office', kind: 'dev' }];
@@ -83,6 +84,8 @@ export function fakeContext(manifest, o = {}) {
       },
       run: (r) => { calls.runs.push(r); return { ok: true, task: { id: `t-test${calls.runs.length}` } }; },
       tasks: () => [],
+      intent: async (text) => o.intent?.(text) || { intent: /[?¿]/.test(text) ? 'ask' : 'do', certain: true },
+      answer: async (q) => { calls.answers.push(q); return o.answer ? o.answer(q) : { ok: true, answer: 'ok' }; },
     },
     sources: {
       list: () => Object.keys(o.sources || {}).map((sid) => ({ id: sid, kind: 'fake', name: sid, plugged: true })),

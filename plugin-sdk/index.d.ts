@@ -178,6 +178,10 @@ export interface PluginContext {
     register(o: { name: string; path: string; harness: string; office?: string }): { ok: boolean; agent?: RegisteredAgent; error?: string };
     run(o: { target: string; entry?: 'prompt'; text: string; title?: string; from?: string; session?: string | null; agent?: string; model?: string }): { ok: boolean; task?: { id: string }; error?: string };
     tasks(): Array<{ id: string; status: string; title: string }>;
+    /** Whether a text asks something ('ask') or asks for work ('do'); `certain: false` when neither its words nor the model could tell. */
+    intent(text: string): Promise<{ intent: 'ask' | 'do'; certain: boolean }>;
+    /** A project's agent answers a question: read-only, in its folder, without a task. `timeout` in seconds. */
+    answer(o: { target: string; text: string; title?: string; from?: string; timeout?: number }): Promise<{ ok: boolean; answer?: string; error?: string }>;
   };
   /** The data sources you plugged into the switch: raw input for an action. */
   sources: {

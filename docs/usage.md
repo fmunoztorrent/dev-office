@@ -91,7 +91,7 @@ The same office can be seen in the browser at `http://127.0.0.1:4317`, **full sc
 | Your agent | Directly in its session: the office sees it all the same |
 | Another agent (MCP) | The `send_task` tool |
 | The map room | **Your order**, as the CEO: click the map room (top right) or press `m`, tab 🏛 Orders, and write only what the company must do; the planning sees which areas it touches and routes it (`send_directive` over MCP). Tab 📜 Directives shows the company's directives (its standards), to read. See [The map room](work.md#the-map-room-orders-directives-and-the-archive) |
-| A product's PO | Each product (a folder and its agent) has its own product owner at her desk in Development: click her and write what it needs; it goes straight to that product's agent, without the manager's review. Martina, the head of product, lists them and adds new ones ([Plugins](plugins.md#product-owners)) |
+| A product's PO | Each product (a folder and its agent) has its own product owner at her desk in Development: click her and ask (she answers, without a task) or hand over work (it goes straight to that product's agent, without the manager's review). Martina, the head of product, lists them and adds new ones ([Plugins](plugins.md#product-owners)) |
 
 Each brief goes with its scope in front (a line starting with 📁): the agent works only inside its project's folder and only on what was asked. That line is not part of the request: the whiteboard's title is only what you wrote. OpenCode also gets a real rule (files outside the folder are denied).
 

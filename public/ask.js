@@ -29,6 +29,8 @@ const WANT_ANSWER_NP = new RegExp(String.raw`^${LEAD}${WANT}\s+(?:un|una|unos|un
 const WANT_WORK_NP = new RegExp(String.raw`^${LEAD}${WANT}\s+(?:un|una|unos|unas|el|la|los|las|otro|otra|some|a|an)\b`);
 const WANT_TO_KNOW = new RegExp(String.raw`^${LEAD}(?:${WANT}|me ayudas a|ayudame a|podrias|puedes|puede)\s+(?:(?:me\s+)?(?:ayudas|ayude|ayudar(?:me|nos))|(?:a|to))?\s*(?:saber|entender|conocer|averiguar|descubrir|explicar\w*|expliqu\w*|decir\w*|contar\w*|resumir\w*|mostrar\w*|know|understand|learn|see|find out)\b`);
 const WANT_ASK_ME = new RegExp(String.raw`^${LEAD}${WANT}\s+que\s+(?:me\s+)?(?:explic\w*|expliqu\w*|digas|cuentes|describ\w*|resum\w*|muestres|indiques|aclares)\b`);
+// "Quiero que el sistema distinga…": what you want to happen is work, unless it is to be told something.
+const WANT_THAT = new RegExp(String.raw`^${LEAD}${WANT}\s+que\s+(?!(?:me|nos)\s+(?:ayud|ensen|respond|contest|confirm|recomiend|orient|dig|cuent))`);
 const ASK_VERBS = String.raw`(?:explic(?:a|ar)\w*|expliqu\w*|me\s+(?:explic\w*|expliqu\w*|dices|cuentas|muestras|describ\w*|resum\w*|indicas)|dime|decime|digame|dame|denme|cuentame|contame|describ\w*|resum\w*|enumera\w*|compara\w*|muestrame|ensename|indicame|aclara\w*|detalla\w*|valora\w*|opina\w*|respond\w*|contest\w*|explain|tell me|give me|describe|summari[sz]e|compare|show me|walk me through|answer\w*|reply\w*)`;
 const ASK_VERB_START = new RegExp(String.raw`^${LEAD}${POLITE}?${ASK_VERBS}\b`);
 const QUESTION_START = new RegExp(String.raw`^${LEAD}(?:que|como|cuando|donde|quien|quienes|cual|cuales|cuanto|cuanta|cuantos|cuantas|por que|para que|what|how|when|where|who|whom|whose|which|why|does|did|is|are|was|were|can|could|should|would|will|do you|have you|has|whats)\b`);
@@ -53,9 +55,11 @@ export function readIntent(text, { attached = true } = {}) {
   if (WANT_ASK_ME.test(s)) return { intent: 'ask', certain: true };
   if (ASK_VERB_START.test(s)) return { intent: 'ask', certain: true };
   if (ANCHORED_DO.test(s)) return { intent: 'do', certain: true };
-  if (WANT_WORK_NP.test(s)) return { intent: 'do', certain: true };
+  if (WANT_WORK_NP.test(s) || WANT_THAT.test(s)) return { intent: 'do', certain: true };
   // "Con esto crea un post", "using this make a post": an instruction, not a question
   if (!/[?¿]/.test(raw) && WITH_DO.test(s)) return { intent: 'do', certain: true };
+  // «Cuando pregunto algo, …» tells what happens; «¿cuándo…?» asks: without accent or question mark, it is not clear
+  if (!/[?¿]/.test(raw) && /^cuando\s/i.test(raw)) return { intent: 'ask', certain: false };
   if (/[?¿]/.test(raw) || QUESTION_START.test(s)) return { intent: 'ask', certain: true };
   if (SMALLTALK.test(s)) return { intent: 'ask', certain: true };
   return { intent: attached ? 'ask' : 'do', certain: false };

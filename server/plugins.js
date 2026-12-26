@@ -657,11 +657,23 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
       /**
        * The agents: the registered projects (a folder and the agent that works there), registering one, a prompt to
        * one (`registry.run`: straight to it, without the manager's review) and the tasks the office is following.
+       * `intent`: whether a text asks something or asks for work; `answer`: a project's agent answers it, read-only and
+       * in its folder, without a task.
        */
       agents: {
         list: () => S.registry.targets().filter((x) => x.registered).map(({ id, name, path: dir, harness, office, exists, available, sessions }) => ({ id, name, path: dir, harness, office, exists, available, live: sessions.some((s) => s.live) })),
         register: (o = {}) => (S.register ? S.register({ name: o.name, path: o.path, harness: o.harness, office: o.office }) : { ok: false, error: 'no registry' }),
         run: (o) => S.registry.run(o),
+        intent: async (text) => {
+          const out = await S.triage?.classify({ text, attached: false }).catch(() => null);
+          return out?.ok ? { intent: out.intent, certain: out.confidence > 0 } : { intent: 'ask', certain: false };
+        },
+        answer: async ({ target, text, title, from, timeout } = {}) => {
+          const a = this.store.listAgents().find((x) => x.id === target);
+          if (!a || !S.launchers) return { ok: false, error: t('err.targetUnknown') };
+          const out = await S.launchers.answer({ text, agent: a.harness, cwd: a.path, title, from, timeout }, { bin: a.bin || undefined });
+          return out.ok ? { ok: true, answer: out.answer } : { ok: false, error: out.error };
+        },
         tasks: () => S.hub?.snapshot?.()?.tasks || [],
       },
       /** The data sources you plugged in (server/sources.js): read one as raw input for an action. */
