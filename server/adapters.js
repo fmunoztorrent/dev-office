@@ -63,6 +63,7 @@ function fromClaudeCode(p) {
       if (/\bAskUserQuestion\b/.test(p.message || '')) return null;
     // falls through
     case 'PermissionRequest':
+      if (p.tool_name === 'AskUserQuestion') return null;
       return { ...b, kind: 'waiting', text: p.message || (p.tool_name ? t('events.permission', { tool: p.tool_name }) : undefined) };
     case 'SubagentStart': return { ...b, kind: 'subagent_start', agentType: p.agent_type, agentId: p.agent_id };
     case 'SubagentStop': return { ...b, kind: 'subagent_end', agentType: p.agent_type, agentId: p.agent_id };

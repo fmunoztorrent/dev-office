@@ -40,6 +40,18 @@
         ]
       }
     ],
+    "PermissionRequest": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node /ABSOLUTE/PATH/TO/dev-team-office/integrations/claude-code/hook.mjs",
+            "timeout": 43200
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "*",

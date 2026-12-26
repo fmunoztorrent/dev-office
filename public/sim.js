@@ -2403,7 +2403,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
         const a = agents[role] || null;
         if (a && !a.ghost) {
           // bring them in without the door animation: place them at their desk directly
-          Object.assign(a, { offsite: false, hidden: false, seated: true, x: a.cfg.seat.x, y: a.cfg.seat.y, state: r.status, stateUntil: Infinity, queue: [], going: false, taskAt: now });
+          Object.assign(a, { offsite: false, hidden: false, seated: true, x: a.cfg.seat.x, y: a.cfg.seat.y, state: r.status, stateUntil: Infinity, queue: [], going: false, taskAt: now, text: r.text || '', restored: r.session || null });
           if (r.text) memory.doing[a.id] = { text: r.text, at: now };
           if (r.status === 'waiting') a.handUp = true;
         } else if (!a && VISITORS[role]) {

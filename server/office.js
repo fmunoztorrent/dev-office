@@ -36,6 +36,7 @@ function normTodos(list) {
   return list.filter((t) => t && t.status !== 'dropped').slice(0, 50).map((t, i) => ({
     id: String(t.id ?? i + 1),
     content: clip(t.content ?? t.subject ?? t.title ?? t.text ?? '', 120),
+    ...(t.activeForm ? { activeForm: clip(t.activeForm, 120) } : {}), // how the agent itself says it is doing it
     status: TODO_STATUS.has(t.status) ? t.status : t.status === 'done' ? 'completed' : 'pending',
   }));
 }
@@ -215,7 +216,7 @@ export class Office extends EventEmitter {
       }
       if (tl === 'taskcreate') {
         if (!start) return null;
-        s.todos.push({ id: String(s.todos.length + 1), content: clip(input.subject || input.description, 120), status: 'pending' });
+        s.todos.push({ id: String(s.todos.length + 1), content: clip(input.subject || input.description, 120), ...(input.activeForm ? { activeForm: clip(input.activeForm, 120) } : {}), status: 'pending' });
         return { ...ev, kind: 'todos', role: 'manager', text: clip(t('events.newCard', { text: input.subject || '' })) };
       }
       if (tl === 'taskupdate') {

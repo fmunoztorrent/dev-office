@@ -380,7 +380,7 @@ export default {
     extra: { name: 'Gente del edificio', does: 'Sólo ambientan la oficina cuando está tranquila: no hacen el trabajo de ningún agente.' },
   },
   answers: {
-    task: 'Trabajo en «{task}».', doing: 'Ahora estoy {what}.', before: 'Antes: {what}.', lately: 'Ahora no estoy haciendo nada; lo último: {what}.',
+    task: 'Estoy trabajando en lo que pediste: «{task}».', doing: 'Estoy {what}.', step: 'Estoy en esto: {what}.', nth: 'Es el paso {n} de {total}.', asked: 'Es para lo que pediste: «{task}».', on: 'en «{what}»', before: 'Antes: {what}.', lately: 'Ahora no estoy haciendo nada; lo último: {what}.',
     left: 'Vamos {done} de {total}.', leftNow: 'Ahora: {what}.', leftNext: 'Después: {list}.', more: 'Y {n} más.', leftNone: 'Nada: los {total} pasos del plan están hechos.',
     team: '{n} trabajando: {list}.', teamIdle: 'Nadie está trabajando ahora.', board: 'El plan va {done} de {total}.',
     stuck: 'Sí: {list}.', prompts: '{n} pregunta(s) de los agentes te esperan (✋).', nothingBlocked: 'Nada bloqueado: nadie te espera.',
@@ -652,6 +652,11 @@ export default {
   },
   // what the agents ask you on their screens (inside herdr), and your answer
   prompts: {
+    perm: {
+      may: '¿Puede usar {tool}?', once: 'Sí, esta vez', session: 'Sí, y no volver a preguntarlo en esta sesión', no: 'No', edits: 'editar archivos sin preguntar',
+      plan: 'Terminó su plan: ¿lo apruebas?', planYes: 'Sí, que lo haga', planNo: 'No, que siga planificando', marked: 'Listo ({n})', cut: '… faltan {n} caracteres: míralo completo en el computador …',
+      cancel: 'No contestar', hint: 'Vale lo que contestes primero, aquí o en el computador.', denied: '✋ dijiste que no', deniedMsg: 'Le dijiste que no.', answered: '✋ respondiste «{answer}»',
+    },
     title: 'Tus agentes te preguntan', empty: 'Nada pendiente: ya se respondió.', theAgent: 'el agente',
     asks: '{agent} te pregunta', pane: 'pane {pane}', options: 'Opciones',
     cancel: 'Cancelar la pregunta (Esc)', hint: 'Tu respuesta se aprieta en el pane de herdr del agente, como si estuvieras ahí.',
@@ -1415,6 +1420,7 @@ API: docs/api.es.md (POST /v1/events/<source>, GET /v1/state, WS /v1/ws)`,
     ctxPlan: 'Plan:', ctxSubagents: 'Sus subagentes trabajando:',
     promptHead: '[btw] Una pregunta al margen desde el juego Dev Team Office. No cambies ningún archivo ni sigas con tu tarea actual: sólo contesta.',
     promptQuestion: 'Pregunta: {question}',
+    promptGoal: 'Si te preguntan qué haces o cómo vas, cuenta el objetivo en palabras de todos los días, en primera persona: qué estás logrando y para qué («Estoy arreglando el sitio para que se vea bien en el celular»). No nombres archivos, comandos ni herramientas, salvo que te los pidan.',
     promptRules: 'Contesta breve (a lo más 3 oraciones cortas, texto plano, sin títulos markdown), en {lang}.',
     // el estilo del personaje (⚙ › Empresa › Personajes): cómo contesta
     rules: {

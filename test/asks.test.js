@@ -60,6 +60,7 @@ test('btw al agente de turno: su sesión de Claude Code, bifurcada; la respuesta
   const [call] = readLog(log);
   assert.deepEqual(call.args.slice(2), ['--resume', 'sess-1111', '--fork-session', '--no-session-persistence', '--permission-mode', 'plan']);
   assert.match(call.args[1], /\[btw\][\s\S]*¿en qué está el equipo\?[\s\S]*en Español/);
+  assert.match(call.args[1], /cuenta el objetivo[\s\S]*No nombres archivos/, 'contesta con su objetivo, no con el archivo que tiene abierto');
   assert.equal(call.cwd, dir);
   assert.equal(call.btw, '1', 'las integraciones no reportan la consulta como trabajo');
 

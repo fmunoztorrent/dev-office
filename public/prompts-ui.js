@@ -1,7 +1,8 @@
 // What the agents are asking you on their screens (a permission, a question, a choice), in the web
 // view. The ✋ chip in the HUD (or `r`, or clicking the PO, which is you, or the manager with his
 // hand up) opens them, and each option is a button. Answering presses the same keys you would in
-// the agent's herdr pane (server/prompts.js). Outside herdr the office cannot see those screens.
+// the agent's herdr pane (server/prompts.js); Claude Code's come from its hook, in any terminal and in the desktop
+// app (server/permissions.js).
 
 import { t } from './i18n.js';
 import { netError } from './net.js';
@@ -71,8 +72,9 @@ export function createPrompts({ getPrompts = () => [], answer, agentName = (a) =
           el('span', { class: 'pr-label' }, o.label),
           o.detail ? el('span', { class: 'pr-detail' }, o.detail) : null))),
       el('div', { class: 'pr-foot' },
-        el('button', { type: 'button', class: 'pr-cancel', disabled: st.busy, onclick: () => pick(p, { cancel: true }) }, P('cancel')),
-        el('span', { class: 'pr-hint' }, P('hint'))),
+        // a permission has its own «No» among the options
+        p.no === false ? null : el('button', { type: 'button', class: 'pr-cancel', disabled: st.busy, onclick: () => pick(p, { cancel: true }) }, P(p.pane ? 'cancel' : 'perm.cancel')),
+        el('span', { class: 'pr-hint' }, P(p.pane ? 'hint' : 'perm.hint'))),
     )));
   }
 
@@ -83,7 +85,7 @@ export function createPrompts({ getPrompts = () => [], answer, agentName = (a) =
     $('pr-msg').textContent = P('sending');
     const r = await answer(p.id, { rev: p.rev, ...choice }).catch((err) => ({ ok: false, error: netError(err) }));
     st.busy = false;
-    $('pr-msg').textContent = r.ok ? (r.answer ? P('sent', { answer: r.answer }) : P('cancelledMsg')) : r.error || P('failed');
+    $('pr-msg').textContent = r.ok ? (r.more ? '' : r.answer ? P('sent', { answer: r.answer }) : P(p.pane ? 'cancelledMsg' : 'perm.deniedMsg')) : r.error || P('failed');
     render();
     refresh();
   }

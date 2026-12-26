@@ -20,9 +20,13 @@
 // - A second entry of SessionStart and Stop (DEV_TEAM_OFFICE_WAIT=1, `asyncRewake`) waits in the background while the
 //   session is free: what you send it from the office wakes it (waitForWork).
 //
+// - PermissionRequest: what Claude asks you goes to the office too, and this waits for your answer while the dialog
+//   stays on your screen (askTheOffice): whoever answers first decides. Without your answer it says nothing.
+//
 // It never breaks Claude: on any error it prints nothing and exits with 0. stdout only carries the
-// Stop decision (in UserPromptSubmit/SessionStart text on stdout would become context).
+// Stop and PermissionRequest decisions (in UserPromptSubmit/SessionStart text on stdout would become context).
 
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -153,6 +157,28 @@ async function waitForWork() {
 }
 const newTask = (body, command) => `Nueva tarea enviada por el usuario desde Dev Team Office${command ? ` (/${command})` : ''}. Hazla ahora:\n\n${body}`;
 
+/**
+ * A permission, a question or a plan of Claude's, answered from the office (server/permissions.js): Claude Code shows its
+ * dialog at the same time and ends this process if you answer there. A `claude -p` of yours is left alone; one the
+ * office launched (nobody is at its screen) waits a few minutes for you, and then goes on with its usual «no».
+ */
+async function askTheOffice(input, session) {
+  const env = process.env;
+  const alone = !!(env.DEV_TEAM_OFFICE_LAUNCHED || env.DEV_TEAM_OFFICE_SESSION_ALIAS);
+  if (input.permission_mode === 'dontAsk' || (!alone && env.CLAUDE_CODE_ENTRYPOINT === 'sdk-cli')) return;
+  const parent = process.ppid;
+  setInterval(() => { if (process.ppid !== parent) process.exit(0); }, 2000).unref();
+  const ask = { id: randomUUID(), session_id: session, agent_id: input.agent_id, cwd: input.cwd, tool_name: input.tool_name, tool_input: input.tool_input, permission_suggestions: input.permission_suggestions, ...WHERE, ...(alone ? { alone } : {}) };
+  for (let lost = 0; lost < 10;) {
+    const out = await postNow('/v1/hooks/claude-code/permission', ask, 70_000);
+    if (out?.decision) { process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: out.decision } })); return; }
+    if (out?.again) lost = 0;
+    else if (out) return; // it was answered on the computer, or an office that does not know about this
+    else lost++; // the office may be starting again
+    if (!out) await new Promise((r) => setTimeout(r, 2000));
+  }
+}
+
 async function main() {
   // a side question (btw) launched by the office: it is not the team's work, it is not reported
   if (process.env.DEV_TEAM_OFFICE_BTW || duplicatedByPlugin()) return;
@@ -167,7 +193,9 @@ async function main() {
   // with a pipeline in progress, Stop closes a stage: it is not "done"
   const stage = event === 'Stop' && fs.existsSync(stateFile);
   const context = !child && !input.agent_id && CONTEXT_EVENTS.has(event) ? contextOf(input.transcript_path) : null;
-  const directive = (await post('/v1/hooks/claude-code', { ...input, ...WHERE, session_id: session, ...(stage ? { devteam_stage: true } : {}), ...(context ? { devteam_context: context } : {}) })) || {};
+  const told = await post('/v1/hooks/claude-code', { ...input, ...WHERE, session_id: session, ...(stage ? { devteam_stage: true } : {}), ...(context ? { devteam_context: context } : {}) });
+  if (event === 'PermissionRequest') { if (told) await askTheOffice(input, session); return; }
+  const directive = told || {};
   if (child) return;
 
   const lib = await loadLib();

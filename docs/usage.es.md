@@ -129,12 +129,14 @@ El subagente lo sigue corriendo su harness; el pane sólo lo **muestra**, con `d
 
 ## Cuando un agente te pregunta algo
 
-Un agente puede detenerse a preguntarte: un permiso («Allow?»), elegir entre opciones, una pregunta. Dentro de herdr respondes sin ir a su pane:
+Un agente puede detenerse a preguntarte: un permiso («Allow?»), elegir entre opciones, una pregunta. Respondes desde la oficina: a **Claude Code**, corra donde corra (cualquier terminal o la app de escritorio); a los demás, dentro de herdr:
 
 - **En el juego (navegador):** el chip **✋** arriba a la izquierda («Pi te pregunta») abre la pregunta, con un botón por opción. También `r`, o un clic en el manager mientras espera con la mano levantada. `1`–`9` eligen, y «Cancelar la pregunta» aprieta Esc.
 - **En el monitor:** la sección **TE ESPERAN**. `r` lista las opciones, `1`–`9` responden, `x` cancela y `esc` vuelve.
 
-Tu respuesta se aprieta en el pane del agente, como si estuvieras ahí: las flechas hasta la opción, y Enter. Si la pregunta cambió o ya se respondió en el pane, no se aprieta nada y la oficina muestra lo que dice la pantalla ahora. La oficina lee las preguntas de la pantalla (los permisos de Claude Code, las preguntas de Pi y de OpenCode, el «Allow?» de una extensión), así que sirve con cualquier agente. Fuera de herdr no puede ver las pantallas de los agentes: respondes en la terminal del agente.
+Tu respuesta se aprieta en el pane del agente, como si estuvieras ahí: las flechas hasta la opción, y Enter. Si la pregunta cambió o ya se respondió en el pane, no se aprieta nada y la oficina muestra lo que dice la pantalla ahora. La oficina lee las preguntas de la pantalla (los permisos de Claude Code, las preguntas de Pi y de OpenCode, el «Allow?» de una extensión), así que sirve con cualquier agente. Fuera de herdr no puede ver las pantallas de los demás agentes: respondes en su terminal.
+
+**Claude Code no necesita herdr.** Cuando pide un permiso, te hace una pregunta o termina un plan, su diálogo sale en el computador y también en la oficina, y vale lo que contestes primero. Ves exactamente lo que va a correr o a cambiar; puedes decir que sí esta vez, que sí por esta sesión (nunca escribe una regla para siempre) o que no. La oficina nunca decide por ti: si no contestas, el diálogo sigue donde estaba. Una tarea que la oficina corre en segundo plano te espera 5 minutos y, sin respuesta, sigue sin ese permiso, como antes. Lo trae el hook `PermissionRequest`: corre una vez `dev-team-office setup --only claude-code`. Escribir una respuesta propia se hace en el computador.
 
 Lo que la oficina no puede responder por ti (un login que pide el agente, una pregunta fuera de herdr) sale en el cartel con **Ver qué necesita**: abre la ficha de quien te lo trae (el manager, con la mano levantada), que dice qué espera el agente, en qué proyecto, y que lo respondes en su terminal; en lugar de sus sugerencias de siempre (cómo va el equipo, una daily), que no tienen nada que ver. Cuando respondes, se va sola.
 

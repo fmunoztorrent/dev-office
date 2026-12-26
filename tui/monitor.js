@@ -242,6 +242,8 @@ export function renderMonitor(mon, { cols = 100, rows = 30, color = true, colorM
     if (narrow) askRows.push(row(['  ✋ ', paint(TONE.warn)], [who, B]), row(['     ', ''], [p.summary || '', paint(TONE.warn)]));
     else askRows.push(row(['  ✋ ', paint(TONE.warn)], [fit(who, 24).padEnd(25), B], [p.summary || '', paint(TONE.warn)]));
     if (m.answering === p.id) {
+      // a permission is given to exactly this: its text, whole, before the options
+      if (!p.pane) for (const l of String(p.question || '').split('\n').flatMap((x) => x.match(new RegExp(`.{1,${Math.max(20, cols - 8)}}`, 'gu')) || [''])) askRows.push(row(['      ', ''], [l, D]));
       p.options.forEach((o, i) => askRows.push(row([`      ${i + 1} `, B], [i === p.cursor ? '→ ' : '  ', paint(TONE.accent)], [o.label, ''], [o.detail && !narrow ? `  ${o.detail}` : '', D])));
     }
   }

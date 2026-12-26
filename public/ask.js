@@ -6,6 +6,7 @@
 // browser uses it and the tests do too.
 
 import { t } from './i18n.js';
+import { askKey } from './goal.js';
 
 export const ASK_MAX = 80_000; // POST /v1/instructions mode "answer" takes up to 100,000 characters
 
@@ -44,6 +45,7 @@ const SMALLTALK = /^(?:hola|hi|hello|hey|buenas|buenos dias|buenas tardes|buenas
 export function readIntent(text, { attached = true } = {}) {
   const raw = String(text ?? '').trim();
   if (!raw) return { intent: 'ask', certain: true };
+  if (askKey(raw)) return { intent: 'ask', certain: true }; // «en qué vas», without its question mark
   const s = plain(raw);
   if (SUMMARY.test(s)) return { intent: 'ask', certain: true };
   if (WANT_ANSWER_NP.test(s)) return { intent: 'ask', certain: true };

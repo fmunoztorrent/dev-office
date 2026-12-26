@@ -202,6 +202,8 @@ When an agent asks you something on its screen (a permission, a question with op
 | `GET` | `/v1/prompts?office=<id>` | | `{ ok, prompts }`: each `{ id, rev, pane, agent, project, office, question, summary, options: [{ label, detail }], cursor, since }`, the oldest first. `cursor` is the option marked on the screen; `summary`, the question in one line |
 | `POST` | `/v1/prompts/<id>/answer` | `{ rev, option }` or `{ rev, cancel: true }` | `{ ok, pane, keys, answer }`. `option` counts from 0; `cancel` presses Esc. Before pressing anything the office reads the screen again: if the question is no longer there or `rev` is not the one on it, `409` and nothing is pressed. Outside herdr, `409` |
 
+**Claude Code**'s come through its `PermissionRequest` hook, without herdr (`pane: null`, with its `session`): `rev` is required, `cancel` is a no, and `more: true` says the same question needs another answer. The hook waits on `POST /v1/hooks/claude-code/permission` (`{ decision }`, `{ again }` or `{ stop }`).
+
 - **How it is read:** every round (2.5 s) the office reads the bottom of each agent's pane (`herdr pane read`). A question is a cursor (`→`, `❯`, `›`) on one of several options, with the agent's "↑↓ … enter" hint or numbered options. A list while you type (autocomplete) is not one.
 - **Live:** `{ type: "prompts", prompts, office }` to whoever watches that office, and in the snapshot (`state.prompts`). A new question also reaches the log as a `waiting` event ("Pi is asking you: …"), unless the agent's own (Claude Code's permission hook) has just arrived.
 

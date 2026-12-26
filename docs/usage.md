@@ -123,12 +123,14 @@ The subagent is still run by its harness; the pane only **shows** it, with `dev-
 
 ## When an agent asks you something
 
-An agent may stop to ask you: a permission ("Allow?"), a choice between options, a question. Inside herdr you answer without going to its pane:
+An agent may stop to ask you: a permission ("Allow?"), a choice between options, a question. You answer from the office: **Claude Code**, wherever it runs (any terminal or the desktop app); the others, inside herdr:
 
 - **In the game (browser):** the **✋** chip at the top left ("Pi is asking you") opens the question, with a button per option. Also `r`, or a click on the manager while he waits with his hand up. `1`–`9` choose, and "Cancel the question" presses Esc.
 - **In the monitor:** the **WAITING FOR YOU** section. `r` lists the options, `1`–`9` answer, `x` cancels and `esc` goes back.
 
-Your answer is pressed in the agent's pane, as if you were there: the arrows to the option, and Enter. If the question changed or was already answered in the pane, nothing is pressed and the office shows what the screen says now. The office reads the questions from the screen (Claude Code's permissions, Pi's and OpenCode's questions, an extension's "Allow?"), so it works with any agent. Outside herdr it cannot see the agents' screens: you answer in the agent's terminal.
+Your answer is pressed in the agent's pane, as if you were there: the arrows to the option, and Enter. If the question changed or was already answered in the pane, nothing is pressed and the office shows what the screen says now. The office reads the questions from the screen (Claude Code's permissions, Pi's and OpenCode's questions, an extension's "Allow?"), so it works with any agent. Outside herdr it cannot see the other agents' screens: you answer in their terminal.
+
+**Claude Code does not need herdr.** When it asks for a permission, asks you a question or finishes a plan, its dialog shows on the computer and in the office too, and whatever you answer first counts. You see exactly what it will run or change; you can say yes this time, yes for this session (it never writes a rule for good) or no. The office never decides for you: without an answer, the dialog stays where it was. A task the office runs in the background waits 5 minutes for you and, without an answer, goes on without that permission, as before. The `PermissionRequest` hook brings it: run `dev-team-office setup --only claude-code` once. Writing an answer of your own is done on the computer.
 
 What the office cannot answer for you (a login the agent asks for, a question outside herdr) shows in the banner with **See what it needs**: it opens the sheet of whoever brings it (the manager, hand up), which says what the agent waits for, in which project, and that you answer it in its terminal; instead of their usual suggestions (how the team is doing, a daily), which have nothing to do with it. Once you answer, it goes away by itself.
 

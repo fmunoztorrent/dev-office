@@ -64,6 +64,7 @@ import { Herdr, HERDR_KIND, paneRole, quote } from './herdr.js';
 import { clip, normRole } from './roles.js';
 import { SubPanes } from './subpanes.js';
 import { ServiceHub } from './services.js';
+import { PermissionDesk } from './permissions.js';
 import { PromptHub } from './prompts.js';
 import { defaultLook, setTheme } from '../public/sim.js';
 import { exportCharacter, parseCharacter, changedLook } from '../public/character.js';
@@ -109,7 +110,7 @@ class HttpError extends Error {
  *                 says it, so `update` knows whether it can bring the office back by itself
  * @returns {Promise<{company, office, url, socket, command, handleMessage, close, …}>}
  */
-export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, socket = defaultSocketPath(), log = () => {}, db, weather: weatherOpt, places: placesOpt, health: healthOpt, services: servicesOpt, herdr: herdrOpt, asks: asksOpt = {}, clarify: clarifyOpt = {}, launchers: launchersOpt = {}, rag: ragOpt = {}, standup: standupOpt = {}, mine: mineOpt = {}, loops: loopsOpt = {}, curation: curationOpt = {}, plugins: pluginsOpt = {}, claudeSettings = null, integrations = null, intelligence: intelOpt = {}, e2e: e2eOpt = {}, departments: deptOpt = {}, connections: connOpt = {}, sources: sourcesOpt = {}, antenna: antennaOpt = {}, mode = 'terminal', outdatedAfter = 3000 } = {}) {
+export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, socket = defaultSocketPath(), log = () => {}, db, weather: weatherOpt, places: placesOpt, health: healthOpt, services: servicesOpt, herdr: herdrOpt, asks: asksOpt = {}, clarify: clarifyOpt = {}, launchers: launchersOpt = {}, rag: ragOpt = {}, standup: standupOpt = {}, mine: mineOpt = {}, loops: loopsOpt = {}, curation: curationOpt = {}, plugins: pluginsOpt = {}, claudeSettings = null, integrations = null, intelligence: intelOpt = {}, e2e: e2eOpt = {}, departments: deptOpt = {}, connections: connOpt = {}, sources: sourcesOpt = {}, antenna: antennaOpt = {}, permissions: permissionsOpt = {}, mode = 'terminal', outdatedAfter = 3000 } = {}) {
   const ownStore = !db || typeof db === 'string';
   const store = ownStore ? openStore(db || dbFile()) : db; // oficinas, agentes, ajustes e historial
   setLanguage(store.getPrefs().lang);
@@ -449,8 +450,14 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
   herdr?.on('screens', (screens) => prompts.round(screens));
   // herdr names Claude Code `claude`; the office, `claude-code`
   const harnessOf = (agent) => (agent === 'claude' ? 'claude-code' : agent || null);
-  const publicPrompt = ({ id, rev, pane, agent, cwd, office: o, question, summary, options, cursor, since }) => ({ id, rev, pane, agent: harnessOf(agent), cwd: cwd || null, project: cwd ? path.basename(cwd) : null, office: o, question, summary, options, cursor, since });
-  const promptsOf = (id) => prompts.list(valid(id)).map(publicPrompt);
+  const publicPrompt = ({ id, rev, pane, session, agent, cwd, office: o, question, summary, options, cursor, since, no }) => ({ id, rev, pane, ...(session ? { session, no } : {}), agent: harnessOf(agent), cwd: cwd || null, project: cwd ? path.basename(cwd) : null, office: o, question, summary, options, cursor, since });
+  // what a Claude Code session asks you, through its hook: in any terminal and in the desktop app (server/permissions.js)
+  const permissions = new PermissionDesk({ officeOf: (p) => company.route({ session: p.session_id, pane: p.herdr_pane, cwd: p.cwd }), ...permissionsOpt });
+  const promptsOf = (id) => {
+    const asked = permissions.list(valid(id));
+    // the same question read from its herdr pane is shown once
+    return [...asked, ...prompts.list(valid(id)).filter((q) => !asked.some((a) => a.herdrPane && a.herdrPane === q.pane))].sort((a, b) => a.since - b.since).map(publicPrompt);
+  };
   // a new question: the manager goes to your desk (the PO's) to ask, unless the agent's own event
   // (Claude Code's permission hook) has just sent him
   const lastWaiting = new Map(); // office → when its last 'waiting' came
@@ -472,6 +479,10 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
     if (!company.has(q.office)) return;
     for (const s of company.get(q.office).sessions.values()) if (s.status === 'waiting' && waitedOn(q, s)) resume(q.office, s.id);
   });
+  permissions.on('gone', (q) => {
+    const s = company.has(q.office) ? company.get(q.office).sessions.get(q.session) : null;
+    if (s?.status === 'waiting' && !permissions.list().some((a) => a.session === q.session)) resume(q.office, q.session);
+  });
   // the agent's own notice of that question may arrive after you answered it: it is already answered
   company.on('event', (id, ev) => {
     if (ev.kind !== 'waiting' || ev.subId) return;
@@ -482,12 +493,19 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
 
   /** Your answer, pressed in the agent's pane: `option` (its number from 0) or `cancel`, for the question `rev` you saw. */
   async function answerPrompt(id, { rev, option, cancel } = {}) {
-    if (!herdr?.available) return { ok: false, status: 409, error: t('err.noHerdr') };
+    const refused = (out) => ({ ...out, error: t(out.reason === 'option' ? 'err.promptOption' : out.status === 404 ? 'err.promptGone' : 'err.promptChanged') });
+    if (permissions.get(id)) {
+      const out = permissions.answer(id, { rev, option: option === undefined ? undefined : Number(option), cancel: cancel === true });
+      if (!out.ok) return refused(out);
+      if (!out.more) say(t(out.answer ? 'prompts.perm.answered' : 'prompts.perm.denied', { answer: out.answer || '' }));
+      return out;
+    }
+    if (!herdr?.available) return String(id).startsWith('q-') ? { ok: false, status: 409, error: t('err.noHerdr') } : { ok: false, status: 404, error: t('err.promptGone') };
     if (!prompts.get(id)) return { ok: false, status: 404, error: t('err.promptGone') };
     try {
       const out = await prompts.answer(id, { rev, option: option === undefined ? undefined : Number(option), cancel: !!cancel });
       if (out.ok) say(t(out.answer ? 'prompts.answered' : 'prompts.cancelled', { answer: out.answer || '', pane: out.pane }), { pane: out.pane });
-      if (!out.ok) return { ...out, error: t(out.reason === 'option' ? 'err.promptOption' : out.status === 404 ? 'err.promptGone' : 'err.promptChanged') };
+      if (!out.ok) return refused(out);
       return out;
     } catch (err) {
       return { ok: false, status: 500, error: t('err.herdrFailed', { error: err.message }) };
@@ -1239,6 +1257,7 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
         const session = payload.session_id;
         const wasOpen = reach.has(session);
         reach.onEvent(payload);
+        permissions.onEvent(payload);
         if (session && payload.herdr_pane) hub.paneSession(String(payload.herdr_pane), session);
         const out = {};
         if (payload.hook_event_name === 'Stop' && session) {
@@ -1254,6 +1273,10 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
         const cancel = session ? pipelines.cancelsFor(session) : [];
         if (cancel.length) out.cancel = cancel;
         return json(res, 200, out);
+      }
+      // what a session asks you waits here for your answer: { decision }, { again } or { stop } (server/permissions.js)
+      if (req.method === 'POST' && p === '/v1/hooks/claude-code/permission') {
+        return json(res, 200, await permissions.wait(await body(req), (lost) => res.on('close', () => { if (!res.writableEnded) lost(); })));
       }
       // a free session waits here for what you send it: { task }, { again } or { stop } (server/reach.js)
       if (req.method === 'POST' && p === '/v1/hooks/claude-code/wait') {
@@ -1840,7 +1863,7 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
   });
   antenna.on('change', (requests) => broadcast({ type: 'antenna', requests }));
   sources.on('read', (r) => broadcast({ type: 'source-read', ...r }));
-  prompts.on('change', (id) => toOffice(id, { type: 'prompts', prompts: promptsOf(id), office: id }));
+  for (const from of [prompts, permissions]) from.on('change', (id) => toOffice(id, { type: 'prompts', prompts: promptsOf(id), office: id }));
   // the agents that are signed out show it before you send them anything: a look at the start, and now and then
   const lookHealth = () => { const by = new Map(); for (const a of store.listAgents()) if (!by.has(a.harness)) by.set(a.harness, a.bin || null); health.refresh(by).catch(() => {}); };
   const healthTimer = setInterval(lookHealth, 10 * 60_000);
@@ -1995,6 +2018,7 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
       subPanes?.stop();
       clearInterval(healthTimer);
       reach.close();
+      permissions.close();
       hub.stopAll();
       for (const c of wss.clients) c.terminate();
       // `close()` stops accepting new connections but waits for the open ones (a browser's keep-alive,

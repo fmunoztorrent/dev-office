@@ -154,6 +154,7 @@ export class AskDesk extends EventEmitter {
       // how the one asked answers: the manager, from the repositories, the plan and the team
       role === 'manager' ? t('people.persona.manager') : '',
       t('btw.promptQuestion', { question }),
+      t('btw.promptGoal'), // the goal, not the file they have open
       t(`btw.${this.#style(officeId, role)}`, { lang: LANGUAGES[getLanguage()] || 'English' }),
     ].filter(Boolean).join('\n\n');
   }

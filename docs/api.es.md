@@ -202,6 +202,8 @@ Cuando un agente te pregunta algo en su pantalla (un permiso, una pregunta con o
 | `GET` | `/v1/prompts?office=<id>` | | `{ ok, prompts }`: cada una `{ id, rev, pane, agent, project, office, question, summary, options: [{ label, detail }], cursor, since }`, la más antigua primero. `cursor` es la opción marcada en la pantalla; `summary`, la pregunta en una línea |
 | `POST` | `/v1/prompts/<id>/answer` | `{ rev, option }` o `{ rev, cancel: true }` | `{ ok, pane, keys, answer }`. `option` cuenta desde 0; `cancel` aprieta Esc. Antes de apretar nada la oficina vuelve a leer la pantalla: si la pregunta ya no está o `rev` no es la que muestra, `409` y no se aprieta nada. Fuera de herdr, `409` |
 
+Las de **Claude Code** llegan por su hook `PermissionRequest`, sin herdr (`pane: null`, con su `session`): `rev` es obligatorio, `cancel` es un no, y `more: true` dice que falta otra respuesta de la misma pregunta. El hook espera en `POST /v1/hooks/claude-code/permission` (`{ decision }`, `{ again }` o `{ stop }`).
+
 - **Cómo se lee:** en cada vuelta (2,5 s) la oficina lee el final del pane de cada agente (`herdr pane read`). Una pregunta es un cursor (`→`, `❯`, `›`) sobre una de varias opciones, con la ayuda «↑↓ … enter» del agente u opciones numeradas. Una lista mientras escribes (autocompletar) no lo es.
 - **En vivo:** `{ type: "prompts", prompts, office }` a quien mira esa oficina, y en el snapshot (`state.prompts`). Una pregunta nueva también llega a la bitácora como evento `waiting` («Pi te pregunta: …»), salvo que acabe de llegar el del propio agente (el hook de permisos de Claude Code).
 

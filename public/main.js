@@ -33,6 +33,7 @@ import { thresholdOf, kTokens } from './compact.js';
 import { createStory } from './story.js';
 import { sheetActions, waitHolder, ADVISORS } from './sheet.js';
 import { localAnswer, LOCAL_ASKS } from './answers.js';
+import { askKey, goalLine } from './goal.js';
 import { modelsInUse } from './models-hud.js';
 
 const $ = (id) => document.getElementById(id);
@@ -476,7 +477,7 @@ function sessionWaits() {
   const out = [];
   for (const s of sessions.values()) {
     const w = s.status === 'waiting' && s.waiting;
-    if (!w || Date.now() - w.since > 6 * 3600_000 || asking.some((p) => p.cwd && s.cwd && p.cwd === s.cwd)) continue;
+    if (!w || Date.now() - w.since > 6 * 3600_000 || asking.some((p) => (p.session ? p.session === s.id : p.cwd && s.cwd && p.cwd === s.cwd))) continue;
     const agent = AGENT_NAME[s.source] || s.source || t('prompts.theAgent');
     out.push({
       session: s.id, agent, project: projectOf(s.id), since: w.since,
@@ -1265,6 +1266,9 @@ function say(text) {
   const q = String(text || '').trim();
   if (!q || !selected) return;
   if (ws?.readyState !== 1) { talk(selected, { who: 'them', text: t('conn.offline'), status: 'failed' }); return; }
+  // «¿qué estás haciendo?» written by hand is the same as its button: the office knows, nobody is interrupted
+  const known = askKey(q);
+  if (known && !idleWorker() && answerHere(known, q)) return;
   talk(selected, { who: 'you', text: q });
   const p = who();
   if (isQuestion(q)) {
@@ -1361,16 +1365,24 @@ function actionsFor(id = selected) {
   });
 }
 
+/** A subagent's own task (what it was sent to do), or ''. */
+const ownTask = (p) => (p?.subId ? String(sessions.get(p.session)?.subagents?.find((x) => x.id === p.subId)?.desc || '').trim() : '');
+/** What someone is working on, in a few words (goal.js), or '' when nobody said: never the file they have open. */
+function goalNow(p) {
+  if (!busyNow(p)) return '';
+  return ownTask(p) || goalLine(sessions.get(sessionOfActor(p)));
+}
+
 /** A sheet question the office knows the answer to (answers.js): answered here, without an agent's tokens. */
-function answerHere(key) {
+function answerHere(key, question = t(`ui.act.${key}`)) {
   const p = who();
   if (!p || !selected) return false;
-  const people = [...Object.values(game.agents), ...game.sim.ghosts.filter((g) => !g.gone)].map((x) => ({ name: x.cfg?.name || x.role, state: x.state, text: x.text, busy: busyNow(x) }));
+  const people = [...Object.values(game.agents), ...game.sim.ghosts.filter((g) => !g.gone)].map((x) => ({ name: x.cfg?.name || x.role, state: x.state, text: x.text, busy: busyNow(x), goal: goalNow(x) }));
   // the session they are working in now (its title is the requirement their answer names), or the latest one
   const session = sessions.get(sessionOfActor(p)) || (p.session && sessions.get(p.session)) || currentSession();
-  const text = localAnswer(key, { person: { name: p.cfg.name, state: p.state, text: p.text }, lines: story.recent(p.ghost ? { subId: p.subId } : { role: selected }, 2), session, people, prompts: asking.length });
+  const text = localAnswer(key, { person: { name: p.cfg.name, state: p.state, text: p.text, busy: busyNow(p), goal: ownTask(p) }, lines: story.recent(p.ghost ? { subId: p.subId } : { role: selected }, 2), session, people, prompts: asking.length });
   if (!text) return false;
-  talk(selected, { who: 'you', text: t(`ui.act.${key}`) });
+  talk(selected, { who: 'you', text: question });
   talk(selected, { who: 'them', text, by: selected });
   return true;
 }
@@ -1494,7 +1506,7 @@ function moodOf(a) {
 /** The context left of a session (0–1), or null when its agent does not report it. */
 const ctxLeft = (session) => { const c = session && sessions.get(session)?.context; return c?.max > 0 && !c.compacted ? Math.max(0, Math.min(1, 1 - c.used / c.max)) : null; };
 /** A person's session now: the turn they are on, their badge's, or their own (a newcomer's). */
-const sessionOfActor = (a) => a?.session || a?.openTurn?.session || a?.tag?.session || null;
+const sessionOfActor = (a) => a?.session || a?.openTurn?.session || a?.tag?.session || a?.restored || null;
 /** "with Claude · ▮▮▮▯ 62%": which agent a session is and how much context it has left. */
 function agentLine(session, harness = null) {
   const box = el('span', 'r-agent');
@@ -1612,7 +1624,10 @@ function renderSheet(full) {
     $('sheet-role').textContent = `${role}${a.badges.size ? ` · ${t('ui.subagents', { n: a.badges.size })}` : ''}`;
   }
   renderSheetSkill(a);
-  $('sheet-mood').textContent = `${moodOf(a)}${a.text && ['working', 'thinking', 'red'].includes(a.state) ? `: ${a.text}` : ''}`;
+  // what they are working on; the tool they use right now is below, in what they did lately
+  const on = ['working', 'thinking', 'red'].includes(a.state) ? goalNow(a) || a.text : '';
+  $('sheet-mood').textContent = `${moodOf(a)}${on ? `: ${on}` : ''}`;
+  $('sheet-mood').title = a.text || '';
   narrateSheet(a);
   renderLately(a, full);
 }

@@ -727,3 +727,10 @@ test('deliberate: la head of product va al manager, conversa y vuelve a su escri
   assert.ok(said.has('Veamos la arquitectura'), 'el manager le contesta');
   assert.deepEqual([Math.round(g.x), Math.round(g.y), g.seated], [Math.round(home.x), Math.round(home.y), true], 'vuelve a su escritorio');
 });
+
+test('al abrir la página, quien estaba trabajando recuerda en qué y de qué sesión', () => {
+  const sim = createSim({ present: true, linger: Infinity });
+  sim.restore({ backend: { status: 'working', text: 'Leyendo pagos.js', session: 's1' }, qa: { status: 'idle', text: '' } }, []);
+  assert.deepEqual([sim.agents.backend.state, sim.agents.backend.text, sim.agents.backend.restored], ['working', 'Leyendo pagos.js', 's1']);
+  assert.equal(sim.agents.qa.restored, undefined);
+});

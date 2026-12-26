@@ -380,7 +380,7 @@ export default {
     extra: { name: 'The building\'s people', does: 'They only liven up the office when it is quiet: they do no agent\'s work.' },
   },
   answers: {
-    task: 'Working on “{task}”.', doing: 'Right now: {what}.', before: 'Before that: {what}.', lately: "I'm not doing anything now; the last thing: {what}.",
+    task: 'I am working on what you asked for: “{task}”.', doing: 'I am {what}.', step: 'I am on this: {what}.', nth: 'It is step {n} of {total}.', asked: 'It is for what you asked: “{task}”.', on: 'on “{what}”', before: 'Before that: {what}.', lately: "I'm not doing anything now; the last thing: {what}.",
     left: '{done} of {total} done.', leftNow: 'Now: {what}.', leftNext: 'Next: {list}.', more: 'And {n} more.', leftNone: 'Nothing: the {total} steps of the plan are done.',
     team: '{n} working: {list}.', teamIdle: 'Nobody is working right now.', board: 'The plan is at {done} of {total}.',
     stuck: 'Yes: {list}.', prompts: '{n} question(s) from the agents wait for you (✋).', nothingBlocked: 'Nothing blocked: nobody is waiting for you.',
@@ -652,6 +652,11 @@ export default {
   },
   // what the agents ask you on their screens (inside herdr), and your answer
   prompts: {
+    perm: {
+      may: 'May it use {tool}?', once: 'Yes, this time', session: 'Yes, and do not ask again in this session', no: 'No', edits: 'edit files without asking',
+      plan: 'Its plan is ready: do you approve it?', planYes: 'Yes, go ahead', planNo: 'No, keep planning', marked: 'Done ({n})', cut: '… {n} characters missing: see it whole on the computer …',
+      cancel: 'Do not answer', hint: 'Whatever you answer first counts, here or on the computer.', denied: '✋ you said no', deniedMsg: 'You said no.', answered: '✋ you answered “{answer}”',
+    },
     title: 'Your agents are asking', empty: 'Nothing pending: it was answered.', theAgent: 'the agent',
     asks: '{agent} is asking you', pane: 'pane {pane}', options: 'Options',
     cancel: 'Cancel the question (Esc)', hint: 'Your answer is pressed in the agent’s herdr pane, as if you were there.',
@@ -1415,6 +1420,7 @@ API: docs/api.md (POST /v1/events/<source>, GET /v1/state, WS /v1/ws)`,
     ctxPlan: 'Plan:', ctxSubagents: 'Their subagents at work:',
     promptHead: '[btw] A side question from the Dev Team Office game. Do not change any file and do not continue your current task: just answer.',
     promptQuestion: 'Question: {question}',
+    promptGoal: 'If you are asked what you are doing or how it is going, tell the goal in everyday words, in the first person: what you are achieving and what for (“I am fixing the site so it looks right on phones”). Do not name files, commands or tools unless you are asked for them.',
     promptRules: 'Answer briefly (at most 3 short sentences, plain text, no markdown headings), in {lang}.',
     // the character's style (⚙ › Company › Characters): how they answer
     rules: {

@@ -16,10 +16,12 @@ All notable changes to Dev Team Office. The format follows [Keep a Changelog](ht
 
 - **A task outlives the office.** What closing it cuts short is kept and told to you at the top, to take up again (**Take it up**, from a phone too) or leave; it never starts again by itself. A failed task has **↻**, and its agent looks first at what was already done.
 - **What you send reaches the Claude Code session you have open.** Free, it wakes up with it right away; in a turn, it takes it when it ends; and its answer comes back to the office. What you say to a character goes to the session they are working in, and a question or a task goes to an open session when the terminal's `claude` is signed out. Run `dev-team-office setup --only claude-code` once to get the hook that wakes it. `server/reach.js`.
+- **Answer what Claude Code asks you from the office,** in any terminal and in the desktop app, without herdr: a permission (with the exact command or change), a question with options, or its plan. Its dialog stays on the computer and whatever you answer first counts. Run `dev-team-office setup --only claude-code` once to get the hook. `server/permissions.js`.
 - **An agent that cannot work says so before you send it anything:** signed out, the task is not sent and you read why; out of credit, you see a warning.
 
 ### Changed
 
+- **Ask someone what they are doing and they tell you their goal,** «I am fixing the site so it looks right on phones», with the step they are on and what you asked for, instead of the file they have open. It comes from the agent's plan, without a model; their card and «How is the team doing?» say it too, a question written by hand is answered right away like its button, and an agent asked anything else is told to answer in those words.
 - **`stop`, `restart` and `update` wait for the agents working in the background** instead of cutting them; `--force` closes the office at once.
 - **The office learns from the failures that repeat.** Each one keeps its cause; the same one twice in a project is proposed for the archive, and the ones of the machine or the account (a restart, no session, no credit) never are.
 - **A long YouTube playlist is easy to use, on a phone too.** Its videos are cards you tick by touching them, a few at a time and with a search; what you can do (how many you chose, clear, ask for the article) stays at hand below the list, and how the article goes has its own step.

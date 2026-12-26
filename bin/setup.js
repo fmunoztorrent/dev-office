@@ -127,7 +127,11 @@ function unmergeHooks(file, ctx) {
   return true;
 }
 
-const hooksIn = (file) => { const { data } = readJson(file); return !!data && hasOurHooks(data.hooks); };
+/** Ours are in the file: every event of `fresh`, so an install from before a new hook is told to run setup again. */
+const hooksIn = (file, fresh) => {
+  const { data } = readJson(file);
+  return !!data && hasOurHooks(data.hooks) && Object.keys(fresh || {}).every((event) => hasOurHooks({ [event]: data.hooks[event] }));
+};
 
 // Antigravity stores hooks in ~/.gemini/config/hooks.json keyed by a named hook object (`{ "dev-team-office": { ... } }`).
 // PreToolUse is omitted because Antigravity requires an explicit permission decision and fails closed on {}.
@@ -391,7 +395,7 @@ export const AGENTS = {
           apply: (ctx) => mergeHooks(settings, claudeHooks(`${sq(ctx.shim)} hook claude-code`), ctx),
           // and the auto-compaction threshold the office kept in its env (server/compact.js), if it was ours
           remove: (ctx) => { const out = unmergeHooks(settings, ctx); if (!ctx?.dry) syncClaudeCompact(settings, { compact: { auto: false } }); return out; },
-          check: () => hooksIn(settings),
+          check: () => hooksIn(settings, claudeHooks('')),
         },
         mcp: claudeMcp(),
         skills: skillsAt(path.join(home(), '.claude', 'skills')),

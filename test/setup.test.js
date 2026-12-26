@@ -180,6 +180,13 @@ test('correrlo de nuevo no duplica nada', () => {
 
 test('después de setup no falta ninguno', () => {
   assert.deepEqual(unconnected(), []);
+  // an install from before a new hook (PermissionRequest): the office says so, and setup adds it without touching yours
+  const old = read(CLAUDE);
+  const { PermissionRequest, ...rest } = json(CLAUDE).hooks;
+  assert.match(PermissionRequest[0].hooks[0].command, /hook claude-code$/);
+  write(CLAUDE, JSON.stringify({ ...json(CLAUDE), hooks: rest }));
+  assert.deepEqual(unconnected().map((a) => a.id), ['claude-code']);
+  write(CLAUDE, old);
 });
 
 test('el hook del lanzador nunca rompe al agente: sin oficina sale con 0 y en silencio', () => {

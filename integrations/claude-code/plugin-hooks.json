@@ -41,6 +41,18 @@
         ]
       }
     ],
+    "PermissionRequest": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/integrations/claude-code/hook.mjs\" --plugin",
+            "timeout": 43200
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "*",
