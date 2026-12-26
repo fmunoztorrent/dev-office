@@ -52,7 +52,7 @@ export const allPersonas = (list) => (Array.isArray(list) ? list : []).filter((p
  * @param onError    (text) => a plugin that did not load, said where you see it
  * @param openPrompt (opts) => the office's direct prompt dialog, with an input attached ({ input })
  */
-export function createPlugins({ getOffices = () => [], hhmm = (ts) => new Date(ts).toLocaleString(), onChange = () => {}, onError = () => {}, openPrompt = () => {} } = {}) {
+export function createPlugins({ getOffices = () => [], hhmm = (ts) => new Date(ts).toLocaleString(), onChange = () => {}, onError = () => {}, openPrompt = () => {}, warningFor = () => '' } = {}) {
   let list = [];
   let shown = null; // the persona dialog's works, while it is open ({ refresh })
   const loaded = new Map(); // id → { live, links: [<link>], version }
@@ -78,6 +78,8 @@ export function createPlugins({ getOffices = () => [], hhmm = (ts) => new Date(t
         /** What the office last said of it (its snapshot). */
         state: () => list.find((x) => x.id === p.id)?.state || null,
         hhmm,
+        /** Why an agent (claude-code, pi…) cannot take work as it is, in words, or '' (server/health.js). */
+        warning: (harness) => warningFor(harness),
         /** A stylesheet of its browser part (client/<file>): it goes when the plugin does. */
         css(file) {
           const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: `/plugins/${p.id}/client/${file}?v=${encodeURIComponent(p.version)}` });
@@ -189,6 +191,9 @@ export function createPlugins({ getOffices = () => [], hhmm = (ts) => new Date(t
       };
       dlg.querySelector('.brief-body').prepend(box);
     }
+    // her agent cannot work as it is: said before you write anything
+    const warned = warningFor((p.personas || []).find((x) => x.slug === slug)?.harness);
+    if (warned) dlg.querySelector('.brief-body').prepend(el('p', { className: 'agent-warning', textContent: `⚠ ${name}: ${warned}` }));
     close.onclick = () => dlg.close();
     dlg.addEventListener('close', () => { dlg.remove(); shown = null; });
     dlg.querySelector('form').onsubmit = async (e) => {

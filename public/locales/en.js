@@ -251,6 +251,8 @@ export default {
     plan: 'Presents the plan', planning: 'Planning', skill: 'Using skill {skill}', working: 'Working',
   },
   task: {
+    cut: 'cut short when the office closed: you can take it up again',
+    again: 'This task was cut short before it ended. Look first at what is already done, and go on from there instead of starting over.',
     scope: 'Work only inside {dir}: do not read or change files outside that folder. Do exactly what is asked (or the agreed plan step), without going off on tangents or adding ideas nobody asked for.',
     scopeReads: 'Work only inside {dir}: do not change files outside that folder. You may read, without changing anything, {reads}: what this artifact uses (its contract). Do exactly what is asked (or the agreed plan step), without going off on tangents or adding ideas nobody asked for.',
     queuedClaude: 'delivered when Claude finishes its turn', runningIn: '{exe} in {dir}', finished: 'finished', killed: 'killed ({signal})',
@@ -316,6 +318,8 @@ export default {
   expert: { useSkill: 'Use the skill “{skill}” for this.' },
   rag: { block: 'From the archive (cite its [id]; search more with search_knowledge):' },
   clarify: {
+    cannot: 'It could not be sent: {error} When it is solved, send it from here, and add something if you want.',
+    cut: 'The office closed while I was reading this brief. Shall I send it as it is, or do you want to add something?',
     promptHead: '[review] Before a brief goes to work, check whether it has everything needed to do it end to end without asking anyone. Do not change any file and do not start the work: only review it.',
     promptProject: 'Repository: {name} ({dir})',
     promptBrief: 'The brief:\n{text}',
@@ -329,7 +333,13 @@ export default {
     },
   },
   // the screen's signal when an agent (or the manager) waits for you
+  // whether an agent can work at all, before you send it anything (server/health.js)
+  health: {
+    signin: '{agent} is not signed in in the terminal of the office’s computer: it can work in a session you have open, but not start a new one until you sign in there.',
+    credit: '{agent} ran out of credit or reached its limit in its last task: another one may fail too.',
+  },
   attention: {
+    cut: 'was cut short when the office closed', see: 'See', resume: 'Take it up', drop: 'Leave it',
     all: 'See all {n}', inbox: '✋ Waiting for you', inboxHint: 'Oldest first. Each one stays here until you answer.', now: 'just now', one: '{who} is waiting for you', many: '{n} are waiting for you', since: '{min} min', answer: 'Answer', terminal: 'See what it needs', 
     choices: 'options: {list}', question: 'asks you: {text}', clarify: '{name} has {n} question(s) about your brief', title: '✋ ({n}) waiting for you',
     sound: 'A sound when they wait for you', notify: 'A system notification when they wait for you', notifyTitle: 'Dev Team Office: waiting for you',
@@ -490,7 +500,9 @@ export default {
     title: 'The office proposes', from: 'the knowledge loop', noProposals: 'Nothing to propose now',
     proposals: 'The office proposes {n} for the archive', gap: 'agents searched “{query}” {count} times and found nothing',
     gapBody: 'Agents searched for this {count} times and found nothing. Write here what the company knows about it.',
-    failedTask: 'a task failed: {task}', modelSource: 'the intelligence model',
+    repeatedTitle: 'It fails again and again: {detail}', repeated: 'the same failure happened {n} times',
+    repeatedBody: 'This failed {n} times in the same way:\n\n> {detail}\n\nIt happened doing:\n\n{tasks}\n\nBefore a task like these, check first whether this is still so, and avoid it.',
+    modelSource: 'the intelligence model',
     log: { proposed: 'proposed {n} knowledge suggestion(s)', approved: 'saved “{title}”', discarded: 'discarded “{title}”' },
   },
   // what you do with a proposal (the CRUD)
@@ -742,7 +754,7 @@ export default {
     ui: {
       gallery: 'The whole gallery',
       title: 'What they did', none: 'Nothing yet: ask for something above.', next: 'Next:', more: 'Anything else (optional)…', count: 'How many', go: '▶ Hand it over',
-      sent: '{name} is on "{title}".', forget: 'Forget', forgetAsk: 'Forget "{title}" and what came out of it? Its files stay where they are.', made: 'Made from this:', show: 'Show all', hide: 'Show less',
+      sent: '{name} is on "{title}".', forget: 'Forget', resume: 'Take it up again', forgetAsk: 'Forget "{title}" and what came out of it? Its files stay where they are.', made: 'Made from this:', show: 'Show all', hide: 'Show less',
       edit: 'Edit', editTitle: 'Title', editNote: 'Note', editSave: 'Save', editCancel: 'Cancel', editSaved: 'Saved.',
     },
     say: { done: 'Done: "{title}"', failed: 'I could not do "{title}"' },
@@ -761,9 +773,11 @@ export default {
     officesMax: 'at most {n} departments', mainOffice: 'Development comes with the company: it cannot be deleted', mainKind: 'Development is the company\'s software department: its kind does not change', timezone: 'unknown time zone: {tz}',
     language: 'unknown language: {lang}', pref: 'unknown setting: {key}', prefValue: '{key}: invalid value',
     taskEmpty: 'the task is empty', taskTooLong: 'the task is longer than {n} characters', taskNoAgent: 'the target agent is missing', cantLaunch: 'I do not know how to launch "{agent}"',
+    agentSignedOut: 'the agent is not signed in on the office’s computer: open it there in a terminal and sign in once (in Claude Code: claude auth login)',
     noAgentInstalled: 'No agent is installed on this machine (Claude Code, OpenCode, Pi, Codex, Antigravity).', answerTimeout: 'the agent did not answer within {n} s', answerEmpty: '{agent} ended without an answer (code {code})', agentPick: 'pick an agent: {agents}', agentMissing: '{agent} is not installed here (cannot find "{bin}"); available: {available}', modelBad: 'invalid model: {model}', modelUnknown: '{agent} has no model "{model}"',
     noDir: 'the directory {dir} does not exist', noSession: 'there is no connected {agent} session; ask for a new one', pickClaude: 'pick a Claude Code session',
-    unknownTask: 'unknown task', cantCancel: 'a {status} task cannot be cancelled: the agent already has it',
+    unknownTask: 'unknown task', cantResume: 'only a task that failed can be taken up again (this one is {status})',
+    cantCancel: 'a {status} task cannot be cancelled: the agent already has it',
     noSessionField: 'session is missing', pipelineSession: 'that session is not connected or does not have that pipeline', pipelineNone: 'no connected agent has the pipeline "{pipeline}"',
     pipelineIssues: 'the pipeline has errors: {issue}', unknownPipeline: 'unknown pipeline', pipelineDone: 'the pipeline is already {status}',
     promptEmpty: 'the prompt is empty', targetUnknown: 'that agent is neither registered nor connected', noEntry: 'the harness of {name} has no entry "{entry}"',
@@ -1144,6 +1158,8 @@ export default {
     canvas: 'The office: click a character to see their card, the board for a new brief',
     settings: 'Settings', settingsKey: 'Settings (c)', fullscreen: 'Fullscreen', fullscreenKey: 'Fullscreen (f)', view: 'Front or top-down view', viewKey: 'Front or top-down view (v)', servicesKey: 'Background services: {n} running (l)',
     floor: 'Floor',
+    resumeTask: 'Take it up again',
+    picture: 'Picture', pictureClose: 'Close the picture', pictureZoom: 'Its real size, or whole on the screen', pictureLost: 'The picture could not be loaded.',
     sheetClose: 'Close card', poke: '👋 Say hi', subagents: '{n} subagent(s)', nothingYet: 'Has not done anything in this session yet.',
     mood: { stressed: 'stressed 😰 ({n} errors in a row)', tired: 'tired 🥱 (their agent has {pct}% context left)', away: 'out of the office 🏢', dream: 'dreaming of {dream} {emoji}', lunch: 'having lunch {food}', fire: 'putting out the fire! 🧯', talking: 'chatting 💬' },
     session: 'session', sessionLabel: 'Session', latest: 'most recent', noTaskYet: 'Session without a task yet', waitingAgent: 'Waiting for events from an agent…',
@@ -1157,10 +1173,10 @@ export default {
     weatherTitle: '{label}{temp} · {season} · {where}', weatherReal: '{place} (Open-Meteo)', weatherSim: 'simulated for the season', here: 'your city',
     feed: 'Activity', feedKey: 'Activity: what the agents do and the office life (a)', feedClose: 'Close the activity', life: 'office life', lifeKey: 'Show the office life too: chit-chat, dreams, lunch, fires…', clear: 'clear',
     workDetails: '📋 The work', work: '👥 Staff', workKey: 'Staff: who is here, with which agent and how much context it has left; the sessions, the tasks and the demos (w)', team: 'The team',
-    you: 'You', send: 'Send', talkPh: 'Write to {name}… (a question is answered by their agent)',
+    you: 'You', send: 'Send', talkPh: 'A task for {name} (it goes to work now), or a question with ?',
     talkManagerPh: 'An order for the team (it goes to work now), or a question with ?',
     didModel: 'Said by your narrator model (⚙ › Models)', didRules: 'From the log (with a narrator model in ⚙ › Models it says it better)',
-    talkIdle: '{name} is free right now: nothing to tell you about.',
+    talkIdle: '{name} is free: write them a task and they get to work.', whichRepo: 'In which repository?',
     // what an agent waits for, on the sheet of whoever brings it (the manager, hand up)
     wait: { title: '✋ {agent} is waiting for you in its terminal', nothing: 'It did not say what it needs.', how: 'The office cannot answer it for you: do it in {agent}\'s terminal{where}. Once you answer, this goes away by itself.', where: ' (department {project})' },
     act: { doing: 'What are you doing?', left: 'How much is left?', teamHow: 'How is the team doing?', blocked: 'Is anything blocked?', problem: 'What problem does this project solve?', undefined: 'What is still to be defined?', built: 'How is the project built?', risks: 'What risks does the current work have?', board: '📋 Order a whole piece of work', daily: '🗣 Ask for the daily', architecture: '🗺 See the architecture' },
@@ -1210,7 +1226,8 @@ Usage:
                                   project and in the agent's format (--team picks another pack; --no-team, none).
   dev-team-office serve           Just the API and the log, no keys (to leave it in the background).
   dev-team-office start           Starts the office in the background (the game at its URL; the log in ~/.dev-team-office/office.log).
-  dev-team-office stop            Stops the running office (in the background or in a terminal).
+  dev-team-office stop [--force]  Stops the running office (in the background or in a terminal). With work in
+                                  progress it waits for it to end; --force closes it now. The same in restart.
   dev-team-office restart         Stops it and starts it again in the background, with the installed code.
   dev-team-office watch [url]     Watch an office that is already running (the local one by default).
   dev-team-office status          Is an office running? Shows the version and endpoints.
@@ -1368,6 +1385,9 @@ API: docs/api.md (POST /v1/events/<source>, GET /v1/state, WS /v1/ws)`,
     updateGit: 'Updating the git clone at {dir} (git pull --ff-only)…',
     updateGitFailed: 'Could not update {dir} with git pull --ff-only (local changes, or another branch?): update it by hand, then dev-team-office restart',
     replaced: 'The office {old} that was running was replaced by this one ({version})',
+    working: 'There is work in progress, and closing the office would cut it:', workingOne: '  · {agent}: {title}',
+    waitingWork: 'I wait for it to end. Ctrl+C leaves the office as it is; with --force it closes now, and what is cut can be taken up again from the office.',
+    busyKept: 'The office {old} that is running has work in progress: this version opens it as it is. When it ends: dev-team-office restart',
     alreadyRunning: 'The office {version} is already running at {url} (pid {pid})',
     started: 'Office {version} started in the background at {url} (pid {pid}) · dev-team-office stop stops it',
     startFailed: 'The office did not start: see {log}', stopped: 'Office {version} stopped (pid {pid})', notRunning: 'No office is running at {base}',

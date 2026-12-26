@@ -28,6 +28,7 @@ import { drawSprite, setPortraits } from './sprite.js';
 import { watchPixelIcons, selectIcons, setPixelIcons } from './pixel-icons.js';
 import { t, ta, setLanguage, onLanguage, getLanguage, timeOf } from './i18n.js';
 import { netError } from './net.js';
+import { watchPictures } from './picture.js';
 import { thresholdOf, kTokens } from './compact.js';
 import { createStory } from './story.js';
 import { sheetActions, waitHolder, ADVISORS } from './sheet.js';
@@ -338,6 +339,7 @@ const plugins = createPlugins({
   onError: (text) => sysLine(text),
   // a plugin may open the direct prompt with one of its things attached (the YouTube article)
   openPrompt: (opts) => promptUi.open(opts),
+  warningFor: (harness) => warningFor(harness),
 });
 /** The plugin whose persona a character of the game is (at their desk), or null. */
 function personaAt(id) {
@@ -442,6 +444,18 @@ function attentionItems() {
     items.push({ key: `c:${c.id}`, who: TEAM.manager.name, what: t('attention.clarify', { name: TEAM.manager.name, n: c.questions.length }), since: c.createdAt, label: t('attention.answer'), go: () => openClarify(c.id) });
   }
   for (const p of asking) items.push({ key: `p:${p.id}:${p.rev}`, who: AGENT_NAME[p.agent] || p.agent || t('prompts.theAgent'), what: p.summary || '', since: p.since || Date.now(), label: t('attention.answer'), go: () => promptsUi.open() });
+  // cut short by a restart: nothing starts again by itself (it spends tokens), so you say it
+  for (const x of tasks?.tasks || []) {
+    if (x.status !== 'failed' || x.cause !== 'restart') continue;
+    const say = async (what) => {
+      const out = await fetch(`/v1/tasks/${encodeURIComponent(x.id)}/${what}`, { method: 'POST' }).then((r) => r.json()).catch((err) => ({ ok: false, error: netError(err) }));
+      if (!out.ok) alertTask(out.error);
+    };
+    items.push({
+      key: `t:${x.id}:${x.updatedAt}`, who: x.text, what: t('attention.cut'), since: x.updatedAt, label: t('attention.see'), go: () => openInbox(),
+      acts: [{ label: t('attention.resume'), run: () => say('resume') }, { label: t('attention.drop'), quiet: true, run: () => say('cancel') }],
+    });
+  }
   for (const w of sessionWaits()) {
     items.push({
       key: `s:${w.session}:${w.since}`, who: w.who, what: w.what, since: w.since,
@@ -566,11 +580,22 @@ function renderInbox(items = attentionItems()) {
     const text = el('div', 'inbox-text');
     text.append(el('b', '', x.who), el('span', '', x.what));
     const li = el('li');
-    li.append(text, el('span', 'inbox-since', min >= 1 ? t('attention.since', { min }) : t('attention.now')), go);
+    li.append(text, el('span', 'inbox-since', min >= 1 ? t('attention.since', { min }) : t('attention.now')));
+    if (x.acts) {
+      const acts = el('div', 'inbox-acts');
+      for (const a of x.acts) {
+        const b = el('button', a.quiet ? 'btn ghost' : 'btn', a.label);
+        b.type = 'button';
+        b.onclick = async () => { for (const y of acts.children) y.disabled = true; await a.run(); for (const y of acts.children) y.disabled = false; };
+        acts.append(b);
+      }
+      li.append(acts);
+    } else li.append(go);
     ol.append(li);
   }
 }
-$('attention-all').onclick = () => { renderInbox(); if (!$('inbox').open) $('inbox').showModal(); };
+function openInbox() { renderInbox(); if (!$('inbox').open) $('inbox').showModal(); }
+$('attention-all').onclick = openInbox;
 
 /**
  * 🗣 (or d): the daily on demand, to be told the latest. In an office, its daily (the team also gathers
@@ -1258,14 +1283,20 @@ function say(text) {
     setTimeout(() => talk(p.id, { who: 'them', text: line, by: p.id }), 300);
     return;
   }
-  // the manager: what is not a question is an order, and it goes to work right away
-  if (selected === 'manager') {
-    fetch('/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'order', text: q, office: office?.id || 'main' }) })
-      .then((r) => r.json()).catch((err) => ({ ok: false, error: netError(err) }))
-      .then((r) => { const line = r?.ok ? r.said : r?.error || '✖'; talk('manager', { who: 'them', text: line, by: 'manager', status: r?.ok ? undefined : 'failed' }); game.agents.manager?.say(line, 4000); });
-    return;
-  }
-  send({ type: 'chat', text: q, role: selected });
+  // what is not a question is an order, whoever you tell it to: it goes to work right away
+  giveOrder(q, selected);
+}
+
+/** An order said to someone of the team: an agent does it. Several repositories and none named: you pick one there. */
+function giveOrder(text, role, target) {
+  fetch('/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'order', text, role, target, session: focus || undefined, office: office?.id || 'main' }) })
+    .then((r) => r.json()).catch((err) => ({ ok: false, error: netError(err) }))
+    .then((r) => {
+      const pick = !r?.ok && r?.repos?.length ? r.repos.map((x) => ({ label: x.name, run: () => giveOrder(text, role, x.id) })) : null;
+      const line = r?.ok ? r.said : pick ? t('ui.whichRepo') : r?.error || '✖';
+      talk(role, { who: 'them', text: line, by: role, status: r?.ok || pick ? undefined : 'failed', pick });
+      game.agents[role]?.say(line, 4000);
+    });
 }
 
 // btw: a side question to the agent on duty (about the domain, the team or the office). It answers
@@ -1315,7 +1346,7 @@ function heardReply(ev) {
 
 // What you can do with someone, one click each (sheet.js): a question they can answer (it is sent as
 // if you wrote it) or a place to go. Someone of the team who is not working has nothing to tell you:
-// no actions, no box to write in, just what they did last.
+// no actions, just what they did last and the box to give them work.
 const GO = {
   board: () => { select(null); openBrief(); },
   daily: () => { select(null); openDaily(); },
@@ -1344,7 +1375,7 @@ function answerHere(key) {
   return true;
 }
 
-let talkIdle = false; // they are not working: no actions and nothing to write (it changes when they start)
+let talkIdle = false; // they are not working: nothing to ask them, but work to give (it changes when they start)
 function renderActions() {
   const box = $('sheet-actions');
   talkIdle = idleWorker();
@@ -1366,7 +1397,6 @@ function renderActions() {
     b.onclick = a.run;
     box.append(b);
   }
-  $('sheet-say').hidden = talkIdle;
 }
 
 function renderTalk() {
@@ -1382,6 +1412,18 @@ function renderTalk() {
     li.append(name, el('span', '', x.status === 'asking' ? t('ui.btwThinking') : x.text));
     ol.append(li);
     if (x.guide) ol.append(routes());
+    if (x.pick) {
+      const row = el('div', 'routes');
+      for (const p of x.pick) {
+        const b = el('button', 'route', p.label);
+        b.type = 'button';
+        b.onclick = () => { x.pick = null; renderTalk(); p.run(); };
+        row.append(b);
+      }
+      const li = el('li', 'talk-guide');
+      li.append(row);
+      ol.append(li);
+    }
   }
   ol.scrollTop = ol.scrollHeight;
 }
@@ -1684,6 +1726,27 @@ function onTasks(snap) {
   $('agents-count').textContent = tasks.agents.length ? t('ui.connected', { n: tasks.agents.length }) : '';
   renderTasks();
   renderModelsHud();
+  renderAttention();
+  renderWarnings();
+}
+
+/** Why an agent (claude-code, pi…) cannot take work as it is, or '' (server/health.js). */
+function warningFor(harness) { return tasks?.warnings?.find((x) => x.agent === harness)?.text || ''; }
+/** The same for whatever you write to this office: only when none of its agents can take it. */
+function officeWarning() {
+  const mine = [...new Set(targets.filter((x) => x.registered && (x.office || 'main') === (office?.id || 'main')).map((x) => x.harness))];
+  if (tasks?.warnings?.some((x) => x.open)) return ''; // a session of it is open: it takes what you send
+  return mine.length && mine.every(warningFor) ? warningFor(mine[0]) : '';
+}
+function renderWarnings() {
+  const text = officeWarning();
+  // in the box where you write (it stays in sight on a phone), and before the brief's own messages
+  for (const at of [$('say-text'), $('b-problem')]) {
+    let p = at.parentElement.querySelector(':scope > .agent-warning');
+    if (!text) { p?.remove(); continue; }
+    if (!p) { p = el('p', 'agent-warning'); at.before(p); }
+    p.textContent = `⚠ ${text}`;
+  }
 }
 
 function renderTasks() {
@@ -1698,7 +1761,20 @@ function renderTasks() {
       b.title = t('ui.cancel');
       b.onclick = () => send({ type: 'task_cancel', id: task.id });
       li.append(b);
-    } else li.append(el('span', `st-${task.status}`, t(`taskStatus.${task.status}`)));
+    } else {
+      li.append(el('span', `st-${task.status}`, t(`taskStatus.${task.status}`)));
+      if (task.status === 'failed') {
+        const b = el('button', '', '↻');
+        b.title = t('ui.resumeTask');
+        b.setAttribute('aria-label', b.title);
+        b.onclick = async () => {
+          b.disabled = true;
+          const out = await fetch(`/v1/tasks/${encodeURIComponent(task.id)}/resume`, { method: 'POST' }).then((r) => r.json()).catch((err) => ({ ok: false, error: netError(err) }));
+          if (!out.ok) { b.disabled = false; alertTask(out.error); }
+        };
+        li.append(b);
+      }
+    }
     const sub = task.status === 'running' && task.output?.length ? task.output.at(-1) : ['failed', 'queued'].includes(task.status) || task.pane ? task.detail : '';
     if (sub) li.append(el('span', 'sub', sub));
     ul.append(li);
@@ -1762,6 +1838,7 @@ function onRuns(list) {
 
 function onTargets(list) {
   targets = list || [];
+  renderWarnings();
   settings.refresh?.();
 }
 
@@ -1900,6 +1977,7 @@ document.addEventListener('keydown', (e) => {
 applyI18n();
 // the interface's emoji as pixel icons (public/pixel-icons.js): now and whenever something in it changes
 watchPixelIcons(document.body);
+watchPictures();
 const welcome = sysLine(t('ui.welcome'));
 onLanguage(() => { welcome.textContent = t('ui.welcome'); });
 connect();

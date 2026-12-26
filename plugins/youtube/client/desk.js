@@ -46,6 +46,15 @@ export function byDate(list, dir = 'newest') {
   return [...list].map((v, i) => ({ v, i })).sort((a, b) => (dir === 'oldest' ? at(a.v) - at(b.v) : at(b.v) - at(a.v)) || a.i - b.i).map((x) => x.v);
 }
 
+const VIDEOS_PAGE = 12; // how many of a playlist are shown at once
+
+/** The videos whose title has every word you look for (without accents or case). */
+export function matchVideos(list, text = '') {
+  const plain = (x) => String(x || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const words = plain(text).split(/\s+/).filter(Boolean);
+  return words.length ? list.filter((v) => { const title = plain(v.title); return words.every((w) => title.includes(w)); }) : list;
+}
+
 /** The key conclusions as a Markdown list, ready to paste into another agent's prompt or a skill. */
 export function conclusionsMarkdown(article) {
   return (article?.config?.proposals || []).map((p) => `- ${p.text}`).join('\n');
@@ -133,6 +142,8 @@ export function createDesk(ctx) {
       add(wrap, el('p', { class: 'fl-dim yt-dept-line' },
         `🎬 ${U('dept', { name: current.name, harness: current.harness })}${bits.length ? ` · ${bits.join(' · ')}` : ''} `,
         el('a', { href: '#settings/plugins/youtube', onclick: () => dialog.close() }, U('configureLink'))));
+      const warned = ctx.warning?.(current.harness);
+      if (warned) add(wrap, el('p', { class: 'agent-warning' }, `⚠ ${warned}`));
       return wrap;
     }
     add(wrap, el('p', { class: 'b-problem' }, U('noDept')));
@@ -341,6 +352,8 @@ export function createDesk(ctx) {
 
   async function playlists(box) {
     const status = await api('/v1/youtube');
+    // not being able to ask is not being signed out
+    if (!status.ok) { say(status.error || '?'); return; }
     if (!status.connected) { add(box, signIn(status)); return; }
     const showHidden = remember('showHidden') === '1';
     const out = await api(`/v1/youtube/playlists${showHidden ? '?hidden=1' : ''}`);
@@ -362,30 +375,44 @@ export function createDesk(ctx) {
     const sort = remember('sort') || 'newest';
     const videos = byDate(out.videos, sort);
     const count = (s) => videos.filter((v) => v.state === s).length;
-    const order = el('select', { onchange: (e) => { remember('sort', e.target.value); render(); } }, ['newest', 'oldest'].map((k) => el('option', { value: k, selected: k === sort }, U(k))));
-    add(box, 
-      el('h3', {}, el('a', { href: out.playlist.url, target: '_blank', rel: 'noopener' }, out.playlist.title)),
-      el('div', { class: 'ar-row yt-tools' }, el('span', { class: 'fl-dim yt-summary' }, U('summary', { yes: count('yes'), likely: count('likely'), unknown: count('unknown'), no: count('no') })), order),
-    );
-    // the selection: nothing ticked at first
+    const order = el('select', { 'aria-label': U('newest'), onchange: (e) => { remember('sort', e.target.value); render(); } }, ['newest', 'oldest'].map((k) => el('option', { value: k, selected: k === sort }, U(k))));
+    const find = el('input', { type: 'search', placeholder: U('findVideo'), 'aria-label': U('findVideo') });
+    // the selection: nothing ticked at first, and kept while you search
     const checks = new Map();
     const reader = el('div', { class: 'yt-reader', hidden: true });
-    const all = el('input', { type: 'checkbox', checked: false, 'aria-label': U('all') });
-    const rows = videos.map((v) => {
-      const c = el('input', { type: 'checkbox', checked: false, onchange: () => update() });
+    const all = el('input', { type: 'checkbox', checked: false });
+    const cards = videos.map((v) => {
+      const c = el('input', { type: 'checkbox', checked: false, 'aria-label': v.title, onchange: () => update() });
       checks.set(v.id, c);
       const badge = el('span', { class: `yt-state ${v.state}`, title: U(`stateHint.${v.state}`) }, `${STATE_ICON[v.state]} ${U(`states.${v.state}`)}`);
       // a transcript that is there can be read (it never fetches anything: reading must not cost)
-      const state = v.state === 'yes' ? el('button', { type: 'button', class: 'yt-state-btn', onclick: () => transcript(v, reader) }, badge) : badge;
-      // clicking a video title selects it for the article (never leaves for YouTube)
-      const pick = el('button', { type: 'button', class: 'yt-pick', onclick: () => { c.checked = !c.checked; update(); } }, v.title);
-      return el('tr', {}, el('td', {}, c), el('td', {}, pick),
-        el('td', { class: 'fl-dim' }, (v.addedAt || v.publishedAt || '').slice(0, 10)), el('td', { class: 'fl-dim' }, v.duration || ''), el('td', {}, state));
+      const state = v.state === 'yes' ? el('button', { type: 'button', class: 'yt-state-btn', onclick: (e) => { e.preventDefault(); transcript(v, reader); } }, badge) : badge;
+      // touching a video ticks it for the article (never leaves for YouTube)
+      return el('li', {}, el('label', { class: 'yt-video' }, c, el('span', { class: 'yt-video-text' }, el('b', {}, v.title),
+        el('span', { class: 'fl-dim' }, [(v.addedAt || v.publishedAt || '').slice(0, 10), v.duration || ''].filter(Boolean).join(' · '), ' ', state))));
     });
-    all.onchange = () => { for (const c of checks.values()) c.checked = all.checked; update(); };
-    add(box, el('div', { class: 'ar-yt-list' }, el('table', { class: 'ar-yt' },
-      el('thead', {}, el('tr', {}, el('th', {}, all), el('th', {}, U('video')), el('th', {}, U('added')), el('th', {}, U('duration')), el('th', {}, U('state')))),
-      el('tbody', {}, rows))), reader);
+    // a few at a time: the rest on demand, or by searching
+    let shown = VIDEOS_PAGE;
+    const more = el('button', { type: 'button', class: 'btn ghost yt-more', onclick: () => { shown += VIDEOS_PAGE; filter(); } });
+    const nothing = el('p', { class: 'fl-dim', hidden: true }, U('noMatch'));
+    const matching = () => matchVideos(videos, find.value);
+    function filter() {
+      const list = matching(), on = new Set(list.slice(0, shown).map((v) => v.id));
+      videos.forEach((v, n) => { cards[n].hidden = !on.has(v.id); });
+      more.hidden = list.length <= shown;
+      more.textContent = U('moreVideos', { n: list.length - shown });
+      nothing.hidden = list.length > 0;
+      update();
+    }
+    find.oninput = () => { shown = VIDEOS_PAGE; filter(); };
+    all.onchange = () => { for (const v of matching()) checks.get(v.id).checked = all.checked; update(); };
+    const picking = el('div', { class: 'yt-step' },
+      el('div', { class: 'yt-find' }, find, order),
+      el('div', { class: 'ar-row yt-tools' }, el('label', { class: 'yt-check yt-all' }, all, U('all')),
+        el('span', { class: 'fl-dim yt-summary' }, U('summary', { yes: count('yes'), likely: count('likely'), unknown: count('unknown'), no: count('no') }))),
+      reader, el('ul', { class: 'yt-videos' }, cards), nothing, more);
+    box.lastChild.append(el('h3', {}, el('a', { href: out.playlist.url, target: '_blank', rel: 'noopener' }, out.playlist.title)));
+    add(box, picking);
 
     // the request: a template, your direction, where its conclusions go, and the transcription quote
     const lib = await api('/v1/youtube/templates');
@@ -406,11 +433,26 @@ export function createDesk(ctx) {
     const row = (label, input) => el('label', { class: 'b-field' }, el('span', {}, label), input);
     const modeRow = row(U('mode'), mode);
     let lastQuote = '';
+    const chosenN = el('span', { class: 'yt-chosen', 'aria-live': 'polite' });
+    const clear = el('button', { type: 'button', class: 'btn ghost', title: U('clearChosen'), 'aria-label': U('clearChosen'), onclick: () => { for (const c of checks.values()) c.checked = false; update(); } }, '✕');
+    const next = el('button', { type: 'button', class: 'btn', onclick: () => step(true) }, U('askArticle'));
+    const back = el('button', { type: 'button', class: 'btn ghost', onclick: () => step(false) }, U('backVideos'));
+    let writing = false;
+    function step(on) {
+      writing = on;
+      picking.hidden = clear.hidden = next.hidden = chosenN.hidden = on;
+      asking.hidden = back.hidden = go.hidden = !on;
+      if (on) $('yt-body').scrollTop = 0;
+    }
     const chosen = () => videos.filter((v) => checks.get(v.id)?.checked);
     function update() {
       const sel = chosen();
-      all.checked = videos.length > 0 && sel.length === videos.length;
-      all.indeterminate = sel.length > 0 && sel.length < videos.length;
+      const here = matching(), ticked = here.filter((v) => checks.get(v.id).checked).length;
+      all.checked = here.length > 0 && ticked === here.length;
+      all.indeterminate = ticked > 0 && ticked < here.length;
+      if (!sel.length && writing) step(false);
+      chosenN.textContent = sel.length ? U('chosen', { n: sel.length }) : U('chooseHint');
+      next.disabled = clear.disabled = !sel.length;
       mode.options[0].textContent = U('modeAll', { n: sel.length });
       mode.options[1].textContent = U('modeEach', { n: sel.length });
       modeRow.hidden = sel.length < 2;
@@ -450,13 +492,19 @@ export function createDesk(ctx) {
       if (!res.ok) { say(res.error || '?'); if (res.quote) update(); return; }
       say(U('asked', { name: st.desk?.department?.agent?.name || '' }), true);
       prompt.value = '';
+      for (const c of checks.values()) c.checked = false;
+      update();
       startWriting(res.requests || [res.request]);
       $('yt-body').querySelector('.yt-dept')?.after(writingBox);
       writingBox.scrollIntoView({ block: 'nearest' });
     };
-    add(box, el('div', { class: 'ar-form yt-ask' }, row(U('template'), tpl), tplHint, row(U('target'), target), modeRow,
-      el('label', { class: 'note' }, el('span', {}, U('prompt')), prompt), quoteBox, el('div', { class: 'ar-row' }, go)));
-    update();
+    const asking = el('div', { class: 'ar-form yt-ask', hidden: true }, row(U('template'), tpl), tplHint, row(U('target'), target), modeRow,
+      el('label', { class: 'note' }, el('span', {}, U('prompt')), prompt), quoteBox);
+    // what you can do, always at hand under the list: first which videos, then how the article goes
+    const bar = el('div', { class: 'yt-bar' }, chosenN, clear, back, next, go);
+    add(box, asking, bar);
+    step(false);
+    filter();
   }
 
   async function transcript(v, reader) {

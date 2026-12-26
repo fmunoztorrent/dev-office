@@ -17,7 +17,9 @@ import { exportCharacter, parseCharacter, changedLook, characterFile } from '../
 import { defaultLook } from '../public/sim.js';
 import { exportSettings, importSettings } from '../server/settings-io.js';
 import { normRole } from '../server/roles.js';
-import { compareVersions, installedVersion, officeMode, sameInstall, stopOffice, startOffice } from '../server/lifecycle.js';
+import { AgentHealth } from '../server/health.js';
+import { AGENT_LABEL } from '../server/tasks.js';
+import { compareVersions, installedVersion, officeMode, sameInstall, stopOffice, startOffice, officeWork, waitForWork } from '../server/lifecycle.js';
 import { setupDepartment } from '../server/departments.js';
 import { Archive } from '../server/archive.js';
 
@@ -104,14 +106,16 @@ async function cmdOpen({ game = false, notes: carried = [] } = {}) {
   let started = false;
   let server;
   try {
-    server = await startServer({ port, host, socket, log: (m) => { if (!started) notes.push(m); }, herdr: args.herdr !== false, claudeSettings: CLAUDE_SETTINGS, integrations: await INTEGRATIONS() });
+    server = await startServer({ port, host, socket, log: (m) => { if (!started) notes.push(m); }, herdr: args.herdr !== false, claudeSettings: CLAUDE_SETTINGS, integrations: await INTEGRATIONS(), health: AgentHealth.real() });
     started = true;
   } catch (err) {
     if (err.code !== 'EADDRINUSE') throw err;
     const other = await runningOffice();
     if (!other) fail(t('cli.portBusyOther', { port }));
     // an office left running with an older version (from before an update): this one replaces it
-    if (compareVersions(other.version, VERSION) < 0 && sameInstall(other) && (await stopOffice({ base })).stopped) {
+    if (compareVersions(other.version, VERSION) < 0 && sameInstall(other) && (await officeWork(base)).length) {
+      console.log(t('cli.busyKept', { old: other.version })); // never cut what its agents are doing: this one looks at it
+    } else if (compareVersions(other.version, VERSION) < 0 && sameInstall(other) && (await stopOffice({ base })).stopped) {
       notes.push(t('cli.replaced', { old: other.version, version: VERSION }));
       return cmdOpen({ game, notes });
     }
@@ -177,7 +181,7 @@ async function cmdServe() {
   let started = false;
   let server;
   try {
-    server = await startServer({ port, host, socket, log: (m) => { if (!started) notes.push(m); }, herdr: args.herdr !== false, mode: 'background', claudeSettings: CLAUDE_SETTINGS, integrations: await INTEGRATIONS() });
+    server = await startServer({ port, host, socket, log: (m) => { if (!started) notes.push(m); }, herdr: args.herdr !== false, mode: 'background', claudeSettings: CLAUDE_SETTINGS, integrations: await INTEGRATIONS(), health: AgentHealth.real() });
     started = true;
   } catch (err) {
     if (err.code === 'EADDRINUSE') fail(t('cli.portBusy', { port }));
@@ -209,13 +213,27 @@ async function cmdStart() {
   console.log(t('cli.started', { version: out.health.version, url: base, pid: out.health.pid }));
 }
 
+// Closing the office ends its agents in the background: with work in progress, it waits (unless --force).
+async function untilFree() {
+  if (args.force) return;
+  let told = false;
+  await waitForWork({ base, onWork: (tasks) => {
+    console.log(t('cli.working'));
+    for (const x of tasks) console.log(t('cli.workingOne', { agent: AGENT_LABEL[x.agent] || x.agent, title: x.text }));
+    if (!told) console.log(t('cli.waitingWork'));
+    told = true;
+  } });
+}
+
 async function cmdStop() {
+  await untilFree();
   const out = await stopOffice({ base });
   if (!out.ok) fail(t('cli.couldNot', { error: out.error }));
   console.log(out.stopped ? t('cli.stopped', { version: out.health.version, pid: out.health.pid }) : t('cli.notRunning', { base }));
 }
 
 async function cmdRestart() {
+  await untilFree();
   const out = await stopOffice({ base });
   if (!out.ok) fail(t('cli.couldNot', { error: out.error }));
   const up = await startOffice({ base, port: args.port || process.env.DEV_TEAM_OFFICE_PORT });
@@ -231,6 +249,7 @@ async function cmdRefresh() {
   const now = installedVersion() || VERSION;
   // --if-running (a git pull): the code changed even if the version did not
   if (!h || (!args['if-running'] && compareVersions(h.version, now) === 0) || !sameInstall(h)) return;
+  await untilFree();
   const mode = officeMode(h); // before stopping it: an older office is recognized by its process
   const out = await stopOffice({ base });
   if (!out.stopped) { console.log(t('cli.refreshFailed', { version: h.version, error: out.error || '' })); return; }

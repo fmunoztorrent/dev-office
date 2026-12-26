@@ -43,12 +43,20 @@ Formato completo en [docs/pipelines.es.md](pipelines.es.md) y un ejemplo en [`ex
 |---|---|
 | **Pi** con sesión abierta | Al instante. La extensión llama `pi.sendUserMessage()`, y si Pi está ocupado queda como follow-up |
 | **OpenCode** con sesión abierta | Al instante. El plugin la envía con `client.session.prompt()`; sin sesión conocida, la escribe en el prompt del TUI |
-| **Claude Code** (sesión existente) | En cola. La entrega su hook `Stop` cuando Claude termina el turno en curso, y Claude sigue con ella. Claude Code no permite inyectar mensajes en una sesión interactiva desde fuera: si la sesión está esperando tu mensaje, la tarea llega al terminar el siguiente turno |
+| **Claude Code** (sesión existente) | Si está libre, de inmediato: un hook propio espera en segundo plano y despierta a la sesión con lo que enviaste (`asyncRewake`). En medio de un turno, la entrega su hook `Stop` cuando termina. Lo que contesta vuelve a la oficina. Si conectaste Claude Code con una versión anterior, corre una vez `dev-team-office setup --only claude-code` para tener el hook que la despierta |
 | **Sesión nueva** de un agente registrado | Dentro de herdr, en un pane nuevo (interactivo). Fuera, la oficina abre `claude -p`, `opencode run` o `pi -p` en su ruta. Sus hooks o plugins reportan el trabajo como en cualquier sesión |
 
 `claude -p` lanzado así usa `--permission-mode acceptEdits` (edita archivos sin preguntar y deniega lo demás que necesite permiso), salvo que el agente tenga sus propios argumentos en ⚙ › Repositorios › Avanzado.
 
 Desde la CLI: `dev-team-office task "Agrega paginación" --agent pi` para una tarea directa. Sin argumentos muestra a quién se le puede enviar.
+
+### Cuando una tarea se corta o falla
+
+- **Nada se pierde cuando la oficina se cierra.** `dev-team-office stop`, `restart` y `update` esperan a los agentes que trabajan en segundo plano; con `--force` la cierran de inmediato. Lo que se corta (así, o porque se apagó el computador) queda tal como se pidió, y la oficina te lo dice arriba: **Retomar** lo inicia otra vez, también desde el celular, o **Dejarlo**. Nunca se reinicia solo, porque gasta tokens. También sigue ahí un encargo que el manager estaba revisando, uno con preguntas que no habías contestado, y uno que su agente no pudo tomar (sin la sesión iniciada, por ejemplo): lo envías cuando se pueda. Lo que corre en un pane de herdr o en una sesión tuya sigue sin la oficina.
+- **Una tarea que falló** tiene **↻** al lado (y en la tarjeta del trabajo, si lo hacía una persona): la misma tarea, una vez más. A su agente se le dice que mire primero lo que ya estaba hecho.
+- **Cada falla guarda su causa:** la oficina se cerró, su agente no tenía la sesión iniciada, sin saldo o en su límite, tardó demasiado, falta su CLI, o el trabajo mismo.
+- **Un agente que no puede trabajar lo dice antes de que le mandes algo.** Lo que le dices a un personaje va a la sesión en la que trabaja, si la tienes abierta. Si Claude Code no tiene la sesión iniciada en la terminal del computador de la oficina, las tareas y preguntas van a una sesión suya abierta en ese proyecto (la de la app de escritorio entra por su cuenta); si no hay ninguna, la tarea no se envía y lees por qué. Si la última tarea de un agente se quedó sin saldo, ves un aviso, y puedes enviarla igual.
+- **La misma falla dos veces se vuelve un aprendizaje.** La oficina [lo propone](curation.es.md) para el archivo, y lo que apruebas acompaña los encargos parecidos. Lo que fue culpa del computador o de la cuenta nunca es un aprendizaje: sólo llenaría el contexto del agente.
 
 ## El flujo de desarrollo por nivel
 

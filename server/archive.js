@@ -132,7 +132,11 @@ export class Archive extends EventEmitter {
     return { lines: lines.slice(0, 200), tag, url: String(url || '').trim() || null };
   }
   counts() { return this.store.knowledgeCounts(); }
-  snapshot() { return { counts: this.counts(), recent: this.list({ limit: 40 }) }; }
+  /** What every screen is told: without the whole text of a kept prompt and its answer, which is read with the entry. */
+  snapshot() {
+    const light = (e) => { if (e.kind !== 'prompt' || !e.config) return e; const { prompt, result, ...config } = e.config; return { ...e, config }; };
+    return { counts: this.counts(), recent: this.list({ limit: 40 }).map(light) };
+  }
 
   /** An entry, whole. `touch`: an agent read it (one more use). */
   get(id, { touch = false } = {}) {

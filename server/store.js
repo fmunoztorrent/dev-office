@@ -45,6 +45,7 @@ const INSTRUCTIONS_MAX = 4000; // a department's or a project's instructions (an
  * balanced (it reviews, the agent works to the end), autonomous (no review). null: the company's. */
 export const AUTONOMY_LEVELS = ['guided', 'balanced', 'autonomous'];
 const PROMPTS_KEEP = 2000;
+const TASKS_KEEP = 300; // the last ones: enough to take up what was cut, and to follow what came of it
 const WORK_LOG_KEEP = 2000; // conclusions kept (the oldest go when it grows past this)
 const DIRECTIVES_KEEP = 200;
 const KNOWLEDGE_MAX = 5000;
@@ -486,6 +487,21 @@ const MIGRATIONS = [
     db.exec(sql);
     db.exec(`INSERT INTO agents_v24 (${cols}) SELECT ${cols} FROM agents; DROP TABLE agents; ALTER TABLE agents_v24 RENAME TO agents;`);
     for (const i of indexes) db.exec(i.sql);
+  },
+  // 24 → 25: the tasks outlive the office (server/tasks.js): one a restart cut short can be taken up again, with the
+  // same id. And why a finished one failed (`cause`: server/humanize.js, failureCause), for the office to learn from.
+  (db) => {
+    db.exec(`CREATE TABLE IF NOT EXISTS tasks (
+       id         TEXT PRIMARY KEY,
+       seq        INTEGER NOT NULL,              -- the number of its id: it never starts again
+       office_id  TEXT NOT NULL DEFAULT 'main',
+       status     TEXT NOT NULL,
+       data       TEXT NOT NULL,                 -- JSON: the whole task, with what it takes to start it again
+       created_at INTEGER NOT NULL,
+       updated_at INTEGER NOT NULL
+     );
+     CREATE INDEX IF NOT EXISTS tasks_by_seq ON tasks (seq DESC);`);
+    if (!db.prepare('PRAGMA table_info(work_log)').all().some((c) => c.name === 'cause')) db.exec("ALTER TABLE work_log ADD COLUMN cause TEXT NOT NULL DEFAULT ''");
   },
 ];
 /** Runs one migration: its SQL, or what its function does. */
@@ -1748,6 +1764,38 @@ export class Store {
     return rows.map((r) => ({ id: r.id, agentId: r.agent_id, agent: r.agent, entry: r.entry, text: r.text, session: r.session, mode: r.mode, cwd: r.cwd, status: r.status, detail: r.detail, createdAt: r.created_at, updatedAt: r.updated_at }));
   }
 
+  // ---------------------------------------------------------------- the tasks (server/tasks.js)
+
+  /** Saves (or updates) a task, whole. */
+  saveTask(task) {
+    const seq = Number(String(task.id).replace(/^t/, '')) || 0;
+    this.db.prepare(`INSERT INTO tasks (id, seq, office_id, status, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+                     ON CONFLICT (id) DO UPDATE SET status = excluded.status, data = excluded.data, updated_at = excluded.updated_at`)
+      .run(String(task.id), seq, String(task.office || MAIN_OFFICE), String(task.status), JSON.stringify(task), task.createdAt || Date.now(), task.updatedAt || Date.now());
+    if (Math.random() < 0.02) this.db.prepare('DELETE FROM tasks WHERE seq <= (SELECT max(seq) FROM tasks) - ?').run(TASKS_KEEP);
+  }
+
+  /** The last tasks, the oldest first. */
+  listTasks({ limit = 50 } = {}) {
+    return this.db.prepare('SELECT data FROM tasks ORDER BY seq DESC LIMIT ?').all(limit).map((r) => json(r.data, null)).filter(Boolean).reverse();
+  }
+
+  /** The briefs the manager was still reviewing or asking you about (server/clarify.js): a restart does not lose them. */
+  keepClarifications(list) { this.#put('clarifications', list); }
+  keptClarifications() { const l = this.#get('clarifications'); return Array.isArray(l) ? l : []; }
+
+  /**
+   * The last number a task had: the next one goes on from it, so an id never names two tasks. Before the tasks were
+   * kept, only the prompts tell it (`<start>-t<n>`).
+   */
+  lastTaskSeq() {
+    const kept = this.db.prepare('SELECT max(seq) AS n FROM tasks').get().n;
+    if (kept) return kept;
+    let n = 0;
+    for (const r of this.db.prepare("SELECT id FROM prompts WHERE id LIKE '%-t%'").all()) n = Math.max(n, Number(/-t(\d+)$/.exec(r.id)?.[1]) || 0);
+    return n;
+  }
+
   // ---------------------------------------------------------------- side questions (btw)
 
   /** Saves (or updates) a btw question. q: { id, office, agent, agentId, session, cwd, question, answer, status, error } */
@@ -2152,20 +2200,20 @@ export class Store {
   // ---------------------------------------------------------------- the work log (server/conclusions.js)
 
   /** A finished task's conclusion (server/conclusions.js): what was asked, how it ended, what was learned. */
-  saveWorkLog({ id, office = MAIN_OFFICE, project = null, agent = '', task = '', status = 'done', detail = '', learnings = [], source = 'task' } = {}) {
+  saveWorkLog({ id, office = MAIN_OFFICE, project = null, agent = '', task = '', status = 'done', detail = '', learnings = [], source = 'task', cause = '' } = {}) {
     const text = String(task ?? '').replace(/\s+/g, ' ').trim().slice(0, 2000);
     if (!text) return { ok: false, error: t('err.taskEmpty') };
     const now = Date.now();
-    this.db.prepare('INSERT INTO work_log (id, office_id, project, agent, task, status, detail, learnings, source, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    this.db.prepare('INSERT INTO work_log (id, office_id, project, agent, task, status, detail, learnings, source, cause, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .run(String(id), String(office || MAIN_OFFICE), project ? String(project) : null, String(agent || '').slice(0, 30), text,
         ['done', 'failed', 'cancelled'].includes(status) ? status : 'done', String(detail ?? '').slice(0, 2000),
-        JSON.stringify(Array.isArray(learnings) ? learnings.slice(0, 40).map((l) => String(l).slice(0, 300)) : []), source === 'pipeline' ? 'pipeline' : 'task', now);
+        JSON.stringify(Array.isArray(learnings) ? learnings.slice(0, 40).map((l) => String(l).slice(0, 300)) : []), source === 'pipeline' ? 'pipeline' : 'task', status === 'failed' ? String(cause || '').slice(0, 20) : '', now);
     if (Math.random() < 0.02) this.db.prepare('DELETE FROM work_log WHERE id NOT IN (SELECT id FROM work_log ORDER BY created_at DESC LIMIT ?)').run(WORK_LOG_KEEP);
     return { ok: true };
   }
 
   #workLog(r) {
-    return { id: r.id, office: r.office_id || MAIN_OFFICE, project: r.project || null, agent: r.agent || '', task: r.task, status: r.status, detail: r.detail || '', learnings: json(r.learnings, []), source: r.source || 'task', at: r.created_at,
+    return { id: r.id, office: r.office_id || MAIN_OFFICE, project: r.project || null, agent: r.agent || '', task: r.task, status: r.status, detail: r.detail || '', cause: r.cause || '', learnings: json(r.learnings, []), source: r.source || 'task', at: r.created_at,
       summary: t(r.status === 'failed' ? 'conclusion.failed' : r.status === 'cancelled' ? 'conclusion.cancelled' : 'conclusion.done', { task: r.task.slice(0, 80) }) };
   }
 

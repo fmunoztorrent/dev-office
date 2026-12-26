@@ -216,6 +216,10 @@ test('una orden al manager va a trabajo de inmediato, al repositorio que nombra 
   let r = await post({ type: 'order', office: 'loyalty', text: 'Agrega un endpoint de canje' });
   assert.equal(r.ok, false);
   assert.match(r.error, /¿Cuál repositorio\? Nómbralo: loyalty-bff, loyalty-core/, 'con dos, pregunta cuál');
+  assert.deepEqual(r.repos.map((x) => x.name), ['loyalty-bff', 'loyalty-core'], 'y dice cuáles, para elegir uno');
+  const picked = await post({ type: 'order', office: 'loyalty', text: 'Agrega un endpoint de canje', role: 'backend', target: r.repos[0].id });
+  assert.equal(picked.target, 'loyalty-bff', 'el que eliges, sin nombrarlo');
+  assert.equal((await post({ type: 'order', office: 'loyalty', text: 'x', target: 'no-existe' })).ok, false);
   r = await post({ type: 'order', office: 'loyalty', text: 'Agrega en loyalty-core un endpoint de canje' });
   assert.equal(r.target, 'loyalty-core', 'el que nombra');
   assert.match(r.error, /\/nonexistent\/claude/, 'y fue a lanzarlo de inmediato (aquí su CLI no existe)');

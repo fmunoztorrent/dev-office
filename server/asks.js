@@ -30,6 +30,7 @@ import { agentFailure } from './humanize.js';
 const ANSI = /\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07/g;
 const SOURCE_HARNESS = { 'claude-code': 'claude-code', claude: 'claude-code', codex: 'codex', opencode: 'opencode', pi: 'pi' };
 const FORKABLE = new Set(['claude-code', 'opencode']); // the ones that expose a session id their CLI understands
+const OPEN_TIMEOUT_MS = 30 * 60_000; // an open session answers when it is free: it may be in the middle of a turn
 const ANSWER_MAX = 4000; // an explanatory or teacher answer is longer
 const RECENT_MS = 12 * 3600_000;
 // Who you ask about the project, whatever they are doing: the manager, the orchestrator (the business,
@@ -44,14 +45,17 @@ export class AskDesk extends EventEmitter {
    * @param company  the offices (server/company.js)
    * @param store    the database (asks)
    * @param spawn    for the tests: (exe, argv, opts) → ChildProcess
+   * @param live     (duty) => null, or (prompt, title, office) => Promise<{ answer?, error? }>: the open session that answers
+   *                 when that agent's CLI cannot (it is signed out in the terminal)
    */
-  constructor({ company, store, spawn = spawnChild, timeoutMs = 180_000, officeUrl = () => null } = {}) {
+  constructor({ company, store, spawn = spawnChild, timeoutMs = 180_000, officeUrl = () => null, live = () => null } = {}) {
     super();
     this.company = company;
     this.store = store;
     this.spawn = spawn;
     this.timeoutMs = timeoutMs;
     this.officeUrl = officeUrl;
+    this.live = live;
     this.running = new Map(); // oficina → pregunta en curso
     this.#subs = new Map();   // question → the newcomer (subagent) asked, who answers it in the game
   }
@@ -201,7 +205,7 @@ export class AskDesk extends EventEmitter {
         if (ask.status !== 'asking') return;
         clearTimeout(timer);
         Object.assign(ask, { status, answer: answer ? clip(answer, ANSWER_MAX) : null, error: error ? clip(error, 300) : null, updatedAt: Date.now() });
-        this.running.delete(officeId);
+        if (this.running.get(officeId) === ask) this.running.delete(officeId);
         this.store.saveAsk(ask);
         if (status === 'answered') this.#emit(officeId, 'answer', ask, role, ask.answer);
         else this.#emit(officeId, 'failed', ask, role, ask.error);
@@ -209,8 +213,15 @@ export class AskDesk extends EventEmitter {
         this.emit('change', ask);
         resolve(ask);
       };
-      const timer = setTimeout(() => { try { child?.kill('SIGTERM'); } catch { /* already finished */ } finish('failed', null, t('btw.timeout')); }, this.timeoutMs);
+      // its CLI cannot answer here, but the session you have open can: it is asked there
+      const open = this.live(duty);
+      if (open) {
+        this.running.delete(officeId); // it may take a while: it does not keep others from asking
+        open(prompt(true), ask.question, officeId).then((r) => (r.answer ? finish('answered', r.answer) : finish('failed', null, r.error || t('btw.noAnswer', { code: 0 }))));
+      }
+      const timer = setTimeout(() => { try { child?.kill('SIGTERM'); } catch { /* already finished */ } finish('failed', null, t('btw.timeout')); }, open ? OPEN_TIMEOUT_MS : this.timeoutMs);
       timer.unref?.();
+      if (open) return;
       try {
         const url = this.officeUrl();
         child = this.spawn(cmd.exe, cmd.argv, {

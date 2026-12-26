@@ -234,11 +234,12 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
   personasOf(id) {
     if (!this.found.has(id)) return [];
     return ['', ...this.store.listPluginPersonas(id).map((x) => x.slug)].map((slug) => {
+      const agent = this.workerOf(id, null, slug).agent;
       const x = this.persona(id, slug);
       const chosen = slug ? this.store.getPluginPersona(id, slug).agent : this.state(id).agent;
       return {
         slug, id: x?.id || (slug ? `plugin:${id}:${slug}` : `plugin:${id}`), name: x?.look?.name || '', look: x?.look || {}, agent: chosen || null,
-        worker: this.workerOf(id, null, slug).agent?.id || null, departments: this.departmentsOf(id, slug).map((o) => o.id),
+        worker: agent?.id || null, harness: agent?.harness || null, departments: this.departmentsOf(id, slug).map((o) => o.id),
       };
     });
   }

@@ -100,7 +100,7 @@ Cada encargo va con su alcance delante (una línea que empieza con 📁): el age
 
 La tarea llega así:
 
-- **A una sesión abierta:** Pi y OpenCode la reciben al instante. Claude Code la recibe al terminar su turno.
+- **A una sesión abierta:** Pi y OpenCode la reciben al instante. Claude Code la recibe de inmediato si está libre, o al terminar su turno.
 - **Sin sesión abierta:**
   - Dentro de herdr, el agente se abre en un pane nuevo con el prompt.
   - Fuera de herdr, corre en segundo plano.
@@ -164,7 +164,7 @@ A los demás (frontend, backend, QA, los de visita y los recién llegados) se le
 
 Desde el juego puedes preguntarle algo al **agente de turno** de la oficina que miras, sobre el dominio, el equipo o lo que están haciendo, sin interrumpir su trabajo: haz clic en un personaje y escribe tu pregunta en su ficha (en la del manager, le hablas a todo el equipo), o pulsa `b` en el juego de la terminal. También `dev-team-office btw "¿quién está con los tests?"`.
 
-**Háblale directo a un personaje:** haz clic en él y escríbele en su ficha, como en un chat. Una pregunta (que termine en `?` o empiece con `¿`) va al agente del **proyecto y la tarea en que trabaja ese personaje**, y te contesta sobre eso (quien no está trabajando en nada te dice [con quién hablar](#con-quién-hablar)), en su burbuja y en su ficha, que guarda la conversación; lo demás lo dices en voz alta y te contesta con sus palabras. Con una sesión elegida en 📋 Trabajo, contesta esa. En el juego de la terminal: elígelo (`tab`) y `m` o `b`.
+**Háblale directo a un personaje:** haz clic en él y escríbele en su ficha, como en un chat. Una pregunta (que termine en `?` o empiece con `¿`) va al agente del **proyecto y la tarea en que trabaja ese personaje**, y te contesta sobre eso (quien no está trabajando en nada te dice [con quién hablar](#con-quién-hablar)), en su burbuja y en su ficha, que guarda la conversación; lo demás es **una orden**: un agente se pone a trabajar de inmediato, aunque ese personaje esté libre. Va al repositorio que nombras o al único del departamento; si hay varios, eliges uno ahí mismo. Con una sesión elegida en 📋 Trabajo, contesta esa. En el juego de la terminal: elígelo (`tab`) y `m` o `b`.
 
 Es el `/btw` de Claude Code llevado a cada harness: contesta la sesión que trabajó más recientemente en esa oficina (o la del personaje al que le preguntaste), **bifurcada y sin guardarse** (`claude --resume … --fork-session`, `opencode run --session … --fork`), en sólo lectura; si no se puede bifurcar (Pi, Codex) o no hay sesión, contesta con el proyecto, la tarea, el plan y los últimos pasos de esa sesión (o el agente registrado de la oficina, con un resumen de lo que está pasando). Quien tiene el turno se queda pensando y contesta en voz alta; la respuesta completa aparece en su ficha (o, si no está abierta, en una tarjeta arriba), en la actividad, y queda guardada.
 
@@ -176,7 +176,7 @@ Es el `/btw` de Claude Code llevado a cada harness: contesta la sesión que trab
 | `dev-team-office monitor` | El monitor de actividad (de la oficina que corre, o levanta una) |
 | `dev-team-office game` | Fuera de herdr entra directo al juego en la terminal; dentro de herdr abre el monitor (el juego, con `g`) |
 | `dev-team-office serve` | Sólo la API y la bitácora, sin teclas (en segundo plano) |
-| `dev-team-office start` · `stop` · `restart` | Inicia la oficina en segundo plano (su bitácora en `~/.dev-team-office/office.log`), detiene la que esté corriendo (en segundo plano o en una terminal) o la reinicia con el código instalado |
+| `dev-team-office start` · `stop` · `restart` | Inicia la oficina en segundo plano (su bitácora en `~/.dev-team-office/office.log`), detiene la que esté corriendo (en segundo plano o en una terminal) o la reinicia con el código instalado. Con trabajo en curso, `stop` y `restart` lo esperan; `--force` no |
 | `dev-team-office watch` | Otra terminal mirando el juego de la misma oficina |
 | `dev-team-office status` | ¿Corre? Versión, puerto y socket |
 | `dev-team-office join [ruta] [--agent <cli>] [--office <oficina>] [--team <pack>\|--no-team] [--open]` | Suma un proyecto al juego y le completa el equipo con el de la oficina (ver arriba) |

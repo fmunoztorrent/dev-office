@@ -21,6 +21,8 @@ conclusions and the archive's gaps (what agents searched and did not find) and p
 | note · decision · doc · term | A knowledge entry in the archive |
 | guideline | An instruction added to the company's standards, a department's or a project's |
 
+A failure is proposed (as a note) only when the same one happened at least twice in a project. The ones that are not the work's fault (the office closed, the agent was signed out or out of credit) are never read.
+
 The proposals appear as the **💡 chip** in the HUD. Each one has **✔ Save** and **✖ Discard** (and *Save
 all* / *Discard all*).
 

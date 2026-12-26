@@ -10,6 +10,11 @@
 //   prompt or the command that starts its harness's pipeline. It orchestrates nothing: the harness
 //   runs the pipeline; the office draws what its hooks or plugins report.
 //
+// The tasks outlive the office: each one is kept in the database with what it takes to start it again, and its id is never
+// given to another. When the office closes, what runs in the background ends with it: it stays as failed with the cause
+// `restart`, and `resume` takes it up again, with its same id, when you say so (it costs tokens). What runs in a pane or
+// in an open session goes on without the office, which waits for its end as before.
+//
 // Each task belongs to an office (the registered agent's, or the one of the session that receives it).
 
 import { EventEmitter } from 'node:events';
@@ -26,7 +31,7 @@ import { contextBlock } from './rag.js';
 import { t as tr } from '../public/i18n.js';
 import { MAIN_OFFICE } from './store.js';
 import { claudeCompactEnv } from './compact.js';
-import { agentFailure } from './humanize.js';
+import { agentFailure, failureCause } from './humanize.js';
 
 // The end of what a session printed that says why it failed (not a warning of one of its extensions).
 const lastWords = (output) => { const why = agentFailure(output.slice(-20).join('\n')); return why ? `: ${clip(why, 200)}` : ''; };
@@ -87,6 +92,11 @@ const OUTPUT_LINES = 40;
 const PANE_VERDICT_MS = 120_000;
 // how long a done task's pane stays before the office closes it
 const PANE_CLOSE_MS = 5_000;
+// how long, after a restart, a pane or an open session has to show up before its task is given up as cut
+const ADRIFT_MS = 10 * 60_000;
+const OPEN = ['queued', 'sent', 'running'];
+// what is of this moment and does not go to the database
+const PASSING = new Set(['paneClosing', 'connId', 'turnError', 'paneDoneAt', 'prompt', 'allow']);
 
 // A brief starts with its scope: the agent works only inside its project's folder, and only on what
 // is asked (the stay-focused skill). The 📁 line is the office's: it is taken out of the board's title.
@@ -123,7 +133,7 @@ export class TaskHub extends EventEmitter {
    * @param herdr    server/herdr.js: inside herdr, new sessions open in a pane
    * @param prefs    () => the settings (herdr.launch, herdr.direction)
    */
-  constructor(company, { cwd = process.cwd(), officeUrl, store, herdr = null, prefs = () => ({}), socket = null, conclusions = null, onTask = null, paneCloseMs = PANE_CLOSE_MS } = {}) {
+  constructor(company, { cwd = process.cwd(), officeUrl, store, herdr = null, prefs = () => ({}), socket = null, conclusions = null, onTask = null, paneCloseMs = PANE_CLOSE_MS, health = null, adriftMs = ADRIFT_MS } = {}) {
     super();
     this.office = company;
     this.store = store;
@@ -133,13 +143,36 @@ export class TaskHub extends EventEmitter {
     this.socket = socket;
     this.conclusions = conclusions; // server/conclusions.js: one entry per finished task
     this.onTask = onTask; // server/prompt-ledger.js: every tracked task change (session, status, result)
-    this.boot = Date.now().toString(36); // task ids restart with the office; in the database they do not
+    this.boot = Date.now().toString(36); // which start of the office each prompt of the history is of
     this.officeUrl = officeUrl;
     this.defaultCwd = cwd;
     this.conns = new Map(); // agents connected over WebSocket
     this.tasks = new Map();
     this.children = new Map(); // sessions launched by the office, by task id
+    this.reach = null; // server/reach.js: the Claude Code sessions you have open
+    this.health = health; // server/health.js: can that agent work at all?
     this.seq = 0;
+    this.#restore(adriftMs);
+    health?.on?.('change', () => this.#changed());
+  }
+
+  /** The tasks of before the restart: how each one ended, and what was cut short. */
+  #restore(adriftMs) {
+    if (!this.store?.listTasks) return;
+    this.seq = this.store.lastTaskSeq();
+    const adrift = [];
+    for (const t of this.store.listTasks({ limit: TASKS_MAX })) {
+      this.tasks.set(t.id, t);
+      if (t.status === 'done' || t.status === 'failed') this.health?.ended(t.agent, t.status, t.cause, t.updatedAt);
+      if (!OPEN.includes(t.status) || t.status === 'queued') continue;
+      if (t.pane || t.mode === 'session') adrift.push(t);
+      else this.#set(t, 'failed', tr('task.cut'), 'restart');
+    }
+    if (!adrift.length) return;
+    this.adrift = setTimeout(() => {
+      for (const t of adrift) if (OPEN.includes(t.status) && !(t.session && this.office.officeOfSession?.(t.session))) this.#set(t, 'failed', tr('task.cut'), 'restart');
+    }, adriftMs);
+    this.adrift.unref?.();
   }
 
   // ---------------------------------------------------------------- agentes conectados
@@ -228,35 +261,40 @@ export class TaskHub extends EventEmitter {
     if (agent === 'claude') agent = 'claude-code';
     if (!agent) return { ok: false, error: tr('err.taskNoAgent') };
 
+    // the terminal's Claude is signed out, but you have a session open in that folder (the desktop app's signs in on
+    // its own): it goes there, instead of being refused
+    if (mode === 'launch' && agent === 'claude-code' && !resume) {
+      const dir = path.resolve(String(cwd || this.defaultCwd).replace(/^~(?=$|\/)/, os.homedir()));
+      const open = this.reach?.openIn(dir);
+      if (open && this.health?.refusal(agent, launch?.bin)) { mode = null; session = open.session; }
+    }
+
     const task = {
-      id: `t${++this.seq}`, text, title: clip(title || text, 300), agent, session, mode: mode === 'launch' ? 'launch' : 'session',
+      id: `t${this.seq + 1}`, text, title: clip(title || text, 300), agent, session, mode: mode === 'launch' ? 'launch' : 'session',
       command: command ? clip(command, 60) : null, args: command ? String(args ?? '').slice(0, TEXT_MAX) : null,
       cwd: null, status: 'new', detail: '', output: [], from: clip(from || tr('events.office'), 30), createdAt: Date.now(), updatedAt: Date.now(),
       agentId: meta?.agentId || null, entry: meta?.entry || null,
       office: office || (session && this.office.officeOfSession?.(session)) || MAIN_OFFICE, pane: null,
       reads: (Array.isArray(reads) ? reads : []).map((x) => clip(String(x), 300)).slice(0, 10),
       level: isLevel(level) ? level : null, // the flow's level you chose (null: the one its words suggest)
+      cause: '', // why it failed (server/humanize.js, failureCause)
     };
 
     if (task.mode === 'launch') {
       if (!HARNESS_IDS.includes(agent)) return { ok: false, error: tr('err.cantLaunch', { agent }) };
       task.cwd = path.resolve(String(cwd || this.defaultCwd).replace(/^~(?=$|\/)/, os.homedir()));
-      if (!fs.statSync(task.cwd, { throwIfNoEntry: false })?.isDirectory()) return { ok: false, error: tr('err.noDir', { dir: task.cwd }) };
-      // the agent works in its project's folder, and only on what is asked (a harness command goes as is)
-      // a prompt you type straight to an agent (raw) goes as you wrote it; a brief carries its scope and flow
-      task.prompt = task.command || raw ? text : this.brief(text, task.cwd, { office: task.office, reads: task.reads, level: task.level });
+      task.launch = launch || {};
+      task.raw = !!raw;
+      task.background = !!background;
       task.resume = resume ? clip(String(resume), 200) : null; // the session it continues (its context), if any
       task.model = model ? clip(model, 80) : null; // the model profile's (null: the agent's own)
       task.effort = EFFORTS.includes(String(effort || '').toLowerCase()) ? String(effort).toLowerCase() : null; // its reasoning effort (null: the agent's own)
-      // what the tools you set up for that folder need (server/plugins.js, allowsFor)
-      task.allow = this.allowsFor?.(task.cwd, agent) || [];
-      const cmd = agentCommand(agent, { text: task.prompt, command: task.command, args: task.args, model: task.model, effort: task.effort, reads: task.reads, cwd: task.cwd, allow: task.allow, resume: task.resume }, launch || {});
-      if (cmd.error) return { ok: false, error: cmd.code === 'missing' ? tr('err.notInstalled', { bin: cmd.bin }) : tr('err.cantLaunch', { agent }) };
+      const go = this.#prepare(task);
+      if (go.error) return { ok: false, error: go.error };
+      this.seq++;
       this.#add(task);
       this.#dispatchEvent(task);
-      // Antigravity: always in the background (its pane launch is not mapped yet: HARNESSES.antigravity)
-      if (this.inPanes && !HARNESSES[agent]?.background && !background) this.#launchInPane(task, launch || {});
-      else this.#launch(task, cmd);
+      go.start();
       return { ok: true, task: this.#public(task) };
     }
 
@@ -265,12 +303,63 @@ export class TaskHub extends EventEmitter {
       return { ok: false, error: tr('err.noSession', { agent: AGENT_LABEL[agent] || agent }) };
     }
     if (!conn && !session) return { ok: false, error: tr('err.pickClaude') };
+    task.raw = !!raw;
+    this.seq++;
     this.#add(task);
     this.#dispatchEvent(task);
     if (conn) this.#deliver(task, conn);
-    else this.#set(task, 'queued', tr('task.queuedClaude'));
+    else { this.#set(task, 'queued', tr('task.queuedClaude')); this.reach?.flush(session); }
     return { ok: true, task: this.#public(task) };
   }
+
+  /** Everything a new session needs, checked before anything starts: { start } or { error }. `again`: it was cut before. */
+  #prepare(task, { again = false } = {}) {
+    const { agent, launch } = task;
+    if (!fs.statSync(task.cwd, { throwIfNoEntry: false })?.isDirectory()) return { error: tr('err.noDir', { dir: task.cwd }) };
+    // the agent works in its project's folder, and only on what is asked (a harness command goes as is)
+    // a prompt you type straight to an agent (raw) goes as you wrote it; a brief carries its scope and flow
+    const text = again && !task.command ? `${task.text}\n\n${tr('task.again')}` : task.text;
+    task.prompt = task.command || task.raw ? text : this.brief(text, task.cwd, { office: task.office, reads: task.reads, level: task.level });
+    // what the tools you set up for that folder need (server/plugins.js, allowsFor)
+    task.allow = this.allowsFor?.(task.cwd, agent) || [];
+    const cmd = agentCommand(agent, { text: task.prompt, command: task.command, args: task.args, model: task.model, effort: task.effort, reads: task.reads, cwd: task.cwd, allow: task.allow, resume: task.resume }, launch);
+    if (cmd.error) return { error: cmd.code === 'missing' ? tr('err.notInstalled', { bin: cmd.bin }) : tr('err.cantLaunch', { agent }) };
+    // signed out on this machine: better said now than lost in a second
+    const no = this.health?.refusal(agent, launch.bin);
+    if (no) return { error: no };
+    // Antigravity: always in the background (its pane launch is not mapped yet: HARNESSES.antigravity)
+    const pane = this.inPanes && !HARNESSES[agent]?.background && !task.background;
+    return { start: () => { if (pane) this.#launchInPane(task, launch); else this.#launch(task, cmd); } };
+  }
+
+  /**
+   * Takes up a task that failed (a restart cut it, its agent was signed out…), with its same id: what followed it (a
+   * plugin's work, a request) follows it again. Never by itself: it spends tokens, so you say it.
+   */
+  resume(id) {
+    const t = this.tasks.get(String(id));
+    if (!t) return { ok: false, error: tr('err.unknownTask') };
+    if (t.status !== 'failed') return { ok: false, error: tr('err.cantResume', { status: tr(`taskStatus.${t.status}`) }) };
+    let start;
+    if (t.mode === 'launch') {
+      const go = this.#prepare(t, { again: true });
+      if (go.error) return { ok: false, error: go.error };
+      start = go.start;
+    } else {
+      const conn = this.#connFor(t);
+      if (!conn && !(t.agent === 'claude-code' && t.session)) return { ok: false, error: tr('err.noSession', { agent: AGENT_LABEL[t.agent] || t.agent }) };
+      start = () => { if (conn) this.#deliver(t, conn); else { this.#set(t, 'queued', tr('task.queuedClaude')); this.reach?.flush(t.session); } };
+    }
+    clearTimeout(t.paneClosing);
+    Object.assign(t, { output: [], result: '', cause: '', concluded: false, resultCaptured: false, pane: null, paneClosing: null, paneDoneAt: 0, turnError: null, connId: undefined, tries: (t.tries || 1) + 1 });
+    if (t.mode === 'launch') t.session = null;
+    this.#dispatchEvent(t);
+    start();
+    return { ok: true, task: this.#public(t) };
+  }
+
+  /** What would be cut if the office closed now: its sessions in the background. */
+  working() { return [...this.children.keys()].map((id) => this.tasks.get(id)).filter((t) => t?.status === 'running').map((t) => this.#public(t)); }
 
   /** Do new sessions open in herdr panes? (inside herdr, unless it is turned off in ⚙) */
   get inPanes() { return !!this.herdr?.available && this.prefs()?.herdr?.launch !== false; }
@@ -333,8 +422,7 @@ export class TaskHub extends EventEmitter {
    * The session ended its turn (its own event, without depending on herdr recognizing the agent):
    * what was sent to it, in its pane or to the open session, is done, or failed if the turn ended in
    * an error (`error`: the provider refused the model's answer). Without a pane, what was launched in
-   * the background is closed by its exit code (the error, if any, waits for it), and Claude gets the
-   * task right at its Stop.
+   * the background is closed by its exit code (the error, if any, waits for it).
    */
   sessionSettled(session, error = null) {
     if (!session) return;
@@ -349,7 +437,6 @@ export class TaskHub extends EventEmitter {
       }
       if (t.status !== 'running') continue;
       if (!t.pane && t.mode !== 'session') { t.turnError = error || null; continue; }
-      if (!t.pane && t.agent === 'claude-code') continue;
       if (error) this.#fail(t, error);
       else this.#set(t, 'done', tr('task.finished'));
     }
@@ -391,19 +478,23 @@ export class TaskHub extends EventEmitter {
     };
     child.stdout.on('data', collect);
     child.stderr.on('data', collect);
-    child.on('error', (err) => this.#set(task, 'failed', err.message));
+    child.on('error', (err) => { if (this.children.get(task.id) === child) this.#set(task, 'failed', err.message, err.code === 'ENOENT' ? 'missing' : undefined); });
     child.on('close', (code, signal) => {
+      if (this.children.get(task.id) !== child) return; // it was taken up again: this is the one of before
       this.children.delete(task.id);
-      if (task.status === 'cancelled') return this.#changed();
+      if (task.status !== 'running') return this.#changed(); // cancelled, or cut by the office closing
       // its turn ended in a model error: the reason, not the exit code (an agent may exit with 0 anyway)
       if (task.turnError && !signal) this.#fail(task, task.turnError);
       else if (code === 0) this.#set(task, 'done', tr('task.finished'));
-      else this.#set(task, 'failed', signal ? tr('task.killed', { signal }) : tr('task.exitCode', { code, last: lastWords(task.output) }));
+      else this.#set(task, 'failed', signal ? tr('task.killed', { signal }) : tr('task.exitCode', { code, last: lastWords(task.output) }), signal ? 'stopped' : undefined);
     });
   }
 
   /** Kills the sessions launched by the office (when it closes). */
   stopAll() {
+    clearTimeout(this.adrift);
+    // said before they end: the database is still open, and they can be taken up again
+    for (const t of this.working()) this.#set(this.tasks.get(t.id), 'failed', tr('task.cut'), 'restart');
     for (const child of this.children.values()) { try { process.kill(-child.pid, 'SIGTERM'); } catch { /* already finished */ } }
   }
 
@@ -429,7 +520,23 @@ export class TaskHub extends EventEmitter {
     return { ok: true };
   }
 
-  /** For Claude Code's Stop hook: the next queued task for that session. */
+  /** What an open Claude Code session answered at its Stop: the output of the task it was doing. */
+  answered(session, text) {
+    const answer = String(text || '').trim();
+    if (!answer) return;
+    for (const t of this.tasks.values()) if (t.agent === 'claude-code' && t.session === session && t.status === 'running' && t.mode === 'session') { t.result = answer; t.output = answer.split('\n').slice(-200); }
+  }
+
+  /** Resolves with the task when it ends (done, failed or cancelled). */
+  ended(id) {
+    return new Promise((resolve) => {
+      const look = () => { const t = this.tasks.get(id); if (t && OPEN.includes(t.status)) return; this.off('change', look); resolve(t || null); };
+      this.on('change', look);
+      look();
+    });
+  }
+
+  /** For Claude Code's hook (its Stop, or its wait while free): the next queued task for that session. */
   takeForClaude(session) {
     const t = [...this.tasks.values()].find((x) => x.agent === 'claude-code' && x.status === 'queued' && x.session === session);
     if (!t) return null;
@@ -442,6 +549,8 @@ export class TaskHub extends EventEmitter {
     const t = this.tasks.get(String(id));
     if (!t) return { ok: false, error: tr('err.unknownTask') };
     if (['queued', 'sent'].includes(t.status)) { this.#set(t, 'cancelled', tr('task.cancelled')); return { ok: true }; }
+    // cut by a restart and you do not want it any more
+    if (t.status === 'failed' && t.cause === 'restart') { this.#set(t, 'cancelled', tr('task.cancelled')); return { ok: true }; }
     const child = this.children.get(t.id);
     if (child) {
       this.#set(t, 'cancelled', tr('task.cancelled'));
@@ -461,8 +570,9 @@ export class TaskHub extends EventEmitter {
     }
   }
 
-  #set(task, status, detail) {
+  #set(task, status, detail, cause) {
     task.status = status;
+    task.cause = status === 'failed' ? cause || failureCause(detail) : '';
     task.detail = detail || '';
     task.updatedAt = Date.now();
     this.#save(task);
@@ -470,9 +580,10 @@ export class TaskHub extends EventEmitter {
     if (!task.concluded && ['done', 'failed', 'cancelled'].includes(status)) {
       task.concluded = true;
       try {
-        this.conclusions?.record({ office: task.office, project: task.cwd || null, agent: task.agent, task: task.text, status, detail: task.detail, output: task.output || [], source: 'task' });
+        this.conclusions?.record({ office: task.office, project: task.cwd || null, agent: task.agent, task: task.text, status, detail: task.detail, output: task.output || [], source: 'task', cause: task.cause });
       } catch { /* the conclusion cannot break the delivery */ }
     }
+    this.health?.ended(task.agent, status, task.cause);
     if (status === 'done' && task.pane) this.#closePaneLater(task);
     if (status === 'done' && task.pane) this.#capturePane(task);
     this.#changed();
@@ -494,6 +605,7 @@ export class TaskHub extends EventEmitter {
         const clean = String(text ?? '').replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').trim();
         if (!clean) return;
         task.result = clean.slice(-12000);
+        this.#save(task);
         this.#notify(task);
       }).catch(() => {});
     }, 120).unref?.();
@@ -524,6 +636,7 @@ export class TaskHub extends EventEmitter {
     try {
       this.store?.savePrompt({ id: `${this.boot}-${t.id}`, agentId: t.agentId, agent: t.agent, entry: t.entry, text: t.title, session: t.session, mode: t.mode, cwd: t.cwd, status: t.status, detail: t.detail });
     } catch { /* the history cannot break the delivery */ }
+    try { this.store?.saveTask?.(Object.fromEntries(Object.entries(t).filter(([k]) => !PASSING.has(k)))); } catch { /* nor its place to come back from */ }
   }
 
   #changed() { this.emit('change', this.snapshot()); }
@@ -543,8 +656,8 @@ export class TaskHub extends EventEmitter {
 
   #public(t) {
     return {
-      id: t.id, text: t.title, agent: t.agent, model: t.model || null, agentId: t.agentId, entry: t.entry, session: t.session, mode: t.mode, cwd: t.cwd, command: t.command, status: t.status, detail: t.detail, office: t.office, pane: t.pane,
-      output: t.mode === 'launch' ? t.output.slice(-12) : undefined, from: t.from, createdAt: t.createdAt, updatedAt: t.updatedAt,
+      id: t.id, text: t.title, agent: t.agent, model: t.model || null, agentId: t.agentId, entry: t.entry, session: t.session, mode: t.mode, cwd: t.cwd, command: t.command, status: t.status, detail: t.detail, cause: t.cause || undefined, office: t.office, pane: t.pane,
+      output: t.mode === 'launch' || t.output?.length ? t.output.slice(-12) : undefined, from: t.from, createdAt: t.createdAt, updatedAt: t.updatedAt,
     };
   }
 
@@ -565,6 +678,9 @@ export class TaskHub extends EventEmitter {
       // New sessions: the office opens the agent's CLI (if it is installed).
       launchers: HARNESS_IDS.map((agent) => ({ agent, available: !!which(agent === 'claude-code' && process.env.DEV_TEAM_OFFICE_CLAUDE_BIN || HARNESSES[agent].bin) })),
       defaultCwd: this.defaultCwd,
+      // who cannot work as they are, said before you send them anything (server/health.js)
+      // (`open`: you have a session of it open, which takes what you send whatever its CLI says)
+      warnings: (this.health?.warnings() || []).map((w) => ({ ...w, ...(w.agent === 'claude-code' && this.reach?.list().length ? { open: true } : {}) })),
     };
   }
 }

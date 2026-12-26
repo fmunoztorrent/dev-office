@@ -30,16 +30,17 @@ export class ConclusionLog extends EventEmitter {
   }
 
   /**
-   * One finished piece of work: { office, project, agent, task, status, detail, output, source }.
+   * One finished piece of work: { office, project, agent, task, status, detail, output, source, cause }
+   * (`cause`: why it failed, server/humanize.js).
    * Returns the id, or null when it is not a terminal status or there is nothing to say.
    */
-  record({ office, project = null, agent = '', task = '', status, detail = '', output = [], source = 'task' } = {}) {
+  record({ office, project = null, agent = '', task = '', status, detail = '', output = [], source = 'task', cause = '' } = {}) {
     if (!TERMINAL.has(status)) return null;
     const text = String(task ?? '').replace(/\s+/g, ' ').trim().slice(0, 2000);
     if (!text) return null;
     const learnings = learningsOf({ status, detail: clip(detail, 200), output });
     const id = `w${Date.now().toString(36)}${(++this.seq).toString(36)}`;
-    const out = this.store.saveWorkLog({ id, office, project, agent, task: text, status, detail, learnings, source });
+    const out = this.store.saveWorkLog({ id, office, project, agent, task: text, status, detail, learnings, source, cause });
     if (out.ok) this.emit('recorded', id);
     return out.ok ? id : null;
   }

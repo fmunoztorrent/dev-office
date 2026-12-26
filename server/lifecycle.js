@@ -69,6 +69,35 @@ export function officeMode(h) {
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (err) { return err.code === 'EPERM'; } };
 
 /**
+ * What the office answering at `base` would cut if it closed now: its agents in the background, [{ agent, text }].
+ * An office from before it could say it: what its boards show running, except what is in a pane (it goes on alone).
+ */
+export async function officeWork(base) {
+  const get = async (p) => { const r = await fetch(new URL(p, base), { signal: AbortSignal.timeout(4000) }); return r.ok ? r.json() : null; };
+  try {
+    const out = await get('/v1/working');
+    if (out) return out.tasks || [];
+    const all = await get('/v1/tasks');
+    return (all?.tasks || []).filter((t) => t.status === 'running' && t.mode === 'launch' && !t.pane);
+  } catch { return []; }
+}
+
+/**
+ * Waits until the office has nothing it would cut. `onWork(tasks)`: each time what is going on changes.
+ * @returns {Promise<void>}
+ */
+export async function waitForWork({ base, every = 2000, onWork = () => {} } = {}) {
+  let said = '';
+  for (;;) {
+    const tasks = await officeWork(base);
+    if (!tasks.length) return;
+    const key = tasks.map((t) => t.id).join();
+    if (key !== said) { said = key; onWork(tasks); }
+    await sleep(every);
+  }
+}
+
+/**
  * Stops the office answering at `base` (SIGTERM to the pid it reports, SIGKILL if it does not go).
  * @returns {Promise<{ok: boolean, stopped: boolean, health?: object, error?: string}>}
  */

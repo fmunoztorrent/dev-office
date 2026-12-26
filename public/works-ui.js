@@ -141,7 +141,22 @@ export function workCard(w, { office = null, extra = null, hhmm = (ts) => new Da
     head, editForm,
     w.data?.note ? el('p', { class: 'pw-note fl-dim', text: w.data.note }) : null,
     w.status === 'failed' && w.error ? el('p', { class: 'hint bad', text: w.error }) : null,
+    w.canResume ? resumeRow(w, onChange) : null,
     text, toggle, files(w), kids, own, next);
+}
+
+/** A work that failed is taken up again from its card: the same task, once more. */
+function resumeRow(w, onChange) {
+  const msg = el('span', { class: 'hint bad', role: 'status' });
+  const go = el('button', { type: 'button', class: 'btn', text: `↻ ${W('resume')}` });
+  go.onclick = async () => {
+    go.disabled = true;
+    const out = await call('POST', `/v1/tasks/${encodeURIComponent(w.taskId)}/resume`);
+    if (out.ok) { onChange(); return; }
+    go.disabled = false;
+    msg.textContent = out.error || '?';
+  };
+  return el('div', { class: 's-row pw-resume' }, go, msg);
 }
 
 /** A work's first image: its own, or one of what came out of it (a post's picture). */

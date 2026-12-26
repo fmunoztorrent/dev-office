@@ -251,6 +251,8 @@ export default {
     plan: 'Presenta el plan', planning: 'Planificando', skill: 'Usando skill {skill}', working: 'Trabajando',
   },
   task: {
+    cut: 'cortada al cerrarse la oficina: puedes retomarla',
+    again: 'Esta tarea se cortó antes de terminar. Mira primero qué quedó hecho y sigue desde ahí, en vez de empezar de nuevo.',
     scope: 'Trabaja sólo dentro de {dir}: no leas ni cambies archivos fuera de esa carpeta. Haz exactamente lo que se pide (o el paso del plan acordado), sin irte por la tangente ni agregar ideas que nadie pidió.',
     scopeReads: 'Trabaja sólo dentro de {dir}: no cambies archivos fuera de esa carpeta. Puedes leer, sin cambiar nada, {reads}: lo que usa este artefacto (su contrato). Haz exactamente lo que se pide (o el paso del plan acordado), sin irte por la tangente ni agregar ideas que nadie pidió.',
     queuedClaude: 'se entrega cuando Claude termine su turno', runningIn: '{exe} en {dir}', finished: 'terminada', killed: 'cortada ({signal})',
@@ -316,6 +318,8 @@ export default {
   expert: { useSkill: 'Usa la skill «{skill}» para esto.' },
   rag: { block: 'Del archivo (cita su [id]; busca más con search_knowledge):' },
   clarify: {
+    cannot: 'No se pudo enviar: {error} Cuando esté resuelto, envíalo desde aquí, y agrega algo si quieres.',
+    cut: 'La oficina se cerró mientras yo revisaba este encargo. ¿Lo envío tal como está, o quieres agregar algo?',
     promptHead: '[revisión] Antes de que un encargo pase a trabajo, revisa si tiene todo lo necesario para hacerlo de punta a punta sin preguntarle a nadie. No cambies ningún archivo ni empieces el trabajo: sólo revísalo.',
     promptProject: 'Repositorio: {name} ({dir})',
     promptBrief: 'El encargo:\n{text}',
@@ -329,7 +333,13 @@ export default {
     },
   },
   // la señal en la pantalla cuando un agente (o el manager) te espera
+  // si un agente puede trabajar, antes de mandarle algo (server/health.js)
+  health: {
+    signin: '{agent} no tiene la sesión iniciada en la terminal del computador de la oficina: puede trabajar en una sesión que tengas abierta, pero no abrir una nueva hasta que entres ahí.',
+    credit: '{agent} se quedó sin saldo o llegó a su límite en su última tarea: otra también puede fallar.',
+  },
   attention: {
+    cut: 'se cortó al cerrarse la oficina', see: 'Ver', resume: 'Retomar', drop: 'Dejarlo',
     all: 'Ver las {n}', inbox: '✋ Te están esperando', inboxHint: 'Las más antiguas primero. Cada una sigue aquí hasta que respondas.', now: 'recién', one: '{who} te está esperando', many: '{n} te están esperando', since: '{min} min', answer: 'Responder', terminal: 'Ver qué necesita', 
     choices: 'opciones: {list}', question: 'te pregunta: {text}', clarify: '{name} tiene {n} pregunta(s) sobre tu encargo', title: '✋ ({n}) te esperan',
     sound: 'Un sonido cuando te esperan', notify: 'Una notificación del sistema cuando te esperan', notifyTitle: 'Dev Team Office: te esperan',
@@ -490,7 +500,9 @@ export default {
     title: 'La oficina propone', from: 'el loop de conocimiento', noProposals: 'Nada que proponer ahora',
     proposals: 'La oficina propone {n} para el archivo', gap: 'los agentes buscaron «{query}» {count} veces y no encontraron nada',
     gapBody: 'Los agentes buscaron esto {count} veces y no encontraron nada. Escribe aquí lo que la empresa sabe al respecto.',
-    failedTask: 'una tarea falló: {task}', modelSource: 'el modelo de inteligencia',
+    repeatedTitle: 'Falla una y otra vez: {detail}', repeated: 'la misma falla ocurrió {n} veces',
+    repeatedBody: 'Esto falló {n} veces de la misma forma:\n\n> {detail}\n\nPasó haciendo:\n\n{tasks}\n\nAntes de una tarea como éstas, revisa primero si sigue siendo así, y evítalo.',
+    modelSource: 'el modelo de inteligencia',
     log: { proposed: 'propuso {n} sugerencia(s) de conocimiento', approved: 'guardó «{title}»', discarded: 'descartó «{title}»' },
   },
   // qué haces con una propuesta (el CRUD)
@@ -742,7 +754,7 @@ export default {
     ui: {
       gallery: 'Toda la galería',
       title: 'Lo que hizo', none: 'Todavía nada: pídele algo arriba.', next: 'Siguiente:', more: 'Algo más (opcional)…', count: 'Cuántas', go: '▶ Pasárselo',
-      sent: '{name} está con «{title}».', forget: 'Olvidar', forgetAsk: '¿Olvidar «{title}» y lo que salió de él? Sus archivos quedan donde están.', made: 'Salió de esto:', show: 'Ver todo', hide: 'Ver menos',
+      sent: '{name} está con «{title}».', forget: 'Olvidar', resume: 'Retomar', forgetAsk: '¿Olvidar «{title}» y lo que salió de él? Sus archivos quedan donde están.', made: 'Salió de esto:', show: 'Ver todo', hide: 'Ver menos',
       edit: 'Editar', editTitle: 'Título', editNote: 'Nota', editSave: 'Guardar', editCancel: 'Cancelar', editSaved: 'Guardado.',
     },
     say: { done: 'Listo: «{title}»', failed: 'No pude con «{title}»' },
@@ -761,9 +773,11 @@ export default {
     officesMax: 'como máximo {n} departamentos', mainOffice: 'Desarrollo viene con la empresa: no se puede eliminar', mainKind: 'Desarrollo es el departamento de software de la empresa: su tipo no cambia', timezone: 'zona horaria desconocida: {tz}',
     language: 'idioma desconocido: {lang}', pref: 'ajuste desconocido: {key}', prefValue: '{key}: valor no válido',
     taskEmpty: 'la tarea está vacía', taskTooLong: 'la tarea supera {n} caracteres', taskNoAgent: 'falta el agente destino', cantLaunch: 'no sé lanzar "{agent}"',
+    agentSignedOut: 'el agente no tiene su sesión iniciada en el computador de la oficina: ábrelo ahí en una terminal e inicia sesión una vez (en Claude Code: claude auth login)',
     noAgentInstalled: 'No hay ningún agente instalado en esta máquina (Claude Code, OpenCode, Pi, Codex, Antigravity).', answerTimeout: 'el agente no contestó en {n} s', answerEmpty: '{agent} terminó sin respuesta (código {code})', agentPick: 'elige un agente: {agents}', agentMissing: '{agent} no está instalado aquí (no encuentro "{bin}"); disponibles: {available}', modelBad: 'modelo inválido: {model}', modelUnknown: '{agent} no tiene el modelo "{model}"',
     noDir: 'no existe el directorio {dir}', noSession: 'no hay ninguna sesión de {agent} conectada; pide una nueva', pickClaude: 'elige una sesión de Claude Code',
-    unknownTask: 'tarea desconocida', cantCancel: 'no se puede cancelar una tarea {status}: ya la tiene el agente',
+    unknownTask: 'tarea desconocida', cantResume: 'sólo se puede retomar una tarea que falló (ésta está {status})',
+    cantCancel: 'no se puede cancelar una tarea {status}: ya la tiene el agente',
     noSessionField: 'falta session', pipelineSession: 'esa sesión no está conectada o no tiene ese pipeline', pipelineNone: 'ningún agente conectado tiene el pipeline "{pipeline}"',
     pipelineIssues: 'el pipeline tiene errores: {issue}', unknownPipeline: 'pipeline desconocido', pipelineDone: 'el pipeline ya está {status}',
     promptEmpty: 'el prompt está vacío', targetUnknown: 'ese agente no está registrado ni conectado', noEntry: 'el harness de {name} no tiene la entrada "{entry}"',
@@ -1138,7 +1152,7 @@ export default {
     },
     phone: { title: 'Llamar a un experto', key: 'Llamar a un experto (p)', none: 'Todavía no hay expertos: agrégalos en ⚙ › Empresa › Personajes › Expertos.', placeholder: '¿Qué necesitas?', call: '📞 Llamar', empty: 'Escribe lo que necesitas, o elige una acción.', calling: 'Llamando a {name}…', sent: '{name} se pone en ello: la tarea fue a {agent}.' },
     lately: 'Lo último que hizo', newcomerOf: 'Recién llegado · {role} · {project}', visitorOf: 'De visita · {role} · {project}',
-    talkIdle: '{name} está libre ahora: no tiene nada que contarte.',
+    talkIdle: '{name} está libre: escríbele una tarea y se pone a trabajar.', whichRepo: '¿En cuál repositorio?',
     // what an agent waits for, on the sheet of whoever brings it (the manager, hand up)
     wait: { title: '✋ {agent} te espera en su terminal', nothing: 'No dijo qué necesita.', how: 'La oficina no puede responderle por ti: hazlo en la terminal de {agent}{where}. Cuando respondas, esto se va solo.', where: ' (departamento {project})' },
     act: { doing: '¿Qué estás haciendo?', left: '¿Cuánto te falta?', teamHow: '¿Cómo va el equipo?', blocked: '¿Hay algo bloqueado?', problem: '¿Qué problema resuelve este proyecto?', undefined: '¿Qué falta por definir?', built: '¿Cómo está armado el proyecto?', risks: '¿Qué riesgos tiene lo que se está haciendo?', board: '📋 Encargar un trabajo completo', daily: '🗣 Pedir la daily', architecture: '🗺 Ver la arquitectura' },
@@ -1151,6 +1165,8 @@ export default {
     canvas: 'La oficina: clic en un personaje para ver su ficha, en la pizarra para un nuevo encargo',
     settings: 'Ajustes', settingsKey: 'Ajustes (c)', fullscreen: 'Pantalla completa', fullscreenKey: 'Pantalla completa (f)', view: 'Vista frontal o cenital', viewKey: 'Vista frontal o cenital (v)', servicesKey: 'Servicios en segundo plano: {n} corriendo (l)',
     floor: 'Piso',
+    resumeTask: 'Retomarla',
+    picture: 'Imagen', pictureClose: 'Cerrar la imagen', pictureZoom: 'Su tamaño real, o entera en la pantalla', pictureLost: 'No se pudo cargar la imagen.',
     sheetClose: 'Cerrar ficha', poke: '👋 Saludar', subagents: '{n} subagente(s)', nothingYet: 'Todavía no ha hecho nada en esta sesión.',
     mood: { stressed: 'estresad{g:a|o} 😰 ({n} errores seguidos)', tired: 'cansad{g:a|o} 🥱 (a su agente le queda {pct}% de contexto)', away: 'fuera de la oficina 🏢', dream: 'sueña con {dream} {emoji}', lunch: 'almorzando {food}', fire: '¡apagando el incendio! 🧯', talking: 'conversando 💬' },
     session: 'sesión', sessionLabel: 'Sesión', latest: 'más reciente', noTaskYet: 'Sesión sin tarea todavía', waitingAgent: 'Esperando eventos de un agente…',
@@ -1164,7 +1180,7 @@ export default {
     weatherTitle: '{label}{temp} · {season} · {where}', weatherReal: '{place} (Open-Meteo)', weatherSim: 'simulado según la estación', here: 'tu ciudad',
     feed: 'Actividad', feedKey: 'Actividad: lo que hacen los agentes y la vida de la oficina (a)', feedClose: 'Cerrar la actividad', life: 'vida de la oficina', lifeKey: 'Mostrar también la vida de la oficina: conversaciones, sueños, almuerzo, incendios…', clear: 'limpiar',
     workDetails: '📋 El trabajo', work: '👥 Personal', workKey: 'Personal: quién está, con qué agente y cuánto contexto le queda; las sesiones, los encargos y las demos (w)', team: 'El equipo',
-    you: 'Tú', send: 'Enviar', talkPh: 'Escríbele a {name}… (una pregunta la contesta su agente)', talkTeamPh: 'Dile algo al equipo…',
+    you: 'Tú', send: 'Enviar', talkPh: 'Una tarea para {name} (va a trabajo ya), o una pregunta con ?', talkTeamPh: 'Dile algo al equipo…',
     talkManagerPh: 'Una orden para el equipo (va a trabajo ya), o una pregunta con ?',
     didModel: 'Lo dice tu modelo narrador (⚙ › Modelos)', didRules: 'De la bitácora (con un modelo narrador en ⚙ › Modelos lo dice mejor)',
   },
@@ -1210,7 +1226,8 @@ Uso:
                                   proyecto y en su formato (--team elige otro pack; --no-team, ninguno).
   dev-team-office serve           Sólo la API y la bitácora, sin teclas (para dejarla en segundo plano).
   dev-team-office start           Inicia la oficina en segundo plano (el juego en su URL; la bitácora en ~/.dev-team-office/office.log).
-  dev-team-office stop            Detiene la oficina que está corriendo (en segundo plano o en una terminal).
+  dev-team-office stop [--force]  Detiene la oficina que está corriendo (en segundo plano o en una terminal). Con
+                                  trabajo en curso, espera a que termine; --force la cierra ahora. Igual en restart.
   dev-team-office restart         La detiene y la vuelve a iniciar en segundo plano, con el código instalado.
   dev-team-office watch [url]     Mira una oficina que ya está corriendo (por defecto la local).
   dev-team-office status          ¿Hay una oficina corriendo? Muestra versión y endpoints.
@@ -1368,6 +1385,9 @@ API: docs/api.es.md (POST /v1/events/<source>, GET /v1/state, WS /v1/ws)`,
     updateGit: 'Actualizando el clon de git en {dir} (git pull --ff-only)…',
     updateGitFailed: 'No se pudo actualizar {dir} con git pull --ff-only (¿cambios locales u otra rama?): actualízalo a mano y luego dev-team-office restart',
     replaced: 'La oficina {old} que estaba corriendo fue reemplazada por esta ({version})',
+    working: 'Hay trabajo en curso, y cerrar la oficina lo cortaría:', workingOne: '  · {agent}: {title}',
+    waitingWork: 'Espero a que termine. Ctrl+C deja la oficina como está; con --force se cierra ahora, y lo que se corte se puede retomar desde la oficina.',
+    busyKept: 'La oficina {old} que está corriendo tiene trabajo en curso: esta versión la abre tal como está. Cuando termine: dev-team-office restart',
     alreadyRunning: 'La oficina {version} ya está corriendo en {url} (pid {pid})',
     started: 'Oficina {version} iniciada en segundo plano en {url} (pid {pid}) · dev-team-office stop la detiene',
     startFailed: 'La oficina no arrancó: mira {log}', stopped: 'Oficina {version} detenida (pid {pid})', notRunning: 'No hay ninguna oficina corriendo en {base}',

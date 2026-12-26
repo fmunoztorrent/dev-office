@@ -25,7 +25,7 @@ function copy(from, to) {
 /** Claude Code's `hooks` section with every event pointing to `command`. */
 export function claudeHooks(command) {
   const settings = JSON.parse(fs.readFileSync(path.join(ROOT, 'claude-code', 'settings.example.json'), 'utf8'));
-  for (const groups of Object.values(settings.hooks)) for (const g of groups) for (const h of g.hooks) h.command = command;
+  for (const groups of Object.values(settings.hooks)) for (const g of groups) for (const h of g.hooks) h.command = h.asyncRewake ? `DEV_TEAM_OFFICE_WAIT=1 ${command}` : command;
   return settings.hooks;
 }
 

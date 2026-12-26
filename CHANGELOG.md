@@ -14,8 +14,25 @@ All notable changes to Dev Team Office. The format follows [Keep a Changelog](ht
 - **Ambiguous direct prompts are triaged by a lightweight model.** When the words don't clearly say whether a direct prompt asks something or asks for work, the office asks the intelligence model (⚙ › Models; a fast one such as Haiku, DeepSeek flash or Luna) for `ask` or `do` with a confidence (`POST /v1/triage`), while clear wording stays with the rules and never calls the model. If the model is off, fails, exceeds its 5 s timeout or is unsure, the rules' default stands. The model only classifies: it never runs work or changes anything.
 - **Questions straight from the dock are answered in a thread.** A direct prompt (⌨) that asks something (a question mark, an interrogative, "explain…", "summarize…", "give me…") opens the answer thread like a question about an attached article: the chosen agent answers read-only, without counting as work, and you can keep asking with the conversation so far; only a work request goes straight to the agent as a task, closing the thread so the office (the manager and the team) picks the requirement up right away. With an input attached, when in doubt it is a question; straight from the dock, when in doubt it is work.
 
+- **A task outlives the office.** What closing it cuts short is kept and told to you at the top, to take up again (**Take it up**, from a phone too) or leave; it never starts again by itself. A failed task has **↻**, and its agent looks first at what was already done.
+- **What you send reaches the Claude Code session you have open.** Free, it wakes up with it right away; in a turn, it takes it when it ends; and its answer comes back to the office. What you say to a character goes to the session they are working in, and a question or a task goes to an open session when the terminal's `claude` is signed out. Run `dev-team-office setup --only claude-code` once to get the hook that wakes it. `server/reach.js`.
+- **An agent that cannot work says so before you send it anything:** signed out, the task is not sent and you read why; out of credit, you see a warning.
+
+### Changed
+
+- **`stop`, `restart` and `update` wait for the agents working in the background** instead of cutting them; `--force` closes the office at once.
+- **The office learns from the failures that repeat.** Each one keeps its cause; the same one twice in a project is proposed for the archive, and the ones of the machine or the account (a restart, no session, no credit) never are.
+- **A long YouTube playlist is easy to use, on a phone too.** Its videos are cards you tick by touching them, a few at a time and with a search; what you can do (how many you chose, clear, ask for the article) stays at hand below the list, and how the article goes has its own step.
+
 ### Fixed
 
+- **A task's id never names two tasks:** they started again at `t1` with each restart, and an old request could show the state of another one.
+- **A picture opens over the office, with its ✕.** It was a link to another tab: an app that shows the office has no tabs, so the picture took the place of the game and there was no way back.
+- **Opening the office sends much less:** the state no longer carries the whole text of every prompt kept in the archive.
+- **On a phone, the box to write to a character is always in sight** instead of ending up under the edge of their card.
+- **A task written to backend, frontend or QA on their card goes to work.** It was only noted in the log, and someone free had no box to write in; now it is an order, like the ones to the manager. When the department has several repositories and the text names none, the card lets you pick one.
+- **The YouTube desk no longer says that you are not signed in when it could not ask the office.** It shows what went wrong instead.
+- **An agent whose session ran out says so, and where to fix it.** A task or a question that failed because the agent's CLI was signed out showed the CLI's own words; now it says to sign in once, in a terminal of the office's computer.
 - **On a phone, the selectors of a dialog no longer go past its edge** (who does a new brief, for one).
 - **On a phone on its side, the office fits under the browser's bars** instead of going past the bottom of the screen; an engine that fills any shape takes all of it.
 - **A request to a malformed address no longer closes the office.** `http://127.0.0.1:4317//` made the server's process end; now it answers `400`.

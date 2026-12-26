@@ -68,5 +68,5 @@ export function orderTarget(store, registry, text, office) {
   if (here.length === 1) return { target: here[0] };
   const live = here.filter((x) => x.sessions?.some((s) => s.live));
   if (live.length === 1) return { target: live[0] };
-  return { error: here.length ? t('people.whichRepo', { list: here.map((x) => x.name).join(', ') }) : t('people.noRepo') };
+  return here.length ? { error: t('people.whichRepo', { list: here.map((x) => x.name).join(', ') }), repos: here.map((x) => ({ id: x.id, name: x.name })) } : { error: t('people.noRepo') };
 }

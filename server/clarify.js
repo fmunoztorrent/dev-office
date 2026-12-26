@@ -41,6 +41,8 @@ export function clarified(text, { questions = [], answers = [], skip = false } =
   return `${text}\n\n${t('clarify.heading')}\n${lines.join('\n')}`;
 }
 
+const OPEN = new Set(['reviewing', 'asking']);
+
 export class ClarifyDesk extends EventEmitter {
   /**
    * @param registry  the agents (server/registry.js): who serves the brief, and run() to send it
@@ -52,7 +54,16 @@ export class ClarifyDesk extends EventEmitter {
     super();
     Object.assign(this, { registry, store, company, spawn, timeoutMs });
     this.items = new Map();
+    // the ones of before a restart: its questions are still yours to answer; one it was reading asks if it goes
+    for (const c of store?.keptClarifications?.() || []) {
+      if (c.status === 'reviewing') Object.assign(c, { status: 'asking', questions: [t('clarify.cut')], own: true });
+      this.items.set(c.id, c);
+    }
+    this.on('change', () => { try { this.store?.keepClarifications?.([...this.items.values()].filter((c) => OPEN.has(c.status))); } catch { /* it cannot stop a brief */ } });
   }
+
+  /** The briefs being read right now: closing the office would cut them. */
+  working() { return [...this.items.values()].filter((c) => c.status === 'reviewing').map((c) => ({ id: c.id, agent: this.registry.targets().find((x) => x.id === c.target)?.harness || '', text: c.text })); }
 
   /** Is the review on? (⚙ › Company) */
   get enabled() { return this.store?.getPrefs?.().autonomy?.clarify !== false; }
@@ -133,12 +144,15 @@ export class ClarifyDesk extends EventEmitter {
   }
 
   #send(c, { skip = false } = {}) {
-    const text = clarified(c.text, { questions: c.questions, answers: c.answers, skip });
+    // a question of the office's own (it closed, the agent could not) is not of the brief: only what you add goes
+    const text = c.own ? [c.text, c.answers.find((a) => a.trim())].filter(Boolean).join('\n\n') : clarified(c.text, { questions: c.questions, answers: c.answers, skip });
     const out = this.registry.run({ ...c.msg, text, clarified: true });
-    c.status = out.ok ? 'sent' : 'failed';
+    // it could not go (its agent is signed out, its folder is not there): the brief stays with you, to send it later
+    c.status = out.ok ? 'sent' : 'asking';
+    if (!out.ok && (c.own || !c.questions.length)) Object.assign(c, { own: true, questions: [t('clarify.cannot', { error: out.error })], answers: [] });
     c.error = out.ok ? null : out.error;
     c.task = out.task?.id || null; // what it became, to follow it from here
-    this.#event(c, out.ok ? 'sent' : 'failed');
+    this.#event(c, out.ok ? 'sent' : 'ask');
     this.emit('change', this.#public(c));
     this.emit('sent', { clarify: this.#public(c), out });
     return { ...out, clarify: this.#public(c) };

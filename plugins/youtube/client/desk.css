@@ -1,6 +1,6 @@
 /* The YouTube researcher's desk (the youtube plugin, client/desk.js): the archive's card with one scrolling body,
    loaded by public/plugins.js while the plugin is on. The office's own classes (.brief, .ar-card, .btn…) do the rest. */
-.yt-body { padding: 10px 22px 14px; overflow: auto; display: grid; gap: 10px; align-content: start; grid-auto-rows: max-content; min-height: 0; }
+.yt-body { padding: 10px 22px 14px; grid-template-columns: minmax(0, 1fr); overflow: auto; display: grid; gap: 10px; align-content: start; grid-auto-rows: max-content; min-height: 0; }
 .yt-summary { flex: 1; }
 #ytdesk .yt-tools select { width: auto; flex: 0 0 auto; }
 #ytdesk .yt-summary { min-width: 0; }
@@ -12,8 +12,22 @@
 .yt-list li.yt-hidden { opacity: .7; }
 .yt-open { flex: 1; text-align: left; background: none; border: 0; padding: 0; cursor: pointer; font: inherit; color: inherit; }
 .yt-open:hover b { text-decoration: underline; }
-.yt-pick { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; color: inherit; text-align: left; }
-.yt-pick:hover { text-decoration: underline; }
+/* a playlist: its videos as cards, a search on top and what you can do always at hand below */
+.yt-body .yt-tools h3 { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.yt-step { display: grid; gap: 8px; min-width: 0; }
+.yt-find { display: flex; gap: 8px; position: sticky; top: -10px; z-index: 1; background: var(--paper); padding: 4px 0; }
+.yt-find input { flex: 1; min-width: 0; font: inherit; padding: 8px 10px; }
+#ytdesk .yt-find select { flex: 0 1 auto; width: auto; min-width: 0; }
+.yt-videos { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
+.yt-video { display: flex; gap: 10px; align-items: center; height: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #e3dcc8; border-radius: 6px; background: #fffdf7; cursor: pointer; }
+.yt-video:has(input:checked) { border-color: #1b1f33; background: #fff3c9; }
+.yt-video input { flex: none; width: 20px; height: 20px; margin: 0; }
+.yt-video-text { display: grid; gap: 3px; min-width: 0; font-size: 12px; }
+.yt-video b { font-size: 14px; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.yt-more { justify-self: center; }
+.yt-body:has(.yt-bar) { padding-bottom: 0; }
+.yt-bar { position: sticky; bottom: -1px; z-index: 1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; background: var(--paper); border-top: 2px solid #1b1f33; padding: 10px 0; }
+.yt-chosen { margin-right: auto; white-space: nowrap; font-weight: 600; font-size: 14px; }
 #ytdesk [hidden] { display: none !important; }
 .yt-agent { display: grid; gap: 6px; }
 .yt-agent-row { flex-wrap: wrap; align-items: end; }
@@ -28,7 +42,7 @@
 .yt-state-btn { background: none; border: 0; padding: 0; cursor: pointer; }
 .yt-reader { border: 1px solid #e3dcc8; border-radius: 6px; padding: 8px; background: #fffdf7; }
 .yt-transcript { max-height: 30vh; overflow: auto; white-space: pre-wrap; font: 12px/1.45 ui-monospace, "SF Mono", Menlo, monospace; margin: 6px 0 0; }
-.yt-ask { border-top: 1px dashed #d8ceb4; padding-top: 10px; }
+.yt-ask { padding-top: 4px; }
 .yt-ask textarea { min-height: 56px; }
 .yt-hint { margin: -4px 0 0; font-size: 12px; }
 .yt-quote { border: 1px solid #e9a23b; background: #fff6e5; border-radius: 6px; padding: 8px 10px; font-size: 13px; }
@@ -70,3 +84,18 @@
 .yt-images .pw-files { margin-top: 6px; }
 .yt-images a.pw-img-wrap { display: block; border-radius: 6px; overflow: hidden; border: 1px solid var(--rule, #ccc); }
 .yt-images a.pw-img-wrap:hover { opacity: .85; }
+
+@media (max-width: 640px), (max-height: 480px) {
+  .yt-body { padding: 8px 14px 0; }
+  #ytdesk #yt-tabs { flex-wrap: nowrap; gap: 4px; }
+  #ytdesk #yt-tabs button { flex: 1 1 auto; min-width: 0; padding: 8px 4px; font-size: 14px; white-space: nowrap; }
+  .yt-body:has(.yt-bar) .yt-dept { display: none; }
+  .yt-body:has(.yt-bar) .yt-summary { display: none; }
+  #ytdesk #yt-done { display: none; } /* ✕ is right there, and the room is for the list */
+  #ytdesk .brief-foot:has(#yt-msg:empty) { display: none; }
+  .yt-find { top: -8px; }
+  .yt-bar { flex-wrap: nowrap; }
+  .yt-bar .btn { min-height: 44px; padding-inline: 10px; }
+  .yt-bar .btn { flex: 0 1 auto; min-width: 0; white-space: normal; }
+  .yt-find input { font-size: 16px; }
+}

@@ -453,15 +453,41 @@ export function providerError(text) {
 const CLI_NOISE = /^\s*(?:\(node:\d+\)\s*)?(?:\[?warn(?:ing)?\]?\b|\w*warning\b|deprecat|\(use `?node --trace|npm warn|debugger )/i;
 const FAILURE = /\b(?:error|failed|failure|denied|refused|expired|invalid|unauthori[sz]ed|forbidden|not found|insufficient|quota|rate.?limit|timed? ?out)\b|^\s*\d{3}\s*[:·]/i;
 
+// The CLI has no session, or it ran out (Claude Code, Codex, OpenCode…): not a provider's key, which has its own words.
+const SIGNED_OUT = /oauth (?:session|token)[^.]*\b(?:expired|revoked|invalid)|please run [`'"]?\/login|\bnot logged in\b|\b(?:run|use) [`'"]?(?:claude|codex|opencode)(?: auth)? login\b/i;
+
 /**
  * Why an agent's CLI failed, from what it printed (stderr, or its last lines): the warnings go,
  * the line that says what went wrong stays, and a provider's error reads like one ("401 · This API
- * key has expired…"). '' when it only printed noise.
+ * key has expired…"). A session that ran out says where it is fixed: on the office's computer, once.
+ * '' when it only printed noise.
  */
 export function agentFailure(text) {
   const lines = String(text ?? '').replace(/\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07/g, '').replace(/\r/g, '')
     .split('\n').map((l) => l.trim()).filter((l) => l && !CLI_NOISE.test(l));
   if (!lines.length) return '';
   const line = lines.findLast((l) => FAILURE.test(l)) || lines.at(-1);
+  if (SIGNED_OUT.test(line)) return t('err.agentSignedOut');
   return providerError(line);
+}
+
+// What stops an agent and is not the work's fault, in the words of the CLIs and of their providers.
+const NO_CREDIT = /insufficient[ _](?:balance|credit|quota|funds)|credit balance|out of (?:credits?|tokens)|quota (?:exceeded|reached)|exceeded your (?:current )?quota|usage limit|limit reached|rate[ _-]?limit|billing|payment required|\b(?:402|429)\b/i;
+const TOO_LONG = /timed?[ -]?out|timeout|ETIMEDOUT|deadline exceeded/i;
+const NO_LOGIN = /\b401\b|unauthori[sz]ed|authentication[ _](?:failed|error)|invalid (?:api[ _-]?key|authentication)|api key (?:has )?(?:expired|is invalid)/i;
+
+/** Why a task failed: `restart` (the office closed), `signin`, `credit`, `timeout`, `missing` (no CLI),
+ * `stopped` (someone ended its process) or `agent` (the work itself). */
+export const CAUSES = ['restart', 'signin', 'credit', 'timeout', 'missing', 'stopped', 'agent'];
+/** The causes that are of the machine or the account, not of the work: never a lesson for the agent. */
+export const ENVIRONMENT = new Set(['restart', 'signin', 'credit', 'timeout', 'missing', 'stopped']);
+
+/** The cause of a failure, from the line that tells it (agentFailure's, or an error of the office's own). */
+export function failureCause(text) {
+  const s = String(text ?? '');
+  if (/\bENOENT\b/.test(s)) return 'missing';
+  if (SIGNED_OUT.test(s) || s.includes(t('err.agentSignedOut')) || NO_LOGIN.test(s)) return 'signin';
+  if (NO_CREDIT.test(s)) return 'credit';
+  if (TOO_LONG.test(s)) return 'timeout';
+  return 'agent';
 }

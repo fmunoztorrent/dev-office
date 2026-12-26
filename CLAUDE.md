@@ -7,7 +7,7 @@ Las reglas y el mapa del proyecto son los mismos para todos los agentes y están
 ## Además, para Claude Code
 
 - **La integración de Claude Code** está en [`integrations/claude-code/hook.mjs`](integrations/claude-code/hook.mjs): un único hook para todos los eventos.
-  - Su contrato (stdout sólo con la decisión del `Stop`, siempre sale con 0) se prueba en `test/claude-hook.test.js`.
+  - Su contrato (stdout sólo con la decisión del `Stop`, siempre sale con 0, salvo la espera de una sesión libre, que la despierta con 2) se prueba en `test/claude-hook.test.js`.
   - El plugin está en [`.claude-plugin/`](.claude-plugin/plugin.json), con sus hooks en `integrations/claude-code/plugin-hooks.json`.
 - **El servidor MCP** que registra el plugin es `node bin/dev-team-office.js mcp`. Su prompt `join` aparece como `/mcp__dev-team-office__join`.
 - **Los subagentes de Claude Code** (`Task`/`Agent`) llegan como `PreToolUse(Task)` + `SubagentStart`, y la oficina los empareja. Las herramientas que corren dentro de un subagente traen `agent_id`; la oficina se las atribuye a ese subagente (`subId`).

@@ -229,6 +229,8 @@ export interface ClientContext {
   persona(): { id: string; look: Look } | null;
   state(): unknown;
   hhmm(ts: number): string;
+  /** Why an agent (claude-code, pi…) cannot take work as it is (signed out, no credit), in words; '' when it can. */
+  warning(harness: string): string;
   css(file: string): void;
 }
 

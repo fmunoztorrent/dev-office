@@ -661,3 +661,12 @@ test('en el juego: está en su escritorio del piso de I+D todos los días; no se
   sim.setResidents(personasFor(list, 'main'));
   assert.equal(sim.resident('plugin:youtube'), null, 'en otro piso no está');
 });
+
+test('buscar en una playlist: todas las palabras, sin importar tildes ni mayúsculas', async () => {
+  const { matchVideos } = await import('../client/desk.js');
+  const list = [{ title: 'Automatización con IA' }, { title: 'Hacking ético' }, { title: 'La IA y el diseño' }];
+  assert.deepEqual(matchVideos(list, 'ia automatizacion').map((v) => v.title), ['Automatización con IA']);
+  assert.equal(matchVideos(list, 'IA').length, 2);
+  assert.equal(matchVideos(list, '  ').length, 3);
+  assert.equal(matchVideos(list, 'nada').length, 0);
+});

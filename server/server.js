@@ -18,13 +18,15 @@ import { WebSocketServer } from './ws.js';
 import { Company } from './company.js';
 import { runDemo, demoScript, piDemoScript } from './demo.js';
 import { TaskHub, AGENT_LABEL } from './tasks.js';
+import { ClaudeReach } from './reach.js';
+import { AgentHealth } from './health.js';
 import { PipelineHub } from './pipeline.js';
 import { AgentRegistry } from './registry.js';
 import { ClarifyDesk } from './clarify.js';
 import { Compactor, claudeCompactEnv, syncClaudeCompact } from './compact.js';
 import { lastTask, suggestLearnings, saveRetro, learningsOf } from './retro.js';
 import { Narrator } from './narrator.js';
-import { orderTarget } from './people.js';
+import { namedRepos, orderTarget } from './people.js';
 import { Mine } from './mine.js';
 import { Standup } from './standup.js';
 import { exportSettings, importSettings } from './settings-io.js';
@@ -107,7 +109,7 @@ class HttpError extends Error {
  *                 says it, so `update` knows whether it can bring the office back by itself
  * @returns {Promise<{company, office, url, socket, command, handleMessage, close, …}>}
  */
-export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, socket = defaultSocketPath(), log = () => {}, db, weather: weatherOpt, places: placesOpt, services: servicesOpt, herdr: herdrOpt, asks: asksOpt = {}, clarify: clarifyOpt = {}, launchers: launchersOpt = {}, rag: ragOpt = {}, standup: standupOpt = {}, mine: mineOpt = {}, loops: loopsOpt = {}, curation: curationOpt = {}, plugins: pluginsOpt = {}, claudeSettings = null, integrations = null, intelligence: intelOpt = {}, e2e: e2eOpt = {}, departments: deptOpt = {}, connections: connOpt = {}, sources: sourcesOpt = {}, antenna: antennaOpt = {}, mode = 'terminal', outdatedAfter = 3000 } = {}) {
+export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, socket = defaultSocketPath(), log = () => {}, db, weather: weatherOpt, places: placesOpt, health: healthOpt, services: servicesOpt, herdr: herdrOpt, asks: asksOpt = {}, clarify: clarifyOpt = {}, launchers: launchersOpt = {}, rag: ragOpt = {}, standup: standupOpt = {}, mine: mineOpt = {}, loops: loopsOpt = {}, curation: curationOpt = {}, plugins: pluginsOpt = {}, claudeSettings = null, integrations = null, intelligence: intelOpt = {}, e2e: e2eOpt = {}, departments: deptOpt = {}, connections: connOpt = {}, sources: sourcesOpt = {}, antenna: antennaOpt = {}, mode = 'terminal', outdatedAfter = 3000 } = {}) {
   const ownStore = !db || typeof db === 'string';
   const store = ownStore ? openStore(db || dbFile()) : db; // oficinas, agentes, ajustes e historial
   setLanguage(store.getPrefs().lang);
@@ -142,7 +144,9 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
   let socketPath = null;
   // the work log: one conclusion per finished task or run (server/conclusions.js)
   const conclusions = new ConclusionLog({ store });
-  const hub = new TaskHub(company, { officeUrl: officeUrl(), store, herdr, prefs: () => store.getPrefs(), socket: null, conclusions });
+  // can each agent work at all? (server/health.js): only the real office asks their CLIs
+  const health = healthOpt || new AgentHealth();
+  const hub = new TaskHub(company, { officeUrl: officeUrl(), store, herdr, prefs: () => store.getPrefs(), socket: null, conclusions, health });
   hub.officeName = (id) => company.info(id)?.name || '';
   // an event from a pane's agent says which session is in that pane: the task that opened it learns its session id
   const bindPaneSessions = (events, payload) => {
@@ -152,9 +156,29 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
     for (const ev of events) if (ev.session && ev.session !== 'office') hub.paneSession(String(pane), ev.session);
   };
   const pipelines = new PipelineHub(company, hub, { store, conclusions });
+  // the Claude Code sessions you have open (server/reach.js): what you send them, with their project's instructions on top
+  const forClaude = (session) => {
+    const task = hub.takeForClaude(session);
+    if (!task) return null;
+    const text = task.command || task.raw ? task.text : hub.brief(task.text, company.session(session)?.cwd, { office: task.office, scope: !!task.reads?.length, reads: task.reads, level: task.level });
+    return { id: task.id, text, ...(task.command ? { command: task.command, args: task.args } : {}) };
+  };
+  const reach = hub.reach = new ClaudeReach({ take: forClaude });
   const registry = new AgentRegistry({ getAgents: () => store.listAgents(), hub, pipelines, office: company, prefs: () => store.getPrefs() });
   // side questions (btw) to each office's agent on duty
-  const asks = new AskDesk({ company, store, officeUrl, ...asksOpt });
+  const asks = new AskDesk({
+    company, store, officeUrl,
+    live: (duty) => {
+      if (duty.harness !== 'claude-code' || !health.refusal('claude-code', duty.bin)) return null;
+      const session = duty.sessionId && reach.has(duty.sessionId) ? duty.sessionId : reach.openIn(duty.cwd)?.session;
+      return session ? async (text, title, office) => {
+        const out = hub.submit({ text, title, agent: 'claude-code', session, office, from: t('events.you'), raw: true });
+        const task = out.ok ? await hub.ended(out.task.id) : null;
+        return task?.status === 'done' ? { answer: task.result } : { error: task?.detail || out.error };
+      } : null;
+    },
+    ...asksOpt,
+  });
   // a brief from you is reviewed first by the analyst: does it have everything? (server/clarify.js)
   // the agents installed here, and the relay of an instruction to the one you pick (server/launchers.js)
   const launchers = new Launchers({ hub, company, prefs: () => store.getPrefs(), ...launchersOpt });
@@ -165,6 +189,7 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
   // the prompts sent to agents go to the library too (kind "prompt": prompt, session and result)
   const promptLedger = new PromptLedger({ archive });
   hub.onTask = (task) => promptLedger.syncTask(task);
+  for (const task of hub.tasks.values()) promptLedger.adopt(task); // the ones of before a restart
   launchers.ledger = promptLedger;
   // the archive as a RAG: its embeddings (optional) are made in the background after each save
   const embedder = createEmbedder(() => store.getPrefs(), ragOpt);
@@ -728,8 +753,20 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
       case 'order': {
         const text = String(msg.text || '').trim();
         if (!text) return { ok: false, error: t('err.promptEmpty') };
-        const to = orderTarget(store, registry, text, here);
-        if (to.error) return { ok: false, error: to.error };
+        // the repository you picked, when the order did not say which (`repos` below)
+        const picked = msg.target ? registry.targets().find((x) => x.registered && x.id === msg.target) : null;
+        if (msg.target && !picked) return { ok: false, error: t('err.unknownAgent') };
+        // the session whoever you told it to is working in, if you have it open: it goes on there. A repository
+        // the order names comes first, and so does the one you picked
+        const at = msg.session || company.get(here)?.roles?.[msg.role]?.session;
+        const open = !picked && at ? registry.targets().find((x) => x.sessions?.some((s) => s.live && s.session === at)) : null;
+        const named = open ? namedRepos(store, text, { office: here }) : [];
+        if (open && (!named.length || named.some((a) => insideDir(open.path, a.path)))) {
+          const out = registry.run({ target: open.id, session: at, text, from: msg.from || t('events.you'), clarified: true });
+          return out.ok ? { ...out, target: open.name, said: t('people.onIt', { name: open.name }) } : { ...out, target: open.name };
+        }
+        const to = picked ? { target: picked } : orderTarget(store, registry, text, here);
+        if (to.error) return { ok: false, error: to.error, repos: to.repos };
         const out = registry.run({ target: to.target.id, text, from: msg.from || t('events.you'), clarified: true });
         return out.ok ? { ...out, target: to.target.name, said: t('people.onIt', { name: to.target.name }) } : { ...out, target: to.target.name };
       }
@@ -1185,28 +1222,47 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
         const out = hub.cancel(decodeURIComponent(p.split('/')[3]));
         return json(res, out.ok ? 200 : 400, out);
       }
+      if (req.method === 'POST' && /^\/v1\/tasks\/[^/]+\/resume$/.test(p)) {
+        const out = hub.resume(decodeURIComponent(p.split('/')[3]));
+        return json(res, out.ok ? 200 : 400, out);
+      }
+      // what would be cut if the office closed now (dev-team-office stop, restart and update wait for it)
+      if (req.method === 'GET' && p === '/v1/working') return json(res, 200, { ok: true, tasks: [...hub.working(), ...clarify.working()] });
       // Claude Code hook (integrations/claude-code/hook.mjs): records the event and returns what the
       // office has for that session. What to do with it is decided by the hook, on the agent's side.
       //   { task?: { id, text }, pipeline?: { id, pipeline, task }, cancel?: [id] }
       if (req.method === 'POST' && p === '/v1/hooks/claude-code') {
         const payload = await body(req);
         // `devteam_stage`: that Stop closes a pipeline stage, not the work
+        if (payload.hook_event_name === 'Stop' && !payload.devteam_stage) hub.answered(payload.session_id, payload.last_assistant_message);
         if (!(payload.devteam_stage && payload.hook_event_name === 'Stop')) company.ingest('claude-code', payload);
         const session = payload.session_id;
+        const wasOpen = reach.has(session);
+        reach.onEvent(payload);
         if (session && payload.herdr_pane) hub.paneSession(String(payload.herdr_pane), session);
         const out = {};
         if (payload.hook_event_name === 'Stop' && session) {
           const run = pipelines.takeForClaude(session);
           if (run) out.pipeline = run;
           else {
-            const task = hub.takeForClaude(session);
-            // with the instructions of its project and department on top (Claude already works in its folder)
-            if (task) out.task = { id: task.id, text: task.command ? task.text : hub.brief(task.text, company.session(session)?.cwd, { office: task.office, scope: !!task.reads?.length, reads: task.reads, level: task.level }), ...(task.command ? { command: task.command, args: task.args } : {}) };
+            const task = forClaude(session);
+            if (task) out.task = task;
           }
         }
+        if (out.task || out.pipeline || payload.devteam_stage) reach.took(session);
+        if (session && reach.has(session) !== wasOpen) registry.changed();
         const cancel = session ? pipelines.cancelsFor(session) : [];
         if (cancel.length) out.cancel = cancel;
         return json(res, 200, out);
+      }
+      // a free session waits here for what you send it: { task }, { again } or { stop } (server/reach.js)
+      if (req.method === 'POST' && p === '/v1/hooks/claude-code/wait') {
+        const b = await body(req);
+        if (!b.session_id) return json(res, 400, { ok: false });
+        const wasOpen = reach.has(b.session_id);
+        const out = reach.wait(String(b.session_id), String(b.cwd || ''), (forget) => res.on('close', forget));
+        if (!wasOpen) registry.changed();
+        return json(res, 200, await out);
       }
       // btw over HTTP: { text, office?, from?, wait? } (with wait, it answers when the reply arrives)
       if (req.method === 'POST' && p === '/v1/ask') {
@@ -1785,6 +1841,10 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
   antenna.on('change', (requests) => broadcast({ type: 'antenna', requests }));
   sources.on('read', (r) => broadcast({ type: 'source-read', ...r }));
   prompts.on('change', (id) => toOffice(id, { type: 'prompts', prompts: promptsOf(id), office: id }));
+  // the agents that are signed out show it before you send them anything: a look at the start, and now and then
+  const lookHealth = () => { const by = new Map(); for (const a of store.listAgents()) if (!by.has(a.harness)) by.set(a.harness, a.bin || null); health.refresh(by).catch(() => {}); };
+  const healthTimer = setInterval(lookHealth, 10 * 60_000);
+  healthTimer.unref();
   hub.on('change', () => perOffice((id) => ({ type: 'tasks', ...hub.snapshot(id) })));
   pipelines.on('change', () => perOffice((id) => ({ type: 'pipelines', ...pipelines.snapshot(id) })));
   registry.on('change', () => perOffice((id) => ({ type: 'targets', targets: registry.targets(id) })));
@@ -1806,6 +1866,7 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
   const overviewSoon = () => { overviewTimer ??= setTimeout(() => { overviewTimer = null; broadcast({ type: 'overview', overview: overview() }); }, 1000); overviewTimer.unref?.(); };
   company.on('event', overviewSoon);
   hub.on('change', overviewSoon);
+  lookHealth();
   for (const id of company.ids()) weatherOf(id);
 
   wss.on('connection', (ws, req) => {
@@ -1932,6 +1993,8 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
       herdr?.stop();
       services.stop();
       subPanes?.stop();
+      clearInterval(healthTimer);
+      reach.close();
       hub.stopAll();
       for (const c of wss.clients) c.terminate();
       // `close()` stops accepting new connections but waits for the open ones (a browser's keep-alive,

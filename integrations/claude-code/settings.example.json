@@ -7,6 +7,12 @@
             "type": "command",
             "command": "node /ABSOLUTE/PATH/TO/dev-team-office/integrations/claude-code/hook.mjs",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "DEV_TEAM_OFFICE_WAIT=1 node /ABSOLUTE/PATH/TO/dev-team-office/integrations/claude-code/hook.mjs",
+            "timeout": 43200,
+            "asyncRewake": true
           }
         ]
       }
@@ -109,6 +115,12 @@
             "type": "command",
             "command": "node /ABSOLUTE/PATH/TO/dev-team-office/integrations/claude-code/hook.mjs",
             "timeout": 3600
+          },
+          {
+            "type": "command",
+            "command": "DEV_TEAM_OFFICE_WAIT=1 node /ABSOLUTE/PATH/TO/dev-team-office/integrations/claude-code/hook.mjs",
+            "timeout": 43200,
+            "asyncRewake": true
           }
         ]
       }

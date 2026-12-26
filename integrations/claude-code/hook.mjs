@@ -17,6 +17,9 @@
 //   goes back to the pipeline. It also delivers tasks and pipelines the office has queued; a task
 //   that is a command of your harness (Errementari's /task…) arrives expanded.
 //
+// - A second entry of SessionStart and Stop (DEV_TEAM_OFFICE_WAIT=1, `asyncRewake`) waits in the background while the
+//   session is free: what you send it from the office wakes it (waitForWork).
+//
 // It never breaks Claude: on any error it prints nothing and exits with 0. stdout only carries the
 // Stop decision (in UserPromptSubmit/SessionStart text on stdout would become context).
 
@@ -121,6 +124,35 @@ function contextOf(file) {
   return null;
 }
 
+/**
+ * The wait of a free session (its own hook entry, with `asyncRewake`: it runs in the background and wakes Claude with
+ * code 2): what you send from the office arrives while nobody is typing. It ends when the session works again (the
+ * office says so), when Claude is gone, or after its time. Never in a `claude -p`, nor in what the office launched.
+ */
+async function waitForWork() {
+  const input = JSON.parse((await readStdin()) || '{}');
+  const env = process.env;
+  if (!input.session_id || duplicatedByPlugin() || env.DEV_TEAM_OFFICE_BTW || env.DEV_TEAM_OFFICE_LAUNCHED || env.DEV_TEAM_OFFICE_SESSION_ALIAS || env.CLAUDE_CODE_ENTRYPOINT === 'sdk-cli') return 0;
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  const parent = process.ppid, claude = Number(env.CLAUDE_PID) || 0;
+  const alive = () => { if (process.ppid !== parent) return false; if (claude) try { process.kill(claude, 0); } catch (err) { return err.code === 'EPERM'; } return true; };
+  const watch = setInterval(() => { if (!alive()) process.exit(0); }, 5000);
+  watch.unref();
+  await pause(1500); // the turn's own Stop goes first
+  while (alive()) {
+    const out = await postNow('/v1/hooks/claude-code/wait', { session_id: input.session_id, cwd: input.cwd }, 70_000);
+    if (out?.stop) return 0;
+    if (!out?.task) { if (!out?.again) await pause(5000); continue; } // no office, or an older one: later
+    const lib = await loadLib();
+    const { command, args, text } = out.task;
+    const body = (command && lib?.expandClaudeCommand(input.cwd, command, args ?? '')) || text;
+    process.stderr.write(newTask(body, command));
+    return 2;
+  }
+  return 0;
+}
+const newTask = (body, command) => `Nueva tarea enviada por el usuario desde Dev Team Office${command ? ` (/${command})` : ''}. Hazla ahora:\n\n${body}`;
+
 async function main() {
   // a side question (btw) launched by the office: it is not the team's work, it is not reported
   if (process.env.DEV_TEAM_OFFICE_BTW || duplicatedByPlugin()) return;
@@ -200,8 +232,9 @@ async function main() {
     // its expanded content, as if you had typed it
     const { command, args, text } = directive.task;
     const body = (command && lib.expandClaudeCommand(input.cwd, command, args ?? '')) || text;
-    process.stdout.write(JSON.stringify({ decision: 'block', reason: `Nueva tarea enviada por el usuario desde Dev Team Office${command ? ` (/${command})` : ''}. Hazla ahora:\n\n${body}` }));
+    process.stdout.write(JSON.stringify({ decision: 'block', reason: newTask(body, command) }));
   }
 }
 
-main().catch(() => {}).then(() => chain).finally(() => process.exit(0));
+if (process.env.DEV_TEAM_OFFICE_WAIT) waitForWork().catch(() => 0).then((code) => process.exit(code));
+else main().catch(() => {}).then(() => chain).finally(() => process.exit(0));

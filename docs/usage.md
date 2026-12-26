@@ -99,7 +99,7 @@ Each brief goes with its scope in front (a line starting with 📁): the agent w
 
 The task arrives like this:
 
-- **To an open session:** Pi and OpenCode get it instantly. Claude Code gets it when its turn ends.
+- **To an open session:** Pi and OpenCode get it instantly. Claude Code gets it right away if it is free, or when its turn ends.
 - **Without an open session:**
   - Inside herdr, the agent opens in a new pane with the prompt.
   - Outside herdr, it runs in the background.
@@ -158,7 +158,7 @@ The others (frontend, backend, QA, the visitors and the newcomers) are asked abo
 
 From the game you can ask the **agent on duty** of the office you are watching something about the domain, the team or what they are doing, without interrupting its work: click a character and write your question on their sheet (on the manager's, you talk to the whole team), or press `b` in the terminal game. Also `dev-team-office btw "who is on the tests?"`.
 
-**Talk to a character directly:** click them and write on their sheet, like a chat. A question (ending in `?`) goes to the agent of the **project and task that character is working on**, and they answer you about it (someone who is not working on anything tells you [who to talk to](#who-to-talk-to) instead), in their bubble and on their sheet, which keeps the conversation; anything else is said out loud and they answer in their own words. With a session chosen in 📋 Work, that one answers. In the terminal game: pick them (`tab`) and `m` or `b`.
+**Talk to a character directly:** click them and write on their sheet, like a chat. A question (ending in `?`) goes to the agent of the **project and task that character is working on**, and they answer you about it (someone who is not working on anything tells you [who to talk to](#who-to-talk-to) instead), in their bubble and on their sheet, which keeps the conversation; anything else is **an order**: an agent gets to work right away, even if that character is free. It goes to the repository you name or the department's only one; with several, you pick one right there. With a session chosen in 📋 Work, that one answers. In the terminal game: pick them (`tab`) and `m` or `b`.
 
 It is Claude Code's `/btw` brought to every harness: the session that worked most recently in that office answers (or the one of the character asked), **forked and not saved** (`claude --resume … --fork-session`, `opencode run --session … --fork`), read-only; if it cannot fork (Pi, Codex) or there is no session, it answers with that session's project, task, plan and latest steps (or the office's registered agent, with a summary of what is going on). Whoever holds the turn stays thinking and answers out loud; the full answer shows on their sheet (or, if it is not open, in a card at the top), in the activity, and is saved.
 
@@ -170,7 +170,7 @@ It is Claude Code's `/btw` brought to every harness: the session that worked mos
 | `dev-team-office monitor` | The activity monitor (of the running office, or it starts one) |
 | `dev-team-office game` | Outside herdr it goes straight into the terminal game; inside herdr it opens the monitor (the game, with `g`) |
 | `dev-team-office serve` | Only the API and the log, no keys (in the background) |
-| `dev-team-office start` · `stop` · `restart` | Starts the office in the background (its log in `~/.dev-team-office/office.log`), stops the running one (in the background or in a terminal), or restarts it with the installed code |
+| `dev-team-office start` · `stop` · `restart` | Starts the office in the background (its log in `~/.dev-team-office/office.log`), stops the running one (in the background or in a terminal), or restarts it with the installed code. With work in progress, `stop` and `restart` wait for it; `--force` does not |
 | `dev-team-office watch` | Another terminal watching the same office's game |
 | `dev-team-office status` | Is it running? Version, port and socket |
 | `dev-team-office join [path] [--agent <cli>] [--office <office>] [--team <pack>\|--no-team] [--open]` | Adds a project to the game and completes its team with the office's (see above) |

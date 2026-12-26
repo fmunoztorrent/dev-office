@@ -483,17 +483,19 @@ The office also works the other way around: you can send the agent a task.
 
 | Method | Path | Body | Response |
 |---|---|---|---|
-| `GET` | `/v1/tasks` | | `{ tasks, agents, launchers, defaultCwd }` (`launchers[].available`: there is a connected agent that can launch) |
+| `GET` | `/v1/tasks` | | `{ tasks, agents, launchers, defaultCwd, warnings }` (`warnings`: `[{ agent, text }]`, the agents that cannot work as they are; `launchers[].available`: there is a connected agent that can launch) |
 | `POST` | `/v1/tasks` | `{ text, agent, session?, mode?: "session" \| "launch", cwd? }` | `{ ok, task }` or `{ ok: false, error }` |
 | `GET` | `/v1/tasks/<id>` | | `{ ok, task }`: one task with the output it kept (`output`) and its `result`; `404` if the office does not know it |
-| `POST` | `/v1/tasks/<id>/cancel` | | `{ ok }` |
+| `POST` | `/v1/tasks/<id>/cancel` | | `{ ok }`; also leaves one that was cut short |
+| `POST` | `/v1/tasks/<id>/resume` | | `{ ok, task }`: starts a failed task again, with its same id (`cause`: `restart`, `signin`, `credit`, `timeout`, `missing`, `stopped` or `agent`) |
+| `GET` | `/v1/working` | | `{ ok, tasks }`: what closing the office now would cut |
 | `POST` | `/v1/hooks/claude-code` | The hook's JSON | What the office has for that session: `{ task?: { id, text }, pipeline?: { id, pipeline, task }, cancel?: [id] }`. What to do with it is decided by the hook ([`hook.mjs`](../integrations/claude-code/hook.mjs)) |
 
 `agent` is `pi`, `opencode` or `claude-code`. How the task arrives in each case:
 
 | `mode` | Pi / OpenCode | Claude Code |
 |---|---|---|
-| `session` (default) | Immediately to the connected session. Pi receives it with `pi.sendUserMessage` (as a follow-up if busy) and OpenCode with `client.session.prompt` | Queued. When Claude ends its turn, the `Stop` hook answers `{"decision":"block","reason":"<task>"}` and Claude carries on with it. If the session is waiting for your message, delivery happens when the next turn ends |
+| `session` (default) | Immediately to the connected session. Pi receives it with `pi.sendUserMessage` (as a follow-up if busy) and OpenCode with `client.session.prompt` | Queued. When Claude ends its turn, the `Stop` hook answers `{"decision":"block","reason":"<task>"}` and Claude carries on with it. If the session is free, the hook that waits in the background wakes it with the task |
 | `launch` | Inside herdr, the agent in a new (interactive) pane with the task as its prompt. Outside, the office opens `opencode run "<task>"` / `pi -p "<task>"` in `cwd` | Inside herdr, in a new pane. Outside, the office opens `claude -p "<task>" --permission-mode acceptEdits` in `cwd` |
 
 A task's states: `queued` → `sent` → `running` → `done`, `failed` or `cancelled`. A task sent to a session ends with that session's `turn_end`: `done`, or `failed` with the reason in `detail` when the turn ended in an error (the provider refused the model's answer: no balance, a bad key). Pi and OpenCode report that `error` on their `turn_end`; Pi does it once it stops retrying. The task is passed as a single argument, without a shell, so its text is never interpreted as a command.

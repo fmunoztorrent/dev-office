@@ -9,6 +9,7 @@
 import { EventEmitter } from 'node:events';
 import { t as tr } from '../public/i18n.js';
 import { clip } from './roles.js';
+import { ENVIRONMENT, failureCause } from './humanize.js';
 import { MAIN_OFFICE, SUGGESTION_KINDS } from './store.js';
 import { insideDir } from './paths.js';
 import { silencesOffice } from '../public/purpose.js';
@@ -89,6 +90,23 @@ export const PROPOSAL_SCHEMA = obj({
   proposals: { type: 'array', items: obj({ kind: { type: 'string', enum: SUGGESTION_KINDS }, title: str, body: str, target: str, rationale: str }) },
 });
 
+/**
+ * The failures that happened more than once in the same project, with the same words (numbers and paths aside):
+ * [{ project, detail, tasks }]. One failure is an accident; the same one twice is worth telling the next agent.
+ */
+export function repeatedFailures(work) {
+  const by = new Map();
+  for (const w of work) {
+    if (w.status !== 'failed' || !w.detail) continue;
+    const same = fold(w.detail.replace(/(?:~|\/)[^\s:'"]+/g, ' ').replace(/\d+/g, ' ')).replace(/\s+/g, ' ').trim();
+    if (!same) continue;
+    const key = `${w.project || ''}\n${same}`;
+    if (!by.has(key)) by.set(key, { project: w.project, detail: w.detail, tasks: [] });
+    by.get(key).tasks.push(w.task);
+  }
+  return [...by.values()].filter((x) => x.tasks.length > 1);
+}
+
 export class CurationDesk extends EventEmitter {
   /**
    * @param store        the database (the work log, the suggestions, the archive)
@@ -147,9 +165,11 @@ export class CurationDesk extends EventEmitter {
 
   /** What a look sees: the conclusions since the last one, and the open gaps, in this office's scope. */
   #material(officeId) {
-    const work = this.store.listWorkLog({ office: officeId, limit: 30 });
+    // what failed for the machine's or the account's fault teaches nothing about the work: not even the model sees it
+    const work = this.store.listWorkLog({ office: officeId, limit: 60 }).filter((w) => !(w.status === 'failed' && ENVIRONMENT.has(w.cause || failureCause(w.detail)))).slice(0, 30);
+    const repeated = repeatedFailures(work);
     const gaps = (this.store.listGaps?.({ office: officeId, limit: 40 }) || []).filter((g) => g.count >= (Number(this.prefs.minGaps) || 2));
-    return { work, gaps };
+    return { work, gaps, repeated };
   }
 
   /** The archive's existing entries (titles and kinds), to not propose what is already there. */
@@ -170,19 +190,19 @@ export class CurationDesk extends EventEmitter {
     return !!(out && out.ok);
   }
 
-  /** The rule-based proposals (no model): the repeated gaps, and the failed work. */
-  #byRules(officeId, { work, gaps }) {
+  /** The rule-based proposals (no model): the repeated gaps, and the failures that repeat. */
+  #byRules(officeId, { repeated, gaps }) {
     let n = 0;
     for (const g of gaps) {
       if (n >= MAX_PROPOSALS) break;
       const title = clip(g.query, 300);
       if (this.#offer(officeId, { kind: 'doc', title, body: tr('curation.gapBody', { count: g.count }), target: g.office || g.project || 'company', rationale: tr('curation.gap', { query: clip(g.query, 120), count: g.count }), source: 'rules' })) n++;
     }
-    for (const w of work) {
+    for (const w of repeated) {
       if (n >= MAX_PROPOSALS) break;
-      if (w.status !== 'failed') continue;
-      const title = clip(w.task, 300);
-      if (this.#offer(officeId, { kind: 'note', title, body: w.detail || '', target: w.project || 'company', rationale: tr('curation.failedTask', { task: clip(w.task, 120) }), source: 'rules' })) n++;
+      const title = clip(tr('curation.repeatedTitle', { detail: clip(w.detail, 160) }), 300);
+      const body = tr('curation.repeatedBody', { n: w.tasks.length, detail: w.detail, tasks: w.tasks.slice(0, 5).map((x) => `- ${clip(x, 200)}`).join('\n') });
+      if (this.#offer(officeId, { kind: 'note', title, body, target: w.project || 'company', rationale: tr('curation.repeated', { n: w.tasks.length }), source: 'rules' })) n++;
     }
     return n;
   }
@@ -202,9 +222,9 @@ export class CurationDesk extends EventEmitter {
   }
 
   async #look(officeId) {
-    const { work, gaps } = this.#material(officeId);
+    const { work, gaps, repeated } = this.#material(officeId);
     const before = this.store.suggestionCounts?.().pending || 0;
-    let n = this.#byRules(officeId, { work, gaps });
+    let n = this.#byRules(officeId, { repeated, gaps });
     if (this.prefs.useModel !== false) n += await this.#byModel(officeId, { work, gaps });
     const pending = (this.store.suggestionCounts?.().pending || 0) - before;
     if (pending > 0) this.emit('proposed', officeId, this.store.listSuggestions?.({ office: officeId, status: 'pending' }) || []);

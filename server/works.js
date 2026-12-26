@@ -41,11 +41,11 @@ export class Works extends EventEmitter {
   constructor({ store, host, hub = null }) {
     super();
     Object.assign(this, { store, host, hub });
-    // a restart forgets the tasks (they lived in memory and their ids start again): a work still going only waits
-    // for its delivery
-    for (const w of store.listWorks({ status: 'working', limit: 500 })) if (w.taskId) store.updateWork(w.id, { taskId: null });
+    // a task the hub no longer keeps (it is of long ago): a work still going only waits for its delivery
+    for (const w of store.listWorks({ status: 'working', limit: 500 })) if (w.taskId && !hub?.tasks?.has(w.taskId)) store.updateWork(w.id, { taskId: null });
     this.follow = () => this.#follow();
     hub?.on('change', this.follow);
+    this.#follow(); // what a restart cut while the office was closed
   }
 
   close() { this.hub?.off('change', this.follow); }
@@ -171,6 +171,11 @@ export class Works extends EventEmitter {
   #follow() {
     const tasks = this.hub?.tasks;
     if (!tasks) return;
+    // a task that failed and was taken up again: its work goes on
+    for (const task of tasks.values()) {
+      if (!(task.tries > 1) || !['queued', 'sent', 'running'].includes(task.status)) continue;
+      for (const w of this.store.listWorks({ status: 'failed', limit: 200 })) if (w.taskId === task.id) this.emit('change', this.store.updateWork(w.id, { status: 'working', error: '' }));
+    }
     for (const w of this.store.listWorks({ status: 'working', limit: 200 })) {
       const task = w.taskId && tasks.get(w.taskId);
       if (!task || !['done', 'failed', 'cancelled'].includes(task.status)) continue;
@@ -197,6 +202,8 @@ export class Works extends EventEmitter {
       who: persona?.look?.name || w.plugin, icon: this.host.found.get(w.plugin)?.manifest?.icon || '🧩',
       files: w.files.map((f, i) => ({ path: f, name: path.basename(f), image: IMAGE_FILE.test(f), url: `/v1/works/${encodeURIComponent(w.id)}/files/${i}` })),
       children: children ? this.store.listWorks({ parent: w.id, limit: 50 }).reverse().map((c) => this.view(c, { children: false })) : undefined,
+      // it failed with its task still known: it can be taken up again (POST /v1/tasks/<id>/resume)
+      canResume: w.status === 'failed' && this.hub?.tasks?.get(w.taskId)?.status === 'failed',
       next: w.status === 'done' ? this.host.nextFor(w.kind) : [],
     };
   }
