@@ -77,6 +77,7 @@ test('el anfitrión: uno tuyo empieza apagado; encendido trae su persona, sus sk
     const p = host.list()[0];
     assert.deepEqual([p.enabled, p.running, p.departments, p.chosen, p.kinds, p.skills, p.client], [true, true, ['marketing'], false, ['marketing'], ['hello-skill'], true]);
     assert.deepEqual([p.persona.id, p.persona.look.name, p.persona.look.title, p.persona.topic, p.persona.skill], ['plugin:hello', 'Ada', 'Saludadora', 'Saludos', 'hello-skill']);
+    assert.equal(p.persona.look.icon, '🎬', 'el ícono del plugin es el de su personaje');
     assert.deepEqual(host.personas().map((x) => x.offices), [['marketing']]);
     const skill = path.join(folder, '.claude/skills/hello-skill/SKILL.md');
     assert.match(fs.readFileSync(skill, 'utf8'), /dev-team-office plugin: hello/);
@@ -98,6 +99,7 @@ test('el anfitrión: uno tuyo empieza apagado; encendido trae su persona, sus sk
     assert.ok(fs.existsSync(skill));
     // its persona's name, yours
     assert.equal(host.setPersona('hello', { name: 'Adela', hack: 1 }).plugin.persona.look.name, 'Adela');
+    assert.equal(host.setPersona('hello', { icon: '📺' }).plugin.persona.look.icon, '📺', 'su ícono se puede cambiar');
     assert.equal(host.state('hello').persona.hack, undefined);
     // a project's own skill with the same name is never touched
     fs.writeFileSync(skill, '# mine\n');

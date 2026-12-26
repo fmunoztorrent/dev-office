@@ -1,0 +1,48 @@
+// Who is who in the office: every character, with what they do, what makes them show up and, for a plugin's
+// persona, what you can ask them and whether someone does their work now. It is read from what the office already
+// has (the team and the visitors of public/sim.js, the plugins, the experts): nothing of its own is kept.
+//   GET /v1/characters · MCP list_characters
+
+import { t } from '../public/i18n.js';
+import { TEAM, VISITORS, defaultLook } from '../public/sim.js';
+import { MAIN_OFFICE } from './store.js';
+
+/**
+ * The characters: [{ id, name, title, kind: 'team' | 'visitor' | 'persona' | 'expert', icon, does, when, … }].
+ * A persona also has { plugin, persona (its slug), offices, agent, available, why, actions: [{ id, label, takes, makes, max }] }.
+ * @param office  only who works in this department (the team and the visitors work in all of them); its names are used
+ */
+export function characters({ store, plugins, office = null } = {}) {
+  const looks = store.getAppearance(office || MAIN_OFFICE) || {};
+  const role = (id, kind) => {
+    const look = { ...defaultLook(id), ...(looks[id] || {}) };
+    return { id, name: look.name, title: looks[id]?.title || t(`team.titles.${id}`), kind, icon: look.icon || null, does: t(`cast.${id}.does`), when: t(`cast.${id}.when`) };
+  };
+  const out = [...Object.keys(TEAM).map((id) => role(id, 'team')), ...Object.keys(VISITORS).map((id) => role(id, 'visitor'))];
+  for (const p of plugins?.list() || []) {
+    if (!p.persona || p.error) continue;
+    for (const x of p.personas) {
+      if (office && !x.departments.includes(office)) continue;
+      const agent = x.worker && store.listAgents().find((a) => a.id === x.worker);
+      out.push({
+        id: x.id, name: x.name, title: x.look?.title || p.name, kind: 'persona', icon: x.look?.icon || p.icon,
+        // the plugin's description is its own persona's; another one of hers is who her title says
+        does: x.slug && x.look?.title ? t('cast.persona.other', { title: x.look.title, plugin: p.name }) : p.description,
+        when: t('cast.persona.when'), plugin: p.id, persona: x.slug, offices: x.departments,
+        agent: agent ? { id: agent.id, name: agent.name, harness: agent.harness } : null,
+        available: p.running && !!agent, why: !p.running ? t('cast.persona.off') : !agent ? t('cast.persona.nobody') : '',
+        actions: plugins.actions(p.id).map((a) => ({ id: a.id, label: a.label, takes: a.takes, makes: a.makes, max: a.count?.max || 1 })),
+      });
+    }
+  }
+  for (const e of store.listExperts()) {
+    out.push({
+      id: e.id, name: e.look?.name || e.skill, title: e.look?.title || e.topic || t('team.titles.sme', { skill: e.skill, g: e.look?.sex || 'f' }), kind: 'expert', icon: '🎓',
+      does: t('cast.expert.does', { skill: e.skill }), when: t('cast.expert.when', { skill: e.skill }), skill: e.skill,
+    });
+  }
+  return out;
+}
+
+/** The people who are nobody in particular: an agent's extra hands, and the building's. [{ id, does }] */
+export const passersBy = () => ['newcomer', 'extra'].map((id) => ({ id, name: t(`cast.${id}.name`), does: t(`cast.${id}.does`) }));

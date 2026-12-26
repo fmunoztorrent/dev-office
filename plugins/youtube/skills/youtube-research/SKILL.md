@@ -20,17 +20,20 @@ become a skill, a department's or project's instructions, or the company's stand
    whole with `get_knowledge`. Videos listed as authorized to transcribe have no captions: transcribe them as
    **Transcribe** says. Any other video without a transcript goes in as its title only, and the article says it
    was left out. If NONE has a transcript, stop and say so: do not write an article from titles.
-2. Write ONE cohesive, publication-quality article that synthesises all the sources:
+2. Write ONE cohesive, publication-quality article that synthesises all the sources as organic prose:
    - do NOT summarise each video one by one: merge the material into a single narrative organised by theme;
-   - Markdown: an engaging intro, `##` section headings and a conclusion;
+   - write it as a standalone piece, as if for a magazine: an engaging hook, short paragraphs in flowing prose, `##` section headings and a conclusion. Never mirror the transcript's order or its numbered points, and never write «in this video» or «the speaker says»;
+   - **never put timestamps in the body**: no `[mm:ss]` marks, no `[0:00](…)`, no `&t=` or `?t=` links, no `[12:34]` labels, no numbered points like the transcript (`1.`, `1/`, `**1/8**`). The transcript's `[mm:ss]` marks are only for you to locate something while reading; they do not go in the article;
    - cover the substantive content of every source; note where they disagree or complement each other;
-   - attribute non-obvious claims inline with a Markdown link to the source video (with its moment when the
-     transcript gives it: `[12:34]` → `&t=754s`);
-   - end with a `## Sources` section listing every video as a Markdown link;
+   - attribute sources without minutes: a plain Markdown link to the video (`[title](url)`), or simply list them under `## Sources` at the end, each as a plain Markdown link with no timestamp;
    - do not invent facts that are not in the sources;
    - in the dominant language of the transcripts, unless the brief asks for another one;
    - the author's direction (after "Direction from the author") shapes it: follow it.
-3. Save it with `save_knowledge`: kind `article`, title (a compelling headline), body (the Markdown), tags (3 to
+3. **When it is for social media** (the brief says so, or the template is for networks): write an organic post ready to publish, not a transcript and not a numbered thread:
+   - the first line is a hook that says what this is and the concrete benefit of reading; short paragraphs in natural prose, one idea each; explain why it matters and give a concrete example or what to do; close with a clear invitation to read the article or try the tool;
+   - no timestamps, no transcript numbering (`1/`, `**1/8**`, chapter lists), no `## Sources` section with minutes, no hashtag dump; if the author asks for one, a single plain link at the end is enough;
+   - keep it useful and specific to the source; never pad it or invent claims.
+4. Save it with `save_knowledge`: kind `article`, title (a compelling headline), body (the Markdown), tags (3 to
    6 topics, plus every tag the brief gives: `youtube` and the playlist's), `excerpt` (the standfirst: 1 or 2
    sentences), `imagePrompt` (one vivid sentence in English describing a photographic cover image: a scene,
    not a layout; no text, logos, watermarks or identifiable real people) and `proposals`: its key
@@ -40,7 +43,7 @@ become a skill, a department's or project's instructions, or the company's stand
    to check before trusting an output — so they can be pasted into another agent's prompt or a skill. Target:
    what the brief says (`company` by default). If the brief says the article is only for reading (nowhere to
    send its conclusions), leave `proposals` out entirely. Return fewer rather than padding the list.
-4. Do not change any file. Answer with its title, its excerpt and its key conclusions.
+5. Do not change any file. Answer with its title, its excerpt and its key conclusions.
 
 ## Skill
 The brief names an article of this floor: read it with `get_knowledge`, turn its key conclusions (and what

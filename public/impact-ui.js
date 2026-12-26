@@ -113,17 +113,22 @@ function describe(n, map, { title }) {
   return out;
 }
 
-/** A box can be looked at with the pointer or the keyboard. */
+/** A box can be looked at with the pointer and opens the graph with a click (or Enter). */
 function lookable(g, n, map, opts) {
   g.setAttribute('tabindex', '0');
-  g.setAttribute('role', 'img');
+  g.setAttribute('role', 'button');
   g.setAttribute('aria-label', `${n.label}${n.sub ? ` · ${n.sub}` : ''}`);
   const on = () => showBubble(g, describe(n, map, opts));
+  const open = () => { hideBubble(); openImpactGraph(map, { title: opts.title || '' }); };
   g.addEventListener('pointerenter', on);
   g.addEventListener('focus', on);
   g.addEventListener('pointerleave', hideBubble);
   g.addEventListener('blur', hideBubble);
-  g.addEventListener('keydown', (e) => { if (e.key === 'Escape') { hideBubble(); e.stopPropagation(); } });
+  g.addEventListener('click', open);
+  g.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { hideBubble(); e.stopPropagation(); }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
+  });
 }
 
 function boxText(n, w, big = false) {

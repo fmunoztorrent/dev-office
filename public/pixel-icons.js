@@ -1983,7 +1983,7 @@ export function leadingIcon(text) {
  * Where emoji stay emoji: what people and agents write and say (a chat, the log, the archive's entries,
  * the whiteboard's post-its, the daily's minutes, an agent's question), and the fields.
  */
-export const KEEP = '.talk, .log, #log, .feed-body, .ar-read, .ar-body, .btw-a, .btw-q, .bv-postit, .daily-body li, .pr-q, .inbox-text span, .sheet-history, .sheet-did, .sheet-say, [data-raw], input, textarea, select, option, script, style';
+export const KEEP = '.talk, .log, #log, .feed-body, .ar-read, .ar-body, .ask-thread, .btw-a, .btw-q, .bv-postit, .daily-body li, .pr-q, .inbox-text span, .sheet-history, .sheet-did, .sheet-say, [data-raw], input, textarea, select, option, script, style';
 
 /**
  * A <select> draws its options' text itself, so an emoji there would be the system's. The options keep
@@ -1997,6 +1997,7 @@ export function selectIcons(sel, slot = null) {
     if (icon) { o.dataset.icon = icon; o.textContent = text; }
   }
   if (!slot) return;
+  if (!pixels) { slot.hidden = true; return; }
   const name = sel.selectedOptions?.[0]?.dataset.icon || '';
   slot.hidden = !name;
   if (!name) return;
@@ -2004,9 +2005,12 @@ export function selectIcons(sel, slot = null) {
   slot.style.setProperty('--px', `url("${iconURL(name)}")`);
 }
 
+let pixels = true;   // off: another engine's look is on, and the interface's emoji stay emoji
+let watched = null;  // what watchPixelIcons looks after
+
 /** Turns the emoji of the interface's texts under `root` into pixel icons (the ones it knows). */
 export function pixelize(root) {
-  if (!root || typeof document === 'undefined') return 0;
+  if (!pixels || !root || typeof document === 'undefined') return 0;
   let n = 0;
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode(node) {
@@ -2060,6 +2064,8 @@ function svgIcon(text) {
   img.setAttribute('width', String(size));
   img.setAttribute('height', String(size));
   img.setAttribute('class', 'px-svg');
+  img.dataset.emoji = text.textContent.trim().match(/^\p{Extended_Pictographic}(?:\ufe0f|\ufe0e)?/u)?.[0] || '';
+  img.dataset.x = String(x);
   img.setAttribute('style', 'image-rendering: pixelated');
   text.before(img);
   text.dataset.px = '1';
@@ -2068,15 +2074,35 @@ function svgIcon(text) {
   return 1;
 }
 
+/** The pointers and the tick, for the stylesheet: the game's, or the system's. */
+function pointers() {
+  const css = document.documentElement.style;
+  css.setProperty('--cur-arrow', pixels ? `url("data:image/svg+xml;utf8,${encodeURIComponent(iconSVG('cursor', 24))}") 0 0, default` : 'default');
+  css.setProperty('--cur-hand', pixels ? `url("data:image/svg+xml;utf8,${encodeURIComponent(iconSVG('grab', 24))}") 7 0, pointer` : 'pointer');
+  css.setProperty('--px-check', pixels ? `url("${iconURL('check')}")` : `url("data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 6.4 5 8.8 9.6 3.6"/></svg>')}")`);
+}
+
+/** Pixel icons and pointers (the game's), or the emoji as they are written (an engine that brings its own look). */
+export function setPixelIcons(on) {
+  if (on === pixels || !watched) return;
+  pixels = on;
+  pointers();
+  if (on) { pixelize(watched); return; }
+  for (const i of watched.querySelectorAll('i.px[data-emoji]')) { const box = i.parentNode; i.replaceWith(i.dataset.emoji); box?.normalize?.(); }
+  for (const img of watched.querySelectorAll('.px-svg')) {
+    const text = img.nextElementSibling;
+    if (text?.dataset.px) { delete text.dataset.px; text.setAttribute('x', img.dataset.x); text.textContent = `${img.dataset.emoji} ${text.textContent}`.trim(); }
+    img.remove();
+  }
+}
+
 /**
  * Keeps the page's interface in pixel icons: now, and every time something in it changes. It also gives the
  * stylesheet the game's pointers and the checkbox's tick (--cur-arrow, --cur-hand, --px-check).
  */
 export function watchPixelIcons(root = document.body) {
-  const css = document.documentElement.style;
-  css.setProperty('--cur-arrow', `url("data:image/svg+xml;utf8,${encodeURIComponent(iconSVG('cursor', 24))}") 0 0, default`);
-  css.setProperty('--cur-hand', `url("data:image/svg+xml;utf8,${encodeURIComponent(iconSVG('grab', 24))}") 7 0, pointer`);
-  css.setProperty('--px-check', `url("${iconURL('check')}")`);
+  watched = root;
+  pointers();
   pixelize(root);
   let queued = false;
   const pending = new Set();

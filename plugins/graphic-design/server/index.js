@@ -26,7 +26,7 @@ export function balanceOf(work) {
 
 /** What she delivers with each image (after her tool, in tools/graphic-design.md): the prompt itself, never a summary. */
 export const DELIVER_DOC = ['## When you deliver', '',
-  'For each image, in the text of deliver_work: a `### <file name>` heading, one line with the tool, the model and its settings (ratio, resolution) and the gallery prompt you started from (if any), and then the exact prompt you sent to the tool, whole and word for word, in a ```text block. Never a summary of it or a list of its contents: the user reads it in the gallery of works to repeat or adjust the image.', '', 'If the tool tells you its balance (credits left) after the image, add it as data: { credits: <number>, plan: "<its plan>" }.'].join('\n');
+  'For each image, in the text of deliver_work: a `### <file name>` heading, one line with the tool, the model and its settings (ratio, resolution) and the gallery prompt you started from (if any), and then the exact prompt you sent to the tool, whole and word for word, in a ```text block. Never a summary of it or a list of its contents: the user reads it in the gallery of works to repeat or adjust the image.', '', 'After the image (or images), if your tool has a balance tool, read it (it spends nothing) and add the balance as data: { credits: <number>, plan: "<its plan>" } so the office updates the credits as soon as the image is ready.'].join('\n');
 
 /** The gallery as her agent reads it (in tools/graphic-design.md), or '' with none. */
 export function galleryDoc(prompts) {
@@ -77,6 +77,7 @@ export function setup(ctx) {
   // her tool's balance as her agent last read it (or an image's delivery told it): { credits, plan, note, at, error, work }
   const balance = (p = me('')) => ({ credits: null, plan: '', note: '', at: 0, error: '', work: null, ...(p.state.get('balance', {}) || {}) });
   const checking = (p = me('')) => { const w = balance(p).work && ctx.works.get(balance(p).work); return w?.status === 'working' ? w : null; };
+  const recheck = new Set(); // a persona with an image finished while a balance read was already running
   /** Her agent reads her tool's balance (a work of her own: it makes no image, it spends nothing). */
   function readBalance({ from, office, persona = '' } = {}) {
     const p = me(persona);
@@ -165,11 +166,27 @@ export function setup(ctx) {
       if (!p) return;
       const b = balance(p);
       if (w.kind === 'balance' && w.id === b.work) {
-        if (w.status === 'done') { const got = balanceOf(w); p.state.set('balance', { ...got, at: Date.now(), error: got.credits === null && !got.note ? ctx.t('balance.none') : '', work: null }); }
-        else if (w.status === 'failed') p.state.set('balance', { ...b, error: w.error || ctx.t('balance.none'), work: null });
+        if (w.status === 'done') {
+          const got = balanceOf(w);
+          p.state.set('balance', { ...got, at: Date.now(), error: got.credits === null && !got.note ? ctx.t('balance.none') : '', work: null });
+          ctx.changed();
+          // an image finished while this read was going: read it again so the credits include that image too
+          if (recheck.delete(p.slug) && tool(p)) readBalance({ persona: p.slug, office: w.office || null, from: ctx.tr('events.office') });
+          return;
+        }
+        if (w.status === 'failed') p.state.set('balance', { ...b, error: w.error || ctx.t('balance.none'), work: null });
         else return;
-      } else if (w.kind === 'image' && w.status === 'done' && Number.isFinite(Number(w.data?.credits))) {
-        p.state.set('balance', { ...b, ...balanceOf(w), at: Date.now(), error: '' });
+      } else if (w.kind === 'image' && w.status === 'done') {
+        const told = w.data?.credits ?? w.data?.balance;
+        const has = told !== null && told !== undefined && told !== '' && Number.isFinite(Number(told));
+        if (has) p.state.set('balance', { ...b, ...balanceOf(w), at: Date.now(), error: '' });
+        else if (checking(p)) { recheck.add(p.slug); return; }
+        else if (tool(p)) {
+          // the image finished without reporting the balance: ask her agent for it (it spends nothing), so the
+          // credits are up to date as soon as the image (or all the images of the work) is ready
+          readBalance({ persona: p.slug, office: w.office || null, from: ctx.tr('events.office') });
+          return;
+        } else return;
       } else return;
       ctx.changed();
     },

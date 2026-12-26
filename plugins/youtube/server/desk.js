@@ -268,6 +268,7 @@ export class YoutubeDesk extends EventEmitter {
 
     const groups = b.perVideo && chosen.length > 1 ? chosen.map((v) => [v]) : [chosen];
     const direction = [tpl?.body, prompt].filter(Boolean).join('\n\n');
+    const social = isSocial(tpl, prompt);
     const tags = ['youtube', playlistTag(pl.playlist.id)];
     const forLine = target === 'none' ? tr('desk.brief.forNone') : target === 'skill' ? tr('desk.brief.forSkill') : forOffice ? tr('desk.brief.forOffice', { name: forOffice.name, id: forOffice.id }) : tr('desk.brief.forCompany');
     const config = this.agentConfig();
@@ -282,6 +283,7 @@ export class YoutubeDesk extends EventEmitter {
       const text = [
         tr('desk.brief.head', { playlist: pl.playlist.title, url: pl.playlist.url, n: group.length }),
         forLine,
+        social ? tr('desk.brief.social') : '',
         direction ? `${tr('desk.brief.direction')}\n${direction}` : '',
         `${tr('desk.brief.sources')}\n${lines.join('\n')}`,
         tr(target === 'none' ? 'desk.brief.saveNone' : 'desk.brief.save', { tags: tags.join(', ') }),
@@ -296,7 +298,7 @@ export class YoutubeDesk extends EventEmitter {
       const request = {
         id: `yt-${randomUUID().slice(0, 8)}`, at: Date.now(), playlist: { id: pl.playlist.id, title: pl.playlist.title, url: pl.playlist.url },
         videos: group.map((v) => v.id), template: tpl ? { id: tpl.id, name: tpl.name } : null, prompt, for: target,
-        transcribe: [...authorized], taskId: out.task?.id || null, tag: playlistTag(pl.playlist.id), social: isSocial(tpl, prompt),
+        transcribe: [...authorized], taskId: out.task?.id || null, tag: playlistTag(pl.playlist.id), social,
         ...(b.perVideo ? { perVideo: true } : {}),
       };
       requests.push(request);

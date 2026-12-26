@@ -444,7 +444,7 @@ async function cityLocation(name, timezone) {
 // The general settings (dev-team-office config [key] [value]).
 // Every setting `config` reads and writes: the general ones (⚙ in the game), one value each.
 const CONFIG_KEYS = [
-  'lang', 'theme', 'timezone', 'city', 'weather', 'view.office', 'view.mode', 'log.life',
+  'lang', 'engine', 'theme', 'timezone', 'city', 'weather', 'view.office', 'view.mode', 'log.life',
   'standards', 'capacity', 'autonomy.clarify', 'autonomy.autonomous', 'compact.auto', 'compact.at',
   'archive.push', 'archive.embeddings', 'archive.model', 'archive.url',
   'intelligence.provider', 'intelligence.harness', 'intelligence.model', 'intelligence.url', 'intelligence.timeout',
@@ -837,6 +837,106 @@ async function cmdArchitecture() {
   }));
 }
 
+// `dev-team-office engines …` and `themes …`: the engines that draw the office and the themes of its people
+// (server/addons.js): which there are, the one that is on, installing one from a folder and taking it away; and, for
+// whoever makes one, a new folder and the check of the contract. With the office open, it is told of the change.
+async function cmdAddons(type) {
+  const kind = `${type}s`;
+  const [, sub = 'list', id, ...rest] = args._;
+  const usage = () => fail(t('cli.addonsUsage', { kind }));
+  const live = await runningOffice();
+  const store = openStore();
+  try {
+    const A = store.addons;
+    const show = (x) => {
+      const where = t(`cli.addons${x.base ? 'Base' : x.builtin ? 'Builtin' : 'Yours'}`);
+      console.log(`${x.active ? '●' : x.installed ? '○' : '·'} ${x.icon} ${x.id.padEnd(14)} ${x.name}${x.version ? ` · v${x.version}` : ''} · ${where}${x.installed ? '' : ` · ${t('cli.addonsOut')}`}${x.error ? ` · ✖ ${x.error}` : ''}`);
+      if (x.description) console.log(`    ${x.description}`);
+    };
+    const get = (name) => A.list(type, store.getPrefs()[type]).find((x) => x.id === name);
+    const change = async (name, patch) => {
+      if (live) return api(`/v1/${kind}/${encodeURIComponent(name)}`, patch, 'PUT');
+      if (!A.ids(type).includes(name)) return { ok: false, error: t('addons.err.unknown', { id: name }) };
+      const base = A.ids(type)[0], on = store.getPrefs()[type] === name;
+      if (patch.installed === false) { if (on && name !== base) store.setPrefs({ [type]: base }); return A.uninstall(type, name); }
+      if (patch.installed) return A.restore(type, name);
+      if (patch.active && !A.installed(type, name)) return { ok: false, error: t('addons.err.notInstalled', { id: name }) };
+      return patch.active || on ? store.setPrefs({ [type]: patch.active ? name : base }) : { ok: true };
+    };
+    const done = (out) => { if (!out?.ok) fail(t('cli.couldNot', { error: out?.error || t('cli.noAnswer') })); return out; };
+    if (sub === 'list' || sub === 'ls') { A.list(type, store.getPrefs()[type]).forEach(show); return; }
+    if (sub === 'on' || sub === 'use') { if (!id) usage(); done(await change(id, { active: true })); show(get(id)); return; }
+    // off, without an id: the base one again
+    if (sub === 'off') { const was = id || store.getPrefs()[type]; done(await change(was, { active: false })); show(get(store.getPrefs()[type])); return; }
+    if (sub === 'install') {
+      if (!id) usage();
+      // a folder with its manifest, one that was set aside, or one of your sources' (dev-team-office marketplace)
+      const folder = fs.existsSync(path.join(id, ADDON_MANIFEST[type])), known = !folder && A.ids(type).includes(id);
+      const sources = folder || (known && !A.installed(type, id)) ? [] : store.marketplaces.having(type, id);
+      if (sources.length > 1 && !rest[0]) fail(t('cli.marketWhich', { id, kind, list: sources.join(', ') }));
+      const out = done(sources.length ? store.marketplaces.install(rest[0] || sources[0], type, id) : known ? await change(id, { installed: true }) : A.install(type, id));
+      if (live && (sources.length || !known)) done(await api(`/v1/${kind}/scan`, {}));
+      const name = known ? id : out.id;
+      A.scan();
+      console.log(t(out.updated ? 'cli.addonsUpdated' : 'cli.addonsInstalled', { id: name, kind }));
+      show(get(name));
+      return;
+    }
+    if (sub === 'uninstall' || sub === 'remove') { if (!id) usage(); done(await change(id, { installed: false })); console.log(t('cli.addonsUninstalled', { id })); return; }
+    if (sub === 'new' || sub === 'create') {
+      if (!id) usage();
+      const { scaffold } = await import('../server/addon-kit.js');
+      const out = done(scaffold(type, A.folder(type), id, { name: rest.join(' ') || undefined }));
+      if (live) await api(`/v1/${kind}/scan`, {});
+      console.log(t('cli.addonsNew', { id, kind, dir: tilde(out.dir) }));
+      return;
+    }
+    if (sub === 'check') {
+      const { checkAddon } = await import('../server/addon-kit.js');
+      const dirs = !id ? [...A.found.values()].filter((x) => x.type === type).map((x) => x.dir) : [fs.existsSync(id) ? path.resolve(id) : A.found.get(`${type}:${id}`)?.dir || path.resolve(id)];
+      let bad = 0;
+      for (const dir of dirs) {
+        const r = await checkAddon(type, dir);
+        if (!r.ok) bad++;
+        console.log(`${r.ok ? '✔' : '✖'} ${r.id}  ${tilde(dir)}`);
+        for (const e of r.errors) console.log(`    ✖ ${e}`);
+        for (const w of r.warnings) console.log(`    · ${w}`);
+      }
+      if (bad) process.exitCode = 1;
+      return;
+    }
+    usage();
+  } finally { store.close(); }
+}
+// `dev-team-office marketplace …`: the repositories and folders engines and themes are installed from (server/marketplaces.js)
+async function cmdMarketplace() {
+  const [, sub = 'list', ...words] = args._, what = words.join(' ');
+  const usage = () => fail(t('cli.marketUsage'));
+  const store = openStore();
+  try {
+    const M = store.marketplaces, lang = store.getPrefs().lang;
+    const done = (out) => { if (!out?.ok) fail(t('cli.couldNot', { error: out?.error || t('cli.noAnswer') })); return out; };
+    const show = (m) => {
+      console.log(`${m.kind === 'git' ? '⇣' : '▸'} ${m.id}  ${m.name === m.id ? '' : `${m.name} · `}${m.kind === 'folder' ? tilde(m.source) : m.source}${m.error ? ` · ✖ ${m.error}` : ''}`);
+      for (const x of m.items) console.log(`    ${x.icon} ${x.id.padEnd(14)} ${x.name}${x.version ? ` · v${x.version}` : ''} · ${t(`addons.state.${x.state}`, { v: x.installed })}${x.error ? ` · ✖ ${x.error}` : ''}`);
+    };
+    if (sub === 'list' || sub === 'ls') { const all = M.list(lang); if (all.length) all.forEach(show); else console.log(t('cli.marketNone')); return; }
+    if (sub === 'add') {
+      if (!what) usage();
+      const out = done(await M.add(what, { cwd: process.cwd() })), m = M.list(lang).find((x) => x.id === out.id);
+      show(m);
+      const first = m.items.find((x) => !x.error && x.state === 'new');
+      if (first) console.log(t('cli.marketAdded', { kind: `${first.type}s`, id: first.id }));
+      return;
+    }
+    if (sub === 'update') { for (const id of what ? [what] : M.list(lang).map((m) => m.id)) { done(await M.update(id)); show(M.list(lang).find((m) => m.id === id)); } return; }
+    if (sub === 'remove' || sub === 'rm') { if (!what) usage(); done(M.remove(what)); console.log(t('cli.marketRemoved', { id: what })); return; }
+    usage();
+  } finally { store.close(); }
+}
+
+const ADDON_MANIFEST = { engine: 'engine.json', theme: 'theme.json' };
+
 // `dev-team-office plugins …`: the persona plugins (server/plugins.js): which are there, on or off, the departments
 // each one works in, its data, and its tools. Asks the running office; with it off, works on the database (the
 // change is seen when it opens).
@@ -1052,7 +1152,7 @@ if (args.version) { console.log(VERSION); process.exit(0); }
 const commands = {
   open: () => cmdOpen({ game: !!args.game }), game: () => cmdOpen({ game: true }), monitor: () => cmdOpen(), serve: cmdServe, start: cmdStart, stop: cmdStop, restart: () => (args['if-outdated'] || args['if-running'] ? cmdRefresh() : cmdRestart()), watch: () => cmdWatch(args._[1]), status: cmdStatus,
   demo: cmdDemo, send: cmdSend, task: cmdTask, tasks: cmdTasks, install: cmdSetup, setup: cmdSetup, uninstall: cmdUninstall, doctor: cmdDoctor, update: cmdUpdate, agents: cmdAgents, offices: cmdOffices, departments: cmdOffices, character: cmdCharacter, config: cmdConfig,
-  pane: cmdPane, follow: cmdFollow, join: cmdJoin, prompt: cmdPrompt, team: cmdTeam, mcp: cmdMcp, btw: cmdBtw, daily: cmdDaily, standup: cmdDaily, architecture: cmdArchitecture, map: cmdArchitecture, e2e: cmdE2e, plugins: cmdPlugins, plugin: cmdPlugins, relay: cmdRelay, archive: cmdArchive, activity: cmdActivity, settings: cmdSettings, help: () => console.log(HELP()),
+  pane: cmdPane, follow: cmdFollow, join: cmdJoin, prompt: cmdPrompt, team: cmdTeam, mcp: cmdMcp, btw: cmdBtw, daily: cmdDaily, standup: cmdDaily, architecture: cmdArchitecture, map: cmdArchitecture, e2e: cmdE2e, plugins: cmdPlugins, plugin: cmdPlugins, engines: () => cmdAddons('engine'), engine: () => cmdAddons('engine'), marketplace: cmdMarketplace, marketplaces: cmdMarketplace, themes: () => cmdAddons('theme'), theme: () => cmdAddons('theme'), relay: cmdRelay, archive: cmdArchive, activity: cmdActivity, settings: cmdSettings, help: () => console.log(HELP()),
 };
 const cmd = commands[args._[0] || 'open'];
 if (!cmd) fail(`${t('cli.unknownCommand', { cmd: args._[0] })}\n\n${HELP()}`);

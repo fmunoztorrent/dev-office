@@ -712,3 +712,18 @@ test('sin extras: createSim({ extras: false }) deja la oficina sólo con su gent
   for (let i = 0; i < 2000; i++) { t += 50; sim.step(0.05, t); }
   assert.equal(sim.extras.length, 0);
 });
+
+test('deliberate: la head of product va al manager, conversa y vuelve a su escritorio', () => {
+  let t = 0;
+  const sim = createSim({ clock: () => t, random: () => 0.5, present: true, extras: false });
+  sim.setResidents([{ id: 'plugin:product-owner', skill: 'product', look: { name: 'Martina', sex: 'f', title: 'Head of product' } }]);
+  const g = sim.resident('plugin:product-owner');
+  assert.ok(g, 'la residente está en su escritorio');
+  const home = { x: g.x, y: g.y };
+  assert.equal(sim.deliberate('plugin:product-owner', 'manager', [['Martina', 'Quiero agregar pagos'], ['manager', 'Veamos la arquitectura']]), true);
+  const said = new Set();
+  for (let i = 0; i < 500; i++) { t += 50; sim.step(0.05, t); for (const a of [g, sim.agents.manager]) if (a.bubble) said.add(a.bubble.text); }
+  assert.ok(said.has('Quiero agregar pagos'), 'ella dice lo que necesita');
+  assert.ok(said.has('Veamos la arquitectura'), 'el manager le contesta');
+  assert.deepEqual([Math.round(g.x), Math.round(g.y), g.seated], [Math.round(home.x), Math.round(home.y), true], 'vuelve a su escritorio');
+});

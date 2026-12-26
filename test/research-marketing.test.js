@@ -60,7 +60,16 @@ test('las skills de los plugins de marketing no nombran ninguna herramienta: lee
     assert.ok(parseSkillActions(body).length >= 2, `${id}: su tabla de acciones`);
   }
   assert.match(fs.readFileSync(new URL('../plugins/graphic-design/skills/graphic-design/SKILL.md', import.meta.url), 'utf8'), /never fake an image/, 'si la herramienta no puede, se dice');
-  assert.match(fs.readFileSync(new URL('../plugins/social-media/skills/social-media/SKILL.md', import.meta.url), 'utf8'), /goes to the queue/, 'por defecto a la cola');
+  const graphicBody = fs.readFileSync(new URL('../plugins/graphic-design/skills/graphic-design/SKILL.md', import.meta.url), 'utf8');
+  assert.match(graphicBody, /invitation to discover the subject/i, 'una imagen invita a conocer, no es un resumen vago');
+  assert.match(graphicBody, /call to action inviting the reader to read the article/i, 'con llamada a leer el artículo');
+  const socialBody = fs.readFileSync(new URL('../plugins/social-media/skills/social-media/SKILL.md', import.meta.url), 'utf8');
+  assert.match(socialBody, /goes to the queue/, 'por defecto a la cola');
+  assert.match(socialBody, /organic prose/i, 'redacción orgánica, no transcripción');
+  assert.match(socialBody, /Never put timestamps/i, 'sin marcas de tiempo en el post');
+  const ytSkill = fs.readFileSync(new URL('../plugins/youtube/skills/youtube-research/SKILL.md', import.meta.url), 'utf8');
+  assert.match(ytSkill, /never put timestamps in the body/i, 'los artículos no llevan marcas de tiempo');
+  assert.match(ytSkill, /organic post ready to publish/i, 'para redes, texto orgánico');
 });
 
 test('crear un departamento de marketing: su carpeta y su agente; sus plugins le ponen sus skills y la herramienta que elijas', async () => {

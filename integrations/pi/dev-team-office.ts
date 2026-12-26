@@ -180,6 +180,7 @@ export default function (pi: ExtensionAPI) {
   const cwd = process.cwd();
   const report = (e: Record<string, unknown>) => send({ session, cwd, ...(nested ? { child: String(process.pid) } : {}), ...e });
   let ctx: any = null;     // last context seen (isIdle, modelRegistry, model)
+  const modelName = (c: any) => { const m = c?.model; return m ? [m.provider, m.id].filter(Boolean).join('/') || String(m.name || '') : ''; };
   let lib: any = null;
   let run: any = null;     // pipeline in progress in this session
   let waiting = false;     // waiting for the current stage to finish
@@ -195,7 +196,7 @@ export default function (pi: ExtensionAPI) {
   pi.on('session_start', async (_e: any, c: any) => {
     ctx = c;
     await libReady;
-    report({ kind: 'session_start' });
+    report({ kind: 'session_start', ...(modelName(c) ? { model: modelName(c) } : {}) });
     if (nested) return;
     register();
     if (!interactive) return;
@@ -251,7 +252,7 @@ export default function (pi: ExtensionAPI) {
     // a stage prompt is not a new task: the pipeline already announced the phase
     if (event.messageType === 'user' && event.prompt && !String(event.prompt).startsWith(STAGE_MARK)) report({ kind: 'task', text: event.prompt });
   });
-  pi.on('turn_start', async (_e: any, c: any) => { ctx = c; report({ kind: 'thinking' }); });
+  pi.on('turn_start', async (_e: any, c: any) => { ctx = c; report({ kind: 'thinking', ...(modelName(c) ? { model: modelName(c) } : {}) }); });
   pi.on('tool_call', async (event: any, c: any) => {
     ctx = c;
     if (event.toolName === 'todo') return; // the board is updated with its result
@@ -285,10 +286,11 @@ export default function (pi: ExtensionAPI) {
     const max = Number(u?.contextWindow) || Number(c?.model?.contextWindow) || 0;
     const used = usedBy(message) || Number(u?.tokens) || 0;
     if (!max || !used) return;
-    const key = `${Math.round(used / 1000)}/${max}`;
+    const model = modelName(c);
+    const key = `${model}|${Math.round(used / 1000)}/${max}`;
     if (key === lastContext) return;
     lastContext = key;
-    report({ kind: 'context', context: { used, max } });
+    report({ kind: 'context', context: { used, max, ...(model ? { model } : {}) } });
   };
   // A model error (the provider refused: no balance, a bad key, overloaded) ends Pi's answer with
   // stopReason 'error' and its errorMessage. Pi may retry it (agent_end, then another run), so the

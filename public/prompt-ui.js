@@ -1,29 +1,96 @@
 // The direct prompt (⌨ in the dock, `k`): what you write goes as it is to the agent you pick (the last one you used, or
 // the first one installed) with the model you pick (or its own), in a registered project's folder or the office's. The office decides whether it continues
 // a context (POST /v1/prompt): that agent's session open there, or its last one there if it is recent; the dialog says
-// which before you send, and you can ask for a new session instead.
+// which before you send, and you can ask for a new session instead. A question (with an attached input or straight from
+// the dock) opens the answer thread, where the answer is shown and followed up; only work is delegated at once. A plugin
+// may hand it an input (an article from the YouTube researcher's desk: { kind, id, title, body… }): it shows attached
+// (it cannot be removed) and goes with the prompt (what does not fit whole is named with its archive id). Opened from
+// the dock it has no input and no article list.
 
 import { t } from './i18n.js';
 import { netError } from './net.js';
 import { fillWho, installedOf } from './who.js';
+import { readIntent, triageIntent } from './ask.js';
 
 const $ = (id) => document.getElementById(id);
 const P = (k, v) => t(`ui.prompt.${k}`, v);
 const LAST = 'dto.prompt.agent';
 const RECENT_MS = 12 * 3600_000;
+export const PROMPT_MAX = 4000; // matches server/tasks.js TEXT_MAX: one task's text
 const opt = (value, text) => Object.assign(document.createElement('option'), { value, textContent: text });
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
 const sameDir = (a, b) => !!a && !!b && a.replace(/\/+$/, '') === b.replace(/\/+$/, '');
+
+/**
+ * The text the agent receives: the attached input first (as much of it as fits in `max`), then what you
+ * wrote. `head` introduces the input and `more` says where the rest is; null when it does not fit.
+ */
+export function composePrompt(text, input = null, { head = '', more = '', max = PROMPT_MAX } = {}) {
+  const asked = String(text ?? '').trim();
+  if (!input) return asked.length <= max ? asked : null;
+  const kind = input.label || input.kind || '';
+  const top = head || `📥 ${kind} «${input.title || ''}»${input.id != null ? ` (${input.id})` : ''}`.trim();
+  const tail = String(asked ? `\n\n${asked}` : '');
+  if (top.length + tail.length > max) return null;
+  const room = max - top.length - tail.length;
+  const src = String(input.text ?? input.body ?? '').trim();
+  if (!src) return top + tail;
+  const all = src.split('\n').map((line) => `│ ${line}`);
+  const total = all.reduce((n, l) => n + 1 + l.length, 0);
+  if (total <= room) return `${[top, ...all].join('\n')}${tail}`;
+  // it does not fit whole: keep room for the line naming where the rest is
+  const budget = room - (more ? 1 + more.length : 0);
+  const lines = [];
+  let used = 0;
+  for (const l of all) {
+    if (used + 1 + l.length > budget) break;
+    lines.push(l);
+    used += 1 + l.length;
+  }
+  if (more && used + 1 + more.length <= room) lines.push(more);
+  return `${[top, ...lines].join('\n')}${tail}`;
+}
+
+/**
+ * Where a direct prompt can go: the registered projects' folders, once each. A plugin persona's own folder
+ * (<data>/plugin-agents/<plugin>, where her agent lives) is not a project destination, and neither is the
+ * office's own folder repeated: the first choice is already the office (to improve the game itself).
+ */
+export function promptTargets(agents = [], officeDir = '') {
+  const seen = new Set();
+  return (Array.isArray(agents) ? agents : []).filter((x) => {
+    if (!x?.registered || !x.path) return false;
+    if (String(x.path).split(/[\\/]/).includes('plugin-agents')) return false;
+    if (officeDir && sameDir(x.path, officeDir)) return false;
+    if (seen.has(x.path)) return false;
+    seen.add(x.path);
+    return true;
+  });
+}
 
 /**
  * @param getSessions  () => the sessions the browser knows (Map id → { source, cwd, lastAt, status })
  * @param getLive      () => the agents connected now ([{ agent, session, cwd }])
  * @param defaultCwd   () => the office's folder
  * @param hhmm         (ts) => a time in the office's zone
+ * @param onAsk        ({ input, text, agent, model, cwd, fresh }) => opens the answer thread when a
+ *                     question is asked (about an attached input, or straight from the dock)
  */
-export function createPrompt({ getSessions = () => new Map(), getLive = () => [], defaultCwd = () => '', hhmm = (ts) => new Date(ts).toLocaleTimeString() } = {}) {
+export function createPrompt({ getSessions = () => new Map(), getLive = () => [], defaultCwd = () => '', hhmm = (ts) => new Date(ts).toLocaleTimeString(), onAsk = null } = {}) {
   const dlg = $('prompt');
-  const agent = $('dp-agent'), where = $('dp-where'), text = $('dp-text'), fresh = $('dp-fresh'), note = $('dp-note'), ctx = $('dp-context'), go = $('dp-send');
-  let installed = [], projects = [], who = () => ({ agent: agent.value, model: '' });
+  const agent = $('dp-agent'), where = $('dp-where'), text = $('dp-text'), fresh = $('dp-fresh'), note = $('dp-note'), ctx = $('dp-context'), go = $('dp-send'), inputBox = $('dp-input');
+  let installed = [], projects = [], input = null, who = () => ({ agent: agent.value, model: '' }), sending = false;
+
+  /** The input attached to the prompt (an article): its name. It stays attached; none from the dock. */
+  function paintInput() {
+    inputBox.hidden = !input;
+    inputBox.replaceChildren();
+    if (!input) return;
+    inputBox.title = P('inputHint');
+    const label = el('span', 'dp-input-label', `${P('input')}:`);
+    const name = el('span', 'dp-input-title', `${input.icon ? `${input.icon} ` : ''}${input.label || input.kind || ''} · ${input.title || ''}`);
+    inputBox.append(label, name);
+  }
 
   const dir = () => where.value || defaultCwd();
   /** What sending now would do: go on in its open session, continue its last one there, or start one. */
@@ -36,7 +103,9 @@ export function createPrompt({ getSessions = () => new Map(), getLive = () => []
     ctx.textContent = last && ['claude-code', 'opencode', 'pi'].includes(agent.value) ? P('resumable', { at: hhmm(last.lastAt) }) : P('newOne');
   }
 
-  async function open() {
+  async function open({ input: next = null } = {}) {
+    input = next && typeof next === 'object' && (next.id || next.title) ? { ...next } : null;
+    paintInput();
     note.textContent = '';
     if (!dlg.open) dlg.showModal();
     // the first time the lists are still coming (finding the installed agents takes a moment): say so, never blank
@@ -49,8 +118,8 @@ export function createPrompt({ getSessions = () => new Map(), getLive = () => []
     try {
       const [l, a] = await Promise.all([fetch('/v1/launchers').then((r) => r.json()), fetch('/v1/agents').then((r) => r.json())]);
       installed = installedOf(l);
-      // one entry per folder (two agents registered on the same folder are the same place)
-      projects = (a.agents || []).filter((x, i, all) => x.registered && x.path && all.findIndex((y) => y.registered && y.path === x.path) === i);
+      // one entry per folder (two agents registered on the same folder are the same place); never a plugin's
+      projects = promptTargets(a.agents || [], defaultCwd());
     } catch (err) { note.textContent = netError(err); }
     who = fillWho(agent, $('dp-model'), installed, { keep: { agent: agent.value || localStorage.getItem(LAST) || '', model: $('dp-model').value }, onChange: preview });
     const was = where.value;
@@ -64,27 +133,59 @@ export function createPrompt({ getSessions = () => new Map(), getLive = () => []
 
   async function send(e) {
     e.preventDefault();
+    if (sending) return;
     const body = text.value.trim();
     if (!body) { note.textContent = P('empty'); return; }
+    sending = true;
     go.disabled = true;
     note.textContent = '';
     try {
-      const r = await fetch('/v1/prompt', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: body, ...who(), cwd: dir(), fresh: fresh.checked }) });
+      // A question (with an input attached or straight from the dock) is answered in the thread modal;
+      // only work goes as a task to the agent. Clear words decide by rules; if they are ambiguous, the
+      // lightweight triage model breaks the tie, and on any failure the rules' default stands.
+      const read = readIntent(body, { attached: !!input });
+      let intent = read.intent;
+      if (!read.certain) {
+        note.textContent = P('triaging');
+        intent = await triageIntent(body, { attached: !!input, fallback: read.intent });
+        if (!dlg.open) return;
+      }
+      if (onAsk && intent === 'ask') {
+        const asked = { input: input ? { ...input } : null, text: body, ...who(), cwd: dir(), fresh: fresh.checked };
+        text.value = '';
+        fresh.checked = false;
+        dlg.close();
+        onAsk(asked);
+        return;
+      }
+      const said = composePrompt(body, input, {
+        head: input ? P('inputHead', { kind: input.label || input.kind || '', title: input.title || '', id: input.id ?? '' }) : '',
+        more: input ? P('inputMore', { id: input.id ?? '' }) : '',
+      });
+      if (said === null) { note.textContent = P('tooLong', { n: PROMPT_MAX }); return; }
+      note.textContent = '';
+      const r = await fetch('/v1/prompt', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: said, title: body, ...who(), cwd: dir(), fresh: fresh.checked }) });
       const out = await r.json();
       if (!out.ok) { note.textContent = out.error || '?'; return; }
       localStorage.setItem(LAST, agent.value);
       text.value = '';
       fresh.checked = false;
-      const name = agent.selectedOptions[0]?.textContent || agent.value;
-      note.textContent = out.continued === 'live' ? P('sentLive') : out.continued === 'resumed' ? P('sentResumed') : P('sentNew', { agent: name });
-      preview();
-    } catch (err) { note.textContent = netError(err); } finally { go.disabled = !installed.length; }
+      input = null;
+      paintInput();
+      dlg.close();
+    } catch (err) {
+      note.textContent = netError(err);
+    } finally {
+      sending = false;
+      go.disabled = !installed.length;
+    }
   }
 
+  dlg.addEventListener('close', () => { input = null; paintInput(); });
   where.onchange = fresh.onchange = preview;
   $('dp-form').onsubmit = send;
   text.onkeydown = (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send(e); };
   $('dp-close').onclick = () => dlg.close();
-  $('open-prompt').onclick = open;
+  $('open-prompt').onclick = () => open();
   return { open, isOpen: () => dlg.open };
 }

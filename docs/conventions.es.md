@@ -32,7 +32,8 @@ Estas son las reglas del código de Dev Team Office. Las sigue quien contribuya 
 |---|---|
 | `bin/` | El ejecutable (`dev-team-office`) y `setup`/`install`/`team` |
 | `server/` | El servidor: API HTTP y WebSocket, oficinas, eventos, roles, tareas, pipelines, herdr, MCP y la base |
-| `public/` | El juego en el navegador, y lo que comparte con la terminal (`sim.js`, `sky.js`, `clock.js`, `i18n.js`, `iso.js`) |
+| `public/` | El juego en el navegador, y lo que comparte con la terminal (`sim.js`, `sky.js`, `clock.js`, `i18n.js`) |
+| `engines/`, `themes/` | Los motores gráficos y los temas de la gente de la oficina, cada uno en una carpeta autocontenida ([Motores y temas](engines.es.md)) |
 | `tui/` | La terminal: el juego, la bitácora, el monitor, los ajustes y el visor de un subagente |
 | `integrations/` | Lo que corre del lado de cada agente (hooks de Claude Code y Codex, plugin de OpenCode, extensión de Pi) y su librería común |
 | `skills/` | Los skills, para cualquier harness |

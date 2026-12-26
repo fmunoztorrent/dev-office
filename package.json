@@ -40,6 +40,8 @@
     "integrations",
     "skills",
     "plugins",
+    "engines",
+    "themes",
     "plugin-sdk",
     "!plugins/*/test",
     "docs",
@@ -54,7 +56,7 @@
     "dev": "node --watch server/index.js",
     "demo": "node scripts/demo.js",
     "send": "node scripts/send.js",
-    "test": "node --test \"test/*.test.js\" \"plugins/*/test/*.test.js\""
+    "test": "node --import ./test/fixtures/isolate.mjs --test \"test/*.test.js\" \"plugins/*/test/*.test.js\""
   },
   "engines": {
     "node": ">=22.13"

@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { openStore } from '../server/store.js';
-import { LoopDesk, cleanCriteria, parseVerdict, stepBrief, criteriaOf, LOOP_INTERVAL } from '../server/loops.js';
+import { LoopDesk, cleanCriteria, parseVerdict, stepBrief, criteriaOf, LOOP_INTERVAL, draftLoop, normalizeLoopDraft, ARCH_LOOP_ID, ARCH_LOOP_INTERVAL } from '../server/loops.js';
 import { startServer } from '../server/server.js';
 import { createMcp } from '../server/mcp.js';
 
@@ -277,4 +277,100 @@ test('en la bitácora de la terminal: lo que te espera se destaca y lo cumplido 
   assert.equal(activityLine({ kind: 'loop', phase: 'blocked', ok: false, text: '✋ «X» te espera' }).tone, 'warn');
   assert.equal(activityLine({ kind: 'loop', phase: 'passed', text: '✅ «X» · paso 1/2 cumplido' }).tone, 'ok');
   assert.equal(activityLine({ kind: 'loop', phase: 'start', text: '🔁 «X» · paso 1/2' }).text, '🔁 «X» · paso 1/2');
+});
+
+test('un loop desde un prompt: el agente propone nombre, criterios y pasos; se guarda el prompt', async () => {
+  const raw = {
+    name: 'Tests en verde', interval: 10, tries: 3,
+    criteria: ['La suite de tests pasa'],
+    steps: [
+      { text: 'Corre npm test; si algo falla, arréglalo', criteria: ['npm test sale con 0', { text: 'No quedan tests en rojo', check: 'npm test' }] },
+      'Documenta los cambios',
+    ],
+  };
+  let asked = null;
+  const out = await draftLoop({ prompt: 'Revisa que los tests pasen cada 10 minutos', project: 'tienda', ask: async (q) => { asked = q; return { ok: true, json: raw, model: 'fake' }; } });
+  assert.ok(out.ok, out.error);
+  assert.match(asked.system, /JSON object/);
+  assert.match(asked.user, /Tests en verde|Revisa que los tests pasen/);
+  assert.deepEqual(out.draft.steps.map((s) => s.text), ['Corre npm test; si algo falla, arréglalo', 'Documenta los cambios']);
+  assert.deepEqual(out.draft.criteria, [{ text: 'La suite de tests pasa' }]);
+  assert.equal(out.draft.steps[0].criteria[1].check, 'npm test');
+  assert.deepEqual([out.draft.interval, out.draft.tries, out.draft.prompt], [10, 3, 'Revisa que los tests pasen cada 10 minutos']);
+  // sin pasos o sin nombre no es un loop útil; sin prompt, no se pide
+  assert.equal(normalizeLoopDraft({ ...raw, steps: [] }), null);
+  assert.deepEqual(await draftLoop({ prompt: '  ', ask: async () => ({ ok: true, json: raw }) }), { ok: false, error: 'escribe qué debe hacer el loop' });
+  assert.match((await draftLoop({ prompt: 'algo', ask: async () => ({ ok: false, error: 'sin saldo' }) })).error, /sin saldo/);
+  // por la API: la ruta usa el modelo elegido en ⚙ › Models, y el loop guarda su prompt
+  const server = await startServer({ port: 0, socket: null, db: ':memory:', weather: false, places: false, loops: { autostart: false }, intelligence: { env: {}, fetch: async () => ({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content: JSON.stringify(raw) } }] }) }) } });
+  const call = (method, p, body) => fetch(server.url + p, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) }).then(async (r) => ({ status: r.status, ...(await r.json()) }));
+  try {
+    server.store.setPrefs({ intelligence: { provider: 'openai', url: 'http://fake.local/v1', model: 'fake-loop-model', timeout: 10 } });
+    const dir = tmp();
+    const a = (await call('POST', '/v1/agents', { path: dir, harness: 'claude-code', name: 'caja', bin: '/nonexistent/claude' })).agent;
+    const draft = await call('POST', '/v1/loops/draft', { prompt: 'Revisa que los tests pasen cada 10 minutos', project: a.id });
+    assert.equal(draft.status, 200, draft.error);
+    assert.equal(draft.draft.name, 'Tests en verde');
+    const made = await call('POST', '/v1/loops', { ...draft.draft, project: a.id, paused: true });
+    assert.equal(made.status, 201, made.error);
+    assert.equal(made.loop.prompt, 'Revisa que los tests pasen cada 10 minutos');
+  } finally { await server.close(); }
+});
+
+test('el monitor de arquitectura: un loop de la oficina que explora los repositorios y actualiza el mapa', () => {
+  const { store } = setup();
+  let looks = 0;
+  const arch = { refresh: () => { looks++; return { repos: 3, found: 2, added: looks === 1 ? [{ id: 'r1', from: 'a', to: 'b', how: 'calls' }] : [], skipped: [] }; } };
+  const clock = { t: Date.UTC(2026, 10, 14, 12) };
+  const desk = new LoopDesk({ store, registry: { run: () => ({ ok: true, task: { id: 't', status: 'running' } }) }, hub: { tasks: new Map() }, pipelines: { runs: new Map() }, company: { ingest() {} }, architecture: arch, now: () => clock.t });
+  try {
+    // la primera mirada es al empezar: la arquitectura de todos los repositorios queda iniciada
+    desk.start();
+    assert.equal(looks, 1);
+    let l = desk.get(ARCH_LOOP_ID);
+    assert.equal(l.system, 'architecture');
+    assert.equal(l.status, 'running');
+    assert.equal(ARCH_LOOP_INTERVAL, 720, 'por defecto cada 12 horas');
+    assert.equal(l.interval, 720, 'el monitor nace con su intervalo de 12 horas');
+    assert.deepEqual([l.arch.repos, l.arch.found, l.arch.added], [3, 2, 1]);
+    assert.match(l.detail, /1 relación\(es\) nueva/);
+    // a las 12 horas mira otra vez (no a los 11 minutos); pausado no mira; seguir mira ahora
+    clock.t += 11 * 60_000; desk.tickAll();
+    assert.equal(looks, 1, 'a los 11 minutos todavía no mira');
+    clock.t += (12 * 60 - 11) * 60_000; desk.tickAll();
+    assert.equal(looks, 2);
+    l = desk.get(ARCH_LOOP_ID);
+    assert.equal(l.arch.added, 0);
+    assert.equal(desk.pause(ARCH_LOOP_ID).ok, true);
+    clock.t += 13 * 60 * 60_000; desk.tickAll();
+    assert.equal(looks, 2);
+    assert.equal(desk.resume(ARCH_LOOP_ID).ok, true);
+    assert.equal(looks, 3);
+    // no se borra a mano: lo corre la oficina
+    assert.equal(desk.remove(ARCH_LOOP_ID).ok, false);
+  } finally { desk.stop(); }
+});
+
+test('el monitor de arquitectura guardado con el intervalo viejo de 10 minutos pasa a 12 horas; uno cambiado a mano se queda', () => {
+  const { store } = setup();
+  const clock = { t: Date.UTC(2026, 10, 14, 12) };
+  const arch = { refresh: () => ({ repos: 0, found: 0, added: [], skipped: [] }) };
+  const base = { id: ARCH_LOOP_ID, name: 'Arquitectura HLA', agent: 'system:architecture', system: 'architecture', tries: 1, criteria: [], steps: [], status: 'running', activity: 'idle', detail: '', lastTick: null, nextTick: 0, createdAt: 1, updatedAt: 1 };
+  const deskFor = () => new LoopDesk({ store, registry: {}, hub: { tasks: new Map() }, pipelines: { runs: new Map() }, company: { ingest() {} }, architecture: arch, now: () => clock.t });
+  try {
+    // el que quedó con el valor por defecto viejo (10 min) se actualiza solo al abrir la oficina
+    assert.equal(store.saveLoop({ ...base, interval: 10 }).ok, true);
+    const first = deskFor();
+    try {
+      assert.equal(first.get(ARCH_LOOP_ID).interval, 720);
+      assert.equal(store.getLoop(ARCH_LOOP_ID).interval, 720, 'el guardado también queda en 720');
+    } finally { first.stop(); }
+    // un intervalo elegido a mano (30 min) se respeta; y volver a 10 después de migrar tampoco se pisa solo
+    store.saveLoop({ ...store.getLoop(ARCH_LOOP_ID), interval: 30 });
+    const second = deskFor();
+    try { assert.equal(second.get(ARCH_LOOP_ID).interval, 30, 'un intervalo propio se queda'); } finally { second.stop(); }
+    store.saveLoop({ ...store.getLoop(ARCH_LOOP_ID), interval: 10 });
+    const third = deskFor();
+    try { assert.equal(third.get(ARCH_LOOP_ID).interval, 10, 'ya migrado: el 10 elegido a mano no se cambia solo'); } finally { third.stop(); }
+  } finally { store.close(); }
 });

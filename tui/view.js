@@ -432,7 +432,7 @@ function drawDesk(g, a, now) {
   // carpetas = subagentes asignados
   for (let i = 0; i < Math.min(3, a.subagents); i++) rect(s.x - 46 + i * 6, s.y - 30 - i * 4, 18, 12, C.folder);
   // name plate
-  g.centered(s.x, g.row(s.y + 10), ` ${a.cfg.name} `, hex(c.shirt), C.frame);
+  g.centered(s.x, g.row(s.y + 10), ` ${c.icon ? `${c.icon} ` : ''}${a.cfg.name} `, hex(c.shirt), C.frame);
 }
 
 // The newcomers (one per running subagent): the terminal has no transparency, so their colors are
@@ -457,7 +457,7 @@ function drawHotDesk(g, scene, i, now) {
   const mx = X(s.x + 4), my = Y(s.y - 32), mw = Math.max(2, X(s.x + 28) - mx), mh = Math.max(1, Y(s.y - 18) - my);
   screenPixels(g, mx, my, mw, mh, screenMode(a, now), hex(a?.cfg.shirt || '#8d99ae'), now, a?.id || `hot${i}`);
   if (a?.subagents) rect(s.x - 30, s.y - 24, 16, 11, C.folder);
-  if (a) g.centered(s.x, g.row(s.y + 9), ` ${a.cfg.name} `, hex(washed(a.cfg.shirt)), C.frame);
+  if (a) g.centered(s.x, g.row(s.y + 9), ` ${a.cfg.icon ? `${a.cfg.icon} ` : ''}${a.cfg.name} `, hex(washed(a.cfg.shirt)), C.frame);
 }
 
 function drawProps(g, scene, now, model = {}) {
@@ -574,7 +574,7 @@ function drawPerson(g, a, scene, model, now) {
     const y = sitting ? Y(a.y + 24) : top + sh;
     scr.rect(x0 - 1, y, sw + 2, 1, C.select);
   }
-  if (!sitting) g.centered(a.x, headRow - 1, c.name, C.white, -1);
+  if (!sitting) g.centered(a.x, headRow - 1, `${c.icon ? `${c.icon} ` : ''}${c.name}`, C.white, -1);
   // what their agent is doing, as small as it gets (✏️ cart.js, 🧪 tests), over the head (or the name)
   if (a.badge && !a.bubble && big) g.centered(a.x, headRow - (sitting ? 1 : 2), ` ${a.badge} `, hex(c.shirt), C.frame);
   if (a.seated && a.food && big) scr.text(X(c.seat.x - 30), g.row(c.seat.y - 18), a.food, C.white, -1, L.ox + L.pw - X(c.seat.x - 30));

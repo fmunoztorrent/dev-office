@@ -639,7 +639,7 @@ export function agentCommand(harness, inv, { bin, args } = {}) {
   if (h === 'opencode') return { exe, argv: inv.command ? ['run', '--command', inv.command, ...model, ...effort, ...(extra ?? []), inv.args] : ['run', ...(sid ? ['--session', sid] : []), ...model, ...effort, ...(extra ?? []), inv.text] };
   if (h === 'codex') return { exe, argv: ['exec', ...model, ...effort, ...(extra ?? ['--sandbox', 'workspace-write']), inv.text] };
   if (h === 'antigravity') return { exe, argv: ['-p', inv.text, ...model, ...effort, ...(extra ?? ['--mode', 'accept-edits']), ...officeAllows(h, inv.reads, inv.cwd, inv.allow)] };
-  return { exe, argv: ['-p', ...(sid ? ['--session', sid] : []), ...model, ...effort, ...(extra ?? []), inv.text] };
+  return { exe, argv: ['-p', ...(sid ? ['--session', sid] : []), ...model, ...effort, ...(h === 'pi' && !(extra || []).some((a) => a === '--approve' || a === '--no-approve') ? ['--approve'] : []), ...(extra ?? []), inv.text] };
 }
 
 /**

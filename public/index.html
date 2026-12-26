@@ -24,6 +24,16 @@
           <i class="px" id="office-pick-icon" aria-hidden="true" hidden></i>
           <select id="office-select" data-i18n-aria="ui.floor"></select>
         </label>
+        <!-- the view controls next to the office selector: top-down view, full screen and settings -->
+        <button id="view-mode" class="hud-btn hud-mini" type="button" data-i18n-title="ui.viewKey" data-i18n-aria="ui.view">
+          <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><g fill="currentColor"><rect x="7" y="1" width="2" height="2"/><rect x="5" y="3" width="2" height="2"/><rect x="9" y="3" width="2" height="2"/><rect x="3" y="5" width="2" height="2"/><rect x="11" y="5" width="2" height="2"/><rect x="1" y="7" width="2" height="2"/><rect x="13" y="7" width="2" height="2"/><rect x="3" y="9" width="2" height="2"/><rect x="11" y="9" width="2" height="2"/><rect x="5" y="11" width="2" height="2"/><rect x="9" y="11" width="2" height="2"/><rect x="7" y="13" width="2" height="2"/><rect x="7" y="7" width="2" height="2"/></g></svg>
+        </button>
+        <button id="fullscreen" class="hud-btn hud-mini" type="button" data-i18n-title="ui.fullscreenKey" data-i18n-aria="ui.fullscreen">
+          <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><g fill="currentColor"><rect x="1" y="1" width="5" height="2"/><rect x="1" y="1" width="2" height="5"/><rect x="10" y="1" width="5" height="2"/><rect x="13" y="1" width="2" height="5"/><rect x="1" y="13" width="5" height="2"/><rect x="1" y="10" width="2" height="5"/><rect x="10" y="13" width="5" height="2"/><rect x="13" y="10" width="2" height="5"/></g></svg>
+        </button>
+        <button id="open-settings" class="hud-btn hud-mini" type="button" data-i18n-title="ui.settingsKey" data-i18n-aria="ui.settings">
+          <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><g fill="currentColor"><rect x="7" y="0" width="2" height="3"/><rect x="7" y="13" width="2" height="3"/><rect x="0" y="7" width="3" height="2"/><rect x="13" y="7" width="3" height="2"/><rect x="2" y="2" width="3" height="3"/><rect x="11" y="2" width="3" height="3"/><rect x="2" y="11" width="3" height="3"/><rect x="11" y="11" width="3" height="3"/><path fill-rule="evenodd" d="M5 3h6v2h2v6h-2v2H5v-2H3V5h2zM6 6v4h4V6z"/></g></svg>
+        </button>
         <span id="conn" class="conn off">offline</span>
         <!-- the agent's context as a health bar: it empties as the context fills
              up (the focused session's, or the latest that reports it; grey until one does). -->
@@ -119,12 +129,7 @@
         <button id="open-work" class="hud-btn" type="button" data-i18n-title="ui.workKey" data-i18n-aria="ui.work" aria-controls="work">
           <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><g fill="currentColor"><rect x="3" y="1" width="4" height="4"/><rect x="1" y="6" width="8" height="5"/><rect x="10" y="3" width="3" height="3"/><rect x="9" y="7" width="6" height="4"/><rect x="2" y="12" width="2" height="3"/><rect x="6" y="12" width="2" height="3"/><rect x="10" y="12" width="2" height="3"/><rect x="13" y="12" width="2" height="3"/></g></svg>
         </button>
-        <!-- a prompt straight to an agent (yours by default, or the one you pick); it continues its context there -->
-        <!-- the one you use the most: bigger, gold, with its name (a pencil writing on a speech bubble) -->
-        <button id="open-prompt" class="hud-btn hud-prompt" type="button" data-i18n-title="ui.prompt.key" data-i18n-aria="ui.prompt.title" aria-controls="prompt">
-          <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><g fill="currentColor"><path fill-rule="evenodd" d="M1 1h11v8H6l-3 3V9H1zM2 2v6h2v1.6L5.6 8H11V2z"/><rect x="3" y="4" width="6" height="1"/><rect x="3" y="6" width="4" height="1"/><rect x="13" y="7" width="2" height="2"/><rect x="12" y="9" width="2" height="2"/><rect x="11" y="11" width="2" height="2"/><rect x="10" y="13" width="2" height="2"/><rect x="9" y="15" width="1" height="1"/></g></svg>
-          <span class="hud-label" data-i18n="ui.prompt.short">Prompt</span>
-        </button>
+        <!-- a prompt straight to an agent, alone outside the dock (the one you use the most: bigger, gold, with its name) -->
         <!-- the projects' loops (loops-ui.js) -->
         <button id="open-loops-dock" class="hud-btn" type="button" data-i18n-title="loop.ui.key" data-i18n-aria="loop.ui.button" aria-controls="loops">
           <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><g fill="currentColor"><rect x="4" y="2" width="8" height="2"/><rect x="2" y="4" width="2" height="5"/><rect x="12" y="4" width="2" height="2"/><rect x="10" y="6" width="6" height="1"/><rect x="11" y="7" width="4" height="1"/><rect x="12" y="8" width="2" height="1"/><rect x="12" y="7" width="2" height="5"/><rect x="4" y="12" width="8" height="2"/><rect x="2" y="10" width="2" height="2"/><rect x="0" y="9" width="6" height="1"/><rect x="1" y="8" width="4" height="1"/><rect x="2" y="7" width="2" height="1"/></g></svg>
@@ -133,16 +138,14 @@
         <button id="open-daily" class="hud-btn" type="button" data-i18n-title="ui.dailyKey" data-i18n-aria="ui.daily" aria-controls="daily">
           <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><g fill="currentColor"><path fill-rule="evenodd" d="M1 2h10v7H5l-3 3V9H1zM2 3v5h1v1.6L4.6 8H10V3z"/><path d="M12 5h3v7h-1v3l-3-3H6v-2h1v1h4.4L13 12.6V11h1V6h-2z"/><rect x="4" y="5" width="4" height="1"/></g></svg>
         </button>
-        <button id="open-settings" class="hud-btn" type="button" data-i18n-title="ui.settingsKey" data-i18n-aria="ui.settings">
-          <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><g fill="currentColor"><rect x="7" y="0" width="2" height="3"/><rect x="7" y="13" width="2" height="3"/><rect x="0" y="7" width="3" height="2"/><rect x="13" y="7" width="3" height="2"/><rect x="2" y="2" width="3" height="3"/><rect x="11" y="2" width="3" height="3"/><rect x="2" y="11" width="3" height="3"/><rect x="11" y="11" width="3" height="3"/><path fill-rule="evenodd" d="M5 3h6v2h2v6h-2v2H5v-2H3V5h2zM6 6v4h4V6z"/></g></svg>
-        </button>
-        <button id="view-mode" class="hud-btn" type="button" data-i18n-title="ui.viewKey" data-i18n-aria="ui.view">
-          <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><g fill="currentColor"><rect x="7" y="1" width="2" height="2"/><rect x="5" y="3" width="2" height="2"/><rect x="9" y="3" width="2" height="2"/><rect x="3" y="5" width="2" height="2"/><rect x="11" y="5" width="2" height="2"/><rect x="1" y="7" width="2" height="2"/><rect x="13" y="7" width="2" height="2"/><rect x="3" y="9" width="2" height="2"/><rect x="11" y="9" width="2" height="2"/><rect x="5" y="11" width="2" height="2"/><rect x="9" y="11" width="2" height="2"/><rect x="7" y="13" width="2" height="2"/><rect x="7" y="7" width="2" height="2"/></g></svg>
-        </button>
-        <button id="fullscreen" class="hud-btn" type="button" data-i18n-title="ui.fullscreenKey" data-i18n-aria="ui.fullscreen">
-          <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><g fill="currentColor"><rect x="1" y="1" width="5" height="2"/><rect x="1" y="1" width="2" height="5"/><rect x="10" y="1" width="5" height="2"/><rect x="13" y="1" width="2" height="5"/><rect x="1" y="13" width="5" height="2"/><rect x="1" y="10" width="2" height="5"/><rect x="10" y="13" width="5" height="2"/><rect x="13" y="10" width="2" height="5"/></g></svg>
-        </button>
       </div>
+      <!-- the prompt goes alone, over the dock (it is the one you use the most) -->
+      <button id="open-prompt" class="hud-btn hud-prompt prompt-float" type="button" data-i18n-title="ui.prompt.key" data-i18n-aria="ui.prompt.title" aria-controls="prompt">
+        <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><g fill="currentColor"><path fill-rule="evenodd" d="M1 1h11v8H6l-3 3V9H1zM2 2v6h2v1.6L5.6 8H11V2z"/><rect x="3" y="4" width="6" height="1"/><rect x="3" y="6" width="4" height="1"/><rect x="13" y="7" width="2" height="2"/><rect x="12" y="9" width="2" height="2"/><rect x="11" y="11" width="2" height="2"/><rect x="10" y="13" width="2" height="2"/><rect x="9" y="15" width="1" height="1"/></g></svg>
+        <span class="hud-label" data-i18n="ui.prompt.short">Prompt</span>
+      </button>
+      <!-- the models in use, bottom left, as a game's counter -->
+      <div id="models-hud" class="models-hud" hidden aria-live="off"></div>
       <!-- the status card: every few minutes, what each connected agent is working on, with a timer (pulse-ui.js) -->
       <aside id="pulse" class="pulse" hidden aria-live="polite" aria-labelledby="pulse-title">
         <header class="pulse-head">
@@ -272,7 +275,6 @@
       </div>
       <footer class="brief-foot">
         <a class="muted" id="dv-edit" href="#settings/company" data-i18n="exec.ui.editDirectives">Changed in ⚙ › Company</a>
-        <button type="button" class="btn" id="dv-done" data-i18n="exec.ui.close">Close</button>
       </footer>
     </div>
   </dialog>
@@ -301,7 +303,6 @@
       </div>
       <footer class="brief-foot">
         <span class="muted" data-i18n="brief.send">⌘↵ to send</span>
-        <button type="button" class="btn ghost" id="or-cancel" data-i18n="brief.cancelBtn">Cancel</button>
         <button type="submit" class="btn" id="or-go" data-i18n="exec.ui.send">▶ Give the order</button>
       </footer>
     </form>
@@ -471,7 +472,8 @@
   </dialog>
 
   <!-- A prompt straight to an agent (⌨ in the dock): to the one you pick, in a project's folder; the office
-       continues that agent's session there (open, or recent) unless you ask for a new one (prompt-ui.js). -->
+       continues that agent's session there (open, or recent) unless you ask for a new one, and a question
+       opens the answer thread while work goes to the agent (prompt-ui.js). -->
   <dialog id="prompt" class="brief prompt-dlg" aria-labelledby="dp-title">
     <form id="dp-form" method="dialog" class="work-card">
       <header class="brief-head">
@@ -486,12 +488,36 @@
           <label for="dp-where" data-i18n="ui.prompt.where">In</label> <select id="dp-where"></select>
         </div>
         <p id="dp-context" class="hint"></p>
+        <div id="dp-input" class="dp-input" hidden></div>
         <label class="note"><textarea id="dp-text" rows="6" data-i18n-placeholder="ui.prompt.placeholder"></textarea></label>
         <label class="s-check"><input type="checkbox" id="dp-fresh"> <span data-i18n="ui.prompt.fresh">Start a new session</span></label>
         <p id="dp-note" class="b-problem" role="status"></p>
       </div>
       <footer class="brief-foot">
         <button type="submit" class="btn" id="dp-send" data-i18n="ui.prompt.send">Send</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- Questions (about an attached input like the YouTube article, or straight from the dock): the agent's
+       answer shows in the thread here, and you can keep asking; a request to do work goes as a task (ask-ui.js). -->
+  <dialog id="ask" class="brief prompt-dlg ask-dlg" aria-labelledby="ask-title">
+    <form id="ask-form" class="work-card">
+      <header class="brief-head">
+        <span class="pin" aria-hidden="true"></span>
+        <h2 id="ask-title" data-i18n="ui.ask.title">Ask about the input</h2>
+        <button type="button" class="brief-x" id="ask-close" data-i18n-aria="settings.close">✕</button>
+      </header>
+      <div class="brief-body">
+        <p id="ask-who" class="hint"></p>
+        <div id="ask-input" class="dp-input" hidden></div>
+        <div id="ask-thread" class="ask-thread" aria-live="polite"></div>
+        <label class="note"><textarea id="ask-text" rows="3" data-i18n-placeholder="ui.ask.placeholder"></textarea></label>
+        <p class="hint" data-i18n="ui.ask.hint"></p>
+        <p id="ask-note" class="b-problem" role="status"></p>
+      </div>
+      <footer class="brief-foot">
+        <button type="submit" class="btn" id="ask-send" data-i18n="ui.ask.send">Send</button>
       </footer>
     </form>
   </dialog>
@@ -557,7 +583,6 @@
       </div>
       <footer class="brief-foot">
         <span class="muted" data-i18n="brief.send">⌘↵ to send</span>
-        <button type="button" class="btn ghost" id="brief-cancel" data-i18n="brief.cancelBtn">Cancel</button>
         <button type="submit" class="btn" id="brief-go" data-i18n="brief.go">▶ Get to work!</button>
       </footer>
     </form>
@@ -567,9 +592,10 @@
        hash (#settings/<section>), so the browser's back button and a link both work. -->
   <section id="settings" class="cfg" hidden aria-labelledby="settings-title">
     <header class="cfg-top">
-      <button type="button" class="cfg-back" id="settings-close" data-i18n-title="settings.backKey"><span aria-hidden="true">←</span> <span data-i18n="settings.back">Back to the office</span></button>
+      <button type="button" class="cfg-back" id="settings-close" data-i18n-title="settings.backKey"><span aria-hidden="true">←</span> <span data-i18n="settings.backStep">Back</span></button>
       <h1 id="settings-title" data-i18n="settings.title">⚙ Settings</h1>
       <input type="search" id="cfg-search" class="cfg-search" autocomplete="off" spellcheck="false" data-i18n-ph="settings.search" data-i18n-aria="settings.search">
+      <button type="button" class="cfg-back cfg-office" id="settings-office" data-i18n-title="settings.backKey"><span aria-hidden="true">🏢</span> <span data-i18n="settings.back">Back to the office</span></button>
     </header>
     <div class="cfg-main">
       <nav class="cfg-nav" id="cfg-nav" data-i18n-aria="settings.sections"></nav>

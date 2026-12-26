@@ -52,12 +52,18 @@ const PI_PROVIDER_KEYS = {
   anthropic: ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_OAUTH_TOKEN'],
   openai: ['OPENAI_API_KEY'], google: ['GEMINI_API_KEY'], openrouter: ['OPENROUTER_API_KEY'], deepseek: ['DEEPSEEK_API_KEY'],
 };
-/** Removes the parent Pi session's markers (and, for a Pi agent with its own login, its provider key env). */
-export function scrubPiEnv(env, { agent = null, model = null, blank = false } = {}) {
+
+/** What a child agent must not inherit: Pi's session markers, and (a Pi agent with its own login) its provider key. */
+export function piScrubKeys({ agent = null, model = null } = {}) {
   const provider = String(model || process.env.PI_PROVIDER || '').split('/')[0].toLowerCase();
   const keys = [...PI_SESSION_ENV];
   if (agent === 'pi' && fs.existsSync(path.join(piAgentDir(), 'auth.json'))) keys.push(...(PI_PROVIDER_KEYS[provider] || []));
-  for (const k of keys) { if (blank) env[k] = ''; else delete env[k]; }
+  return keys;
+}
+
+/** Removes the parent Pi session's markers (and, for a Pi agent with its own login, its provider key env). */
+export function scrubPiEnv(env, { agent = null, model = null, blank = false } = {}) {
+  for (const k of piScrubKeys({ agent, model })) { if (blank) env[k] = ''; else delete env[k]; }
   return env;
 }
 
@@ -79,6 +85,8 @@ const OUTPUT_LINES = 40;
 // how long after herdr saw a pane idle the session's own end may still turn its task into failed
 // (Pi retries a model error with backoff before giving up)
 const PANE_VERDICT_MS = 120_000;
+// how long a done task's pane stays before the office closes it
+const PANE_CLOSE_MS = 5_000;
 
 // A brief starts with its scope: the agent works only inside its project's folder, and only on what
 // is asked (the stay-focused skill). The 📁 line is the office's: it is taken out of the board's title.
@@ -115,14 +123,16 @@ export class TaskHub extends EventEmitter {
    * @param herdr    server/herdr.js: inside herdr, new sessions open in a pane
    * @param prefs    () => the settings (herdr.launch, herdr.direction)
    */
-  constructor(company, { cwd = process.cwd(), officeUrl, store, herdr = null, prefs = () => ({}), socket = null, conclusions = null } = {}) {
+  constructor(company, { cwd = process.cwd(), officeUrl, store, herdr = null, prefs = () => ({}), socket = null, conclusions = null, onTask = null, paneCloseMs = PANE_CLOSE_MS } = {}) {
     super();
     this.office = company;
     this.store = store;
     this.herdr = herdr;
+    this.paneCloseMs = paneCloseMs;
     this.prefs = prefs;
     this.socket = socket;
     this.conclusions = conclusions; // server/conclusions.js: one entry per finished task
+    this.onTask = onTask; // server/prompt-ledger.js: every tracked task change (session, status, result)
     this.boot = Date.now().toString(36); // task ids restart with the office; in the database they do not
     this.officeUrl = officeUrl;
     this.defaultCwd = cwd;
@@ -209,7 +219,7 @@ export class TaskHub extends EventEmitter {
    * @param meta    { agentId, entry } for the history: which registered agent and through which entry
    * @param reads   folders it may read without changing them (the artifacts its artifact uses)
    */
-  submit({ text, title, agent, session, mode, cwd, from, command, args, launch, meta, office, model, effort, reads, level, resume, raw } = {}) {
+  submit({ text, title, agent, session, mode, cwd, from, command, args, launch, meta, office, model, effort, reads, level, resume, raw, background = false } = {}) {
     text = String(text ?? '').trim();
     if (!text) return { ok: false, error: tr('err.taskEmpty') };
     if (text.length > TEXT_MAX) return { ok: false, error: tr('err.taskTooLong', { n: TEXT_MAX }) };
@@ -245,7 +255,7 @@ export class TaskHub extends EventEmitter {
       this.#add(task);
       this.#dispatchEvent(task);
       // Antigravity: always in the background (its pane launch is not mapped yet: HARNESSES.antigravity)
-      if (this.inPanes && !HARNESSES[agent]?.background) this.#launchInPane(task, launch || {});
+      if (this.inPanes && !HARNESSES[agent]?.background && !background) this.#launchInPane(task, launch || {});
       else this.#launch(task, cmd);
       return { ok: true, task: this.#public(task) };
     }
@@ -274,13 +284,16 @@ export class TaskHub extends EventEmitter {
     if (task.agent === 'pi') { env.DEV_TEAM_OFFICE_SESSION = `pi-${task.id}`; task.session = env.DEV_TEAM_OFFICE_SESSION; }
     // a Claude Code compacts by itself at your threshold (server/compact.js)
     if (task.agent === 'claude-code') Object.assign(env, claudeCompactEnv(this.prefs()));
-    // a pane inherits herdr's environment: blank out a stale parent Pi session/key rather than leaving it set
+    // a pane inherits herdr's environment: blank out a stale parent Pi session/key rather than leaving it set.
+    // The pane's shell may re-export them from the user's dotfiles, so herdr also un-sets them in the pane (and
+    // a custom executable gets `env -u` before it, which the shell cannot override).
+    const scrub = piScrubKeys({ agent: task.agent, model: task.model });
     scrubPiEnv(env, { agent: task.agent, model: task.model, blank: true });
     this.#set(task, 'running', tr('task.inPane', { agent: label, pane: '…' }));
     try {
       const prefs = this.prefs() || {};
       const { pane } = await this.herdr.launchAgent({
-        harness: task.agent, cwd: task.cwd, prompt: task.prompt || task.text, bin, args: [...resumeArgs(task.agent, task.resume), ...withEffort(task.agent, withModel(task.agent, Array.isArray(args) ? args : [], task.model), task.effort), ...officeSettings(task.agent, task.reads, undefined, task.allow)], env: fenced(task.agent, env),
+        harness: task.agent, cwd: task.cwd, prompt: task.prompt || task.text, bin, args: [...resumeArgs(task.agent, task.resume), ...withEffort(task.agent, withModel(task.agent, Array.isArray(args) ? args : [], task.model), task.effort), ...(task.agent === 'pi' && !(Array.isArray(args) ? args : []).some((a) => a === '--approve' || a === '--no-approve') ? ['--approve'] : []), ...officeSettings(task.agent, task.reads, undefined, task.allow)], env: fenced(task.agent, env), scrub,
         direction: prefs.herdr?.direction, office: task.office, officeName: this.officeName?.(task.office) || '',
         role: 'manager', title: task.title, taskId: task.id, label: `${label} · ${path.basename(task.cwd)}`,
       });
@@ -348,7 +361,7 @@ export class TaskHub extends EventEmitter {
   /** The session opened by a pane's agent (it arrives with its first event). */
   paneSession(pane, session) {
     const t = [...this.tasks.values()].find((x) => x.pane === pane && !x.session);
-    if (t) { t.session = clip(session, 100); this.#changed(); }
+    if (t) { t.session = clip(session, 100); this.#changed(); this.#notify(t); }
   }
 
   // A new session of the agent, in its directory. The task goes as a single argument, without a shell.
@@ -460,7 +473,51 @@ export class TaskHub extends EventEmitter {
         this.conclusions?.record({ office: task.office, project: task.cwd || null, agent: task.agent, task: task.text, status, detail: task.detail, output: task.output || [], source: 'task' });
       } catch { /* the conclusion cannot break the delivery */ }
     }
+    if (status === 'done' && task.pane) this.#closePaneLater(task);
+    if (status === 'done' && task.pane) this.#capturePane(task);
     this.#changed();
+    this.#notify(task);
+  }
+
+  /** Tells the prompt log (if any) about a task whose session, status, output or result changed. */
+  #notify(task) {
+    try { this.onTask?.(task); } catch { /* the prompt log never breaks a task */ }
+  }
+
+  /** A task in a herdr pane has no stdout: when it ends, its last screen lines are its result. */
+  #capturePane(task) {
+    if (!this.herdr?.read || !task.pane || task.resultCaptured || task.output?.length) return;
+    task.resultCaptured = true;
+    const pane = task.pane;
+    setTimeout(() => {
+      Promise.resolve().then(() => this.herdr.read(pane, 120)).then((text) => {
+        const clean = String(text ?? '').replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').trim();
+        if (!clean) return;
+        task.result = clean.slice(-12000);
+        this.#notify(task);
+      }).catch(() => {});
+    }, 120).unref?.();
+  }
+
+  /**
+   * A task's pane closes once its task is done. The grace lets the agent's own end-of-turn hook finish
+   * (and a late error turn it into failed); a failed task keeps its pane so you can see why, and a pane
+   * you started a new turn in, or that another task now uses, stays.
+   */
+  #closePaneLater(task) {
+    if (!this.herdr || task.paneClosing) return;
+    const pane = task.pane;
+    task.paneClosing = setTimeout(async () => {
+      task.paneClosing = null;
+      if (task.status !== 'done' || task.pane !== pane) return;
+      const tracked = this.herdr.tracked?.get(pane);
+      if (!tracked || tracked.main || tracked.status === 'working') return;
+      if ([...this.tasks.values()].some((x) => x !== task && x.pane === pane && ['running', 'queued', 'sent'].includes(x.status))) return;
+      try { await this.herdr.closePane(pane); } catch { return; }
+      this.herdr.tracked.delete(pane);
+      this.herdr.emit?.('close', tracked);
+    }, this.paneCloseMs);
+    task.paneClosing.unref?.();
   }
 
   #save(t) {
@@ -495,6 +552,11 @@ export class TaskHub extends EventEmitter {
   connOffice(c) { return (c.session && this.office.officeOfSession?.(c.session)) || this.office.officeForPath?.(c.cwd) || MAIN_OFFICE; }
 
   /** @param office only that office's (without an office: everything) */
+  /** One task as the clients see it, with all the output it kept and its result (or null). */
+  view(id) {
+    const task = this.tasks.get(String(id));
+    return task ? { ...this.#public(task), output: task.output, result: task.result || '' } : null;
+  }
   snapshot(office) {
     const mine = (o) => !office || (o || MAIN_OFFICE) === office;
     return {

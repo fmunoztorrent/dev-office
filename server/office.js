@@ -119,7 +119,7 @@ export class Office extends EventEmitter {
     let s = this.sessions.get(key);
     if (!s) {
       s = { id: key, source, cwd: clip(cwd || '', 200), title: '', status: 'active', todos: [], subagents: [],
-        tools: 0, errors: 0, startedAt: Date.now(), lastAt: Date.now(),
+        tools: 0, errors: 0, startedAt: Date.now(), lastAt: Date.now(), model: null,
         // Role "on duty" declared by the agent with `phase` events (and the phase it is in).
         turn: null, phase: null, flow: [] };
       this.sessions.set(key, s);
@@ -152,8 +152,11 @@ export class Office extends EventEmitter {
     }
     // how full the agent's context is (any event can bring it; `context` events bring only that)
     const ctx = r.context;
+    // which model the session is on (reported with its context, session start or any event)
+    const model = [r.model, ctx?.model].map((x) => (typeof x === 'string' ? x.trim() : '')).find((x) => x && x.length <= 120);
+    if (model && !r.child) s.model = model;
     if (ctx && Number(ctx.max) > 0 && Number(ctx.used) >= 0 && !r.child) s.context = { used: Math.round(Number(ctx.used)), max: Math.round(Number(ctx.max)), at: ev.ts };
-    if (r.kind === 'context') return s.context ? { ...ev, role: 'manager', text: '' } : null;
+    if (r.kind === 'context') return s.context || model ? { ...ev, role: 'manager', text: '' } : null;
     // you answered what it was waiting for (in its pane, from the office): it stops waiting for you.
     // Only for a session that was waiting; nothing goes to the log.
     if (r.kind === 'resumed') return s.status === 'waiting' ? { ...ev, role: s.waiting?.role && this.roles[s.waiting.role]?.status === 'waiting' ? s.waiting.role : 'manager', text: '' } : null;

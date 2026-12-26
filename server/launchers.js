@@ -46,9 +46,16 @@ export class Launchers {
    * @param run       (exe, argv) => Promise<string>: what the CLI prints for its model listing (tests)
    * @param spawn     for the tests (the agent that answers)
    */
-  constructor({ hub, company, prefs = () => ({}), env = process.env, find = whichBin, run = runCli, spawn = spawnChild } = {}) {
-    Object.assign(this, { hub, company, prefs, env, find, run, spawn });
+  constructor({ hub, company, prefs = () => ({}), env = process.env, find = whichBin, run = runCli, spawn = spawnChild, ledger = null } = {}) {
+    Object.assign(this, { hub, company, prefs, env, find, run, spawn, ledger });
     this.cache = new Map();
+  }
+
+  /** Saves the prompt in the library (server/prompt-ledger.js), when the prompt log is wired. */
+  #record(out, text, { title, from, mode } = {}) {
+    if (!out?.ok || !out.task || !this.ledger) return;
+    const task = this.hub.tasks?.get?.(out.task.id) || out.task;
+    try { this.ledger.track?.(task, { prompt: text, title, from, mode }); } catch { /* the library never blocks a prompt */ }
   }
 
   /**
@@ -123,6 +130,7 @@ export class Launchers {
     const dir = this.#cwd({ project, cwd, agents });
     const office = this.company?.officeForPath?.(path.resolve(String(dir).replace(/^~(?=$|\/)/, os.homedir()))) || MAIN_OFFICE;
     const out = this.hub.submit({ text, title, agent: h, mode: 'launch', cwd: dir, model: m || null, from: from || 'API', office, level });
+    if (out.ok) this.#record(out, text, { title, from, mode: 'work' });
     return out.ok ? { ...out, agent: h, model: m || null, office } : { ...out, status: 400 };
   }
 
@@ -132,7 +140,7 @@ export class Launchers {
    * a context: the session of that agent open there (its extension takes it), or its last one there if it was
    * recent and not mid-turn (resumed by its id); otherwise a new session.
    */
-  async prompt({ text, agent, model, cwd, project, from, agents = [], fresh = false } = {}) {
+  async prompt({ text, agent, model, cwd, project, from, agents = [], fresh = false, title } = {}) {
     const all = await this.list();
     const h = harnessId(agent) || all.find((x) => x.available)?.id;
     if (!h) return { ok: false, status: 409, error: tr('err.noAgentInstalled') };
@@ -147,16 +155,18 @@ export class Launchers {
       const live = this.hub.liveAgents?.().find((c) => c.agent === h && c.session && c.cwd && realDir(c.cwd) === real);
       if (live) {
         const out = this.hub.submit({ ...base, session: live.session, mode: 'session' });
-        if (out.ok) return { ...out, agent: h, office, continued: 'live', session: live.session };
+        if (out.ok) { this.#record(out, text, { title, from, mode: 'prompt' }); return { ...out, agent: h, office, continued: 'live', session: live.session }; }
       }
       // its last session there, if recent: resumed with its context
       const last = RESUMABLE.has(h) ? this.company?.recentSession?.(h, real) : null;
       if (last) {
         const out = this.hub.submit({ ...base, mode: 'launch', cwd: dir, raw: true, resume: last.id });
+        if (out.ok) this.#record(out, text, { title, from, mode: 'prompt' });
         return out.ok ? { ...out, agent: h, office, continued: 'resumed', session: last.id } : { ...out, status: 400 };
       }
     }
     const out = this.hub.submit({ ...base, mode: 'launch', cwd: dir, raw: true });
+    if (out.ok) this.#record(out, text, { title, from, mode: 'prompt' });
     return out.ok ? { ...out, agent: h, office, continued: null } : { ...out, status: 400 };
   }
 
@@ -187,7 +197,7 @@ export class Launchers {
    * agent's CLI as a text generator; the game does not count it as work. For the agent to DO the work, use `relay`.
    * @param timeout seconds to wait (120 by default, 900 at most)
    */
-  async answer({ text, agent, model, cwd, timeout } = {}) {
+  async answer({ text, agent, model, cwd, timeout, title, from } = {}) {
     text = String(text ?? '').trim();
     if (!text) return { ok: false, status: 400, error: tr('err.taskEmpty') };
     if (text.length > TEXT_MAX) return { ok: false, status: 413, error: tr('err.taskTooLong', { n: TEXT_MAX }) };
@@ -214,7 +224,10 @@ export class Launchers {
       child.on('close', (code) => {
         // OpenCode prints a "> agent · model" header line before the answer
         const answer = out.replace(ANSI, '').replace(/\r/g, '').replace(/^\s*>[^\n]*·[^\n]*\n/, '').trim();
-        if (code === 0 && answer) return end({ ok: true, answer });
+        if (code === 0 && answer) {
+          try { this.ledger?.answer?.({ prompt: text, result: answer, agent: h, model: m || null, cwd: dir, title, from }); } catch { /* the library never blocks an answer */ }
+          return end({ ok: true, answer });
+        }
         end({ ok: false, status: 502, error: agentFailure(`${err}\n${out}`) || tr('err.answerEmpty', { agent: HARNESSES[h].label, code }) });
       });
     });

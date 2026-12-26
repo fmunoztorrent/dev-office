@@ -1,3 +1,4 @@
+import { createPan } from './pan.js';
 import { createGame, TEAM, personOf, phaseInfo } from './game.js';
 import { applyAppearance, DREAMS, teamNames, setExperts, expertPerson, setTheme } from './sim.js';
 import { AGENT_NAME, TASK_STATUS } from './targets.js';
@@ -12,6 +13,7 @@ import { createLoops } from './loops-ui.js';
 import { createCuration } from './curation-ui.js';
 import { createPhone } from './phone-ui.js';
 import { createPrompt } from './prompt-ui.js';
+import { createAsk } from './ask-ui.js';
 import { skillButton } from './skill-ui.js';
 import { createPulse } from './pulse-ui.js';
 import { createE2E } from './e2e-ui.js';
@@ -19,16 +21,18 @@ import { createTour } from './tour.js';
 import { createMapRoom } from './maproom.js';
 import { fillWho, installedOf } from './who.js';
 import { createActivity } from './activity.js';
-import './renderers/plan.js'; // the reference renderer of the SDK (public/sdk/index.js): ?renderer=plan
-import './renderers/blocks.js'; // a 3D one, in WebGL: ?renderer=blocks
-import { drawSprite } from './sprite.js';
-import { watchPixelIcons, selectIcons } from './pixel-icons.js';
+import { createAddons } from './addons.js';
+import { createInterface } from './interface.js';
+import { getRenderer } from './sdk/index.js';
+import { drawSprite, setPortraits } from './sprite.js';
+import { watchPixelIcons, selectIcons, setPixelIcons } from './pixel-icons.js';
 import { t, ta, setLanguage, onLanguage, getLanguage, timeOf } from './i18n.js';
 import { netError } from './net.js';
 import { thresholdOf, kTokens } from './compact.js';
 import { createStory } from './story.js';
 import { sheetActions, waitHolder, ADVISORS } from './sheet.js';
 import { localAnswer, LOCAL_ASKS } from './answers.js';
+import { modelsInUse } from './models-hud.js';
 
 const $ = (id) => document.getElementById(id);
 const OFFICE_SESSION = 'office'; // chat, greetings and panes: not an agent session
@@ -53,11 +57,59 @@ let overview = [];
 let loops = []; // the projects' loops (server/loops.js): the 🔁 chip and its dialog
 let suggestions = []; // the office's own proposals (server/curation.js): the 💡 chip and its dialog
 
+// The interface as data, for an engine that brings its own (public/interface.js): every button of the game and what
+// it does. The parts an engine takes over are hidden while it draws, and come back when it goes or fails.
+const running = () => services.filter((s) => s.status === 'running').length;
+const gui = createInterface({
+  t,
+  actions: {
+    prompt: { run: () => promptUi.open() },
+    brief: { run: () => openBrief() },
+    board: { run: () => (boardView.hasTickets() ? boardView.open() : openBrief()) },
+    work: { run: () => openWork() },
+    activity: { run: () => toggleFeed(), count: () => feed.unread, on: () => feed.open },
+    daily: { run: () => openDaily() },
+    retro: { run: () => openRetro() },
+    loops: { run: () => loopsUi.open(), count: () => loopsUi.mine().filter((l) => l.status === 'blocked').length, on: () => loopsUi.mine().some((l) => l.status === 'running') },
+    prompts: { run: () => promptsUi.open(), count: () => asking.length, hidden: () => !asking.length },
+    suggestions: { run: () => curationUi.open(), count: () => curationUi.pending(), hidden: () => !suggestions.length },
+    experts: { run: () => phone.open(), hidden: () => !experts.length },
+    orders: { run: () => orderUi.open() },
+    directives: { run: () => directivesUi.open() },
+    archive: { run: () => archiveUi.open({ kind: '' }) },
+    map: { run: () => settings.open('architecture') },
+    maproom: { run: () => mapRoom.open() },
+    departments: { run: () => openLift(), go: (id) => pickFloor(id) },
+    services: { run: () => servicesUi.open(), count: running },
+    sources: { run: () => sourcesUi.open() },
+    e2e: { run: () => e2eUi.open(), hidden: () => !e2eUi.any },
+    guide: { run: () => select('manager') },
+    view: { run: () => toggleView() },
+    fullscreen: { run: () => toggleFullscreen(), hidden: () => !canFullscreen(), on: () => isFullscreen() },
+    settings: { run: () => settings.open() },
+  },
+  read: () => ({
+    lang: getLanguage(), offices: offices.map(({ id, name }) => ({ id, name })), office: office?.id || null, time: hhmm(Date.now()),
+    connected, context, models: inUse.map(([who, model]) => ({ who, model })), attention: attentionItems(),
+  }),
+});
+let connected = false, context = null, inUse = []; // what the bar at the top left and the counter say now
+/** The engine that draws now, and the parts of the interface it brings. */
+function handOver() {
+  const now = getRenderer(game.renderer);
+  const { look } = gui.own($('screen'), now);
+  setPixelIcons(!look);
+  setPortraits(now?.overrides.includes('portraits') ? game.portrait : null);
+  renderOffices(); renderSheet(true); settings?.appearanceChanged?.();
+  trackOverlays();
+}
+
 // the whiteboard: with tickets it expands to show them as post-its; without them, a new brief
 // with a question pending, clicking the manager (hand up) opens the questions
 const game = createGame($('office'), {
-  // another renderer of the SDK (public/sdk/index.js), from the address: ?renderer=plan (the canvas's own by default)
-  renderer: new URLSearchParams(location.search).get('renderer'),
+  ui: gui,
+  // the engine that was on failed: the base one draws again, and it is said (public/addons.js)
+  onRendererError: (id, e) => addons.engineFailed(id, e),
   // a plugin's persona (the YouTube researcher) is the way in to what the plugin does: a click on her opens it
   onSelect: (id) => (id === 'manager' && asking.length ? promptsUi.open() : personaAt(id) ? openPersona(id) : select(id)),
   onBoardClick: () => (boardView.hasTickets() ? boardView.open() : openBrief()),
@@ -71,6 +123,33 @@ const game = createGame($('office'), {
   onHover: (id, at) => deskTip(id, at),
   // the office's door: the departments (where to go)
   onDoorClick: () => openLift(),
+});
+// on a phone, the office at a size you can touch, and a finger to move over it (an engine that fills any shape does without)
+const pan = createPan({
+  screen: $('screen'), canvas: $('office'),
+  pad: () => {
+    const s = $('screen').getBoundingClientRect(), box = (e) => (!e.hidden && e.getClientRects().length ? e.getBoundingClientRect() : null);
+    const over = [document.querySelector('.screen .hud-tl'), $('attention'), $('setup-note')].map(box).filter(Boolean), cards = [$('sheet'), $('feed')].map(box).filter(Boolean);
+    // (a card is at the bottom of a phone held upright, and at the right of one on its side)
+    const aside = cards.filter((r) => r.width < s.width * 0.7), under = [box($('dock')), ...cards.filter((r) => !aside.includes(r))].filter(Boolean);
+    return { right: Math.max(0, ...aside.map((r) => s.right - r.left)), top: Math.max(0, ...over.map((r) => r.bottom - s.top)) + 8, bottom: Math.max(0, ...under.map((r) => s.bottom - r.top)) + 8 };
+  },
+  // it starts on the team
+  start: () => {
+    const all = Object.values(game.scene?.team || {});
+    if (!all.length) return null;
+    const mid = (k) => all.reduce((n, a) => n + a[k], 0) / all.length;
+    return game.project(mid('x'), mid('y')) || { x: 0.5, y: 0.5 };
+  },
+});
+// the engines that draw the office and the themes of its people: each one in its folder, loaded when it is on
+const addons = createAddons({
+  game,
+  only: new URLSearchParams(location.search).get('renderer'), // another engine, only on this screen: ?renderer=plan
+  onError: (text) => sysLine(text),
+  onEngine: () => { if (prefs) game.setView(viewOf(prefs)); showView(); handOver(); },
+  onArt: () => { renderSheet(true); settings?.appearanceChanged?.(); },
+  onChange: () => settings?.addonsChanged?.(),
 });
 const boardView = createBoardView({
   getBoard: () => game.sim.board,
@@ -100,6 +179,7 @@ onLanguage(() => {
   select(selected);
   renderSessions();
   renderContext();
+  renderModelsHud();
   renderTeam();
   renderOffices();
   onTasks(tasks);
@@ -109,6 +189,7 @@ onLanguage(() => {
   servicesUi.refresh();
   renderAskChip();
   promptsUi.refresh();
+  gui.changed();
 });
 
 // ---------------------------------------------------------------- socket
@@ -126,6 +207,7 @@ function connect() {
     if (msg.type === 'hello') { if (served && msg.version && msg.version !== served) location.reload(); served = msg.version || served; onUnconnected(msg.unconnected); }
     if (msg.type === 'snapshot') {
       const st = msg.state;
+      addons.set(st); // the themes' casts, before the settings that name one
       if (st.prefs) onPrefs(st.prefs);
       onOffices(st.offices || [], st.office);
       onHerdr(st.herdr);
@@ -150,6 +232,7 @@ function connect() {
     if (msg.type === 'floor') onFloorEvent(msg.event);
     if (msg.type === 'plugins') { plugins.set(msg.plugins || []); settings?.pluginsChanged?.(); }
     if (msg.type === 'plugin') onPluginEvent(msg.id, msg.event);
+    if (msg.type === 'addons') addons.set(msg);
     if (msg.type === 'prefs') onPrefs(msg.prefs);
     if (msg.type === 'offices') onOffices(msg.offices, msg.offices.find((o) => o.id === office?.id));
     if (msg.type === 'herdr') onHerdr(msg.herdr);
@@ -193,7 +276,8 @@ function onServices(list) {
 
 /** The ▶ chip in the HUD: how many are running (it shows up with the first one). */
 function renderServicesChip() {
-  const n = services.filter((s) => s.status === 'running').length;
+  gui.changed();
+  const n = running();
   const chip = $('svc-chip');
   chip.hidden = !services.length;
   chip.textContent = `▶ ${n}`;
@@ -218,25 +302,27 @@ const doing = new Map();
 createPulse({ getSessions: () => [...sessions.values()], getDoing: () => doing, agentName: (src) => AGENT_NAME[src] || src });
 // The dock's bubble: hovering (or focusing) a button says what it does. The native tooltip is moved aside so both do not show.
 {
-  const dock = $('dock');
+  const screen = $('screen');
   const tip = el('div', 'dock-tip');
   tip.hidden = true;
   tip.setAttribute('role', 'tooltip');
-  dock.append(tip);
+  screen.append(tip);
   const show = (b) => {
     if (b.title) { b.dataset.tip = b.title; b.removeAttribute('title'); }
     if (!b.dataset.tip) return;
     tip.textContent = b.dataset.tip;
-    tip.style.left = `${b.offsetLeft + b.offsetWidth / 2}px`;
     tip.hidden = false;
+    const br = b.getBoundingClientRect(), sr = screen.getBoundingClientRect();
+    tip.style.left = `${br.left - sr.left + br.width / 2}px`;
+    tip.style.top = `${br.top - sr.top - tip.offsetHeight - 12}px`;
   };
   const hide = () => { tip.hidden = true; };
-  for (const ev of ['mouseover', 'focusin']) dock.addEventListener(ev, (e) => { const b = e.target.closest?.('.hud-btn'); if (b) show(b); });
-  for (const ev of ['mouseout', 'focusout']) dock.addEventListener(ev, (e) => { if (e.target.closest?.('.hud-btn')) hide(); });
+  for (const ev of ['mouseover', 'focusin']) screen.addEventListener(ev, (e) => { const b = e.target.closest?.('.hud-btn'); if (b) show(b); });
+  for (const ev of ['mouseout', 'focusout']) screen.addEventListener(ev, (e) => { if (e.target.closest?.('.hud-btn')) hide(); });
 }
 let experts = []; // the company's experts (⚙ › Company › Characters › Experts)
 const phone = createPhone({ getExperts: () => experts, personOf: (x) => expertPerson(x) });
-function onExperts(list) { experts = Array.isArray(list) ? list : []; setExperts([...experts, ...plugins.list.filter((p) => p.running && p.persona).map((p) => p.persona)]); phone.refresh(); syncResidents(); }
+function onExperts(list) { experts = Array.isArray(list) ? list : []; setExperts([...experts, ...plugins.list.filter((p) => p.running && p.persona).map((p) => p.persona)]); phone.refresh(); syncResidents(); gui.changed(); }
 
 // ---------------------------------------------------------------- the persona plugins (public/plugins.js)
 
@@ -250,6 +336,8 @@ const plugins = createPlugins({
   // ⚙ › Plugins too: its buttons («Configure», a persona's own page) are there once its browser part loaded
   onChange: () => { setExperts([...experts, ...plugins.allPersonas()]); syncResidents(); settings?.pluginsChanged?.(); },
   onError: (text) => sysLine(text),
+  // a plugin may open the direct prompt with one of its things attached (the YouTube article)
+  openPrompt: (opts) => promptUi.open(opts),
 });
 /** The plugin whose persona a character of the game is (at their desk), or null. */
 function personaAt(id) {
@@ -266,7 +354,11 @@ function syncResidents() { game.sim.setResidents(plugins.personasFor(office?.id)
 /** Something a plugin said: its persona says it on this floor, if she works here. */
 function onPluginEvent(id, ev = {}) {
   const out = plugins.event(id, ev);
-  const r = out?.say && game.sim.resident(`plugin:${id}${out.persona ? `:${out.persona}` : ''}`);
+  const persona = out?.persona || ev.persona || '';
+  const expert = `plugin:${id}${persona ? `:${persona}` : ''}`;
+  // she goes to talk with the manager (the head of product asking about an order)
+  if (out?.meet) game.sim.deliberate(expert, out.meet.with || 'manager', out.meet.lines || []);
+  const r = out?.say && game.sim.resident(expert);
   if (!r) return;
   r.say(out.say, out.ms || 5000);
   if (out.working) r.setState('working', out.working);
@@ -285,6 +377,7 @@ function onSuggestions(list) {
 }
 /** The 💡 chip in the HUD: the office's proposals waiting for your answer (it shows up with the first one). */
 function renderSugChip() {
+  gui.changed();
   const n = curationUi.pending();
   const chip = $('sug-chip');
   chip.hidden = !suggestions.length;
@@ -296,6 +389,7 @@ function renderSugChip() {
 $('sug-chip').onclick = () => curationUi.open();
 /** The 🔁 chip in the HUD: the office's loops that are going (it shows up with the first one); red if one waits for you. */
 function renderLoopChip() {
+  gui.changed();
   const mine = loopsUi.mine();
   const going = mine.filter((l) => l.status === 'running').length;
   const blocked = mine.filter((l) => l.status === 'blocked').length;
@@ -309,8 +403,10 @@ function renderLoopChip() {
 }
 $('loop-chip').onclick = () => loopsUi.open();
 $('open-loops-dock').onclick = () => loopsUi.open();
-// a prompt straight to an agent (⌨, `k`): it continues that agent's context there, or starts one
-const promptUi = createPrompt({ getSessions: () => sessions, getLive: () => tasks.agents || [], defaultCwd: () => tasks.defaultCwd || '', hhmm });
+// a prompt straight to an agent (⌨, `k`): it continues that agent's context there, or starts one; with an
+// input attached (the YouTube article), a question is answered in the ask modal's thread instead
+const askUi = createAsk();
+const promptUi = createPrompt({ getSessions: () => sessions, getLive: () => tasks.agents || [], defaultCwd: () => tasks.defaultCwd || '', hhmm, onAsk: (q) => askUi.open(q) });
 
 // ---------------------------------------------------------------- what the agents ask you
 
@@ -379,6 +475,7 @@ function sessionWaits() {
 }
 
 function renderAttention() {
+  gui.changed();
   const items = attentionItems();
   const bar = $('attention');
   bar.hidden = !items.length; // on every floor: wherever you are, you see it
@@ -409,7 +506,7 @@ setInterval(renderAttention, 15_000); // the "for N min" grows
 // The card on the right sits between the waiting banner and the dock (their heights go to the stylesheet:
 // --attention-h, --dock-h), and the game keeps people's bubbles and badges out of everything the page lays
 // over its canvas (scene.covered, as fractions of it).
-const OVERLAYS = ['attention', 'tour', 'setup-note', 'dock', 'sheet', 'feed', 'e2e-mini'];
+const OVERLAYS = ['attention', 'tour', 'setup-note', 'dock', 'sheet', 'feed', 'e2e-mini', 'open-prompt', 'models-hud'];
 const overlayEls = () => [...OVERLAYS.map((id) => $(id)), ...document.querySelectorAll('.screen .hud-tl')].filter(Boolean);
 const shownEl = (el) => !el.hidden && el.getClientRects().length > 0;
 // ---------------------------------------------------------------- agents that are not connected
@@ -513,8 +610,6 @@ async function openRetro() {
   const note = el('p', 'b-problem', r.ok ? '' : r.error || '✖');
   const save = el('button', 'btn', t('ui.retro.save'));
   save.type = 'submit';
-  const close = el('button', 'btn ghost', t('ui.cancel'));
-  close.type = 'button'; close.onclick = () => dlg.close();
   const form = document.createElement('form');
   form.method = 'dialog';
   form.onsubmit = async (e) => {
@@ -526,14 +621,16 @@ async function openRetro() {
     dlg.close();
   };
   const head = el('header', 'brief-head');
-  head.append(el('span', 'pin', ''), el('h2', '', `🔁 ${t('ui.retro.title')} · ${office?.name || id}`));
+  const x = el('button', 'brief-x', '✕');
+  x.type = 'button'; x.setAttribute('aria-label', t('settings.close')); x.onclick = () => dlg.close();
+  head.append(el('span', 'pin', ''), el('h2', '', `🔁 ${t('ui.retro.title')} · ${office?.name || id}`), x);
   const body = el('div', 'brief-body');
   body.append(
     el('p', 'hint', r.task ? t('ui.retro.about', { task: r.task.text, status: t(`ui.retro.status.${['done', 'failed', 'running'].includes(r.task.status) ? r.task.status : 'other'}`) }) : t('ui.retro.noTask')),
     el('p', 'hint', r.suggestions?.length ? t('ui.retro.suggested', { n: r.suggestions.length }) : t('ui.retro.write')),
     text, note);
   const foot = el('footer', 'brief-foot');
-  foot.append(el('span', 'muted', t('ui.retro.where')), close, save);
+  foot.append(el('span', 'muted', t('ui.retro.where')), save);
   form.append(head, body, foot);
   dlg.replaceChildren(form);
   if (!dlg.open) dlg.showModal();
@@ -656,11 +753,22 @@ function renderAskChip() {
 }
 $('ask-chip').onclick = () => promptsUi.open();
 
+/** The view of the settings: the front one or the isometric one (another engine has its own). */
+const viewOf = (p) => (p.view?.mode === 'iso' ? 'iso' : 'flat');
+/** The view button and the page, as the view that is on. */
+function showView() {
+  $('view-mode').setAttribute('aria-pressed', String(game.view === 'iso'));
+  $('screen').dataset.view = game.view;
+  $('screen').toggleAttribute('data-fluid', game.fluid);
+  pan.allow(!game.fluid);
+  gui.changed();
+}
 function onPrefs(p) {
   prefs = p;
   // the company's directives (its standards): in the map room
   directivesUi.refresh();
-  // the graphic theme: another cast (all women in the anime one) and another drawing of the people
+  addons.use(p); // the engine that draws and the art of the theme
+  // the graphic theme: another cast, and another drawing of the people
   if (setTheme(p.theme) || game.theme !== (p.theme || 'pixel')) {
     game.setTheme(p.theme);
    
@@ -670,12 +778,12 @@ function onPrefs(p) {
   feed.life = !!p.log?.life;
   $('feed-life').checked = feed.life;
   // the office view: front (the usual one) or isometric top-down, as saved in the settings
-  game.setView(p.view?.mode === 'iso' ? 'iso' : 'flat');
-  $('view-mode').setAttribute('aria-pressed', String(game.view === 'iso'));
-  $('screen').dataset.view = game.view;
+  game.setView(viewOf(p));
+  showView();
   setLanguage(p.lang);
   settings?.refresh?.();
   renderContext(); // the auto-compaction's limit on the bar
+  renderModelsHud();
 }
 
 // ---------------------------------------------------------------- the offices
@@ -694,6 +802,7 @@ function onOffices(list, current) {
 
 /** The selector, top left: the company's departments (the office you watch). */
 function renderOffices() {
+  gui.changed();
   const sel = $('office-select');
   sel.innerHTML = '';
   for (const o of offices) sel.append(new Option(`🏢 ${o.name}`, o.id));
@@ -716,7 +825,7 @@ function nextOffice() { moveFloor(1); }
 
 const directivesUi = createDirectivesUi({ getStandards: () => prefs?.standards || '' });
 const orderUi = createOrderUi({ getDirectives: () => directives, getOffices: () => offices, getOverview: () => overview, hhmm: (ts) => hhmm(ts), onSent: (d) => tour.start(d, offices) });
-const archiveUi = createArchiveUi({ getOffices: () => offices, hhmm: (ts) => `${new Date(ts).toLocaleDateString(getLanguage())} ${hhmm(ts)}` });
+const archiveUi = createArchiveUi({ getOffices: () => offices, hhmm: (ts) => `${new Date(ts).toLocaleDateString(getLanguage())} ${hhmm(ts)}`, openPrompt: (o) => promptUi.open(o) });
 const mapRoom = createMapRoom({
   orders: () => orderUi.open(),
   directives: () => directivesUi.open(),
@@ -833,6 +942,8 @@ function onHerdr(st) {
 
 // The connection: said only when it is lost (connected is the normal state, it needs no chip)
 function setConn(on) {
+  connected = on;
+  gui.changed();
   $('conn').className = `conn ${on ? 'on' : 'off'}`;
   $('conn').textContent = t(on ? 'conn.live' : 'conn.offline');
   $('conn').dataset.i18n = on ? 'conn.live' : 'conn.offline';
@@ -843,12 +954,15 @@ function onSnapshot(state) {
   game.reset();
   sessions.clear();
   for (const s of state.sessions) if (s.id !== OFFICE_SESSION) sessions.set(s.id, s);
+  // restore working characters and subagent ghosts without animations (transparent to the user)
+  if (state.roles || state.sessions) game.restore(state.roles || {}, state.sessions || []);
   $('log').querySelectorAll('li[data-ev]').forEach((li) => li.remove()); // the events arrive again with the snapshot
   story.clear();
   state.log.forEach((ev) => addLog(ev, { quiet: true }));
   if (focus && !sessions.has(focus)) focus = null;
   renderSessions();
   renderContext();
+  renderModelsHud();
   renderTeam();
   renderSheet(true);
 }
@@ -865,6 +979,7 @@ function onEvent(ev, session) {
   addLog(ev);
   renderSessions();
   renderContext();
+  renderModelsHud();
   renderTeam();
   if (ev.kind === 'waiting' || session?.status === 'waiting' || $('screen').classList.contains('waiting')) renderAttention();
   if (selected === ev.role) renderSheet();
@@ -878,11 +993,13 @@ const feed = { open: false, unread: 0, life: true };
 
 function toggleFeed(open = !feed.open) {
   feed.open = open;
+  gui.changed();
   $('feed').hidden = !open;
   $('open-log').setAttribute('aria-expanded', String(open));
   if (open) { feed.unread = 0; renderBadge(); scrollLog(true); }
 }
 function renderBadge() {
+  gui.changed();
   const b = $('feed-badge');
   b.hidden = !feed.unread;
   b.textContent = feed.unread > 99 ? '99+' : String(feed.unread);
@@ -920,6 +1037,8 @@ function renderContext() {
   const cur = currentSession();
   const s = cur?.context?.max > 0 || focus ? cur : [...sessions.values()].filter((x) => x.context?.max > 0).sort((a, b) => b.lastAt - a.lastAt)[0];
   const c = s?.context?.max > 0 ? s.context : null;
+  context = c && { agent: AGENT_NAME[s.source] || s.source || '', left: Math.max(0, Math.min(1, 1 - c.used / c.max)), used: c.used, max: c.max, compacted: !!c.compacted };
+  gui.changed();
   const bar = $('ctx-bar');
   bar.classList.toggle('none', !c);
   bar.classList.toggle('compacted', !!c?.compacted);
@@ -953,6 +1072,27 @@ function renderContext() {
   $('ctx-meter').setAttribute('aria-label', label);
   bar.classList.toggle('mid', pct <= 50 && pct > 25);
   bar.classList.toggle('low', pct <= 25);
+}
+
+/**
+ * The models in use, bottom left, as a game's counter: each session mid-turn (the agents report its model),
+ * the running tasks' and pipeline stages'. It goes away when nothing is running: never a stale line.
+ */
+function renderModelsHud() {
+  const box = $('models-hud');
+  if (!box) return;
+  const lines = modelsInUse({
+    sessions: [...sessions.values()].map((s) => ({ ...s, source: AGENT_NAME[s.source] || s.source || '?' })),
+    tasks: (tasks.tasks || []).map((t) => ({ ...t, agent: AGENT_NAME[t.agent] || t.agent || '?' })),
+    runs: (runs || []).map((r) => ({ ...r, stages: (r.stages || []).map((st) => ({ ...st, role: personOf(st.role)?.name || st.role })) })),
+  });
+  inUse = lines;
+  gui.changed();
+  if (!lines.length) { box.hidden = true; box.replaceChildren(); return; }
+  box.replaceChildren(
+    el('div', 'mh-title', t('ui.models.title')),
+    ...lines.map(([who, model]) => { const line = el('div', 'mh-line'); line.append(el('span', 'mh-who', who), document.createTextNode(` · ${model}`)); return line; }));
+  box.hidden = false;
 }
 
 // An office can hold several projects (a few backends and their BFFs…): each session's project is
@@ -1195,7 +1335,8 @@ function answerHere(key) {
   const p = who();
   if (!p || !selected) return false;
   const people = [...Object.values(game.agents), ...game.sim.ghosts.filter((g) => !g.gone)].map((x) => ({ name: x.cfg?.name || x.role, state: x.state, text: x.text, busy: busyNow(x) }));
-  const session = (p.session && sessions.get(p.session)) || currentSession();
+  // the session they are working in now (its title is the requirement their answer names), or the latest one
+  const session = sessions.get(sessionOfActor(p)) || (p.session && sessions.get(p.session)) || currentSession();
   const text = localAnswer(key, { person: { name: p.cfg.name, state: p.state, text: p.text }, lines: story.recent(p.ghost ? { subId: p.subId } : { role: selected }, 2), session, people, prompts: asking.length });
   if (!text) return false;
   talk(selected, { who: 'you', text: t(`ui.act.${key}`) });
@@ -1345,7 +1486,7 @@ function renderTeam() {
     if (onclick) li.onclick = onclick;
     const dot = el('span', 'dot'); dot.style.background = cfg.shirt; dot.style.color = cfg.shirt;
     const who = el('div');
-    const name = el('span', 'who', `${cfg.name} · ${cfg.title || ''}`.replace(/ · $/, ''));
+    const name = el('span', 'who', `${cfg.icon ? `${cfg.icon} ` : ''}${cfg.name} · ${cfg.title || ''}`.replace(/ · $/, ''));
     name.style.color = cfg.shirt;
     who.append(name, el('span', 'what', what || t('ui.noActivity')), agentLine(session, harness));
     li.append(dot, who, action || el('span', `pill ${actor?.state || 'idle'}`, actor ? moodOf(actor) : t('ui.roster.idle')));
@@ -1408,6 +1549,8 @@ function select(id) {
     $('say-text').value = '';
     fitSay();
   }
+  // on a phone, their card covers part of the office: they stay in sight
+  if (changed) requestAnimationFrame(() => { const p = who(); pan.show(p ? game.project(p.x, p.y, 24) : null); });
 }
 
 /** Their card: who they are, what they are doing right now and, in a corner, what they did lately. */
@@ -1421,7 +1564,7 @@ function renderSheet(full) {
   if (full || portraitOf !== look) {
     portraitOf = look;
     drawSprite($('sheet-portrait'), cfg, { P: 4, bg: a.ghost ? '#c7d6e6' : '#c9b48a', id: a.expert || a.role || a.id });
-    $('sheet-name').textContent = cfg.name;
+    $('sheet-name').textContent = `${cfg.icon ? `${cfg.icon} ` : ''}${cfg.name}`;
     $('sheet-name').style.color = cfg.shirt;
     const role = a.ghost ? t(a.specialist ? 'ui.visitorOf' : 'ui.newcomerOf', { role: (a.expert && cfg.title) || personOf(a.role)?.title || a.role, project: a.project || '' }).replace(/ · $/, '') : cfg.title;
     $('sheet-role').textContent = `${role}${a.badges.size ? ` · ${t('ui.subagents', { n: a.badges.size })}` : ''}`;
@@ -1519,7 +1662,7 @@ function deskTip(id, at) {
   // the agent doing their work now, and how much context it has left
   const doing = sessionOfActor(a) && sessions.get(sessionOfActor(a)) ? agentLine(sessionOfActor(a)) : null;
   tip.replaceChildren(...[
-    el('b', '', cfg.name), el('span', 'tip-role', ` · ${role}`),
+    el('b', '', `${cfg.icon ? `${cfg.icon} ` : ''}${cfg.name}`), el('span', 'tip-role', ` · ${role}`),
     el('div', `tip-now${busy ? ' busy' : ''}`, `${busy ? '●' : '○'} ${now}`),
     doing,
     extra.length ? (() => { const ul = el('ul', 'tip-plugin'); ul.append(...extra.map((x) => el('li', '', x))); return ul; })() : null,
@@ -1540,6 +1683,7 @@ function onTasks(snap) {
   tasks = snap;
   $('agents-count').textContent = tasks.agents.length ? t('ui.connected', { n: tasks.agents.length }) : '';
   renderTasks();
+  renderModelsHud();
 }
 
 function renderTasks() {
@@ -1588,6 +1732,7 @@ const STAGE_ICON = { pending: '◷', running: '▶', done: '✔', failed: '✖',
 
 function onRuns(list) {
   runs = list || [];
+  renderModelsHud();
   const ul = $('runs');
   ul.innerHTML = '';
   for (const r of runs.slice(-3).reverse()) {
@@ -1636,7 +1781,7 @@ function openBrief() {
 }
 $('b-text').oninput = () => { $('b-problem').textContent = ''; };
 $('b-text').onkeydown = (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('brief-form').requestSubmit(); };
-$('brief-close').onclick = $('brief-cancel').onclick = () => $('brief').close();
+$('brief-close').onclick = () => $('brief').close();
 $('new-brief').onclick = () => openBrief();
 
 // ⚙ Settings: an area of its own over the game (settings-ui.js), at #settings/<section>.
@@ -1647,7 +1792,7 @@ const settings = createSettings({
   // the departments a save just brought: redrawn from the answer, not from the WebSocket's message
   onOffices: (list) => onOffices(list, list.find((o) => o.id === office?.id)),
   alerts: { get: alertPrefs, set: setAlertPrefs },
-  plugins,
+  plugins, addons,
 });
 $('open-settings').onclick = () => settings.open();
 $('brief-form').onsubmit = async (e) => {
@@ -1690,24 +1835,26 @@ $('work-close').onclick = () => $('work').close();
 
 // ---------------------------------------------------------------- full screen and shortcuts
 
+const isFullscreen = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+/** (an iPhone gives it to no page) */
+const canFullscreen = () => { const root = document.documentElement; return !!(root.requestFullscreen || root.webkitRequestFullscreen); };
 function toggleFullscreen() {
   const doc = document;
-  if (doc.fullscreenElement || doc.webkitFullscreenElement) (doc.exitFullscreen || doc.webkitExitFullscreen).call(doc);
+  if (isFullscreen()) (doc.exitFullscreen || doc.webkitExitFullscreen).call(doc);
   else { const root = doc.documentElement; (root.requestFullscreen || root.webkitRequestFullscreen)?.call(root); }
 }
 $('fullscreen').onclick = toggleFullscreen;
 // front or top-down: it switches right away and stays in the settings (the other viewers see it too). With
-// another renderer (?renderer=…), the next of its views, only on this screen
+// another engine, the next of its views, only on this screen
 function toggleView() {
   const views = game.views;
   game.setView(views[(views.indexOf(game.view) + 1) % views.length]);
   activity.track(`view:${game.view}`);
-  $('view-mode').setAttribute('aria-pressed', String(game.view === 'iso'));
-  $('screen').dataset.view = game.view;
+  showView();
   if (game.view === 'flat' || game.view === 'iso') send({ type: 'prefs', prefs: { view: { mode: game.view } } });
 }
 $('view-mode').onclick = toggleView;
-const onFs = () => $('fullscreen').setAttribute('aria-pressed', String(!!(document.fullscreenElement || document.webkitFullscreenElement)));
+const onFs = () => { $('fullscreen').setAttribute('aria-pressed', String(isFullscreen())); gui.changed(); };
 document.addEventListener('fullscreenchange', onFs);
 document.addEventListener('webkitfullscreenchange', onFs);
 
@@ -1720,6 +1867,8 @@ document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { if (typing) document.activeElement.blur(); else settings.close(); }
     return;
   }
+  // the engine that draws has its own keys (walking, its phone): they go before the game's
+  if (!typing && game.key(e)) { e.preventDefault(); return; }
   if (e.key === 'Escape') {
     if (typing) document.activeElement.blur();
     if (selected) select(null); else if (feed.open) toggleFeed(false);

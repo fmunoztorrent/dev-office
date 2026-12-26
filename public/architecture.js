@@ -1,8 +1,9 @@
 // The company's architecture as a picture, without the DOM (shared by the web view and the tests):
 //
 //   archView(graph, scope)   what one level shows of the graph (server/architecture.js): the whole company,
-//                            an area, a project or a repository. Each level keeps what is its own and
-//                            brings in, marked as external, whatever it uses or is used by.
+//                            an area, a project or a repository. A repository shows its internal
+//                            modules (server/internals.js) and their imports; with fewer than two, it
+//                            shows itself with what it uses/is used by, marked as external.
 //   layoutArch(view)         that view laid out in lanes (an area, a project or the repository, and the
 //                            infrastructure below) and columns (who uses goes to the left of what it uses:
 //                            web → bff → core → db).
@@ -14,12 +15,25 @@
 
 import { KIND_ICON, RESOURCE_ICON } from './impact.js';
 
-const NODE = { w: 176, h: 46 };
+/** The icons of a repository's internal modules (their kind, read from their folders). */
+export const MODULE_ICON = { entry: '▶', ui: '🖥', api: '📡', service: '⚙', domain: '🧠', data: '🗄', infra: '🏗', tool: '🧰', sdk: '🔌', module: '🧩' };
+
+const NODE = { w: 220, h: 46 };
 const GAP = { x: 70, y: 14 };
 const LANE = { pad: 14, head: 30, gap: 16 };
-const LABELS = { kind: (k) => k, resKind: (k) => k, how: (h) => h, infra: 'Infrastructure', repos: (n) => `${n} repos`, relations: (n) => `${n}` };
+const LABELS = {
+  kind: (k) => k, resKind: (k) => k, how: (h) => h, infra: 'Infrastructure', repos: (n) => `${n} repos`,
+  modules: (n) => `${n} modules`, internal: 'Internal modules', moduleKind: (k) => k, files: (n) => `${n} files`,
+  imports: (n, via) => `${via === 'reference' ? 'uses' : 'imports'} ×${n}`,
+};
 
 const index = (g) => new Map((g?.nodes || []).map((n) => [n.id, n]));
+
+/** The size of an edge label's pill (SVG units), estimated from its text so the box always fits. */
+export function edgeLabelSize(label) {
+  const text = String(label ?? '').trim();
+  return { w: Math.max(30, Math.ceil(text.length * 5.1) + 11), h: 16 };
+}
 
 /** The scope a node opens: an area, a project or a repository. */
 export function scopeOf(node) {
@@ -62,10 +76,14 @@ export function archView(g, scope = { type: 'company' }, { stack = false, labels
     const have = edges.find((e) => e.from === from && e.to === to && e.kind === kind);
     if (have) { if (label && !have.label.split(' · ').includes(label)) have.label = [have.label, label].filter(Boolean).join(' · '); } else edges.push({ from, to, kind, label, ...extra });
   };
-  const repoNode = (r, state = 'own', laneId = projectLane(r.project, state === 'own')) => put({
-    id: r.id, ref: r.id, type: 'repo', label: r.name, icon: KIND_ICON[r.kind] || KIND_ICON.other, lane: laneId, state: r.exists === false ? 'missing' : state, shared: !!r.shared,
-    sub: r.kind && r.kind !== 'other' ? L.kind(r.kind) : '',
-  });
+  const repoNode = (r, state = 'own', laneId = projectLane(r.project, state === 'own')) => {
+    const meta = typeof L.repo === 'function' ? L.repo(r) : null;
+    const sub = meta && meta.sub !== undefined ? meta.sub : [r.kind && r.kind !== 'other' ? L.kind(r.kind) : '', r.moduleCount ? L.modules(r.moduleCount) : ''].filter(Boolean).join(' · ');
+    return put({
+      id: r.id, ref: r.id, type: 'repo', label: meta?.label || r.name, icon: meta?.icon || KIND_ICON[r.kind] || KIND_ICON.other, lane: laneId, state: r.exists === false ? 'missing' : state, shared: !!r.shared,
+      sub,
+    });
+  };
   const resNode = (r) => put({
     id: r.id, ref: r.id, type: 'resource', label: r.name, icon: RESOURCE_ICON[r.kind] || RESOURCE_ICON.other, lane: lane('infra', L.infra, 'infra'),
     state: r.state === 'planned' ? 'planned' : r.source === 'detected' ? 'detected' : 'own',
@@ -119,15 +137,35 @@ export function archView(g, scope = { type: 'company' }, { stack = false, labels
   } else if (scope.type === 'repo') {
     const r = idx.get(`repo:${scope.id}`);
     if (r) {
-      const self = lane('self', r.name, 'self', true);
-      repoNode(r, 'own', self);
-      for (const e of uses) {
-        if (e.from !== r.id && e.to !== r.id) continue;
-        const other = idx.get(e.from === r.id ? e.to : e.from);
-        if (other) repoNode(other, 'external');
-        relEdge(e);
+      const mods = all('module').filter((m) => m.repo === r.key);
+      if (mods.length >= 2) {
+        // inside a repository: its internal modules and the imports between them
+        const groups = [...new Set(mods.map((m) => m.group || ''))];
+        for (const g of groups) lane(`internal:${g}`, g || L.internal, 'module', true);
+        for (const m of mods) {
+          put({
+            id: m.id, ref: m.id, type: 'module', label: m.name, icon: MODULE_ICON[m.kind] || MODULE_ICON.module,
+            lane: `internal:${m.group || ''}`, state: 'own', files: m.files || 0, path: m.path || '',
+            sub: [m.kind === 'sdk' ? L.moduleKind(m.kind) : '', L.files(m.files || 0)].filter(Boolean).join(' · '),
+          });
+        }
+        for (const e of (g?.edges || []).filter((x) => x.kind === 'imports' && x.repo === r.key)) {
+          if (!nodes.has(e.from) || !nodes.has(e.to)) continue;
+          const count = e.count || 1;
+          edge(e.from, e.to, 'imports', L.imports(count, e.via || 'import'), { count, via: e.via || 'import' });
+        }
+      } else {
+        // no modules to draw (a tiny repo): the repository itself, what it uses and what uses it
+        const self = lane('self', r.name, 'self', true);
+        repoNode(r, 'own', self);
+        for (const e of uses) {
+          if (e.from !== r.id && e.to !== r.id) continue;
+          const other = idx.get(e.from === r.id ? e.to : e.from);
+          if (other) repoNode(other, 'external');
+          relEdge(e);
+        }
+        infraFor((id) => (id === r.id ? [r.id] : []));
       }
-      infraFor((id) => (id === r.id ? [r.id] : []));
     }
   } else {
     // the whole company: an area per lane, each project a box; between projects, what their repositories use
@@ -278,11 +316,13 @@ export function layoutArch(view) {
 export function archNeighbors(g, id) {
   const idx = index(g);
   const n = idx.get(id);
-  const empty = { node: n || null, uses: [], usedBy: [], reach: [], infra: [], users: [], repos: [], projects: [], project: null, area: null };
+  const empty = { node: n || null, uses: [], usedBy: [], reach: [], infra: [], users: [], repos: [], projects: [], project: null, area: null, imports: [], importedBy: [], repo: null };
   if (!n) return empty;
   const uses = (g.edges || []).filter((e) => e.kind === 'uses');
   const links = (g.edges || []).filter((e) => e.kind === 'link');
+  const imports = (g.edges || []).filter((e) => e.kind === 'imports');
   const rel = (e, end) => ({ node: idx.get(e[end]), how: e.how, note: e.note || '', source: e.source || 'you', relation: e.relation || null, evidence: e.evidence || '' });
+  const imp = (e, end) => ({ node: idx.get(e[end]), count: e.count || 1, via: e.via || 'import' });
   const reach = new Set();
   const walk = (x) => { for (const e of uses) if (e.to === x && e.from !== id && !reach.has(e.from)) { reach.add(e.from); walk(e.from); } };
   if (n.type === 'repo') walk(id);
@@ -300,5 +340,8 @@ export function archNeighbors(g, id) {
     projects: n.type === 'area' ? n.projects.map((k) => idx.get(`project:${k}`)).filter(Boolean) : n.type === 'repo' ? (n.projects || []).map((k) => idx.get(`project:${k}`)).filter(Boolean) : [],
     project: n.type === 'repo' ? project : null,
     area: n.type === 'area' ? null : area,
+    imports: n.type === 'module' ? imports.filter((e) => e.from === id).map((e) => imp(e, 'to')).filter((x) => x.node) : [],
+    importedBy: n.type === 'module' ? imports.filter((e) => e.to === id).map((e) => imp(e, 'from')).filter((x) => x.node) : [],
+    repo: n.type === 'module' ? idx.get(`repo:${n.repo}`) || null : null,
   };
 }

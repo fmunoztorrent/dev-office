@@ -3,10 +3,10 @@
 // simulation into plain data (no methods, no references to the simulation's objects: it could go over
 // the network or be saved) and every renderer draws only from it:
 //
-//   - the canvas one in the browser (public/game.js), front view (`flat`) or isometric top-down (`iso`);
+//   - the canvas one in the browser (engines/canvas), front view (`flat`) or isometric top-down (`iso`);
 //   - the terminal one (tui/view.js), with half blocks;
-//   - the reference one (public/renderers/plan.js): a plain top-down plan, to check the contract and to
-//     start a new renderer from (open the game with `?renderer=plan`);
+//   - the reference one (engines/plan): a plain top-down plan, to check the contract and to
+//     start a new renderer from (docs/engines.md: each engine is a folder you turn on);
 //   - whatever comes next (a 3D one): it registers itself with the renderer SDK (public/sdk/index.js) and
 //     reads the same scene.
 //
@@ -36,7 +36,8 @@ function actorOf(a, kind) {
     // the character's card: name, title, look and their desk
     cfg: {
       name: c.name, title: c.title, sex: c.sex, shirt: c.shirt, pants: c.pants, hair: c.hair, skin: c.skin,
-      long: !!c.long, beard: !!c.beard, glasses: !!c.glasses, prop: c.prop || null, seat: c.seat ? { x: c.seat.x, y: c.seat.y } : null,
+      long: !!c.long, beard: !!c.beard, glasses: !!c.glasses, prop: c.prop || null, icon: c.icon || null,
+      seat: c.seat ? { x: c.seat.x, y: c.seat.y } : null,
     },
     x: a.x, y: a.y, face: a.face || 1, sideways: a.sideways !== false,
     // the pose's details (the 2D renderers use them as they are; `pose` sums them up)

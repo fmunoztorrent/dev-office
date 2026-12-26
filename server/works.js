@@ -110,7 +110,7 @@ export class Works extends EventEmitter {
       status: 'working', office: worker.office?.id || null, agent: worker.agent.id, parent: src?.work ? src.work.id : parent || null,
       source: src?.knowledge ? { knowledge: src.knowledge.id } : null, data,
     });
-    const out = host.services.registry.run({ target: worker.agent.id, entry: 'prompt', text: lines.join('\n\n'), title: `${name ? `${name} · ` : ''}${work.title}`.slice(0, 300), from: by || t('events.you') });
+    const out = host.services.registry.run({ target: worker.agent.id, entry: 'prompt', text: lines.join('\n\n'), title: `${name ? `${name} · ` : ''}${work.title}`.slice(0, 300), from: by || t('events.you'), background: true });
     if (!out.ok) { this.store.deleteWork(id); return fail(400, out.error); }
     const saved = this.store.updateWork(id, { taskId: out.task?.id || null });
     this.emit('change', saved);
@@ -204,7 +204,20 @@ export class Works extends EventEmitter {
   get(id) { return this.view(this.store.getWork(id)); }
 
   /** A plugin's works (or a work's children), newest first. */
-  list({ plugin = null, persona, parent = null, limit = 20 } = {}) { return this.store.listWorks({ plugin, persona, parent, limit }).map((w) => this.view(w)); }
+  list({ plugin = null, persona, parent = null, sourceKnowledge = null, status = null, limit = 20 } = {}) { return this.store.listWorks({ plugin, persona, parent, sourceKnowledge, status, limit }).map((w) => this.view(w)); }
+
+  /** Updates a work's title (and optional note stored in data.note). Only title and note can be changed by the user. */
+  rename(id, { title = '', note = '' } = {}) {
+    const w = this.store.getWork(id);
+    if (!w) return fail(404, t('works.err.unknown', { id }));
+    const patch = {};
+    if (String(title).trim()) patch.title = clip(String(title).trim(), 200);
+    if (note !== undefined) patch.data = { ...(w.data || {}), note: String(note).slice(0, 2000) };
+    if (!Object.keys(patch).length) return { ok: true, work: this.view(w) };
+    const next = this.store.updateWork(id, patch);
+    this.emit('change', next);
+    return { ok: true, work: this.view(next) };
+  }
 
   /** A work and what was made from it go (their files stay where the agent left them). */
   remove(id) {

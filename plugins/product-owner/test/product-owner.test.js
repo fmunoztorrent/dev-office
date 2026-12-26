@@ -69,6 +69,24 @@ test('un PO por producto: cada producto es una carpeta, su agente y su PO (un pe
   } finally { fs.rmSync(web, { recursive: true, force: true }); fs.rmSync(app, { recursive: true, force: true }); }
 });
 
+test('pedirle algo al head of product: el impacto en la arquitectura y aviso para ir a hablar con el manager', async () => {
+  const map = { targets: ['web-pi'], departments: [{ id: 'main', projects: [{ id: 'web-pi', name: 'Web', impacted: true }] }] };
+  const directives = { plan: ({ text }) => ({ ok: true, map, text: `impacto de ${text}` }) };
+  const { live, ctx } = await setupWith(server, manifest, { directives });
+  assert.equal((await live.route(request('POST', '/ask', { text: '   ' }))).status, 400);
+  const out = await live.route(request('POST', '/ask', { text: 'Agrega pagos a la tienda' }));
+  assert.equal(out.status, 200);
+  assert.equal(out.json.ok, true);
+  assert.deepEqual(out.json.map.targets, ['web-pi']);
+  assert.equal(out.json.text, 'impacto de Agrega pagos a la tienda');
+  assert.equal(ctx.calls.send.at(-1).kind, 'ask');
+  assert.equal(ctx.calls.send.at(-1).text, 'Agrega pagos a la tienda');
+  assert.equal(ctx.calls.runs.length, 0, 'no manda trabajo a ningún agente de producto');
+  // sin el plan de la oficina, se dice el error
+  const bare = await setupWith(server, manifest);
+  assert.equal((await bare.live.route(request('POST', '/ask', { text: 'algo' }))).status, 400);
+});
+
 test('la lista de antes (un solo PO) pasa a un PO por producto, una vez', async () => {
   const ctx = fakeContext(manifest, { registered: [{ id: 'web-pi', name: 'Web', path: '/x/web', harness: 'pi' }, { id: 'bot-pi', name: 'Bot', path: '/x/bot', harness: 'pi' }] });
   ctx.state.set('products', ['web-pi', 'bot-pi', 'ya-no-esta']);

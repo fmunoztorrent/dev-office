@@ -20,6 +20,8 @@ export interface Look {
   beard?: boolean;
   personality?: string;
   title?: string;
+  /** Her icon in the game (over her name, beside her in the staff list): defaults to the plugin's own `icon`. */
+  icon?: string;
 }
 
 export interface Action {
@@ -45,8 +47,8 @@ export interface Manifest {
   icon?: string;
   name: Localized;
   description?: Localized;
-  /** Its character: the skill it brings (skills/<skill>/SKILL.md) and how it looks. */
-  persona?: { skill?: string; look: Look };
+  /** Its character: the skill it brings (skills/<skill>/SKILL.md) and how it looks. `icon` overrides the plugin's own. */
+  persona?: { skill?: string; icon?: string; look: Look };
   /** The departments it works in by default (their kinds: dev, research, marketing). */
   departments?: { kinds: string[] };
   /** Words of the orders that are its work (the executive floor sends them to its department). */

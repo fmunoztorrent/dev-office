@@ -15,8 +15,8 @@ import { renderMarkdown } from './markdown.js';
 import { silencesOffice } from './purpose.js';
 
 const $ = (id) => document.getElementById(id);
-const KINDS = ['note', 'decision', 'doc', 'term', 'minute', 'skill', 'connector', 'paper', 'article'];
-const ICON = { note: '📝', decision: '⚖️', doc: '📘', term: '📖', minute: '🗒️', skill: '🧩', connector: '🔌', paper: '🔬', article: '📰' };
+const KINDS = ['note', 'decision', 'doc', 'term', 'minute', 'skill', 'connector', 'paper', 'article', 'prompt'];
+const ICON = { note: '📝', decision: '⚖️', doc: '📘', term: '📖', minute: '🗒️', skill: '🧩', connector: '🔌', paper: '🔬', article: '📰', prompt: '⌨' };
 
 function el(tag, attrs = {}, ...children) {
   const e = document.createElement(tag);
@@ -73,7 +73,6 @@ export function directivesOf(standards = '') {
 export function createDirectivesUi({ getStandards = () => '' } = {}) {
   const dialog = $('directives');
   $('dv-close').onclick = () => dialog.close();
-  $('dv-done').onclick = () => dialog.close();
   dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
   $('dv-edit').onclick = () => dialog.close(); // its href takes you to ⚙ › Company
 
@@ -114,7 +113,6 @@ export function createOrderUi({ getDirectives = () => [], getOffices = () => [],
   const dialog = $('order');
   const st = { busy: false };
   $('or-close').onclick = () => dialog.close();
-  $('or-cancel').onclick = () => dialog.close();
   dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
   $('or-text').onkeydown = (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('or-form').requestSubmit(); };
 
@@ -203,7 +201,7 @@ export function createOrderUi({ getDirectives = () => [], getOffices = () => [],
  * @param getOffices  () => the company's offices (an entry can be for one of them)
  * @param hhmm        (ts) => the time, in the office's zone
  */
-export function createArchiveUi({ getOffices = () => [], hhmm = (ts) => new Date(ts).toLocaleString() }) {
+export function createArchiveUi({ getOffices = () => [], hhmm = (ts) => new Date(ts).toLocaleString(), openPrompt = null }) {
   const dialog = $('archive');
   const A = (k, v) => t(`archive.ui.${k}`, v);
   const st = { kind: '', q: '', entries: [], counts: {}, gaps: [], view: 'list', current: null, timer: null, answering: null };
@@ -282,6 +280,17 @@ export function createArchiveUi({ getOffices = () => [], hhmm = (ts) => new Date
       const a = el('a', { href: URL.createObjectURL(new Blob([`# ${e.title}\n\n${e.body || ''}\n`], { type: 'text/markdown' })), download: `${(e.name || e.title).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || e.id}.md` });
       document.body.append(a); a.click(); a.remove();
     };
+    const usePrompt = e.body && openPrompt ? el('button', {
+      type: 'button', class: 'fl-mini', title: A('useAsPrompt'),
+      onclick: () => {
+        dialog.close();
+        openPrompt?.({ input: { kind: e.kind, id: e.id, title: e.title, body: e.body, icon: ICON[e.kind], label: t(`knowledgeKind.${e.kind}`) } });
+      },
+    }, `⌨ ${A('useAsPrompt')}`) : null;
+    const statusText = e.kind === 'prompt' && e.config?.status ? (() => { const k = `taskStatus.${e.config.status}`; const v = t(k); return v === k ? e.config.status : v; })() : '';
+    const promptMeta = e.kind === 'prompt' && e.config
+      ? [e.config.agent && `${A('agent')}: ${e.config.agent}`, e.config.model && `${A('model')}: ${e.config.model}`, e.config.session && `${A('session')}: ${e.config.session}`, statusText && `${A('state')}: ${statusText}`].filter(Boolean).join(' · ')
+      : '';
     box.append(...[
       el('header', { class: 'ar-head' },
         el('span', { class: `fl-pill k-${e.kind}` }, `${ICON[e.kind]} ${t(`knowledgeKind.${e.kind}`)}`),
@@ -293,6 +302,8 @@ export function createArchiveUi({ getOffices = () => [], hhmm = (ts) => new Date
       e.name ? el('p', { class: 'ar-desc' }, e.title) : null,
       el('p', { class: 'fl-dim' }, [office, e.origin && A('origin', { origin: e.origin }), e.source && A('by', { who: e.source }), A('uses', { n: e.uses }), hhmm(e.updatedAt),
         e.validUntil ? `${A('validUntil')}: ${new Date(e.validUntil).toLocaleDateString()}${expired ? ` (${A('expired')})` : ''}` : null, ...(e.tags || []).map((x) => `#${x}`)].filter(Boolean).join(' · ')),
+      promptMeta ? el('p', { class: 'fl-dim ar-prompt-meta' }, promptMeta) : null,
+      usePrompt ? el('div', { class: 'ar-row' }, usePrompt) : null,
       e.kind === 'connector' && e.config ? el('pre', { class: 'ar-config' }, e.config.url ? e.config.url : [e.config.command, ...(e.config.args || [])].join(' ')) : null,
       // an article: its standfirst and the brief of its cover image (marketing can make it)
       e.kind === 'article' && e.config?.excerpt ? el('p', { class: 'ar-lead' }, e.config.excerpt) : null,

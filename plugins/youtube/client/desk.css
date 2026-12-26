@@ -65,3 +65,8 @@
 .yt-done { margin: 6px 0 0; color: #1f7a3a; font-weight: 600; }
 .yt-done.bad { color: #b3261e; }
 .yt-done:empty { display: none; }
+
+.yt-images { margin: 10px 0; }
+.yt-images .pw-files { margin-top: 6px; }
+.yt-images a.pw-img-wrap { display: block; border-radius: 6px; overflow: hidden; border: 1px solid var(--rule, #ccc); }
+.yt-images a.pw-img-wrap:hover { opacity: .85; }

@@ -29,9 +29,9 @@ export default {
         "body": "Organiza el artículo como una comparación de los enfoques, herramientas o posturas de las fuentes, con al menos una tabla Markdown que los contraste en lo que de verdad los diferencia. Trato justo a cada opción, y cuándo conviene cada una. Compara sólo en lo que las fuentes respaldan: deja una celda vacía antes que adivinar."
       },
       "social": {
-        "name": "Hilo para redes",
-        "description": "Formato corto y encadenado, listo para publicar.",
-        "body": "Escribe el cuerpo como un hilo numerado de posts cortos e independientes, no como prosa. Cada post de unos 280 caracteres como máximo; el primero tiene que funcionar solo, como gancho. Una idea por post, sin relleno. La sección de fuentes queda como una lista Markdown normal al final, fuera del hilo."
+        "name": "Post para redes",
+        "description": "Prosa orgánica y lista para publicar.",
+        "body": "Escribe el cuerpo como un post orgánico para redes sociales, listo para publicar: una prosa orgánica y natural, no una transcripción ni una lista de puntos numerados. Abre con un gancho que diga de qué se trata y el beneficio concreto de leerlo; desarrolla en párrafos cortos, una idea por párrafo, explicando por qué importa y con un ejemplo o una acción concreta; cierra con una invitación clara a leer el artículo o probar la herramienta o idea. Sin marcas de tiempo, sin `[mm:ss]`, sin enlaces con `?t=`, sin numerar los puntos de la transcripción (`1/`, `**1/8**`, `1.`) y sin sección de fuentes con minutos. Si mencionas la fuente, una sola línea discreta al final con el enlace al video, sin marca de tiempo."
       },
       "skill": {
         "name": "Para una skill",
@@ -73,6 +73,7 @@ export default {
       "forSkill": "Sus conclusiones clave (proposals) son la base de una skill para los agentes: escríbelas como reglas que una skill pueda llevar tal cual (target \"company\").",
       "forNone": "Su artículo es sólo para leer, no para incorporar nada al juego: no escribas conclusiones clave (deja proposals vacío o sin proposals).",
       "direction": "Indicaciones del autor:",
+      "social": "Es un texto para redes sociales: escribe prosa orgánica de post, con gancho y cierre que invite a leer; prohibido incluir marcas de tiempo (`[mm:ss]`), enlaces `?t=`, numerar puntos de la transcripción (`1/`, `**1/8**`) o volcar el orden del video.",
       "sources": "Las fuentes, en orden:",
       "transcribe": "Sin subtítulos, AUTORIZADO a transcribir ({min} min): {title} ({url})",
       "titleOnly": "Sin transcripción (entra sólo con su título; no lo transcribas): {title} ({url})",
@@ -230,7 +231,10 @@ export default {
       "applied": "incorporada",
       "skill": "🧩 Hacer una skill con esto",
       "skillAsked": "Encargado: la skill llega al archivo.",
+      "useAsPrompt": "Utilizar como input para prompt",
+      "inputArticle": "el artículo",
       "cover": "Portada (para la diseñadora de marketing)",
+      "articleImages": "{n, plural, one {# imagen lista} other {# imágenes listas}}",
       "backList": "← Artículos",
       "reqLine": "{n} videos de «{playlist}»"
     }

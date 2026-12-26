@@ -31,7 +31,8 @@ import { realDir, insideDir } from './paths.js';
 import { ARTIFACT_KINDS, PARTS_MAX, orderParts, detectKind } from './systems.js';
 import { chunkText } from './chunks.js';
 import { RESOURCE_KINDS, RESOURCE_LINKS } from '../public/impact.js';
-import { THEMES } from '../public/themes.js';
+import { Addons, ADDON_TYPES } from './addons.js';
+import { Marketplaces } from './marketplaces.js';
 import { DEPT_KINDS, deptKind } from './departments.js';
 import { silencesOffice } from '../public/purpose.js';
 
@@ -47,7 +48,7 @@ const PROMPTS_KEEP = 2000;
 const WORK_LOG_KEEP = 2000; // conclusions kept (the oldest go when it grows past this)
 const DIRECTIVES_KEEP = 200;
 const KNOWLEDGE_MAX = 5000;
-export const KNOWLEDGE_KINDS = ['note', 'decision', 'doc', 'term', 'minute', 'skill', 'connector', 'paper', 'article'];
+export const KNOWLEDGE_KINDS = ['note', 'decision', 'doc', 'term', 'minute', 'skill', 'connector', 'paper', 'article', 'prompt'];
 /** What the knowledge loop proposes (server/curation.js): knowledge entries, plus a guideline (an instruction). */
 export const SUGGESTION_KINDS = ['note', 'decision', 'doc', 'term', 'guideline'];
 /** What the activity log keeps (⚙ › General › Activity): your use of the office, the agents' work, the models. */
@@ -66,7 +67,8 @@ export const INTEL_PROVIDERS = ['off', 'agent', 'anthropic', 'openai', 'ollama']
 /** The general settings and their defaults. */
 export const DEFAULT_PREFS = {
   lang: DEFAULT_LANGUAGE,       // the game's language: en | es
-  theme: 'pixel',               // the graphic theme (public/themes.js): pixel art, or anime (its own cast, all women)
+  engine: 'canvas',             // the engine that draws the office (engines/<id>, server/addons.js); canvas: the base one
+  theme: 'pixel',               // how its people look and who they are (themes/<id>); pixel: the usual team
   timezone: null,               // the company's time zone (null: the system's); each office may have its own
   city: null,                   // the company's city, in that zone's country (null: the zone's city): weather, sun and moon
   weather: true,                // query the real weather (Open-Meteo); otherwise it is simulated by season
@@ -630,6 +632,13 @@ export class Store {
   constructor(db, file) {
     this.db = db;
     this.file = file;
+    /** The engines and themes there are (server/addons.js): yours, next to the database. */
+    this.addons = new Addons({
+      base: file && file !== ':memory:' ? path.dirname(path.resolve(file)) : null,
+      removed: { get: () => this.#get('addonsRemoved', []), set: (list) => this.#put('addonsRemoved', list) },
+    });
+    /** Where more of them come from (server/marketplaces.js): your repositories and folders. */
+    this.marketplaces = new Marketplaces({ base: this.addons.base, addons: this.addons, saved: { get: () => this.#get('marketplaces', []), set: (list) => this.#put('marketplaces', list) } });
   }
 
   #write(fn) {
@@ -1139,7 +1148,7 @@ export class Store {
       P = made.office;
       created = true;
       // its people are the department's (in each style)
-      for (const theme of THEMES) {
+      for (const theme of this.addons.ids('theme')) {
         const look = this.getAppearance(D.id, theme);
         if (Object.keys(look).length) this.#put(this.#appearanceKey(P.id, theme), look);
       }
@@ -1402,6 +1411,8 @@ export class Store {
       out[k] = isObj(out[k]) && isObj(v) ? { ...out[k], ...v } : v;
     }
     if (!this.getOffice(out.view.office)) out.view.office = MAIN_OFFICE;
+    // an engine or a theme that is gone (its folder was deleted, it was uninstalled, it fails): the base one
+    for (const type of ['engine', 'theme']) if (!this.addons.usable(type, out[type])) out[type] = ADDON_TYPES[type].base;
     delete out.view.floor; // saved before the executive floor became the map room
     return out;
   }
@@ -1422,7 +1433,7 @@ export class Store {
             next.city = String(v ?? '').trim().slice(0, 80) || null;
             break;
           case 'weather': next.weather = bool(k, v); break;
-          case 'theme': if (!THEMES.includes(v)) fail(t('err.prefValue', { key: k })); next.theme = v; break;
+          case 'engine': case 'theme': if (typeof v !== 'string' || !this.addons.usable(k, v)) fail(t('err.prefValue', { key: k })); next[k] = v; break;
           case 'standards':
             if (v !== null && typeof v !== 'string') fail(t('err.prefValue', { key: k }));
             next.standards = String(v ?? '').trim().slice(0, INSTRUCTIONS_MAX);
@@ -1610,13 +1621,14 @@ export class Store {
   }
   getWork(id) { return this.#work(this.db.prepare('SELECT * FROM works WHERE id = ?').get(String(id))); }
   /** Newest first: a plugin's, a work's children, or any (`limit`, 50 by default). */
-  listWorks({ plugin = null, persona, parent = null, status = null, limit = 50 } = {}) {
+  listWorks({ plugin = null, persona, parent = null, status = null, sourceKnowledge = null, limit = 50 } = {}) {
     const where = [], args = [];
     if (plugin) { where.push('plugin = ?'); args.push(String(plugin)); }
     // a persona's (its slug; '' or null: the plugin's own); undefined: all of them
     if (persona !== undefined) { if (persona) { where.push('persona = ?'); args.push(String(persona)); } else where.push('persona IS NULL'); }
     if (parent) { where.push('parent = ?'); args.push(String(parent)); }
     if (status) { where.push('status = ?'); args.push(String(status)); }
+    if (sourceKnowledge) { where.push("json_extract(source, '$.knowledge') = ?"); args.push(String(sourceKnowledge)); }
     const sql = `SELECT * FROM works${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY created_at DESC, rowid DESC LIMIT ?`;
     return this.db.prepare(sql).all(...args, Math.max(1, Math.min(500, Number(limit) || 50))).map((r) => this.#work(r));
   }
@@ -1834,6 +1846,21 @@ export class Store {
     if (kind === 'article') {
       const pick = (k, max) => { const v = e[k] !== undefined ? e[k] : e.config?.[k] !== undefined ? e.config[k] : current.config?.[k]; return String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, max); };
       config = { ...this.#proposals(e.proposals !== undefined ? e.proposals : e.config?.proposals, current.config?.proposals || []), excerpt: pick('excerpt', 500), imagePrompt: pick('imagePrompt', 600) };
+    }
+    // a prompt sent to an agent (saved automatically by server/prompt-ledger.js): its agent/model,
+    // the session that took it, whether it finished, and the prompt and result it keeps in the entry
+    if (kind === 'prompt') {
+      const src = isObj(e.config) ? e.config : {};
+      const was = isObj(current.config) ? current.config : {};
+      const raw = (k) => (src[k] !== undefined ? src[k] : was[k]);
+      const pick = (k, max) => { const v = raw(k); return v === undefined || v === null ? '' : String(v).slice(0, max); };
+      const word = (k, max) => pick(k, max).trim();
+      const status = ['new', 'queued', 'sent', 'running', 'done', 'failed', 'cancelled'].includes(raw('status')) ? raw('status') : 'done';
+      config = {
+        prompt: pick('prompt', 200000), result: pick('result', 200000),
+        agent: word('agent', 30), model: word('model', 80), session: word('session', 100) || null,
+        status, mode: word('mode', 20) || 'prompt', taskId: word('taskId', 30) || null, cwd: word('cwd', 300) || null,
+      };
     }
     const source = e.source !== undefined ? (e.source ? String(e.source).slice(0, 60) : null) : current.source ?? null;
     // a project folder (its scope: only that project's agents get it), where it came from, until when it holds

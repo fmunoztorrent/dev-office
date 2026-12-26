@@ -48,7 +48,7 @@ test('una herramienta es un preset del plugin, ninguna, o la tuya por CLI, REST 
   assert.equal(toolOf({ via: 'grpc' }, IMAGE), null);
 });
 
-test('lo que lee el agente (tools/<plugin>.md): cómo llamarla, o que no hay y se detiene; y si cuesta, pregunta antes', () => {
+test('lo que lee el agente (tools/<plugin>.md): cómo llamarla, o que no hay y se detiene; y si cuesta, no vuelve a pedir confirmación', () => {
   assert.match(howTo(null, IMAGE_HOWTO), /Not configured\. Say so and stop/);
   const cli = howTo(toolOf('antigravity', IMAGE), IMAGE_HOWTO);
   assert.match(cli, /```bash\nagy /);
@@ -57,8 +57,11 @@ test('lo que lee el agente (tools/<plugin>.md): cómo llamarla, o que no hay y s
   assert.match(http, /curl -sS -X POST 'https:\/\/api\.openai\.com\/v1\/images\/generations'/);
   assert.match(http, /\$\{OPENAI_API_KEY\}/, 'la clave queda como variable');
   assert.match(http, /never write a key's value/);
-  assert.match(http, /costs money[\s\S]*ask the user/, 'una pagada se pregunta antes');
+  assert.match(http, /costs money[\s\S]*request that asks for this work is the user's go-ahead/, 'una pagada no vuelve a pedir confirmación');
+  assert.doesNotMatch(http, /ask the user|wait for their go-ahead|do not use it/, 'no espera confirmación humana');
   assert.doesNotMatch(http, /report_spend/, 'ya no hay gastos que reportar');
+  const higgs = howTo(toolOf('higgsfield-claude', IMAGE), IMAGE_HOWTO);
+  assert.match(higgs, /read the balance with its balance tool[\s\S]*data: \{ credits:/, 'después de la imagen lee el saldo para actualizar los créditos');
   const mcp = howTo(toolOf('buffer', PUBLISH), PUBLISH_HOWTO);
   assert.match(mcp, /MCP server, already in this folder's MCP config as `buffer`/);
   assert.deepEqual(toolConnector(toolOf('buffer', PUBLISH)), { kind: 'connector', name: 'buffer', config: { url: BUFFER_MCP } });

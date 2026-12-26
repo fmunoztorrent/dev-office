@@ -14,6 +14,16 @@ test('qué estás haciendo: lo que hace ahora y lo último del registro; sin nad
   assert.equal(localAnswer('doing', { person: { state: 'idle' } }), null);
 });
 
+test('qué estás haciendo: el requerimiento en el que trabaja, con su título, y lo que hace ahora', () => {
+  assert.equal(
+    localAnswer('doing', { person: { state: 'working', text: 'corriendo los tests' }, lines: [{ text: 'Lee 3 archivos' }], session: { title: 'Añadir cupones', todos } }),
+    'Trabajo en «Añadir cupones». Ahora estoy corriendo los tests. Antes: Lee 3 archivos.',
+  );
+  const long = 'Arreglar el carrito '.repeat(10);
+  assert.ok(localAnswer('doing', { person: { state: 'working', text: 'leyendo' }, session: { title: `  ${long}\n  con descuentos` } }).includes(`«${long.trim().slice(0, 89)}…»`));
+  assert.equal(localAnswer('doing', { person: { state: 'idle', text: '' }, lines: [{ text: 'Lee 3 archivos' }], session: { title: 'Añadir cupones' } }), 'Ahora no estoy haciendo nada; lo último: Lee 3 archivos.');
+});
+
 test('cuánto te falta: del plan de la sesión', () => {
   assert.equal(localAnswer('left', { session: { todos } }), 'Vamos 1 de 4. Ahora: Validar el código. Después: Mostrar el descuento; Documentar.');
   assert.equal(localAnswer('left', { session: { todos: todos.map((x) => ({ ...x, status: 'completed' })) } }), 'Nada: los 4 pasos del plan están hechos.');

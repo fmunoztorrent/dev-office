@@ -1,32 +1,27 @@
 #!/usr/bin/env node
-// Checks renderers against the renderer SDK's contract (public/sdk/conformance.js): every renderer the
-// given modules register, or, with no module, the game's own (the pixel-art canvas and the reference plan).
+// Checks the graphic add-ons against the SDK's contract (server/addon-kit.js, public/sdk/conformance.js): the given
+// folders (an engine.json or a theme.json in each) or, with none, the ones that come with the office (engines/,
+// themes/). The same check as `dev-team-office engines check` and `themes check`.
 //
-//   node scripts/check-renderer.mjs                         the game's renderers
-//   node scripts/check-renderer.mjs public/renderers/x.js   the ones that module registers
+//   node scripts/check-renderer.mjs                      the office's engines and themes
+//   node scripts/check-renderer.mjs ~/my-engines/voxel   a folder of yours
 //
-// It runs in Node, with a canvas that takes any 2D drawing call: a renderer that needs WebGL is checked
-// in a browser instead (checkRenderer with a real canvas). Exits with 1 if one fails.
+// It runs in Node, with a canvas that takes any 2D drawing call: how an engine that needs WebGL draws is checked in a
+// browser instead (checkRenderer with a real canvas). Exits with 1 if one fails.
 
+import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { checkAddon } from '../server/addon-kit.js';
 
 const root = path.resolve(import.meta.dirname, '..');
-const { listRenderers, getRenderer } = await import(pathToFileURL(path.join(root, 'public/sdk/index.js')));
-const { checkRenderer } = await import(pathToFileURL(path.join(root, 'public/sdk/conformance.js')));
-
-const before = new Set(listRenderers().map((r) => r.id));
-const modules = process.argv.slice(2);
-const load = modules.length ? modules.map((m) => path.resolve(m)) : ['public/game.js', 'public/renderers/plan.js'].map((m) => path.join(root, m));
-for (const file of load) await import(pathToFileURL(file));
-const ids = listRenderers().map((r) => r.id).filter((id) => !modules.length || !before.has(id));
-if (!ids.length) { console.error('no renderer registered: call registerRenderer({ id, create }) in the module'); process.exit(1); }
-
+const inside = (d) => fs.readdirSync(path.join(root, d), { withFileTypes: true }).filter((x) => x.isDirectory()).map((x) => path.join(root, d, x.name));
+const given = process.argv.slice(2).map((d) => path.resolve(d));
 let failed = 0;
-for (const id of ids) {
-  const { ok, problems, passed } = checkRenderer(getRenderer(id));
-  console.log(`${ok ? '✓' : '✗'} ${id}  (${passed.length} checks passed${problems.length ? `, ${problems.length} failed` : ''})`);
-  for (const p of problems) console.log(`    ✗ ${p}`);
-  if (!ok) failed++;
+for (const dir of given.length ? given : [...inside('engines'), ...inside('themes')]) {
+  const r = await checkAddon(fs.existsSync(path.join(dir, 'theme.json')) ? 'theme' : 'engine', dir);
+  console.log(`${r.ok ? '✓' : '✗'} ${r.id}  (${r.passed} checks passed${r.errors.length ? `, ${r.errors.length} failed` : ''})`);
+  for (const e of r.errors) console.log(`    ✗ ${e}`);
+  for (const w of r.warnings) console.log(`    · ${w}`);
+  if (!r.ok) failed++;
 }
 process.exit(failed ? 1 : 0);

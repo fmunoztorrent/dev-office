@@ -42,8 +42,9 @@ const call = (method, url, body) => fetch(url, { method, headers: { 'content-typ
  *   next     the list, if you have it (a work brings its own); else it is asked for
  *   onSent   (out, step) => after it was handed over (a flash, a redraw)
  */
-export async function nextSteps(box, { kind, source, office = null, next = null, onSent = () => {} } = {}) {
-  const list = next || (await call('GET', `/v1/works/next?kind=${encodeURIComponent(kind)}`)).next || [];
+export async function nextSteps(box, { kind, source, office = null, next = null, filterKinds = null, onSent = () => {} } = {}) {
+  const all = next || (await call('GET', `/v1/works/next?kind=${encodeURIComponent(kind)}`)).next || [];
+  const list = filterKinds ? all.filter((s) => filterKinds.includes(s.makes)) : all;
   box.replaceChildren();
   if (!list.length) return box;
   const form = el('div', { class: 'pw-hand', hidden: true });
@@ -87,15 +88,43 @@ function files(w) {
  */
 export function workCard(w, { office = null, extra = null, hhmm = (ts) => new Date(ts).toLocaleTimeString(), onChange = () => {}, onSent = () => {} } = {}) {
   const status = t(`works.status.${w.status}`);
+  const editForm = el('div', { class: 'pw-edit-form', hidden: true });
   const head = el('div', { class: 'pw-head' },
     el('span', { class: 'pw-kind', text: `${w.icon} ${kindName(w.kind)}` }),
     el('b', { class: 'pw-title', text: w.title }),
     el('span', { class: `pw-status ${w.status}`, text: `${status} · ${hhmm(w.updatedAt)}` }),
+    el('button', { type: 'button', class: 'pw-edit-btn s-mini', title: W('edit'), 'aria-label': W('edit'), text: '✎', onclick: () => {
+      const open = editForm.hidden;
+      titleIn.value = w.title;
+      noteIn.value = w.data?.note || '';
+      editForm.hidden = !open;
+    } }),
     el('button', { type: 'button', class: 'pw-forget', title: W('forget'), 'aria-label': W('forget'), text: '✕', onclick: async () => {
       if (!confirm(W('forgetAsk', { title: w.title }))) return;
       const out = await call('DELETE', `/v1/works/${encodeURIComponent(w.id)}`);
       if (out.ok) onChange();
     } }));
+  const titleIn = el('input', { type: 'text', maxlength: 200, placeholder: W('editTitle'), 'aria-label': W('editTitle'), value: w.title });
+  const noteIn = el('textarea', { rows: 2, maxlength: 2000, placeholder: W('editNote'), 'aria-label': W('editNote') });
+  noteIn.value = w.data?.note || '';
+  const editMsg = el('p', { class: 'b-problem', role: 'status' });
+  const saveBtn = el('button', { type: 'button', class: 'btn', text: W('editSave') });
+  saveBtn.onclick = async () => {
+    saveBtn.disabled = true;
+    const out = await call('PATCH', `/v1/works/${encodeURIComponent(w.id)}`, { title: titleIn.value, note: noteIn.value });
+    saveBtn.disabled = false;
+    if (!out.ok) { editMsg.textContent = out.error || '?'; return; }
+    w = out.work; // update local copy so re-open shows fresh values
+    head.querySelector('.pw-title').textContent = w.title;
+    editMsg.textContent = W('editSaved');
+    setTimeout(() => { if (editMsg.isConnected) editMsg.textContent = ''; }, 2000);
+  };
+  editForm.append(
+    el('label', { class: 'b-field' }, el('span', {}, W('editTitle')), titleIn),
+    el('label', { class: 'b-field' }, el('span', {}, W('editNote')), noteIn),
+    editMsg,
+    el('div', { class: 's-row' }, saveBtn,
+      el('button', { type: 'button', class: 'btn ghost', text: W('editCancel'), onclick: () => { editForm.hidden = true; editMsg.textContent = ''; } })));
   const text = w.text ? el('div', { class: 'pw-text md', html: renderMarkdown(w.text) }) : null;
   const toggle = text && w.text.length > 400 ? el('button', { type: 'button', class: 'link', text: W('show') }) : null;
   if (toggle) { text.classList.add('cut'); toggle.onclick = () => { const cut = text.classList.toggle('cut'); toggle.textContent = W(cut ? 'show' : 'hide'); }; }
@@ -109,7 +138,8 @@ export function workCard(w, { office = null, extra = null, hhmm = (ts) => new Da
   const next = el('div');
   if (w.next?.length) nextSteps(next, { kind: w.kind, source: { work: w.id }, office, next: w.next, onSent });
   return el('li', { class: `pw-work ${w.status}`, 'data-work': w.id },
-    head,
+    head, editForm,
+    w.data?.note ? el('p', { class: 'pw-note fl-dim', text: w.data.note }) : null,
     w.status === 'failed' && w.error ? el('p', { class: 'hint bad', text: w.error }) : null,
     text, toggle, files(w), kids, own, next);
 }

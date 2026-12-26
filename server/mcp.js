@@ -36,6 +36,7 @@ To add yourself and this project to the office in one step, call join_office (or
 Use these tools to: register the current project (register_project) so the office can send it work; see what a project's harness brings (detect_project); tell the office which role and phase you are in while you work (report_activity: task → phase … → done); send a prompt to another registered agent (send_task); see which agent CLIs are installed (list_agents) and relay an instruction to the one and the model you pick (relay_instruction); and open herdr panes for side activities (open_pane).
 Every office has the company's map room. Its archive keeps what the company knows: before starting a task, search it (search_knowledge, then get_knowledge for the whole entry) for decisions, docs, skills and connectors that apply; when you settle something worth keeping (a decision, a convention, how something works), save it (save_knowledge). Its orders cover several offices or projects at once (send_directive, list_directives); when a brief starts with 🏛 it is your part of one: do only this project's part.
 Before a change that crosses repositories or touches shared infrastructure, read the company's architecture (get_architecture): which repositories each department has, which project uses what, who publishes to or consumes each queue and topic, and what a change of yours reaches.
+To hand the office work the user asked for: list_characters says who does what (and what the personas can be asked for), send_brief leaves a brief for a department and the manager routes it, ask_character asks a persona for one of their actions, and follow_request tells how each one goes; when it brings questions, ask the user and reply with answer_questions; cancel_request stops it. They start real agents that spend tokens (and a persona's tools, credits): never send work nobody asked for, nor hand over the task you were given.
 A company groups its repos in systems (a product: "Payments" = its core, its bff and its web; list_systems; the office's settings call them projects): a brief whose header says other artifacts use yours goes before theirs, so when you finish, call handoff with what they need to know (what changed in what you expose). A brief that carries "What X left" is the handoff of an artifact you use: build on it.
 When a brief asks you to create infrastructure (🆕 a queue, a topic, a database, a scheduler…), declare it with declare_resource once it exists, so the company's map knows where it lives and who uses it.
 A brief that starts with 🔁 is a step of a project loop: it lists its success criteria, numbered. Before you end, check each one for real and report all of them with loop_report; the loop moves on only when every criterion is met.
@@ -249,6 +250,79 @@ const TOOLS = [
       additionalProperties: false,
     },
     annotations: { readOnlyHint: false, openWorldHint: true },
+  },
+  {
+    name: 'list_characters',
+    title: 'Who is who in the office',
+    description: "Every character of the office and what each one does: the team (manager, backend, frontend, QA), the visiting specialists (DevOps/SRE, security), the plugins' personas (the designer, the community manager, the YouTube researcher, the product owners…) and the experts in a skill; and what makes each one show up. For a persona, also the actions you can ask for with ask_character, what each one can start from (takes) and gives (makes), and whether an agent does the work now. Use it when the user asks what a character is for.",
+    inputSchema: { type: 'object', properties: { office: { type: 'string', description: 'Only who works in this department (id or name)' } }, additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: 'send_brief',
+    title: 'Send a new brief to the office',
+    description: "The whiteboard's New brief: what the user needs, in words, for a department. The manager decides which project it goes to (the first one it names, the only one, or, naming none, the ones its words reach: several become a directive) and may ask questions before it goes to work. It starts an agent that changes that project's files: send only work the user asked for, and never the task you are doing yourself. For several projects by name, send_directive; when you already know the project, send_task; when you want to pick the agent and a folder, relay_instruction. Returns an id: follow_request tells how it goes and brings the questions.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        text: { type: 'string', description: 'What is needed, as the user said it' },
+        office: { type: 'string', description: "Department (id or name). By default, the one of the project you are in, or the one on the user's screen" },
+        agent: { type: 'string', enum: HARNESS_IDS, description: "The installed agent that runs it (list_agents). By default, the project's own" },
+        model: { type: 'string', description: 'Its model (only with agent)' },
+      },
+      required: ['text'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  },
+  {
+    name: 'ask_character',
+    title: "Ask a plugin's persona for work",
+    description: "Asks a persona of the office for one of the actions list_characters shows: images from the designer, a post from the community manager… Their agent does it in the background and delivers a work (w-…): follow it with follow_request. To chain, pass in `from` a finished work (w-…) or an archive entry (k…) that the action takes: a post from an article, the images from that post. Their tools can spend the user's credits, and the community manager's can queue or publish on the user's real networks: ask only for what the user asked for, and never for something to be published unless they said so.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        character: { type: 'string', description: 'The persona: id (plugin:graphic-design) or name (Valentina)' },
+        action: { type: 'string', description: 'One of the persona\'s actions, by id (image, draft…)' },
+        text: { type: 'string', description: 'What it is about, and any detail the user gave' },
+        from: { type: 'string', description: 'What it starts from: a finished work (w-…) or an archive entry (k…)' },
+        count: { type: 'integer', minimum: 1, maximum: 10, description: 'How many, for the actions that make several (max in list_characters)' },
+        office: { type: 'string', description: 'Department (id or name), when the persona works in several' },
+      },
+      required: ['character', 'action'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  },
+  {
+    name: 'follow_request',
+    title: 'How a request is going',
+    description: "How something sent to the office is going, by the id its tool returned (a brief under review, a task, a directive, or a persona's work): its status, its questions, and its result when it is done. Without an id, everything in progress, what waits for the user's answer and what ended last. Tasks, reviews and directives live in the running office's memory: they are gone when it restarts.",
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string', description: 'The request (c…, t…, d… or w-…)' }, office: { type: 'string', description: 'Without an id: only this department (id or name)' } },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: 'answer_questions',
+    title: "Answer the manager's questions about a brief",
+    description: "The manager's questions before a brief goes to work (follow_request shows them, status asking). Answer with what the user said: ask the user, do not make the answers up. One answer per question, in order (\"\" for one left open), or skip: true when the user says the team should decide. The brief goes to work then.",
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string', description: 'The brief under review (c…)' }, answers: { type: 'array', items: { type: 'string' }, description: 'One per question, in order' }, skip: { type: 'boolean', description: 'Let the team decide' } },
+      required: ['id'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  },
+  {
+    name: 'cancel_request',
+    title: 'Cancel a request',
+    description: "Stops something sent to the office, by its id: a brief under review, a task or a directive that has not ended, or a persona's work in progress (its agent is stopped). What an agent already changed stays as it is. A task an open session already took cannot be stopped from here: it says so. Only when the user wants it stopped.",
+    inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'The request (c…, t…, d… or w-…)' } }, required: ['id'], additionalProperties: false },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   },
   {
     name: 'list_agents',
@@ -629,6 +703,15 @@ export function createMcp({ base = 'http://127.0.0.1:4317', socket = null, versi
   const where = (p) => realDir(path.resolve(expand(p) || cwd));
   const okOr = (out) => { if (!out) throw new ToolError(`no answer from the office at ${base}`); if (out.ok === false) throw new ToolError(out.error || 'failed'); return out; };
 
+  /** Who a request is from, as the office shows it. */
+  const sender = () => `MCP · ${client.name || 'agent'}`;
+  /** What an id of the office is (the prefix each part of the office gives its own). */
+  function requestKind(id) {
+    const s = String(id || '');
+    const kind = /^w-[\w-]+$/.test(s) ? 'work' : { c: 'review', d: 'directive', t: 'task' }[/^[cdt][a-z0-9]+$/.exec(s)?.[0][0]];
+    return need(kind, `"${s}" is not a request's id (c…, t…, d… or w-…)`);
+  }
+
   async function findOffice(ref, { create = false } = {}) {
     if (!ref) return undefined;
     const live = await running();
@@ -906,6 +989,112 @@ export function createMcp({ base = 'http://127.0.0.1:4317', socket = null, versi
         text: agents.map((a) => `${a.id}: ${a.available ? `installed (${a.path})` : 'not installed'}${a.models.length ? ` · models: ${a.models.slice(0, 12).map((m) => m.id).join(', ')}${a.models.length > 12 ? '…' : ''}` : ''}`).join('\n'),
         data: { agents },
       };
+    },
+
+    async list_characters({ office } = {}) {
+      need(await running(), 'the office is not running: start it with office_start');
+      const id = await findOffice(office);
+      const out = okOr(await api(`/v1/characters${id ? `?office=${encodeURIComponent(id)}` : ''}`));
+      const line = (c) => [
+        `- ${c.icon ? `${c.icon} ` : ''}${c.name} — ${c.title} [${c.id}]: ${c.does} ${c.when}`,
+        c.kind === 'persona' && !c.available ? `  (not available: ${c.why})` : '',
+        ...(c.actions || []).map((a) => `  · ${a.id}: ${a.label}${a.takes.length ? ` (from: ${a.takes.join(', ')})` : ''} → ${a.makes}${a.max > 1 ? `, up to ${a.max}` : ''}`),
+      ].filter(Boolean).join('\n');
+      const group = (kind, title) => { const l = out.characters.filter((c) => c.kind === kind); return l.length ? `${title}\n${l.map(line).join('\n')}` : ''; };
+      const others = `Nobody in particular\n${out.others.map((x) => `- ${x.name}: ${x.does}`).join('\n')}`;
+      return { text: [group('team', 'The team'), group('visitor', 'Visiting specialists'), group('persona', "The plugins' personas"), group('expert', 'Experts in a skill'), others].filter(Boolean).join('\n\n'), data: { characters: out.characters, others: out.others } };
+    },
+
+    async send_brief({ text, office, agent, model } = {}) {
+      need(String(text || '').trim(), 'text is required');
+      need(!model || agent, 'model needs agent: whose model it is');
+      need(await running(), 'the office is not running: start it with office_start');
+      // the department you say, or the one of the project this agent is in
+      const id = (await findOffice(office || env.DEV_TEAM_OFFICE_OFFICE)) || (await listAgents()).find((a) => insideDir(cwd, a.path))?.office;
+      const out = okOr(await api('/v1/briefs', { text, ...(id ? { office: id } : {}), ...(agent ? { agent } : {}), ...(model ? { model } : {}), from: sender() }));
+      const x = out.directive || out.clarify || out.task || out.run || {};
+      const kind = out.directive ? 'directive' : out.clarify ? 'review' : 'task';
+      const how = { directive: `it reaches ${out.target}: a directive`, review: 'the manager is reviewing it first and may have questions', task: 'an agent has it' }[kind];
+      return { text: `Brief sent to ${out.target || 'the office'} (${how}): ${x.id || ''} ${x.status || ''}. Follow it with follow_request.`, data: { id: x.id, kind, status: x.status, target: out.target } };
+    },
+
+    async ask_character({ character, action, text = '', from, count, office } = {}) {
+      need(character && action, 'character and action are required (list_characters shows them)');
+      need(!from || /^(w-[\w-]+|k[\w-]+)$/.test(from), 'from is a finished work (w-…) or an archive entry (k…)');
+      need(await running(), 'the office is not running: start it with office_start');
+      const all = okOr(await api('/v1/characters')).characters.filter((c) => c.kind === 'persona');
+      const key = String(character).trim().toLowerCase();
+      const byId = all.filter((c) => c.id.toLowerCase() === key || c.id.toLowerCase() === `plugin:${key}`);
+      const hits = byId.length ? byId : all.filter((c) => String(c.name).toLowerCase() === key);
+      need(hits.length, `no persona "${character}". There are: ${all.map((c) => `${c.name} [${c.id}]`).join(', ') || 'none'}`);
+      need(hits.length === 1, `several personas are called "${character}": use the id (${hits.map((c) => c.id).join(', ')})`);
+      const who = hits[0];
+      const names = who.actions.map((a) => a.id);
+      need(names.length, `${who.name} has no actions to ask for with this tool: look for the plugin's own tools in the list`);
+      need(names.includes(action), `${who.name} has no action "${action}": ${names.join(', ')}`);
+      const id = await findOffice(office);
+      const source = from ? (from.startsWith('w-') ? { work: from } : { knowledge: from }) : null;
+      const out = okOr(await api('/v1/works', { plugin: who.plugin, persona: who.persona, action, text, source, ...(count ? { count } : {}), ...(id ? { office: id } : {}), from: sender() }));
+      return { text: `${who.name} is on it: ${out.work.id} "${out.work.title}" (${out.work.status}). Follow it with follow_request.`, data: { id: out.work.id, kind: out.work.kind, status: out.work.status, title: out.work.title, agent: out.agent, office: out.office } };
+    },
+
+    async follow_request({ id, office } = {}) {
+      need(await running(), 'the office is not running: start it with office_start');
+      if (id) {
+        const kind = requestKind(id);
+        if (kind === 'work') return handlers.get_work({ work: id });
+        if (kind === 'review') {
+          const c = need(okOr(await api('/v1/clarifications')).clarifications.find((x) => x.id === id), `unknown request ${id}`);
+          const ask = c.status === 'asking' ? `\nQuestions for the user (answer_questions):\n${c.questions.map((q, i) => `${i + 1}. ${q}`).join('\n')}` : '';
+          return { text: `${c.id} · brief for ${c.name} (${c.status})${c.error ? `: ${c.error}` : ''}${ask}${c.task ? `\nIt became the task ${c.task}: follow that one.` : ''}`, data: c };
+        }
+        if (kind === 'directive') {
+          const d = okOr(await api(`/v1/directives/${encodeURIComponent(id)}`)).directive;
+          return { text: `${d.id} · "${d.title}" (${d.status}, ${d.done}/${d.total})\n${(d.parts || []).map((p) => `- ${p.name || p.target}: ${p.status}${p.detail ? ` — ${p.detail}` : ''}`).join('\n')}`, data: d };
+        }
+        const x = okOr(await api(`/v1/tasks/${encodeURIComponent(id)}`)).task;
+        const said = x.result || (x.output || []).join('\n');
+        return { text: `${x.id} · "${x.text}" (${x.status})${x.detail ? `: ${x.detail}` : ''}${said ? `\n\n${said}` : ''}`, data: { ...x, output: undefined, result: undefined } };
+      }
+      const o = await findOffice(office);
+      const at = o ? `?office=${encodeURIComponent(o)}` : '';
+      const [tasks, reviews, works, orders] = await Promise.all([api(`/v1/tasks${at}`), api(`/v1/clarifications${at}`), api('/v1/works?limit=50'), api('/v1/directives')]);
+      const RUNNING = new Set(['queued', 'sent', 'running', 'working', 'reviewing', 'asking']);
+      const list = [
+        ...(okOr(reviews).clarifications || []).filter((c) => ['reviewing', 'asking'].includes(c.status)).map((c) => ({ id: c.id, kind: 'review', status: c.status, title: c.text, who: c.name, at: c.createdAt })),
+        // a directive covers several departments: only in the whole company's list
+        ...(o ? [] : okOr(orders).directives || []).map((d) => ({ id: d.id, kind: 'directive', status: d.status, title: d.title, who: `${d.done}/${d.total}`, at: d.createdAt })),
+        ...(okOr(works).works || []).filter((w) => !o || w.office === o).map((w) => ({ id: w.id, kind: 'work', status: w.status, title: w.title, who: w.who, at: w.createdAt })),
+        ...(tasks?.tasks || []).map((x) => ({ id: x.id, kind: 'task', status: x.status, title: x.text, who: x.agent, at: x.createdAt })),
+      ].map((x) => ({ ...x, title: String(x.title || '').replace(/\s+/g, ' ').slice(0, 120) })).sort((a, b) => (b.at || 0) - (a.at || 0));
+      const asking = list.filter((x) => x.status === 'asking');
+      const going = list.filter((x) => RUNNING.has(x.status) && x.status !== 'asking');
+      const ended = list.filter((x) => !RUNNING.has(x.status)).slice(0, 10);
+      const part = (title, l) => (l.length ? `${title}\n${l.map((x) => `- ${x.id} ${x.kind} "${x.title}" (${x.who}): ${x.status}`).join('\n')}` : '');
+      return { text: [part("Waiting for the user's answer (answer_questions)", asking), part('In progress', going), part('Ended last', ended)].filter(Boolean).join('\n\n') || 'Nothing has been sent to the office yet.', data: { asking, going, ended } };
+    },
+
+    async answer_questions({ id, answers = [], skip = false } = {}) {
+      need(requestKind(id) === 'review', 'id is the brief under review (c…)');
+      need(skip || (Array.isArray(answers) && answers.some((a) => String(a || '').trim())), 'give the answers, or skip: true if the user says the team should decide');
+      need(await running(), 'the office is not running');
+      const c = need(okOr(await api('/v1/clarifications')).clarifications.find((x) => x.id === id), `unknown request ${id}`);
+      need(skip || answers.length <= c.questions.length, `it has ${c.questions.length} question(s) and you gave ${answers.length} answers`);
+      const out = okOr(await api(`/v1/clarifications/${encodeURIComponent(id)}/answer`, skip ? { skip: true } : { answers }));
+      return { text: `The brief goes to work: ${out.task?.id || ''} ${out.task?.status || out.clarify?.status || ''}`.trim(), data: { id: out.task?.id || null, status: out.task?.status || out.clarify?.status } };
+    },
+
+    async cancel_request({ id } = {}) {
+      const kind = requestKind(id);
+      need(await running(), 'the office is not running');
+      let ref = id, at = { review: 'clarifications', directive: 'directives', task: 'tasks' }[kind];
+      if (kind === 'work') {
+        const w = okOr(await api(`/v1/works/${encodeURIComponent(id)}`)).work;
+        need(w.status === 'working' && w.taskId, `${id} is not in progress (${w.status})`);
+        [ref, at] = [w.taskId, 'tasks'];
+      }
+      okOr(await api(`/v1/${at}/${encodeURIComponent(ref)}/cancel`, {}));
+      return { text: `Cancelled: ${id}`, data: { id, kind } };
     },
 
     async relay_instruction({ text, agent, model, project, cwd: dir, title, mode, timeout } = {}) {

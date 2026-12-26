@@ -1,11 +1,19 @@
 // A character's sprite, standing still (the same as in the office, game.js), for portraits:
-// the selected character's sheet and ⚙ Settings › Characters. In the anime theme, their anime portrait
-// (public/anime.js); `id`: whose (a role, or an expert's id), for their hair style and outfit.
+// the selected character's sheet and ⚙ Settings › Characters. With a theme that draws them its own way
+// (its art's `portrait`, themes/<id>), its portrait; `id`: whose (a role, or an expert's id), for their style.
 import { currentTheme } from './sim.js';
-import { drawAnimePortrait } from './anime.js';
+import { themeArt, dropThemeArt } from './sdk/index.js';
+
+let other = null;
+/** The engine that draws the office may draw the portraits too: (canvas, cfg, options) => true if it did (game.portrait). */
+export const setPortraits = (fn) => { other = fn; };
 
 export function drawSprite(canvas, c, { P = 4, bg = '#c9b48a', id = '' } = {}) {
-  if (currentTheme() === 'anime') return drawAnimePortrait(canvas, c, { id, bg, width: 16 * P, height: 25 * P });
+  try { if (other?.(canvas, c, { id, bg, width: 16 * P, height: 25 * P })) return; } catch (e) { console.error('portrait:', e); }
+  const art = themeArt(currentTheme());
+  if (art?.portrait) {
+    try { art.portrait(canvas, c, { id, bg, width: 16 * P, height: 25 * P }); return; } catch (e) { console.error(`theme ${currentTheme()}:`, e); dropThemeArt(currentTheme()); }
+  }
   canvas.style.imageRendering = '';
   const ctx = canvas.getContext('2d');
   canvas.width = 16 * P; canvas.height = 25 * P;

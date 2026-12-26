@@ -9,9 +9,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { openStore } from '../server/store.js';
-import { architecture, architectureText, buildArchitecture } from '../server/architecture.js';
+import { architecture, architectureText, buildArchitecture, refreshArchitecture } from '../server/architecture.js';
 import { inferRelations, explainInfra } from '../server/explore.js';
-import { archView, layoutArch, archNeighbors, archCrumbs, scopeOf } from '../public/architecture.js';
+import { archView, layoutArch, archNeighbors, archCrumbs, scopeOf, edgeLabelSize } from '../public/architecture.js';
 import { startServer } from '../server/server.js';
 
 const tmp = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dto-arch-')));
@@ -168,6 +168,10 @@ test('el dibujo: carriles sin pisarse, el que usa a la izquierda de lo que usa, 
   // un ciclo no cuelga el dibujo
   const loop = layoutArch({ scope: {}, lanes: [{ id: 'l', label: 'L', kind: 'project' }], nodes: [{ id: 'a', label: 'a', lane: 'l' }, { id: 'b', label: 'b', lane: 'l' }], edges: [{ from: 'a', to: 'b', kind: 'uses', label: '' }, { from: 'b', to: 'a', kind: 'uses', label: '' }] });
   assert.equal(loop.nodes.length, 2);
+  // la píldora de cada flecha se mide con su texto
+  assert.deepEqual(edgeLabelSize('llama'), { w: 37, h: 16 });
+  assert.ok(edgeLabelSize('consume sus eventos').w > edgeLabelSize('llama').w);
+  assert.deepEqual(edgeLabelSize(''), { w: 30, h: 16 });
   // una empresa sin repos: no revienta
   const none = layoutArch(archView(buildArchitecture({ areas: [{ id: 'g', name: 'G' }], departments: [{ id: 'main', name: 'main', area: 'g', projects: [] }] })));
   assert.equal(none.nodes.length, 1);
@@ -219,6 +223,22 @@ test('explorar las carpetas: cómo se relacionan los repos según su código, si
     assert.ok(x.how.some((h) => /src\/server\.js:1 import Redis from 'ioredis'/.test(h.evidence)));
     assert.deepEqual(x.purpose, ['cache']);
     assert.deepEqual(explainInfra(c.core.path, 'Kubernetes').how, [], 'lo que no conoce no lo inventa');
+  } finally { c.store.close(); }
+});
+
+test('refreshArchitecture: inicia la arquitectura de todos los repositorios agregados y guarda lo encontrado', () => {
+  const c = company();
+  try {
+    const llamador = c.store.createAgent({ path: repo('llamador', { name: 'llamador' }, { '.env': 'CORE_URL=http://localhost:3000\n' }), harness: 'claude-code', name: 'llamador', office: 'main', bin: '/nonexistent/claude' }).agent;
+    const out = refreshArchitecture(c.store);
+    assert.equal(out.repos, 6, 'todos los repositorios registrados con carpeta');
+    const added = out.added.find((r) => r.from === llamador.id && r.to === c.core.id);
+    assert.ok(added, JSON.stringify(out.added));
+    assert.equal(added.source, 'found');
+    // otra vez: lo encontrado ya está y no se duplica
+    assert.equal(refreshArchitecture(c.store).added.length, 0);
+    // las relaciones tuyas no se pisan: bff → core era tuya y sigue siéndolo
+    assert.equal(c.store.listRelations().find((r) => r.from === c.bff.id && r.to === c.core.id).source, 'you');
   } finally { c.store.close(); }
 });
 

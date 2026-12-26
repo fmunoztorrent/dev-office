@@ -180,6 +180,6 @@ test('la CLI: config lee y escribe todos los ajustes generales, cada uno con su 
     r = cli('compact.at', 'mucho');
     assert.match(r.stderr, /compact\.at es un número de tokens/);
     r = cli('nada.de.nada', 'x');
-    assert.match(r.stderr, /Ajuste desconocido: nada\.de\.nada\. Los ajustes: lang, theme/);
+    assert.match(r.stderr, /Ajuste desconocido: nada\.de\.nada\. Los ajustes: lang, engine, theme/);
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });

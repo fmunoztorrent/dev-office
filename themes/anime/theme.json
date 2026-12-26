@@ -1,0 +1,31 @@
+{
+  "id": "anime",
+  "sdk": 1,
+  "version": "1.0.0",
+  "icon": "🌸",
+  "name": {
+    "en": "Anime",
+    "es": "Anime"
+  },
+  "description": {
+    "en": "A team of women drawn in the style of Japanese anime, each with her name, her hair style and her outfit.",
+    "es": "Un equipo de mujeres dibujadas al estilo del anime japonés, cada una con su nombre, su peinado y su ropa."
+  },
+  "author": "Dev Team Office",
+  "license": "MIT",
+  "cast": {
+    "everyone": { "sex": "f", "beard": false },
+    "team": {
+      "manager": { "name": "Kaori", "personality": "chatty", "style": "normal", "shirt": "#2d3a5c", "pants": "#1f2333", "hair": "#8c1c2c", "skin": "#f2cdb4", "long": true, "glasses": false, "hairstyle": "bun", "outfit": "suit", "eyes": "#b3263b" },
+      "frontend": { "name": "Akane", "personality": "focused", "style": "normal", "shirt": "#ff7a45", "pants": "#2d3a4f", "hair": "#ff8a3d", "skin": "#fce0cc", "long": false, "glasses": false, "hairstyle": "bob", "outfit": "crop", "eyes": "#e0602a" },
+      "backend": { "name": "Yuki", "personality": "focused", "style": "normal", "shirt": "#3b3f63", "pants": "#1c1c28", "hair": "#e8e8f2", "skin": "#f7e4da", "long": true, "glasses": false, "hairstyle": "hime", "outfit": "turtleneck", "eyes": "#5ab4e8" },
+      "qa": { "name": "Nanami", "personality": "anxious", "style": "normal", "shirt": "#8ac926", "pants": "#2b3a2e", "hair": "#2ec4b6", "skin": "#f3d2bc", "long": true, "glasses": true, "hairstyle": "side", "outfit": "crop", "eyes": "#1a8f84" }
+    },
+    "visitors": {
+      "devops": { "name": "Natsuki", "personality": "calm", "style": "normal", "shirt": "#118ab2", "pants": "#26313a", "hair": "#f7d070", "skin": "#d9a273", "long": true, "glasses": false, "hairstyle": "ponytail", "outfit": "jacket", "eyes": "#2a9d8f" },
+      "security": { "name": "Hikari", "personality": "focused", "style": "normal", "shirt": "#22223a", "pants": "#14141f", "hair": "#151515", "skin": "#f0d3c0", "long": true, "glasses": true, "hairstyle": "wavy", "outfit": "suit", "eyes": "#c0392b" }
+    },
+    "expert": { "name": "Mio", "personality": "calm", "style": "teacher", "shirt": "#8e7dbe", "pants": "#2b2d42", "hair": "#7a4a2a", "skin": "#f3d2bc", "long": true, "glasses": true, "hairstyle": "braid", "outfit": "sweater", "eyes": "#7a4a2a" },
+    "newcomers": ["Yui", "Aoi", "Miyu", "Riko", "Saki", "Nao", "Kana", "Shiori", "Chika", "Eri", "Mana", "Tomoe", "Ayaka", "Fumi"]
+  }
+}

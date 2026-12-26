@@ -47,6 +47,10 @@ folder you work in (not this skill's folder; the brief gives its full path). The
 Like "Generate image", with the network's ratio and the brand's palette if the department's instructions
 give one. Leave room for the network's crop: nothing important near the edges.
 
+An image is an invitation, not a vague summary: the title names the tool or subject, the subtitle says the
+concrete benefit (why the reader should care), and the composition gives a clear reason to read the article
+or try the tool. Never settle for generic labels or empty decoration.
+
 ## Variations
 Three runs of "Generate image" from the same brief, each one changing one thing (composition, palette or
 style), named `-v1`, `-v2`, `-v3`.
@@ -57,10 +61,21 @@ A clean editorial infographic, laid out like a design spec:
   with subtle isometric grid lines and soft drop shadows; clean geometric sans-serif type, bold headings, high
   contrast. Palette (unless the department's instructions give the brand's): deep navy #1B2541 for text, cobalt
   #2563EB, teal #0D9488, amber #D97706, coral #E11D48, one accent per module, white cards.
+- **Message — make it an invitation to discover the subject:**
+  - the **title** names the tool or idea at a glance (for a tool article, its name is unmistakable);
+  - the **subtitle** is a benefit promise in one line: what the reader gets and why it matters;
+  - each **module heading** states a concrete benefit or outcome (for example «Ve el estado de cada agente de un
+    vistazo»), never a bare feature label or chapter title; its bullet lines say what the reader can do or
+    why it matters, and its scene shows that action happening;
+  - the **footer** closes with the takeaway *and* a clear call to action inviting the reader to read the article
+    or discover the tool (for example «Lee el artículo completo y descubre cómo…» or «Prueba [tool] y…»); for a
+    tool article it also says why it is worth trying;
+  - every claim comes from the post: never invent numbers, statistics or promises it does not make.
 - **Text:** in the post's language (accents and «» exactly right), quoted word for word in the brief: a title, a
   subtitle, and per module a badge ("01 · WORD"), a heading and at most three short bullet lines. Only what the
   post says: never a number, statistic or claim it does not make.
 - **Layout:** a header (title and subtitle), 2 to 4 numbered isometric platforms (a 2×2 grid, or a path joined by
-  dotted isometric arrows), each with a small concrete scene of its idea, and a footer bar with the takeaway.
+  dotted isometric arrows), each with a small concrete scene of its idea, and a footer bar with the takeaway
+  and the call to action. If the post is about a tool, show what it is and why it helps.
 - **Never:** robots or mascots, a dark or neon background, glow, clutter, tiny paragraphs.
 - Portrait for the feed: 4:5 (or 3:4) for LinkedIn and Instagram.

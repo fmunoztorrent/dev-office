@@ -21,7 +21,7 @@
 import { personOf, defaultLook, VISITORS, APPEARANCE_KEYS, LOOK_PALETTES, SEXES, PERSONALITIES, STYLES, randomLook, lookForSex, currentTheme } from './sim.js';
 import { exportCharacter, parseCharacter, characterFile } from './character.js';
 import { drawSprite } from './sprite.js';
-import { t, LANGUAGES, getLanguage } from './i18n.js';
+import { t, LANGUAGES, getLanguage, onLanguage } from './i18n.js';
 import { allZones, zoneInfo, countryName } from './clock.js';
 import { parsePlace } from './sky.js';
 import { MODEL_ROLES, PROFILE_HARNESSES } from './models.js';
@@ -137,7 +137,7 @@ function cityInput({ value, timezone, placeholder, label, onPick }) {
  * @param getPrefs/getHerdr     the general settings and herdr's state (they arrive over WebSocket)
  * @param onView                (id) => watch another office
  */
-export function createSettings({ getTargets = () => [], getOffices = () => [], getOffice = () => null, getPrefs = () => null, getHerdr = () => null, onView, onSaved, onOffices, onSection, alerts, plugins = null } = {}) {
+export function createSettings({ getTargets = () => [], getOffices = () => [], getOffice = () => null, getPrefs = () => null, getHerdr = () => null, onView, onSaved, onOffices, onSection, alerts, plugins = null, addons = null } = {}) {
   const st = { tab: 'general', open: false, pushed: false, data: null, looks: null, form: emptyForm(), office: emptyOffice() };
   const msg = (text, ok = false) => { const m = $('s-msg'); m.textContent = text || ''; m.classList.toggle('ok', !!ok && !!text); m.classList.toggle('bad', !ok && !!text); };
   const here = () => getOffice()?.id || 'main';
@@ -149,6 +149,8 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
   body.replaceChildren(...SETTINGS_SECTIONS.map((id) => el('section', { 'data-panel': id, class: 's-panel', hidden: true },
     [...partsOf(id), ...(id === 'company' ? ['look'] : id === 'plugins' ? ['plugin'] : [])].map((part, i) => el('div', { 'data-part': part, class: 's-part' },
       i && !PAGE_PARTS.includes(part) ? el('h2', { class: 's-part-title' }, t(`settings.parts.${part}`)) : null, el('div', { class: 's-part-body' }))))));
+  // (the titles are made before the office says its language)
+  onLanguage(() => { for (const h of body.querySelectorAll('.s-part-title')) h.textContent = t(`settings.parts.${h.parentElement.dataset.part}`); });
   const panelOfSection = (id) => body.querySelector(`[data-panel="${id}"]`);
   const panelOf = (part) => body.querySelector(`[data-part="${part === 'plugins' && st.sub ? 'plugin' : part}"] > .s-part-body`);
   /** Whether a part is on screen (its section, or its page, is the one open). */
@@ -299,9 +301,11 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
     $('cfg-title-ic').textContent = st.sub && tab === 'plugins' ? plugins?.list?.find((p) => p.id === st.sub)?.icon || ICON[tab] : ICON[parts[0]] || ICON[tab];
     $('cfg-title').textContent = titleOf(tab, st.sub);
     $('cfg-desc').textContent = st.sub ? '' : t(`settings.desc.${tab}`);
-    // ← says where it takes you: the page before, or the office
-    const label = $('settings-close').querySelector('[data-i18n="settings.back"]') || $('settings-close').lastElementChild;
-    if (label) label.textContent = st.depth > 0 && st.from ? t('settings.backTo', { page: st.from }) : t('settings.back');
+    // ← only when there is a page before; the office button always goes back to the office
+    const canBack = st.depth > 0 && !!st.from;
+    $('settings-close').hidden = !canBack;
+    const label = $('settings-close').querySelector('[data-i18n="settings.backStep"]') || $('settings-close').lastElementChild;
+    if (label) label.textContent = canBack ? t('settings.backTo', { page: st.from }) : t('settings.back');
     for (const p of body.children) p.hidden = p.dataset.panel !== tab;
     for (const box of panelOfSection(tab).children) box.hidden = !parts.includes(box.dataset.part);
     $('settings-save').hidden = !parts.some((x) => DRAFTS.has(x));
@@ -412,6 +416,105 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
         el('p', { class: 'hint' }, G('activityHint'))));
   }
 
+  /** The engines or the themes that can be turned on. */
+  const installedAddons = (kind) => (addons?.[kind] || []).filter((x) => x.installed && !x.error);
+
+  /**
+   * 🎨 The engines that draw the office and the themes of its people (server/addons.js): one of each is on at a time;
+   * choosing the base one, or uninstalling the one in use, brings the base back. One of each at a time: a radio per card.
+   */
+  function renderEngines() {
+    const E = (k, v) => t(`settings.engines.${k}`, v);
+    const change = async (kind, x, patch, said) => {
+      const r = await api('PUT', `/v1/${kind}/${encodeURIComponent(x.id)}`, patch);
+      msg(r.ok ? E(said, { name: x.name }) : r.error, !!r.ok);
+      if (!r.ok) renderEngines();
+    };
+    const cardOf = (kind) => (x) => {
+      const pick = el('input', { type: 'radio', name: `s-${kind}`, value: x.id, checked: x.active ? true : undefined, disabled: !!x.error && !x.active ? true : undefined, 'aria-label': x.name, onchange: () => change(kind, x, { active: true }, 'onNow') });
+      const box = card(`${x.icon} ${x.name}`,
+        el('p', { class: 'hint' }, x.description),
+        x.preview && x.installed ? el('img', { class: 's-addon-preview', src: x.preview, alt: '' }) : null,
+        el('div', { class: 's-row' },
+          x.installed ? el('label', { class: 's-check' }, pick, ` ${E(x.active ? 'on' : 'off')}`) : el('span', { class: 's-tag' }, E('notInstalled')),
+          x.version ? el('span', { class: 's-tag' }, `v${x.version}`) : null,
+          el('span', { class: 's-tag' }, E(x.base ? 'base' : x.builtin ? 'builtin' : 'yours')),
+          x.author && !x.builtin ? el('span', { class: 's-tag' }, x.author) : null,
+          x.base ? null : x.installed
+            ? el('button', { type: 'button', class: 's-mini danger', onclick: () => { if (x.builtin || confirm(E('uninstallAsk', { name: x.name }))) change(kind, x, { installed: false }, 'uninstalled'); } }, E('uninstall'))
+            : el('button', { type: 'button', class: 's-mini', onclick: () => change(kind, x, { installed: true }, 'installed') }, E('install'))),
+        // what of the game's interface it draws its own way
+        x.overrides?.length && x.installed ? el('p', { class: 'hint' }, E('replaces', { list: x.overrides.map((o) => E(`override.${o}`)).join(', ') })) : null,
+        x.from ? el('p', { class: 'hint' }, E('from', { source: x.from })) : null,
+        x.error ? el('p', { class: 'hint bad' }, E('error', { error: x.error })) : null);
+      box.classList.toggle('s-picked', !!x.active);
+      return box;
+    };
+    const group = (kind, label) => el('div', { role: 'radiogroup', 'aria-label': label, class: 's-pick-one' }, (addons?.[kind] || []).map(cardOf(kind)));
+    const panel = panelOf('engines');
+    const market = panel.querySelector('.s-market') || el('div', { class: 's-market' });
+    // drawn again after each choice: the keyboard stays on the group it was in
+    const focused = panel.contains(document.activeElement) && document.activeElement.type === 'radio' ? document.activeElement.name : null;
+    put(panel,
+      el('p', { class: 'hint' }, E('hint')), group('engines', t('settings.parts.engines')),
+      el('h4', {}, E('themes')), el('p', { class: 'hint' }, E('themesHint')), group('themes', E('themes')),
+      market,
+      el('p', { class: 'hint' }, E('more')));
+    renderMarket();
+    if (focused) panel.querySelector(`input[name="${focused}"]:checked`)?.focus();
+  }
+  /** Where more of them come from: your repositories and folders (server/marketplaces.js), read again each time it is drawn. */
+  async function renderMarket(given = null) {
+    const E = (k, v) => t(`settings.engines.${k}`, v), S = (k, v) => t(`addons.state.${k}`, v);
+    const box = panelOf('engines').querySelector('.s-market');
+    if (!box) return;
+    // (what is being typed stays: only the list is drawn again, unless it speaks another language now)
+    if (box.dataset.lang !== getLanguage()) {
+      const input = el('input', { type: 'text', value: box.querySelector('input')?.value || '', placeholder: E('marketPh'), 'aria-label': E('market'), autocomplete: 'off', spellcheck: 'false' });
+      const button = el('button', { type: 'submit', class: 'btn ghost' }, E('marketAdd'));
+      const form = el('form', { class: 's-row' }, input, button);
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        if (!input.value.trim() || button.disabled) return;
+        button.disabled = true; msg(E('marketAdding'), true);
+        const r = await api('POST', '/v1/marketplaces', { source: input.value.trim() });
+        button.disabled = false;
+        if (!r.ok) return msg(r.error);
+        input.value = '';
+        msg(E('marketAdded', { name: r.marketplaces.find((m) => m.id === r.id)?.name || r.id }), true);
+        renderMarket(r.marketplaces);
+      };
+      box.dataset.lang = getLanguage();
+      put(box, el('h4', {}, E('market')), el('p', { class: 'hint' }, E('marketHint')), el('div', { class: 's-market-list' }), form, el('p', { class: 'hint' }, E('marketTrust')));
+    }
+    const list = given || (await api('GET', '/v1/marketplaces')).marketplaces || [];
+    const act = async (button, call, said) => {
+      button.disabled = true;
+      const r = await call();
+      button.disabled = false;
+      msg(r.ok ? said : r.error, !!r.ok);
+      if (r.ok) renderMarket(r.marketplaces);
+    };
+    const at = (m, more = '') => `/v1/marketplaces/${encodeURIComponent(m.id)}${more}`;
+    put(box.querySelector('.s-market-list'), list.length ? list.map((m) => card(m.name,
+      el('p', { class: 'hint' }, m.description ? `${m.description} · ` : '', el('code', {}, tilde(m.source))),
+      m.error ? el('p', { class: 'hint bad' }, m.error) : null,
+      m.items.map((x) => el('div', { class: 's-row s-market-item' },
+        el('span', {}, `${x.icon} `, el('b', {}, x.name), x.version ? ` v${x.version}` : ''), el('span', { class: 's-tag' }, S(x.state, { v: x.installed })),
+        x.error ? el('span', { class: 'hint bad' }, x.error) : x.state === 'taken' ? null : el('button', { type: 'button', class: 's-mini', onclick: (e) => act(e.currentTarget, () => api('POST', at(m, '/install'), { type: x.type, id: x.id }), E('installed', { name: x.name })) },
+          x.state === 'new' ? E('install') : x.state === 'update' ? E('marketUpgrade', { v: x.version }) : E('marketAgain')))),
+      el('div', { class: 's-row' },
+        el('button', { type: 'button', class: 's-mini', onclick: (e) => act(e.currentTarget, () => api('POST', at(m, '/update'), {}), E('marketUpdated', { name: m.name })) }, E('marketUpdate')),
+        el('button', { type: 'button', class: 's-mini danger', onclick: (e) => { if (confirm(E('marketRemoveAsk', { name: m.name }))) act(e.currentTarget, () => api('DELETE', at(m)), E('marketRemoved', { name: m.name })); } }, E('marketRemove'))))) : el('p', { class: 'hint' }, E('marketNone')));
+  }
+
+  /** The engines or the themes changed (here or somewhere else): what shows them is drawn again. */
+  function addonsChanged() {
+    if (!st.open) return;
+    if (showing('engines')) renderEngines();
+    if (showing('game')) renderGame();
+  }
+
   /** 🎮 The game: how it is seen (the view, the style), what the log tells and how it calls you. */
   function renderGame() {
     const panel = panelOf('game');
@@ -421,10 +524,12 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
       card(G('cardView'),
         el('label', { class: 'b-field' }, el('span', {}, G('viewMode')),
           el('select', { 'aria-label': G('viewMode'), onchange: (e) => setPref({ view: { mode: e.target.value } }) }, ['flat', 'iso'].map((m) => option(m, G(`view_${m}`), m === (p.view?.mode || 'flat'))))),
-        // the graphic theme: how the people look (public/themes.js)
+        // the engine that draws it and how the people look: the installed ones (more in ⚙ › Plugins)
+        el('label', { class: 'b-field' }, el('span', {}, G('engine')),
+          el('select', { 'aria-label': G('engine'), onchange: (e) => setPref({ engine: e.target.value }) }, installedAddons('engines').map((x) => option(x.id, x.name, x.id === p.engine)))),
         el('label', { class: 'b-field' }, el('span', {}, G('theme')),
-          el('select', { 'aria-label': G('theme'), onchange: (e) => setPref({ theme: e.target.value }) }, ['pixel', 'anime'].map((m) => option(m, G(`theme_${m}`), m === (p.theme || 'pixel'))))),
-        el('p', { class: 'hint' }, G(p.theme === 'anime' ? 'themeAnimeHint' : 'themeHint'))),
+          el('select', { 'aria-label': G('theme'), onchange: (e) => setPref({ theme: e.target.value }) }, installedAddons('themes').map((x) => option(x.id, x.name, x.id === p.theme)))),
+        el('p', { class: 'hint' }, G('themeHint')), el('p', { class: 'hint' }, el('button', { type: 'button', class: 'cfg-link', onclick: () => go('plugins') }, G('addonsLink')))),
       card(G('cardLog'),
         check(p.log?.life, G('life'), (e) => setPref({ log: { life: e.target.checked } }))),
       // when they wait for you (this browser's own: a sound, a system notification)
@@ -1626,6 +1731,7 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
     autonomy: renderAutonomy,
     look: () => { st.looks = null; renderLook(); },
     plugins: renderPlugins,
+    engines: renderEngines,
     plugin: () => renderPluginPage(st.sub),
     repos: () => { renderRepos(); loadProjects(); },
     architecture: () => arch.render(panelOf('architecture')),
@@ -1642,6 +1748,7 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
   };
 
   $('settings-close').onclick = back;
+  $('settings-office').onclick = close;
   $('settings-save').onclick = () => (showing('look') ? saveLook() : showing('models') ? setPref({ models: st.models }) : null);
   $('settings-form').onsubmit = (e) => e.preventDefault();
   $('cfg-jump').onchange = (e) => go(e.target.value);
@@ -1655,5 +1762,5 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
   window.addEventListener('hashchange', route);
   if (location.hash.startsWith('#settings')) route();
 
-  return { open, close, refresh, appearanceChanged, pluginsChanged, isOpen: () => st.open, go };
+  return { open, close, refresh, appearanceChanged, pluginsChanged, addonsChanged, isOpen: () => st.open, go };
 }

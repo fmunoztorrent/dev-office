@@ -23,6 +23,7 @@ const KIND_TEXT = {
   connector: "An MCP server: name + title (what it gives) + command/args (local) or url (remote) + body (how to set it up; never a secret)",
   paper: "R&D's: answers a question with evidence and proposes instructions (proposals)",
   article: "R&D's, for readers outside: excerpt, imagePrompt and its key conclusions as proposals",
+  prompt: 'A prompt sent to an agent, with the agent, model, session and result (saved automatically)',
 };
 
 const PROPOSAL = {

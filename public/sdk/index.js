@@ -10,20 +10,24 @@
 // renderer what is under the pointer and where a point of the world lands on the canvas, and turns what
 // is pointed at into an action with actionOf (select someone, open the whiteboard, the services, the
 // archive, the switch, the door, the rug). Nothing else crosses: a renderer never reads the simulation, and the game never
-// reads a renderer's internals.
+// reads a renderer's internals. An engine may also bring its own interface: `overrides` says which parts of the
+// game's (OVERRIDES, public/interface.js) it takes over, host.ui tells it what to show and does what you press, and its
+// press and key get the clicks and the keys before the game.
 //
 // The types are in ./index.d.ts; the contract and a walk-through in docs/rendering.md; a renderer can be
-// checked with ./conformance.js (node scripts/check-renderer.mjs <its module>).
+// checked with ./conformance.js (dev-team-office engines check <its folder>).
 
 import { SCENE_VERSION, WORLD, peopleOf, personIn } from '../scene.js';
+import { OVERRIDES, NO_UI } from '../interface.js';
+import * as game from './kit.js';
 
-export { SCENE_VERSION, WORLD, peopleOf, personIn };
+export { SCENE_VERSION, WORLD, peopleOf, personIn, OVERRIDES };
 
 /** The SDK's version: what create(host) gets and what an instance may have. A renderer says which one it was written for (`sdk`). */
 export const SDK_VERSION = 1;
 
 /** What an instance can have besides draw (all optional). */
-export const INSTANCE_METHODS = ['resize', 'pick', 'project', 'toWorld', 'setView', 'setTheme', 'dispose'];
+export const INSTANCE_METHODS = ['resize', 'pick', 'project', 'toWorld', 'setView', 'setTheme', 'press', 'key', 'portrait', 'dispose'];
 
 /** What a person measures, in world units: how tall they are drawn and how far from them the pointer still finds them. */
 export const PERSON = Object.freeze({ height: 63, reach: 18 });
@@ -44,10 +48,12 @@ export function defineRenderer(spec) {
   if (!Number.isInteger(sdk) || sdk < 1 || sdk > SDK_VERSION) throw new Error(`the renderer ${spec.id} was written for SDK ${sdk}; this one is ${SDK_VERSION}`);
   const views = spec.views ?? ['default'];
   if (!Array.isArray(views) || !views.length || views.some((v) => typeof v !== 'string' || !ID.test(v))) throw new Error(`the renderer ${spec.id}: views is a list of ids`);
-  return Object.freeze({ ...spec, label: String(spec.label || spec.id), sdk, views: Object.freeze([...views]), builtIn: !!spec.builtIn });
+  const overrides = spec.overrides ?? [];
+  if (!Array.isArray(overrides) || overrides.some((o) => !Object.hasOwn(OVERRIDES, String(o)))) throw new Error(`the renderer ${spec.id}: overrides is a list of ${Object.keys(OVERRIDES).join(', ')}`);
+  return Object.freeze({ ...spec, overrides: Object.freeze([...overrides]), label: String(spec.label || spec.id), sdk, views: Object.freeze([...views]), fluid: spec.fluid === true, builtIn: !!spec.builtIn });
 }
 
-/** Registers a renderer (the same id again replaces it). The game draws with it when opened with ?renderer=<id>. */
+/** Registers a renderer (the same id again replaces it): an engine's folder, once loaded (public/addons.js). */
 export function registerRenderer(spec) {
   const def = defineRenderer(spec);
   REGISTRY.set(def.id, def);
@@ -65,11 +71,11 @@ export const unregisterRenderer = (id) => REGISTRY.delete(id);
 
 /**
  * The host a renderer is created with: its canvas, the canvas's size on the page (CSS pixels) and the
- * screen's pixel ratio, the view and the theme it starts with, and the world. `extra` is the host's own
- * (the built-in canvas also gets the shared floors).
+ * screen's pixel ratio, the view and the theme it starts with, the world, and the kit: the SDK's helpers and
+ * what the game lends (./kit.js), so an engine imports nothing of the game. `extra` is the host's own.
  */
-export function createHost(canvas, { width = canvas?.width || 0, height = canvas?.height || 0, pixelRatio = 1, view = null, theme = 'pixel', ...extra } = {}) {
-  return { sdk: SDK_VERSION, canvas, width, height, pixelRatio, view, theme, world: WORLD, ...extra };
+export function createHost(canvas, { width = canvas?.width || 0, height = canvas?.height || 0, pixelRatio = 1, view = null, theme = 'pixel', ui = NO_UI, ...extra } = {}) {
+  return { sdk: SDK_VERSION, canvas, width, height, pixelRatio, view, theme, world: WORLD, kit: KIT, ui, ...extra };
 }
 
 /**
@@ -81,8 +87,28 @@ export function createRenderer(spec, host) {
   const view = def.views.includes(host.view) ? host.view : def.views[0];
   const instance = def.create({ ...host, view });
   if (!instance || typeof instance.draw !== 'function') throw new Error(`the renderer ${def.id}: create(host) must return { draw(scene) }`);
+  if (def.overrides.includes('portraits') && typeof instance.portrait !== 'function') throw new Error(`the renderer ${def.id}: it says it draws the portraits, so it needs portrait(canvas, cfg, options)`);
   return instance;
 }
+
+// ---------------------------------------------------------------- the themes' art
+
+const ART = new Map();
+/**
+ * Registers how a theme draws its people (themes/<id>/client/index.js), for the engines that draw with a 2D context:
+ *   height                         how tall they are, in world units (the name tags and bubbles go over it)
+ *   person(ctx, actor, now, at)    draws an actor of the scene with their feet at { x, y }, under any transform
+ *   portrait(canvas, cfg, opts)    optional: their portrait ({ id, bg, width, height }), for their sheet
+ */
+export function registerThemeArt(id, art) {
+  if (!ID.test(String(id)) || typeof art?.person !== 'function' || !(art.height > 0)) throw new Error(`the theme ${id} needs { height, person(ctx, actor, now, at) }`);
+  ART.set(id, art);
+  return art;
+}
+/** The art of a theme, or null: its people are drawn the engine's own way. */
+export const themeArt = (id) => ART.get(id) || null;
+/** Forgets a theme's art (it was turned off, or it failed). */
+export const dropThemeArt = (id) => ART.delete(id);
 
 // ---------------------------------------------------------------- targets and actions
 
@@ -276,3 +302,8 @@ export function layoutLabels(items, { bounds = null, gap = 4, previous = null, a
   }
   return out;
 }
+
+// ---------------------------------------------------------------- the kit
+
+/** What an add-on gets as host.kit: the game's part (./kit.js) and the SDK's helpers. It never changes. */
+export const KIT = Object.freeze({ ...game, peopleOf, personIn, propOf, isTarget, pickAt, pickByProjection, boxOnScreen, layoutLabels, themeArt, dropThemeArt });

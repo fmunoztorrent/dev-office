@@ -111,6 +111,7 @@ export function remoteFeed(wsUrl) {
       if (msg.type === 'snapshot') {
         const st = msg.state;
         view = st.office?.id || view;
+        h.onThemes?.(st.themes || []); // the casts, before the settings that name one
         if (st.prefs) h.onPrefs?.(st.prefs);
         h.onOffices?.(st.offices || [], st.office);
         h.onSnapshot(st);
@@ -127,6 +128,7 @@ export function remoteFeed(wsUrl) {
       }
       if (msg.type === 'appearance') h.onAppearance?.(msg.appearance);
       if (msg.type === 'weather') h.onWeather?.(msg.weather);
+      if (msg.type === 'addons') h.onThemes?.(msg.themes || []);
       if (msg.type === 'prefs') h.onPrefs?.(msg.prefs);
       if (msg.type === 'offices') h.onOffices?.(msg.offices, (msg.offices || []).find((o) => o.id === view));
       if (msg.type === 'herdr') h.onHerdr?.(msg.herdr);
