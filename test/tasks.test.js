@@ -241,7 +241,7 @@ test('dentro de herdr: un Pi que lanza la oficina arranca con --approve (sin pre
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dto-pane-pi-'));
   try {
     await withServer({ herdr }, async (server) => {
-      const res = server.hub.submit({ agent: 'pi', mode: 'launch', text: 'Revisa esto', cwd: dir });
+      const res = server.hub.submit({ agent: 'pi', mode: 'launch', text: 'Revisa esto', cwd: dir, launch: { bin: process.execPath } });
       assert.equal(res.ok, true, res.error);
       const start = await until(() => calls.find((c) => c[0] === 'agent' && c[1] === 'start'));
       assert.ok(start?.includes('--approve'), `launch args: ${JSON.stringify(start)}`);
