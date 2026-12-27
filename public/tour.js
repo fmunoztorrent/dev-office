@@ -5,7 +5,7 @@
 // sign, and the tests give it their own clock.
 
 /** How long the game stays in each office before going to the next one. */
-export const TOUR_MS = 9000;
+const TOUR_MS = 9000;
 
 /** The offices of an order (their ids, in its order, once each) that the game knows. */
 export function tourStops(ids, known = []) {

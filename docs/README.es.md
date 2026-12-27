@@ -19,6 +19,8 @@ Dev Team Office muestra a tus agentes de código trabajando como un equipo de de
 | [Hacer el trabajo](work.es.md) | Encargos, tareas directas, autonomía, la sala de mapas (órdenes, directivas y el archivo), dimensionar un pedido, el archivo y los loops |
 | [El loop de conocimiento](curation.es.md) | La memoria propia de la oficina: conclusiones del trabajo terminado, y el conocimiento y las directrices que propone cuando está libre, para que apruebes o descartes |
 | [La empresa](company.es.md) | Departamentos, repositorios, componentes, proyectos, infraestructura, y el mapa de la arquitectura |
+| [Personajes que trabajan para ti](characters.es.md) | Crear conversando a alguien que mira algo y te avisa; qué puede hacer, cómo compartirlo y el SDK de personajes |
+| [Cuerpos 3D](bodies.es.md) | Traer tu propio modelo 3D para un personaje: qué debe tener el archivo, cómo revisarlo y cómo lo dibuja un motor |
 | [Plugins](plugins.es.md) | Personajes que traen una funcionalidad entera (la investigadora de YouTube): encenderlos y apagarlos, dónde trabajan, y escribir el tuyo con el SDK de plugins |
 | [Motores y temas](engines.es.md) | Lo que dibuja la oficina y cómo se ve su gente, como agregados: encenderlos y apagarlos, instalarlos y desinstalarlos, y escribir el tuyo |
 | [Fuentes de datos](sources.es.md) | Los cables del switch: bases de datos, APIs REST, comandos, servidores MCP y archivos, enchufados para los agentes y los plugins; y la antena, por la que Claude Duet y las sesiones remotas llegan a la oficina |
@@ -41,7 +43,7 @@ Dev Team Office muestra a tus agentes de código trabajando como un equipo de de
 
 | Guía | Qué cubre |
 |---|---|
-| [Cómo está hecha](internals.es.md) | Las piezas, cómo viaja un evento por ellas y el mapa del código |
+| [Cómo está hecha](internals.es.md) | Las piezas, cómo viaja un evento por ellas y el mapa del código. Sus capas, y dónde se enchufa cada cosa nueva. |
 | [Rendering](rendering.es.md) | El SDK de renderers: la escena, las interfaces entre el juego y lo que lo dibuje, y cómo agregar un motor |
 | [Convenciones](conventions.es.md) | Código, textos, tests y documentación |
 | [Contribuir](../CONTRIBUTING.es.md) | Correrla desde el código, los tests y cómo entra un cambio |

@@ -21,7 +21,7 @@ import { pathToFileURL } from 'node:url';
 export const SDK_VERSION = 1;
 export const PLUGIN_ID = /^[a-z][a-z0-9-]{1,39}$/;
 /** What a server part may return from setup(ctx). Anything else is ignored (and checkServer warns). */
-export const SERVER_HOOKS = ['route', 'tools', 'snapshot', 'importUrl', 'onKnowledge', 'onWork', 'folder', 'sources', 'stop'];
+export const SERVER_HOOKS = ['route', 'tools', 'snapshot', 'importUrl', 'onKnowledge', 'onWork', 'folder', 'sources', 'ideas', 'stop'];
 /** What a browser part may return from activate(ctx). */
 export const CLIENT_HOOKS = ['settings', 'open', 'work', 'tip', 'onState', 'onWork', 'onEvent', 'deactivate'];
 /** What a data source driver must have, and what it may. */

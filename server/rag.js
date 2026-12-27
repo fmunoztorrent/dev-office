@@ -148,7 +148,6 @@ const PROVIDERS = {
   ollama: { url: 'http://127.0.0.1:11434', model: 'nomic-embed-text' },
   openai: { url: 'https://api.openai.com/v1', model: 'text-embedding-3-small' },
 };
-export const EMBEDDING_PROVIDERS = ['off', ...Object.keys(PROVIDERS)];
 
 /**
  * The embedding provider of ⚙ › Archive: { enabled, model, embed(texts) → [Float32Array] }.

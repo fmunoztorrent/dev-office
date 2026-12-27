@@ -75,7 +75,10 @@ export interface Actor {
   /** Their card: name, title and look (colors #rrggbb), what is on their desk and their chair. */
   cfg: {
     name?: string; title?: string; sex?: 'f' | 'm'; shirt?: string; pants?: string; hair?: string; skin?: string;
-    long: boolean; beard: boolean; glasses: boolean; prop: string | null; icon?: string | null; seat: { x: number; y: number } | null;
+    long: boolean; beard: boolean; glasses: boolean;
+    /** The 3D body they wear, for an engine that can draw one: `await host.kit.openBody(body)` (body.d.ts). Any other draws them from the rest. */
+    body: string | null;
+    prop: string | null; icon?: string | null; seat: { x: number; y: number } | null;
   };
   /** Where their feet are (seated: their chair), in world units. */
   x: number; y: number;
@@ -224,14 +227,30 @@ export interface UIState {
   attention: Array<{ key: string; who: string; what: string; since: number; label: string }>;
 }
 
+/** A place on the canvas for what the game opens: a screen of the engine's world. At least 240 × 240. */
+export interface UIFrame {
+  /** Its size, in the pixels its text is written in. */
+  width: number; height: number;
+  /** Its corners: one radius, or up to four (from the top left, clockwise). */
+  radius?: number | number[];
+  /** Where it lies: a CSS transform from the canvas's top left corner (translate, scale, matrix3d…). */
+  transform?: string;
+}
+
 export interface HostUI {
   /** A layer over the canvas for its HTML (null without a page). It lets the pointer through: what is pressed says `pointer-events: auto`. The game removes it. */
   root: HTMLElement | null;
   state(): UIState;
   /** Tells you when something of the state changes; returns how to stop (disposing the renderer stops it too). */
   on(fn: () => void): () => void;
-  /** Does what a button of the game does ('answer' and 'office' too, with a key or an id). false: there is no such thing now. */
+  /** Does what a button of the game does ('answer', 'office' and 'person' too, with a key or an id). false: there is no such thing now. */
   run(id: string, arg?: string): boolean;
+  /** What is open over the office now, the last one on top: the dialogs' ids, 'sheet' (someone's card), 'feed' (the activity), 'settings'. */
+  opened(): string[];
+  /** Closes what is on top (with `all`, everything). true: there was something. */
+  close(all?: boolean): boolean;
+  /** Everything the game opens goes in this place of the engine's, with its layout for a phone; null, back to the page. false: it is not one. */
+  frame(place: UIFrame | null): boolean;
 }
 
 /** A renderer at work. Only draw is required. */

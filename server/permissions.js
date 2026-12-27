@@ -12,7 +12,8 @@ import { clip } from './roles.js';
 
 const HOLD_MS = 50_000;           // how long a poll is held before it asks again
 const GRACE_MS = 5_000;           // between two polls its hook is still there
-const ALONE_MS = 5 * 60_000;      // what a job in the background waits for you before its usual «no»
+const ALONE_MS = 11.5 * 3600_000; // what a job in the background waits for you before its usual «no»: you may be on
+                                  // your phone, or asleep (a bit less than its hook's own limit, 12 h)
 const TEXT_MAX = 6000;
 const DONE_KEEP = 200;
 

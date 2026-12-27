@@ -53,7 +53,7 @@ export const OTHER_PERSONAL_DIRS = [['.pi', 'agent', 'skills'], ['.config', 'ope
  * The skill folders of your installed Claude Code plugins (~/.claude/plugins/cache/<market>/<plugin>/<version>/skills):
  * [{ dir, plugin }], the newest version of each plugin only.
  */
-export function pluginSkillDirs(home) {
+function pluginSkillDirs(home) {
   const root = path.join(home, '.claude', 'plugins', 'cache');
   const ls = (d) => { try { return fs.readdirSync(d, { withFileTypes: true }).filter((x) => x.isDirectory()).map((x) => x.name); } catch { return []; } };
   const out = [];

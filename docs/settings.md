@@ -4,7 +4,7 @@
 
 Everything you set up in the office lives in one place: the **settings area**. Open it with **⚙** (top right of the game) or `c`; `Esc` returns to the office. It is a page of its own, not a dialog over the game, and it has an address: `http://127.0.0.1:4317/#settings/<section>` opens a section directly (a plugin's own page: `#settings/plugins/<id>`). **←** goes back one page, like the browser's back button: to the section you came from (it says which), and from the first one to the office.
 
-**The settings only configure.** Work is asked for in the office: the board (**New brief**: only what you need; the manager decides where it goes), a persona's quick actions, the map room (`m`). No section sends a brief.
+**The settings only configure.** Work is asked for in the office: the board (**New request**: only what you need; the manager decides where it goes), a persona's quick actions, the map room (`m`). No section sends a brief.
 
 They are ten sections; a section can hold several parts, each under its heading (General holds the game's; Models, every model).
 

@@ -13,7 +13,7 @@ import { YoutubeDesk, transcriptState, isSocial, PRESETS, BUILTIN, LIMITS, useTe
 import { openStore } from '../../../server/store.js';
 import { startServer } from '../../../server/server.js';
 import { Archive } from '../../../server/archive.js';
-import { setupDepartment, departmentAgent } from '../../../server/departments.js';
+import { setupDepartment } from '../../../server/departments.js';
 import { PluginHost } from '../../../server/plugins.js';
 
 /**
@@ -347,7 +347,7 @@ test('pedir un artículo a la investigadora de YouTube de I+D: subtítulos grati
     assert.equal(runs[0].target, dept.agent.id);
     assert.match(runs[0].title, /^📰 Resumen ejecutivo · IA aplicada/);
     const brief = runs[0].text;
-    assert.match(brief, /UN artículo con 3 video\(s\) de la playlist «IA aplicada»/);
+    assert.match(brief, /UN artículo con 3 videos de la playlist «IA aplicada»/);
     assert.match(brief, /las indicaciones de «Pagos»: cada una \{ target: "pagos", text \}/);
     assert.match(brief, /Indicaciones del autor:\nEscribe para alguien ocupado[\s\S]*\n\nPara gerentes de producto/, 'la plantilla y tu texto se suman');
     assert.match(brief, /- \[k\w+\] Prompts que funcionan \(https:\/\/www\.youtube\.com\/watch\?v=aaaaaaaaaaa\)/);

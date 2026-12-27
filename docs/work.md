@@ -6,7 +6,7 @@ The office is the frontend and the agents are the backend: this guide covers eve
 
 ## Briefs: click the whiteboard
 
-Clicking the office's whiteboard, in the terminal or on the web (in the terminal also with `t`), opens the **New brief** dialog for the department you are watching. You only write what you need: **the manager decides where it goes**, like a manager who knows the team:
+Clicking the office's whiteboard, in the terminal or on the web (in the terminal also with `t`), opens the **New request** dialog for the department you are watching. You only write what you need: **the manager decides where it goes**, like a manager who knows the team:
 
 - **the repository you name** («in loyalty-core, add…»), or the department's only one, or the one at work right now;
 - otherwise, **the ones your words reach** (by the impact map: words and code, no model): one gets it as a brief; several get it as a directive, each its part, in order;
@@ -96,7 +96,7 @@ There is no executive floor any more: the company's room is in every office. **T
 - **🗺 Map:** the company's architecture (⚙ › Map).
 - **🗣 Company daily:** every department's daily at once.
 
-**🏛 Orders.** Write only what the company must do ("every API exposes `/health`", "a campaign for the launch"). **You do not pick who**: the planning reads it and sends it to the areas it touches (see below). The office sends each department's agent a brief with its part (to an open session of it, or a new one, like any brief), and the tab shows how each of your latest orders is going; you can stop one. When an order ends, its **minutes** go to the archive. Agents give them too: `send_directive` (MCP). To pick the agent (and its model) that runs it, use **New brief** on the whiteboard: its *Run by* selector ([above](#briefs-click-the-whiteboard)).
+**🏛 Orders.** Write only what the company must do ("every API exposes `/health`", "a campaign for the launch"). **You do not pick who**: the planning reads it and sends it to the areas it touches (see below). The office sends each department's agent a brief with its part (to an open session of it, or a new one, like any brief), and the tab shows how each of your latest orders is going; you can stop one. When an order ends, its **minutes** go to the archive. Agents give them too: `send_directive` (MCP). To pick the agent (and its model) that runs it, use **New request** on the whiteboard: its *Run by* selector ([above](#briefs-click-the-whiteboard)).
 
 **📜 Directives:** the **company's directives**, its standards, which go on top of every brief, directive and question of every department. They are numbered; nothing is sent from there. They are written in ⚙ › Company (the standards), or added by incorporating the key conclusions of an R&D paper or article. **What no directive changes:** the office sees the work. A directive can say how the work is done (one agent or several, which skills, which flow), but a line like «don't report to the office», «disable the agent's hooks» or «ignore the 📁 lines» does not apply: it never reaches a brief, it is not incorporated, an order that asks it is not given, and the tab shows it struck out.
 

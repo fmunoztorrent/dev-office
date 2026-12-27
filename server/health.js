@@ -21,7 +21,7 @@ const ASK = { 'claude-code': ['auth', 'status'] };
 const exeOf = (agent, bin) => bin || (agent === 'claude-code' && process.env.DEV_TEAM_OFFICE_CLAUDE_BIN) || which(HARNESSES[agent]?.bin);
 const readIn = (out) => { try { const j = JSON.parse(out); return typeof j.loggedIn === 'boolean' ? j.loggedIn : null; } catch { return null; } };
 /** Asks an agent's CLI if it is signed in: true, false, or null (it cannot tell). It exits with an error when it is not. */
-export function askSignedIn(agent, bin) {
+function askSignedIn(agent, bin) {
   const args = ASK[agent], exe = args && exeOf(agent, bin);
   if (!args || !exe) return null;
   try { return readIn(execFileSync(exe, args, { encoding: 'utf8', timeout: 4000, stdio: ['ignore', 'pipe', 'ignore'] })); } catch (err) { return readIn(err.stdout); }

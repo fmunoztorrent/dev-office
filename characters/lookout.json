@@ -1,0 +1,18 @@
+{
+  "sdk": 1, "id": "lookout", "version": "1.0.0", "icon": "🔎",
+  "name": { "en": "Lookout", "es": "Vigía" },
+  "description": { "en": "Watches one of your data sources and tells you when something new shows up.", "es": "Mira una de tus fuentes de datos y te avisa cuando aparece algo nuevo." },
+  "look": { "name": "Vera", "sex": "f", "style": "concise", "shirt": "#2a9d8f", "hair": "#2b1d16", "glasses": true },
+  "inputs": [
+    { "id": "source", "type": "source", "label": { "en": "The source to watch", "es": "La fuente que mira" } },
+    { "id": "every", "type": "number", "label": { "en": "Every how many minutes", "es": "Cada cuántos minutos" }, "value": 15 },
+    { "id": "key", "type": "text", "label": { "en": "The field that identifies each item", "es": "El campo que identifica cada cosa" }, "value": "id" },
+    { "id": "title", "type": "text", "label": { "en": "The field to show", "es": "El campo que te muestra" }, "value": "title" }
+  ],
+  "wakes": [{ "every": "$every" }],
+  "does": [
+    { "do": "read", "source": "$source" },
+    { "do": "new", "key": "$key" },
+    { "do": "notify", "title": { "en": "{count} new in {$source}", "es": "{count} nuevo(s) en {$source}" }, "line": "{{$title}}" }
+  ]
+}

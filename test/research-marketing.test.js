@@ -13,7 +13,7 @@ import { startServer } from '../server/server.js';
 import { Archive, researchAgent } from '../server/archive.js';
 import { dutyKinds, kitOf, saysDuty, setupDepartment, refreshDepartments, DEPT_KINDS, OLD_TOOLS_MARK } from '../server/departments.js';
 import { BUFFER_MCP } from '../plugins/social-media/client/tool.js';
-import { skillAgent, parseSkillActions } from '../server/experts.js';
+import { parseSkillActions } from '../server/experts.js';
 import { createTour, tourStops } from '../public/tour.js';
 import { exportSettings, importSettings } from '../server/settings-io.js';
 

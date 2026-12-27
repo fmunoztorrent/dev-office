@@ -36,7 +36,7 @@ export function mineSkillFile(entry) {
 const ours = (file) => { try { return fs.readFileSync(file, 'utf8').includes(SKILL_MARK); } catch { return false; } };
 
 /** Puts a skill in your personal folders: [{ dir, agents, ok, action | reason, file }]. */
-export function installMine(entry, home = os.homedir()) {
+function installMine(entry, home = os.homedir()) {
   return personalSkillDirs(home).map(({ dir, agents }) => {
     const file = path.join(dir, entry.name, 'SKILL.md');
     const text = mineSkillFile(entry);
@@ -52,7 +52,7 @@ export function installMine(entry, home = os.homedir()) {
 }
 
 /** Takes a skill out of your personal folders (only what the office put there). */
-export function uninstallMine(name, home = os.homedir()) {
+function uninstallMine(name, home = os.homedir()) {
   const out = [];
   for (const { dir } of personalSkillDirs(home)) {
     const folder = path.join(dir, name);

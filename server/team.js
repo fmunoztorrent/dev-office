@@ -29,7 +29,7 @@ import { HARNESSES, harnessId, parseAgentFile, detectHarness, VISITOR_ROLES, nor
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TEAMS = path.join(ROOT, 'teams');
 /** The team the office gives an agent that does not bring its own. */
-export const DEFAULT_PACK = 'example';
+const DEFAULT_PACK = 'example';
 
 // Pi's tools → Claude Code's
 const CLAUDE_TOOLS = { read: 'Read', write: 'Write', edit: 'Edit', bash: 'Bash', grep: 'Grep', find: 'Glob', ls: 'Glob' };
@@ -46,7 +46,7 @@ const frontmatter = (fields) => `---\n${fields.filter(Boolean).join('\n')}\n---\
  * A renderer receives the pack's agent already parsed (`parseAgentFile`, with its `meta`) and its text,
  * and returns { file, text }: the file name in the harness's folder and its content.
  */
-export const RENDERERS = {
+const RENDERERS = {
   pi: ({ file, content }) => ({ file, text: content }),
 
   'claude-code': ({ agent }) => {
@@ -202,7 +202,7 @@ export function installTeamSkills({ team, harness, project, from, roles } = {}) 
 }
 
 /** The role subagents the office installed in a project before (its pack's, unchanged): [paths]. */
-export function teamAgentsIn({ dir, harness, team = DEFAULT_PACK, from } = {}) {
+function teamAgentsIn({ dir, harness, team = DEFAULT_PACK, from } = {}) {
   const id = harnessId(harness);
   if (!id || !RENDERERS[id] || !dir) return [];
   const root = from ? path.resolve(from) : TEAMS;

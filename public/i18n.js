@@ -25,7 +25,18 @@ const lookup = (dict, key) => {
 // {g:hers|his}: the word that agrees with the sex of whom the text is about (vars.g: 'f' or 'm';
 // without it, the second one). For languages that inflect it, like Spanish: «{g:lista|listo}».
 const GENDERED = /\{g:([^|{}]*)\|([^{}]*)\}/g;
-const fill = (s, vars) => (vars ? s.replace(GENDERED, (_, f, m) => (vars.g === 'f' ? f : m)).replace(/\{(\w+)\}/g, (_, k) => (vars[k] === undefined || vars[k] === null ? '' : String(vars[k]))) : s.replace(GENDERED, '$2'));
+// «{n} tarea(s)», "{n} process(es)": one or several, by the last number said before it («1 tarea», «3 relaciones»)
+const PART = /\{(\w+)\}|(\p{L}+)\((e?s)\)/gu;
+const fill = (s, vars) => {
+  if (!vars) return s.replace(GENDERED, '$2');
+  let n = null;
+  return s.replace(GENDERED, (_, f, m) => (vars.g === 'f' ? f : m)).replace(PART, (all, key, word, end) => {
+    if (word) return n === null ? all : n === 1 ? word : word.replace(/ión$/, 'ion').replace(/imagen$/, 'imágen') + end;
+    const v = vars[key];
+    if (v !== '' && v !== null && typeof v !== 'boolean' && Number.isFinite(Number(v))) n = Number(v);
+    return v === undefined || v === null ? '' : String(v);
+  });
+};
 
 export const isLanguage = (l) => Object.hasOwn(DICTS, l);
 export const getLanguage = () => lang;

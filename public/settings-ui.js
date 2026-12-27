@@ -19,6 +19,7 @@
 // saves with the button at the bottom; the rest saves each change as you make it.
 
 import { personOf, defaultLook, VISITORS, APPEARANCE_KEYS, LOOK_PALETTES, SEXES, PERSONALITIES, STYLES, randomLook, lookForSex, currentTheme } from './sim.js';
+import { bodyField } from './bodies-ui.js';
 import { exportCharacter, parseCharacter, characterFile } from './character.js';
 import { drawSprite } from './sprite.js';
 import { t, LANGUAGES, getLanguage, onLanguage } from './i18n.js';
@@ -368,7 +369,8 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
   }
   /** The watched office's characters changed (another office chosen, or saved): Characters shows them. */
   function appearanceChanged() {
-    if (!showing('look') || (!st.pendingLook && !st.saved)) return;
+    // (what you have changed and not saved is not lost; if you have not, it shows what there is: opened before it arrived)
+    if (!showing('look') || (!st.pendingLook && !st.saved && JSON.stringify(st.looks) !== st.looksWere)) return;
     st.pendingLook = st.saved = false;
     st.looks = null;
     renderLook();
@@ -1588,7 +1590,10 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
    * they look, and its tools: random, back to default, export, import). Light: one character at a time.
    */
   function renderLook() {
-    st.looks ||= Object.fromEntries(ROLE_ORDER.map((r) => [r, Object.fromEntries(APPEARANCE_KEYS.map((k) => [k, personOf(r)[k]]))]));
+    if (!st.looks) {
+      st.looks = Object.fromEntries(ROLE_ORDER.map((r) => [r, Object.fromEntries(APPEARANCE_KEYS.map((k) => [k, personOf(r)[k]]))]));
+      st.looksWere = JSON.stringify(st.looks);
+    }
     if (!ROLE_ORDER.includes(st.lookRole)) st.lookRole = ROLE_ORDER[0];
     const panel = panelOf('look');
     const role = st.lookRole;
@@ -1631,7 +1636,9 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
         el('fieldset', { class: 's-fs' }, el('legend', {}, LK('looks')),
           currentTheme() === 'anime' ? null : el('div', { class: 'pair' }, select('sex', SEXES, (v) => LK(`sexes.${v}`))),
           el('div', { class: 'colors' }, colorField(look, 'skin', set), colorField(look, 'hair', set), colorField(look, 'shirt', set), colorField(look, 'pants', set)),
-          el('div', { class: 'toggles' }, toggle('long'), currentTheme() === 'anime' ? null : toggle('beard'), toggle('glasses')))));
+          el('div', { class: 'toggles' }, toggle('long'), currentTheme() === 'anime' ? null : toggle('beard'), toggle('glasses'))),
+        el('fieldset', { class: 's-fs' }, el('legend', {}, t('body.label')),
+          bodyField({ el, value: look.body, name: look.name, onPick: (id, said, ok) => { look.body = id || false; redraw(); if (said) msg(said, ok); } }))));
     // keep the scroll and the focus where they were (a swatch redraws the panel)
     const box = $('cfg-content'), top = box?.scrollTop, focus = document.activeElement?.getAttribute('aria-label');
     put(panel,

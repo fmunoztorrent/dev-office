@@ -24,7 +24,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { t } from '../public/i18n.js';
 import { checkSource } from '../plugin-sdk/index.js';
 
-export const SOURCE_ID = /^[a-z][a-z0-9-]{1,39}$/;
+const SOURCE_ID = /^[a-z][a-z0-9-]{1,39}$/;
 /** What one read gives at most: the rest is cut (truncated: true). */
 export const LIMITS = { bytes: 256 * 1024, rows: 500, ms: 15_000 };
 const SECRET_NAME = /(auth|token|key|secret|pass(word)?|cookie|credential|session)/i;
@@ -58,7 +58,7 @@ export function literalSecrets(config = {}) {
 }
 
 /** The variables a config needs from the environment. */
-export const varsOf = (config) => [...new Set([...JSON.stringify(config ?? {}).matchAll(VAR)].map((m) => m[1]))];
+const varsOf = (config) => [...new Set([...JSON.stringify(config ?? {}).matchAll(VAR)].map((m) => m[1]))];
 
 /** The config with each ${VARIABLE} replaced from `env`; throws naming the first that is missing. */
 export function expand(config, env = process.env) {
@@ -313,7 +313,7 @@ const relay = {
   },
 };
 
-export const DRIVERS = [sqlite, http, command, mcp, file, relay];
+const DRIVERS = [sqlite, http, command, mcp, file, relay];
 
 // ---------------------------------------------------------------- the switch
 
@@ -326,10 +326,11 @@ export class Sources extends EventEmitter {
    * @param drivers  () => the drivers the plugins bring (besides DRIVERS)
    * @param env      where ${VARIABLE}s come from (the tests give their own)
    * @param fetch    for HTTP and MCP over HTTP (the tests give a fake)
+   * @param ms       how long a read may take, whatever its driver (a little more than the drivers' own limit)
    */
-  constructor({ store, drivers = () => [], env = process.env, fetch: f = globalThis.fetch } = {}) {
+  constructor({ store, drivers = () => [], env = process.env, fetch: f = globalThis.fetch, ms = LIMITS.ms + 1000 } = {}) {
     super();
-    Object.assign(this, { store, extra: drivers, env, fetch: f });
+    Object.assign(this, { store, extra: drivers, env, fetch: f, ms });
     this.last = new Map(); // id → { at, ok, error, bytes } of its last read (the cable's LED)
   }
 
@@ -422,15 +423,17 @@ export class Sources extends EventEmitter {
     const d = this.driver(s.kind);
     if (!d) return { ok: false, status: 400, error: t('sources.err.kind', { kind: s.kind, kinds: this.drivers().map((x) => x.kind).join(', ') }) };
     const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), LIMITS.ms + 1000);
+    // (a driver that does not listen to the signal is left behind: nobody waits for it)
+    const late = new Promise((_, no) => { ctl.signal.addEventListener('abort', () => no(new Error('timeout')), { once: true }); });
+    const timer = setTimeout(() => ctl.abort(), this.ms);
     const at = Date.now();
     let out;
     try {
       const config = expand(s.config, this.env);
-      out = await d.read(config, query && typeof query === 'object' ? query : {}, { env: this.env, fetch: this.fetch, signal: ctl.signal, limit: LIMITS });
+      out = await Promise.race([d.read(config, query && typeof query === 'object' ? query : {}, { env: this.env, fetch: this.fetch, signal: ctl.signal, limit: LIMITS }), late]);
       out = out && typeof out === 'object' ? out : { ok: false, error: 'no answer' };
     } catch (err) {
-      out = { ok: false, error: ctl.signal.aborted ? t('sources.err.timeout', { s: LIMITS.ms / 1000 }) : err.message };
+      out = { ok: false, error: ctl.signal.aborted ? t('sources.err.timeout', { s: Math.round(this.ms / 1000) }) : err.message };
     } finally { clearTimeout(timer); }
     const bytes = out.ok ? Buffer.byteLength(typeof out.data === 'string' ? out.data : JSON.stringify(out.data ?? '')) : 0;
     this.last.set(id, { at, ms: Date.now() - at, ok: !!out.ok, error: out.ok ? null : String(out.error || '').slice(0, 300), bytes, by: as });

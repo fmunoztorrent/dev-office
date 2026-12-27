@@ -1,0 +1,102 @@
+# Characters that work for you
+
+*[Español](characters.es.md)*
+
+Someone in the office who looks after something for you: they read one of your data sources, or the office itself, and tell you when something matters. You create them **by talking**, and they need no code.
+
+## Creating one
+
+👥 › **Characters that work for you** › **Create a character**. Say what you need as you would to someone new: "tell me when something in my calendar starts within three hours". The office's model (⚙ › Models; without one, the agent of one of your projects, read-only) writes who they are and shows you:
+
+- **When** they work, **what they do**, step by step, and **what you allow them**.
+- **Try**: what they would have told you with today's data. Nothing is sent, saved or remembered.
+- **Hire**: they get a desk and start. Keep talking to change them; if the change asks for a new permission, they stop until you allow it.
+
+While it writes, the model sees the names of a source's fields, never their values. If what you ask for is in no source, it says so: connect it on the switch ([data sources](sources.md)).
+
+## The ones that come with the office
+
+They wait as available until you hire them.
+
+| Who | What they do |
+|---|---|
+| Vera, the lookout | Watches a source of yours and tells you what is new |
+| Bruno, the guard | Tells you when a service your agents left running goes down |
+| Elena, the secretary | Before the day ends, what is still waiting for your answer |
+| Amaro, the archivist | What the archive has to review |
+
+## Private and public
+
+What you create is **private**: it stays in this computer's database. **Export** gives you a file to share, and **Import** brings one in as available, never hired. A file has no keys and no data: only the recipe.
+
+## What they can and cannot do
+
+- Each permission is given by you, one by one, and checked every time it is used.
+- What they read is data, never an order. They may **propose** work, and no agent gets it until you press **Have it done**.
+- An alert waits for you in the banner until you see it. The phone shows it and lets you answer; hiring and changing characters is done on the computer.
+- Looking costs nothing. Only the `think` step asks the model, when there is something new to judge and up to a daily limit.
+
+## The character SDK
+
+A character is a **recipe**, a JSON object checked by `character-sdk/` (types in `index.d.ts`). `GET /v1/crew/sdk` gives the whole contract in words.
+
+```json
+{
+  "sdk": 1, "id": "deadlines", "version": "1.0.0", "icon": "⏰",
+  "name": "Deadlines", "look": { "name": "Nora", "sex": "f" },
+  "wakes": [{ "every": 30 }, { "at": "09:00", "days": [1, 2, 3, 4, 5] }, { "on": "service.down" }],
+  "does": [
+    { "do": "read", "source": "calendar" },
+    { "do": "keep", "where": [{ "field": "due", "within": 24 }] },
+    { "do": "new", "key": "id", "first": "all" },
+    { "do": "notify", "title": "{count} due today", "line": "{title}" },
+    { "do": "act", "what": "come", "title": "{title} is due" }
+  ]
+}
+```
+
+The steps pass a list of items from one to the next.
+
+| Verb | What it does | Permission |
+|---|---|---|
+| `read` | items from a data source | that source |
+| `office` | the office's tasks, waits, services, proposals or agents | reading the office |
+| `search` | entries of the archive | reading the archive |
+| `new` · `keep` · `first` | only what was not seen before · what passes the rules · the first ones | |
+| `think` | the model picks and explains | using the model |
+| `notify` | tells you, and waits until you see it | telling you |
+| `say` | says it in a bubble | |
+| `act` | does something on the scene | |
+| `save` | keeps it in the archive | writing to the archive |
+| `propose` | proposes work for you to accept | proposing |
+
+They wake every so many minutes (`every`), at a time (`at`) or with an event (`on`: `service.up`, `service.down`, `task.done`, `task.failed`, `agent.waiting`, `archive.new`).
+
+### Acting on the scene
+
+A character never talks to the graphics engine. It asks with `act`, the game moves them, and each engine draws the result from the scene, as it draws anyone:
+
+**character → kernel → game → scene → engine**
+
+| `what` | What you see |
+|---|---|
+| `come` | walks to where you are attended, hand up |
+| `visit` | goes to talk with someone (`to`: `manager`, `backend`, `frontend`, `qa`) |
+| `board` | goes to the whiteboard |
+| `coffee` | goes for a coffee |
+| `cheer` | celebrates |
+
+So an act works in every engine, one of yours included, without the engine knowing about it.
+
+### When a recipe is not enough
+
+Accounts to sign in to, a screen of its own or its own data are a [plugin](plugins.md), which has code. A plugin uses the same clock and the same alerts: `ctx.every(minutes, fn)` and `ctx.notify({ title, items })`.
+
+## The kernel
+
+`server/kernel.js` runs them all and is the only one that touches anything: a clock, a memory, the ports to the office (each behind its permission) and the account of what they did. It knows no service. Its routes: [API](api.md#characters-that-work-for-you).
+
+- **Nothing is lost.** If a run fails halfway, nothing is remembered as told, so it is told the next time. An event nobody has looked at yet waits in the database and survives a restart (for up to a day).
+- **Nobody waits forever.** Every step and every source has its time. What fails for one is theirs: it never stops the office.
+- **Nobody floods you.** Past ten alerts you have not seen, the new ones join the last. With ten proposals waiting for your answer, the character rests, spending nothing, until you answer.
+- **Changing a recipe does not make it forget.** What it already saw goes with the source and its field, not with the place of the step.

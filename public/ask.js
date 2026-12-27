@@ -69,7 +69,7 @@ export function intentOf(text, { attached = true } = {}) {
   return readIntent(text, { attached }).intent;
 }
 
-export const TRIAGE_TIMEOUT_MS = 5500;
+const TRIAGE_TIMEOUT_MS = 5500;
 
 export async function triageIntent(text, { attached = true, fallback = null, fetch: fetchFn = globalThis.fetch, timeoutMs = TRIAGE_TIMEOUT_MS } = {}) {
   const base = fallback || readIntent(text, { attached }).intent;
@@ -154,4 +154,27 @@ export function composeAsk(question, input = null, { history = [], max = ASK_MAX
 
   const out = [intro, inputText, histText, qBlock].filter(Boolean).join(SEP);
   return out.length <= max ? out : null;
+}
+
+const SKEW_MS = 60_000; // the page's clock and the office's are not the same one (a phone)
+
+/**
+ * The questions still waiting for their answer (`lines`, the chat's) and what the office says of them (`asks`, its
+ * snapshot's): → [[line, ask]]. A page that was away when the answer came learns it on coming back. A line knows its
+ * ask by its id; one whose confirmation was lost too, by its words, among the asks no other line has.
+ */
+export function waitingAsks(lines, asks) {
+  const list = Array.isArray(asks) ? asks : [];
+  const taken = new Set(lines.map((x) => x.ask).filter((id) => id && id !== 'pending'));
+  const out = [];
+  for (const line of lines) {
+    if (line.status !== 'asking') continue;
+    const a = line.ask === 'pending'
+      ? list.filter((x) => !taken.has(x.id) && x.question === line.question && x.createdAt >= line.ts - SKEW_MS).sort((x, y) => x.createdAt - y.createdAt)[0]
+      : list.find((x) => x.id === line.ask);
+    if (!a) continue;
+    taken.add(a.id);
+    out.push([line, a]);
+  }
+  return out;
 }

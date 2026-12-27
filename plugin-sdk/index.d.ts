@@ -191,6 +191,10 @@ export interface PluginContext {
   /** Its folder files changed: written again in its departments' folders. */
   resync(): unknown[];
   kit: { cleanTool(v: unknown, presets?: object): any; toolOf(...a: any[]): any; howTo(tool: ToolSpec, o?: object): string };
+  /** Its clock: fn every so many minutes while the plugin is on. Returns what stops it. */
+  every(minutes: number, fn: () => unknown): () => void;
+  /** Tells the user something: it waits for them in the office until they see it. */
+  notify(o: { title: string; items?: { text: string; link?: string }[]; urgent?: boolean; office?: string | null }): boolean;
   say(text: string, extra?: object): void;
   send(event: object): void;
   changed(): void;
@@ -200,6 +204,9 @@ export interface PluginContext {
 }
 
 /** What setup(ctx) returns: every hook is optional. */
+/** A task to recommend: the user sees `title` and `why`; `text` is what her agent gets (after the prompt of `action`, one of her quick actions). */
+export interface Idea { id: string; title: string; why?: string; text: string; action?: string; persona?: string; check?: boolean }
+
 export interface ServerHooks {
   route?(req: Request): Promise<Response | null> | Response | null;
   tools?: Tool[];
@@ -212,6 +219,8 @@ export interface ServerHooks {
   folder?(agent: Agent, persona: Persona | null): { doc: string; tools?: ToolSpec[] } | null;
   /** Data source drivers it brings (one of its kinds in the switch). */
   sources?: SourceDriver[];
+  /** What its persona could do now, for the office's list of ideas. At once and without spending: nothing starts until the user gives one. */
+  ideas?(o: { office: string }): Idea[];
   stop?(): void | Promise<void>;
 }
 

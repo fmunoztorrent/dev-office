@@ -30,9 +30,11 @@ These are Dev Team Office's code rules. Contributors follow them, and so do the 
 
 | Folder | What goes there |
 |---|---|
-| `bin/` | The executable (`dev-team-office`) and `setup`/`install`/`team` |
-| `server/` | The server: HTTP and WebSocket API, offices, events, roles, tasks, pipelines, herdr, MCP and the database |
+| `bin/` | The executable (`dev-team-office`) and `setup`/`install` |
+| `server/` | The office: offices, events, roles, tasks, pipelines, herdr, MCP, the database; what it answers, in `server/routes/` (a file per feature) and `server/messages.js` |
 | `public/` | The browser game, and what it shares with the terminal (`sim.js`, `sky.js`, `clock.js`, `i18n.js`) |
+| `plugins/`, `characters/` | The personas that bring a whole feature, and the characters made of data that come with the office |
+| `plugin-sdk/`, `character-sdk/` | Their contracts: types, checks and test kit. The renderers' one is `public/sdk/` |
 | `engines/`, `themes/` | The graphics engines and the themes of the office's people, a self-contained folder each ([Engines and themes](engines.md)) |
 | `tui/` | The terminal: the game, the log, the monitor, the settings and the subagent viewer |
 | `integrations/` | What runs on each agent's side (Claude Code and Codex hooks, OpenCode plugin, Pi extension) and its shared library |
@@ -41,7 +43,7 @@ These are Dev Team Office's code rules. Contributors follow them, and so do the 
 | `docs/` | The documentation |
 | `test/` | The tests (`node --test`) and their fixtures |
 
-To add something:
+Which of them may use which is in [the layers](internals.md#the-layers), and where each new thing plugs in, in [Growing it](internals.md#growing-it); `test/structure.test.js` checks it. Three of the most common, step by step:
 
 - **A tool or a file that another character should handle:** the rules in [`server/roles.js`](../server/roles.js) and `TEXT_RULES` in [`integrations/common/devteam.mjs`](../integrations/common/devteam.mjs).
 - **A new agent:**
@@ -63,6 +65,18 @@ To add something:
 - **Icons are pixel art.** An emoji the interface uses as an icon (a button's, a title's, a chip's, a badge's, a status over someone's head) has its 12 × 12 drawing in [`public/pixel-icons.js`](../public/pixel-icons.js): the page shows it as crisp SVG, the canvas draws it pixel by pixel. A new one needs its drawing (`ICONS`) and its emoji (`EMOJI`); `test/pixel-icons.test.js` fails otherwise. What people and agents write or say (a chat, a bubble, the log, the archive) keeps its emoji (`KEEP`).
 - The drawing itself goes through the renderer SDK ([`rendering.md`](rendering.md)).
 
+## Words anyone understands
+
+Whoever opens the office may not program. What they read says what happens and what they can do, without the project's jargon:
+
+- **A button says what it does** («Assign», «See how»), with its name next to its icon. If it has no button of its own, «More» explains it in a line.
+- **No word of the inside in sight:** not loop, brief, backlog, commit, endpoint or the name of a file. They are routines, tasks, saved changes… What only a programmer needs goes last, under its own title («For developers»).
+- **A screen has one main thing to do.** What cannot be done now is not shown, or says in a sentence what is missing and where to get it.
+- **An empty screen proposes the next step,** and whoever has nothing to do gets recommended tasks (`server/ideas/`).
+- **Whatever spends money or changes something says so before,** and nothing starts until someone asks for it.
+- **On a phone you look and you ask.** What is set up on the computer is not asked for there.
+- **One and many are written well:** in a text, `{n} task(s)` becomes «1 task» or «3 tasks» by the number said before it (`public/i18n.js`); nobody ever reads the «(s)».
+
 ## Events and roles
 
 - Everything that enters the office is translated into the **generic format** ([`api.md`](api.md#generic-event-format)).
@@ -75,7 +89,7 @@ To add something:
 
 ## The database's migrations
 
-- `MIGRATIONS` in [`server/store.js`](../server/store.js) is positional: `PRAGMA user_version` says how many have run, and migration *i* takes the database from version *i* to *i + 1*. A new one always goes at the end, and never changes one that has shipped.
+- `MIGRATIONS` in [`server/migrations.js`](../server/migrations.js) is positional: `PRAGMA user_version` says how many have run, and migration *i* takes the database from version *i* to *i + 1*. A new one always goes at the end, and never changes one that has shipped.
 - Two branches that each add a migration number it the same: whoever merges second moves theirs after the other's. Write it so it can run over a database that already has it (`CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`).
 - When it opens, the office compares the database with what its migrations make of an empty one (`schemaGaps`): if a table or a column is missing, it refuses to open it with a clear error instead of failing on its first use.
 

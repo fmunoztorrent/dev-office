@@ -122,6 +122,25 @@ The map room's orders, directives and archive serve every office (they do not de
 
 The switch's cables (`server/sources.js`): `GET`/`POST /v1/sources`, `GET`/`PUT`/`DELETE /v1/sources/<id>`, `POST /v1/sources/<id>/plug` and `/unplug`, and `GET`/`POST /v1/sources/<id>/read` (its data raw). Keys only as `${VARIABLE}`. The antenna's requests: `GET /v1/antenna` and `POST /v1/antenna/requests/<key>/accept` or `/discard` ([the antenna](sources.md#the-antenna-claude-duet-and-remote-sessions)). [More](sources.md#the-api)
 
+## Characters that work for you
+
+The characters made of data (`server/kernel.js`). [More](characters.md)
+
+| Route | What it does |
+|---|---|
+| `GET /v1/crew` | `{ ok, crew, alerts }`: who there is, with their steps in words, and what they have to tell you |
+| `GET /v1/crew/sdk` | The contract, in words |
+| `POST /v1/crew` | A recipe to keep, as available |
+| `POST /v1/crew/cast` `{ messages: [{ who: "you" \| "model", text }], recipe? }` | One turn of the conversation: `{ ok, say, recipe, missing, about }` |
+| `POST /v1/crew/try` `{ recipe \| id, inputs?, office? }` | What they would do; nothing is sent, saved or remembered |
+| `POST /v1/crew/<id>/hire` `{ needs, inputs?, office? }` | `409` with the current `needs` if they are not the ones you allow |
+| `POST /v1/crew/<id>/rest` · `/work` · `/run` | Pause them, back to work, or once now |
+| `GET` · `DELETE /v1/crew/<id>` | One of them · let them go |
+| `PUT /v1/crew/<id>/body` `{ body }` | The 3D body they wear (an id of `GET /v1/bodies`), or `null` |
+| `POST /v1/alerts/<id>/done` · `/accept` | Seen · accept the work they propose |
+
+Viewers get `{ type: "crew" }`, `{ type: "alerts" }` and `{ type: "crew-act", id, what, to, text }` (what they say or do on the scene).
+
 ## Plugins
 
 The persona plugins (`server/plugins.js`): which there are, on or off, where they work, and each one's own routes. [More](plugins.md)
@@ -234,7 +253,7 @@ An agent is a full path + the CLI that serves it (`claude-code`, `opencode`, `pi
 | `POST` | `/v1/agents/<id>/prompt` | `{ text, entry?, session? }` | `{ ok, task }` or `{ ok, run }` |
 | `GET` | `/v1/agents/<id>/mcp` | | The MCP servers that agent already has, read from its own configuration (its folder's, yours and, for Claude Code, your Claude account's connectors): `{ ok, agent, harness, servers: [{ name, from: "project" \| "user" \| "account", label?, disabled? }] }`. Names only: never a URL, a command or a key |
 | `POST` | `/v1/agents/<id>/team` | `{ team? }` (the pack; `example` by default) | Installs in its folder (in the harness's format) the pack's agents whose roles no subagent of its harness covers, and the sessions open there learn it: `{ ok, installed: true, team, dir, files, agents, whole, fresh, agent }`. With everything covered: `{ ok, installed: false, reason: "has-team", have }`. Used by `join` and Pi's `/office` |
-| `POST` | `/v1/briefs` | `{ text, office?, from?, agent?, model? }` | The whiteboard's **New brief**: only the text (and, if you pick them, the installed agent that runs it and its model: `409` if it is not installed, `400` for a model it does not take; without them, each project's own agent), for a department (`main` by default); the manager decides where it goes: the repository it names, the department's only one or the one at work, otherwise the ones its words reach (one: a brief, with the department's review; several: a directive, `{ ok, directive }`). When it cannot tell: `400 { error }` naming the repositories. Also `{ type: "brief", text, office }` over WebSocket |
+| `POST` | `/v1/briefs` | `{ text, office?, from?, agent?, model? }` | The whiteboard's **New request**: only the text (and, if you pick them, the installed agent that runs it and its model: `409` if it is not installed, `400` for a model it does not take; without them, each project's own agent), for a department (`main` by default); the manager decides where it goes: the repository it names, the department's only one or the one at work, otherwise the ones its words reach (one: a brief, with the department's review; several: a directive, `{ ok, directive }`). When it cannot tell: `400 { error }` naming the repositories. Also `{ type: "brief", text, office }` over WebSocket |
 | `POST` | `/v1/run` | `{ target, entry?, text, session?, profile? }` | Same, for any agent in `/v1/agents` (also an unregistered session: `session:<id>`). `profile`: a model profile's id, or `none` (the agent's own model); without it, `prefs.models.active` |
 | `GET` | `/v1/launchers` | | `{ ok, launchers }`: the agent CLIs this machine can run — `[{ id, name, bin, path, available, models: [{ id, source }], modelsExact }]` (`source`: `cli`, `profile:<id>` or `alias`; `modelsExact`: the list is the CLI's own (OpenCode `models`, Pi `--list-models`: only what works on this machine) and a model outside it is refused; Claude Code and Codex have no listing, so what comes is only a suggestion (profiles, aliases) and their CLI decides) |
 | `POST` | `/v1/instructions` | `{ text, agent, model?, project?, cwd?, title? }` | Relays an instruction to the agent you pick (`claude-code`, `opencode`, `pi`, `codex`, `antigravity`), with the model you pick, in a **new session** (no registered project needed; `project` is an id or path whose folder and department are used, `cwd` a folder, otherwise the office's). `{ ok, task, agent, model, office }`; `409 { ok: false, available }` if that agent is not installed here, `400` for an unknown agent, an invalid model or one the CLI does not list. Follow it in `GET /v1/tasks`. With **`mode: "answer"`** (plus `timeout?`, seconds, 120 by default and 900 at most) the call waits and returns the agent's answer as text instead: `{ ok, answer, agent, model, ms }`. The instruction goes as it is (the office adds no folder scope, development flow or project context), the agent is read-only and works in a neutral folder (or `cwd`), and the game does not count it as work; it is the agent's CLI as a text generator. `502` if the agent fails or ends without an answer (with its reason), `504` on timeout, `413` over 100,000 characters. Both modes save the prompt in the archive as kind `prompt` (`config`: `prompt`, `result`, `agent`, `model`, `session`, `status`, `mode`, `taskId`, `cwd`); `title` is the entry's title (the first line of `text` when omitted) |
@@ -285,9 +304,13 @@ Format and protocol with the agents: [pipelines.md](pipelines.md).
 |---|---|---|
 | `GET` | `/v1/settings?office=<id>` | Answers `{ office: { id, file, appearance, prefs }, offices, systemZone, herdr }` (`file`: the SQLite database; `appearance`: that office's) |
 | `PUT` | `/v1/settings` | `{ prefs?: { … }, appearance?: { role: { name?, title?, sex?, personality?, style?, shirt?, pants?, hair?, skin?, long?, beard?, glasses? } \| null }, office? }` |
-| `GET` | `/v1/characters?office=<id>` | Who is who (all the company, or one department): `{ ok, characters: [{ id, name, title, kind: "team" \| "visitor" \| "persona" \| "expert", does, when, … }], others }`; a persona also has `plugin`, `persona`, `agent`, `available`, `why` and `actions` |
+| `GET` | `/v1/characters?office=<id>` | Who is who (all the company, or one department): `{ ok, characters: [{ id, name, title, kind: "team" \| "visitor" \| "persona" \| "crew" \| "expert", does, when, … }], others }`; a persona also has `plugin`, `persona`, `agent`, `available`, `why` and `actions` |
 | `GET` | `/v1/characters/<role>?office=<id>` | Answers the character as JSON, to share it: `{ kind: "dev-team-office/character", version: 1, role, name, sex, personality, style, shirt, … }` |
 | `PUT` | `/v1/characters/<role>?office=<id>` | That JSON: it becomes that office's `<role>` (unknown or invalid keys are ignored; `400` if it is not a character) |
+| `GET` | `/v1/bodies` | The 3D bodies of this office: `{ ok, bodies: [{ id, name, author, license, use, share, kind, weight, faces, at }] }`. [More](bodies.md) |
+| `POST` | `/v1/bodies?name=<file>` | The file's bytes, as they are. Checks it and keeps it: `{ ok, body, warnings, bodies }`; `422` with `errors` if it does not meet the contract |
+| `DELETE` | `/v1/bodies/<id>` | Takes it out; whoever wore it is drawn as before |
+| `GET` | `/bodies/<id>.glb` | The file, for the engine that draws it |
 | `GET` | `/v1/settings/export?skills=0` | Your settings as a JSON file (`attachment`): `{ kind: "dev-team-office/settings", version: 2, app, exportedAt, prefs, areas: [{ id, name, instructions }], departments: [{ id, name, area, timezone, location, instructions, autonomy, characters }], projects: [{ name, path, harness, bin?, args?, department, kind?, instructions }], relations: [{ from, to, how, note? }], instructions: [{ path, instructions }], mine: { skills, tools }, skills: [{ name, from, description, files: { "SKILL.md": "…", … } }], experts, resources }`. `skills` are your skills with their text files (your agents' personal folders and the project skills your experts use; `?skills=0`: none). Not the history (the log, briefs, directives, dailies, questions), the archive, nor the floor or office being watched (`prefs.view` keeps only `mode`). No secret is stored, so none travels |
 | `POST` | `/v1/settings/import?skills=global\|repos\|none&repos=<id or folder>,…` | That JSON. It merges: what it brings replaces what is here and the rest stays. Each piece is checked on its own: `{ ok, applied: { prefs, areas, departments, characters, projects, relations, skills, installed, tools, experts, resources }, installed: [{ name, label, action, dir }], skipped: [{ what, error }] }`. Its skills go to your personal folders (`global`, the default), to the registered repositories in `repos` (`.claude/skills` for Claude Code, `.agents/skills` for the rest) or nowhere (`none`: the private ones stay in ⚙ › Mine, off); a different skill already there is never overwritten (`skipped`). `400` if it is not a settings file or comes from a newer version |
 | `POST` | `/v1/reset` | `{ parts: ["prefs", "look", "company", "activity", "archive"] }` (any of them): back to the first day, in one transaction. `company` leaves the main office empty and never touches the repositories' folders; your private skills and tools stay. `{ ok, reset }`, or `400` with nothing chosen |
@@ -301,7 +324,7 @@ Format and protocol with the agents: [pipelines.md](pipelines.md).
 | `models` | the model profiles: `{ active, profiles: { <id>: { label, harnesses, roles: { default, manager, qa… } } } }`. `active` is the one a brief uses (`null`: each agent's own model). `{ models: { active } }` only picks one. A new session starts with the profile's `default`; a pipeline's stages without a model take their role's |
 | `weather` | `true` / `false` (real or simulated weather) |
 | `view` | `{ office: <id>, mode: "flat" \| "iso" }`: the office being watched and how it looks in the browser (front, the default, or isometric top-down) |
-| `engine` | the graphics engine that draws the office: `"canvas"` (the default, the base) or an installed one (`"plan"`, `"blocks"`, yours). [More](engines.md) |
+| `engine` | the graphics engine that draws the office: `"canvas"` (the default, the base) or an installed one (yours, or your sources'). [More](engines.md) |
 | `theme` | `"pixel"` (the default, the base) or an installed one (`"anime"`, yours): how the people look and who they are. [More](engines.md). Each theme keeps its own characters: `appearance` (in `GET\|PUT /v1/settings`, `/v1/characters/<role>`, the settings file) is always the theme in use's; changing the theme sends every office's `{ type: "appearance" }` |
 | `herdr` | `{ launch: bool, subagents: bool, direction: "right" \| "down", startAgent: "auto" \| "none" \| <agent id> }` (`subagents`: one pane per subagent) |
 | `log` | `{ life: bool }` (the office's life in the log) |
@@ -490,6 +513,7 @@ The office also works the other way around: you can send the agent a task.
 | `GET` | `/v1/tasks/<id>` | | `{ ok, task }`: one task with the output it kept (`output`) and its `result`; `404` if the office does not know it |
 | `POST` | `/v1/tasks/<id>/cancel` | | `{ ok }`; also leaves one that was cut short |
 | `POST` | `/v1/tasks/<id>/resume` | | `{ ok, task }`: starts a failed task again, with its same id (`cause`: `restart`, `signin`, `credit`, `timeout`, `missing`, `stopped` or `agent`) |
+| `POST` | `/v1/tasks/<id>/reply` | `{ text }` or `{ dismiss: true }` | `{ ok, task }`: answers a finished task (one that ended asking you something carries its `question`), and its agent goes on in the new `task`; `dismiss` leaves the question |
 | `GET` | `/v1/working` | | `{ ok, tasks }`: what closing the office now would cut |
 | `POST` | `/v1/hooks/claude-code` | The hook's JSON | What the office has for that session: `{ task?: { id, text }, pipeline?: { id, pipeline, task }, cancel?: [id] }`. What to do with it is decided by the hook ([`hook.mjs`](../integrations/claude-code/hook.mjs)) |
 
@@ -618,6 +642,60 @@ A browser connection (one that sends an `Origin`) that does not send `client` wi
 Chat, greetings and commands go to the office the viewer is watching.
 
 If the message carries an `id`, the server answers `{ "type": "ack", "id", "ok", "accepted"? }`. That way a client can confirm its event got in.
+
+## Recommended tasks
+
+What there is to do for whoever is free (`server/ideas/`): work that was cut, what the office's own check-up finds, everyday tasks for the repository, and what each plugin offers (its `ideas(office)` hook). No model is asked, except by `more`.
+
+| Method | Path | Body | Response |
+|---|---|---|---|
+| `GET` | `/v1/ideas?office=<id>&role=<role>` | | `{ ok, office, projects, agents, ideas: [{ id, title, why, role, … }] }`, the most useful first. `projects` and `agents`: how many repositories the department has and how many agent CLIs are installed (with none of either, there is nobody to give it to) |
+| `POST` | `/v1/ideas/assign` | `{ id, office?, role? }` | Gives it: it starts right away as a task of the repository's agent. `404` if it is no longer on the list |
+| `POST` | `/v1/ideas/dismiss` | `{ id, office? }` | It is not wanted: it is not proposed again |
+| `POST` | `/v1/ideas/more` | `{ office? }` | Asks the repository's agent, read-only, for more ideas (it spends that agent's tokens, so only when you ask) |
+
+## The knowledge loop
+
+What the office proposes from the finished work ([curation](curation.md)); nothing is saved until you approve it.
+
+| Method | Path | Response |
+|---|---|---|
+| `GET` | `/v1/suggestions?office=&status=pending \| approved \| discarded` | `{ ok, suggestions }` |
+| `POST` | `/v1/suggestions/<id>/approve` · `/v1/suggestions/<id>/discard` | Saves it (to the archive, or to the instructions it is for) · leaves it, for good |
+| `DELETE` | `/v1/suggestions/<id>` | Takes it off the list |
+| `GET` | `/v1/work-log?office=&since=<ms>` | `{ ok, work }`: the conclusions of the finished work |
+| `DELETE` | `/v1/work-log/<id>` | Forgets one |
+
+## Every route
+
+Straight from the code: each feature is one file in [`server/routes`](../server/routes/index.js). A new route appears here with `node scripts/routes.mjs --write`, and a test says when this is out of date.
+
+<!-- routes: node scripts/routes.mjs --write -->
+| Feature | Routes |
+|---|---|
+| [`system.js`](../server/routes/system.js) | `GET /v1/health`<br>`GET /v1/state`<br>`GET /api/state`<br>`GET /v1/working`<br>`POST /v1/messages`<br>`POST /v1/commands`<br>`GET POST /v1/panes`<br>`POST /v1/herdr/launch` |
+| [`events.js`](../server/routes/events.js) | `POST /v1/events`<br>`POST /event`<br>`POST /v1/hooks/claude-code`<br>`POST /v1/hooks/claude-code/permission`<br>`POST /v1/hooks/claude-code/wait`<br>`POST /v1/agents/announce`<br>`GET /v1/projects`<br>`POST /v1/events/<source>`<br>`POST /event/<source>` |
+| [`settings.js`](../server/routes/settings.js) | `GET PUT /v1/settings`<br>`GET /v1/settings/export`<br>`POST /v1/settings/import`<br>`POST /v1/reset`<br>`GET /v1/weather`<br>`GET /v1/places` |
+| [`offices.js`](../server/routes/offices.js) | `GET POST /v1/offices`<br>`POST /v1/standup`<br>`GET /v1/characters`<br>`PUT /v1/projects/instructions`<br>`GET POST /v1/areas`<br>`GET PUT PATCH DELETE /v1/offices/<id>`<br>`POST /v1/offices/<id>/standup`<br>`GET /v1/offices/<id>/narrate`<br>`GET POST /v1/offices/<id>/retro`<br>`GET PUT /v1/characters/<role>`<br>`PUT DELETE /v1/areas/<id>` |
+| [`agents.js`](../server/routes/agents.js) | `GET POST /v1/agents`<br>`POST /v1/agents/detect`<br>`GET /v1/launchers`<br>`POST /v1/instructions`<br>`POST /v1/prompt`<br>`POST /v1/briefs`<br>`POST /v1/run`<br>`GET /v1/clarifications`<br>`GET /v1/prompts/history`<br>`GET /v1/agents/<id>/mcp`<br>`POST /v1/agents/<id>/team`<br>`GET PUT PATCH DELETE /v1/agents/<id>`<br>`POST /v1/agents/<id>/prompt`<br>`POST /v1/clarifications/<id>/answer`<br>`POST /v1/clarifications/<id>/cancel` |
+| [`tasks.js`](../server/routes/tasks.js) | `GET POST /v1/tasks`<br>`GET POST /v1/pipelines`<br>`POST /v1/ask`<br>`GET /v1/asks`<br>`GET /v1/tasks/<id>`<br>`POST /v1/tasks/<id>/cancel`<br>`POST /v1/tasks/<id>/resume`<br>`POST /v1/tasks/<id>/reply`<br>`POST /v1/pipelines/<id>/cancel`<br>`POST /v1/pipelines/<id>/update` |
+| [`waiting.js`](../server/routes/waiting.js) | `GET /v1/prompts`<br>`GET /v1/services`<br>`POST /v1/prompts/<id>/answer`<br>`GET /v1/services/<id>/log`<br>`POST /v1/services/<id>/terminal` |
+| [`ideas.js`](../server/routes/ideas.js) | `GET /v1/ideas`<br>`POST /v1/ideas/assign`<br>`POST /v1/ideas/dismiss`<br>`POST /v1/ideas/more` |
+| [`directives.js`](../server/routes/directives.js) | `GET POST /v1/directives`<br>`POST /v1/directives/plan`<br>`POST /v1/impact/answers`<br>`POST /v1/orders`<br>`POST /v1/handoff`<br>`GET /v1/directives/<id>`<br>`POST /v1/directives/<id>/cancel`<br>`POST /v1/systems/<id>/brief` |
+| [`map.js`](../server/routes/map.js) | `GET /v1/map`<br>`GET /v1/architecture`<br>`GET POST /v1/resources`<br>`GET /v1/resources/explain`<br>`POST /v1/components`<br>`GET POST /v1/relations`<br>`POST /v1/relations/explore`<br>`GET POST /v1/systems`<br>`POST /v1/systems/suggest`<br>`PUT DELETE /v1/resources/<id>`<br>`DELETE /v1/components/<id>`<br>`DELETE /v1/relations/<id>`<br>`PUT DELETE /v1/systems/<id>` |
+| [`archive.js`](../server/routes/archive.js) | `GET POST /v1/knowledge`<br>`GET /v1/knowledge/search`<br>`POST /v1/knowledge/import`<br>`GET /v1/knowledge/gaps`<br>`POST /v1/knowledge/generate`<br>`GET /v1/archive/schema`<br>`POST /v1/archive/items`<br>`GET /v1/archive/index`<br>`POST /v1/archive/reindex`<br>`GET /v1/suggestions`<br>`GET /v1/work-log`<br>`POST /v1/knowledge/gaps/<id>/resolve`<br>`POST /v1/knowledge/<id>/incorporate`<br>`POST /v1/knowledge/<id>/install`<br>`GET PUT PATCH DELETE /v1/knowledge/<id>`<br>`POST /v1/suggestions/<id>/approve`<br>`POST /v1/suggestions/<id>/discard`<br>`DELETE /v1/suggestions/<id>`<br>`DELETE /v1/work-log/<id>` |
+| [`experts.js`](../server/routes/experts.js) | `GET POST /v1/experts`<br>`GET /v1/experts/suggest`<br>`GET POST /v1/mine`<br>`GET /v1/mine/tools`<br>`PUT DELETE /v1/experts/<id>`<br>`POST /v1/experts/<id>/run`<br>`GET /v1/skills/<name>`<br>`PUT DELETE /v1/mine/<id>` |
+| [`loops.js`](../server/routes/loops.js) | `GET POST /v1/loops`<br>`POST /v1/loops/draft`<br>`POST /v1/loops/report`<br>`GET PUT DELETE /v1/loops/<id>`<br>`POST /v1/loops/<id>/pause`<br>`POST /v1/loops/<id>/resume`<br>`POST /v1/loops/<id>/skip`<br>`POST /v1/loops/<id>/tick`<br>`POST /v1/loops/<id>/criteria`<br>`POST /v1/loops/<id>/steps`<br>`POST /v1/loops/<id>/mark` |
+| [`plugins.js`](../server/routes/plugins.js) | `GET /v1/plugins`<br>`GET /v1/plugins/tools`<br>`GET POST /v1/works`<br>`GET /v1/works/next`<br>`PUT /v1/plugins/<id>`<br>`DELETE /v1/plugins/<id>/data`<br>`POST /v1/plugins/tools/<name>`<br>`GET POST /v1/plugins/<id>/personas`<br>`PUT DELETE /v1/plugins/<id>/personas/<slug>`<br>`POST /v1/plugins/<id>/brief`<br>`GET POST PUT PATCH DELETE /v1/plugins/<id>/api`<br>`GET POST PUT PATCH DELETE /v1/plugins/<id>/api/<rest>`<br>`GET /plugins/<id>/<file>`<br>`GET PATCH DELETE /v1/works/<id>`<br>`POST /v1/works/<id>/deliver`<br>`GET /v1/works/<id>/files/<n>` |
+| [`crew.js`](../server/routes/crew.js) | `GET POST /v1/crew`<br>`GET /v1/crew/sdk`<br>`POST /v1/crew/cast`<br>`POST /v1/crew/try`<br>`GET POST /v1/bodies`<br>`GET DELETE /v1/crew/<id>`<br>`POST /v1/crew/<id>/hire`<br>`POST /v1/crew/<id>/rest`<br>`POST /v1/crew/<id>/work`<br>`POST /v1/crew/<id>/run`<br>`PUT /v1/crew/<id>/body`<br>`POST /v1/alerts/<id>/done`<br>`POST /v1/alerts/<id>/accept`<br>`DELETE /v1/bodies/<id>`<br>`GET /bodies/<id>.glb` |
+| [`sources.js`](../server/routes/sources.js) | `GET POST /v1/sources`<br>`GET /v1/antenna`<br>`GET PUT DELETE /v1/sources/<id>`<br>`POST /v1/sources/<id>/plug`<br>`POST /v1/sources/<id>/unplug`<br>`GET POST /v1/sources/<id>/read`<br>`POST /v1/antenna/requests/<id>/accept`<br>`POST /v1/antenna/requests/<id>/discard` |
+| [`models.js`](../server/routes/models.js) | `GET /v1/intelligence`<br>`POST /v1/intelligence/test`<br>`GET /v1/narrator`<br>`POST /v1/narrator/test`<br>`POST /v1/triage` |
+| [`activity.js`](../server/routes/activity.js) | `GET POST /v1/activity` |
+| [`e2e.js`](../server/routes/e2e.js) | `GET POST /v1/e2e`<br>`GET DELETE /v1/e2e/<id>`<br>`GET /v1/e2e/<id>/<test>/frame\|video\|shot`<br>`GET /v1/e2e/<id>/<test>/frame\|video\|shot/<n>` |
+| [`addons.js`](../server/routes/addons.js) | `GET /v1/engines`<br>`POST /v1/engines/scan`<br>`GET /v1/themes`<br>`POST /v1/themes/scan`<br>`GET POST /v1/marketplaces`<br>`PUT /v1/engines/<id>`<br>`GET /engines/<id>/<file>`<br>`PUT /v1/themes/<id>`<br>`GET /themes/<id>/<file>`<br>`DELETE /v1/marketplaces/<id>`<br>`POST /v1/marketplaces/<id>/update`<br>`POST /v1/marketplaces/<id>/install` |
+
+**WebSocket messages (`type`):** `event`, `register`, `task_update`, `pipeline_update`, `task`, `task_cancel`, `order`, `brief`, `run`, `clarify_answer`, `clarify_cancel`, `directive`, `directive_cancel`, `pipeline_start`, `pipeline_cancel`, `standup`, `ask`, `chat`, `poke`, `command`, `view`, `prefs`, `client`.
+<!-- /routes -->
 
 ## Examples
 

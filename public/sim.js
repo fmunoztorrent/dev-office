@@ -52,8 +52,8 @@ export const VISITOR_ROLES = Object.keys(VISITORS);
 // Characters › Experts) and associate each one with a skill; when an agent uses it, its expert comes up by
 // the office's door like a visiting specialist (solid, always the same person) and leaves when the turn ends.
 // Their role is 'sme'; which expert, the event's `expert`.
-export const EXPERT_ROLE = 'sme';
-export const DEFAULT_EXPERT = { name: 'Ana', sex: 'f', personality: 'calm', style: 'teacher', shirt: '#8e7dbe', pants: '#2b2d42', hair: '#7a4a2a', skin: '#e8b894', long: true, beard: false, glasses: true, prop: 'laptop', icon: '🎓' };
+const EXPERT_ROLE = 'sme';
+const DEFAULT_EXPERT = { name: 'Ana', sex: 'f', personality: 'calm', style: 'teacher', shirt: '#8e7dbe', pants: '#2b2d42', hair: '#7a4a2a', skin: '#e8b894', long: true, beard: false, glasses: true, prop: 'laptop', icon: '🎓' };
 const EXPERTS = new Map();
 /** The experts as the office keeps them ([{ id, skill, topic, look }]): the viewer passes them on. */
 export function setExperts(list) { EXPERTS.clear(); for (const x of Array.isArray(list) ? list : []) if (x?.id) EXPERTS.set(x.id, x); }
@@ -90,7 +90,7 @@ export const onBoard = (x, y) => x >= BOARD.x && x <= BOARD.x + BOARD.w && y >= 
 
 // Customizable appearance (⚙ Settings › Characters). TEAM is modified in place so both
 // renderers and the simulation see the change instantly.
-export const APPEARANCE_KEYS = ['name', 'title', 'sex', 'personality', 'style', 'shirt', 'pants', 'hair', 'skin', 'long', 'beard', 'glasses'];
+export const APPEARANCE_KEYS = ['name', 'title', 'sex', 'personality', 'style', 'shirt', 'pants', 'hair', 'skin', 'long', 'beard', 'glasses', 'body'];
 /**
  * How they answer you (like Claude's styles): normal, concise (straight to the point), explanatory
  * (the why, with an example), teacher (step by step, as to someone learning) or formal.
@@ -118,7 +118,7 @@ const defaults = (people) => Object.fromEntries(Object.entries(people).map(([id,
   return [id, look];
 }));
 export const DEFAULT_TEAM = defaults(TEAM);
-export const DEFAULT_VISITORS = defaults(VISITORS);
+const DEFAULT_VISITORS = defaults(VISITORS);
 
 // ------------------------------------------------------------------------------------ the theme
 // The graphic theme (public/themes.js): the usual one, in pixel art, or an installed one (themes/<id>). It decides
@@ -209,7 +209,7 @@ export const CAFE_SEATS = {
 const COUNTER_SPOTS = [{ x: 836, y: 438 }, { x: 872, y: 438 }, { x: 908, y: 438 }];
 export const PARTITION = [[382, 482], [526, 640]]; // the café's planters at x = CAFE.x - 6, with gaps at the aisles
 /** In the café: its floor, below its back wall. */
-export const inCafe = (p) => p.x >= CAFE.x - 2 && p.y > CAFE.top + 6;
+const inCafe = (p) => p.x >= CAFE.x - 2 && p.y > CAFE.top + 6;
 // The network switch, on the block of solid wall right of the glass: each data source you plug in (server/sources.js)
 // is a cable in one of its ports, its LED blinking when data goes through; an unplugged one hangs loose below.
 export const SWITCH = { x: 712, y: 30, w: 56, h: 22, ports: 8 };
@@ -279,7 +279,7 @@ export const readMs = (text, ms = 0) => Math.max(ms, Math.min(SAY.max, SAY.base 
 const TURN_KINDS = new Set(['tool_start', 'tool_end', 'thinking', 'phase']);
 const DEVS = ['backend', 'frontend'];
 const SPEED = 120; // world px per second when walking
-export const LUNCH = { start: 13 * 60, end: 14 * 60 }; // minutes of the day
+const LUNCH = { start: 13 * 60, end: 14 * 60 }; // minutes of the day
 /** What is on TV: breaking news if the server catches fire; if someone is watching, football too. (`s`: a scene, or the simulation) */
 export function tvChannel(s, now) {
   if (s.fire && s.fire.phase !== 'done') return 'breaking';
@@ -330,7 +330,7 @@ export const DREAMS = {
 };
 for (const [kind, d] of Object.entries(DREAMS)) Object.defineProperty(d, 'label', { get: () => t(`dream.${kind}`), enumerable: true });
 // Who dreams of what.
-export const DREAMERS = { qa: ['skull'], backend: ['pizza'], frontend: ['pizza'] };
+const DREAMERS = { qa: ['skull'], backend: ['pizza'], frontend: ['pizza'] };
 
 // Phases of the role flow (`phase` event). `anim` decides what the character does.
 // Each phase's name is in the languages (i18n: phase.<id>).
@@ -374,7 +374,6 @@ export const phaseInfo = (id) => PHASES[id] || { label: String(id || '').toUpper
 export const PHASE_COLOR = { red: '#ef476f', green: '#06d6a0', bloqueado: '#ef476f', cambios: '#f4a261', rechaza: '#f4a261' };
 const CODE_GLYPHS = '{}<>/;=()[]#$*+'.split('');
 
-export const rand = (a, b) => a + Math.random() * (b - a);
 export const pick = (arr) => arr[(Math.random() * arr.length) | 0];
 
 // ------------------------------------------------------------------------------------
@@ -864,6 +863,29 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
       at += 2800;
     }
     later(Math.max(0, at - simNow) + 400, () => { if (!a.gone) { a.queue = []; a.goHome(); } });
+    return true;
+  }
+
+  /**
+   * What a character asks to do on the scene (character-sdk ACTS, through the kernel): it moves them here, so every
+   * engine shows it without knowing where it came from. `actor`: a role id or a resident's id; `to`: whom they visit;
+   * `text`: what they say there. Returns whether they could (someone busy or away does not).
+   */
+  function perform(actor, { what, to = 'manager', text = '' } = {}) {
+    const a = agents[actor] || ghosts.get(residentKey(actor));
+    if (!a || a.gone || a.leaving || a.offsite || a.hidden) return false;
+    if (what === 'say') { a.say(text, 5000); return true; }
+    if (what === 'cheer') { a.jumpUntil = simNow + 1400; a.setState('done', 2500); emit(a.x, a.y - 60, 14, 'confetti'); if (text) a.say(text, 4000); return true; }
+    if (what === 'visit') return deliberate(actor, to || 'manager', [[actor, text]]);
+    const spot = { come: { x: YOU_SPOT.x - 60, y: YOU_SPOT.y }, board: { x: SPOT.board.x + 70, y: SPOT.board.y }, coffee: SPOT.coffee }[what];
+    if (!spot) return false;
+    clearQueue(a);
+    a.handUp = false;
+    a.goTo({ x: spot.x, y: spot.y }).then((x) => {
+      if (what === 'come') x.handUp = true;
+      if (what === 'coffee') x.setState('coffee', 4000);
+      if (text) x.say(text, 5000);
+    }).wait(what === 'come' ? 6000 : 4500).then((x) => { x.handUp = false; }).goHome();
     return true;
   }
 
@@ -1560,7 +1582,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     const want = new Map((Array.isArray(list) ? list : []).filter((x) => x?.id).map((x) => [residentKey(x.id), x]));
     for (const [k, g] of ghosts) if (g.resident && !want.has(k)) ghosts.delete(k);
     for (const [k, x] of want) {
-      if (ghosts.has(k)) continue;
+      if (ghosts.has(k)) { ghosts.get(k).cfg.body = x.look?.body || false; continue; } // (another body, and they stay where they were)
       const door = entrance.doorAt;
       const g = hire({ role: EXPERT_ROLE }, k, { look: expertPerson(x), solid: true });
       entrance.doorAt = door; // they were already here: nobody came up
@@ -2342,6 +2364,10 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
     setResidents,
     /** Someone (a plugin's resident or an agent) goes to the manager to talk, then back to their desk. */
     deliberate,
+    /** Whoever has something to tell you keeps a hand up at their desk ([ids of residents]). */
+    raise(ids = []) { for (const g of ghosts.values()) if (g.resident) g.raised = ids.includes(g.expert); },
+    /** What a character does on the scene (character-sdk ACTS). */
+    perform,
     /** A resident expert by their id (null if they do not work in this office). */
     resident: (id) => ghosts.get(residentKey(id)) || null,
     get scenes() { return scenes; },

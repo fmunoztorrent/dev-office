@@ -34,7 +34,7 @@ export const similar = (a, b) => {
 };
 
 /** The model's answer, checked: { proposals: [{ kind, title, body, target, rationale }] }. */
-export function normalizeProposals(raw) {
+function normalizeProposals(raw) {
   if (!raw || typeof raw !== 'object') return [];
   return (Array.isArray(raw.proposals) ? raw.proposals : []).slice(0, 40).map((p) => ({
     kind: SUGGESTION_KINDS.includes(p?.kind) ? p.kind : 'note',
@@ -60,7 +60,7 @@ export function normalizeTarget(target, store) {
 }
 
 /** The model's prompt: the finished work and the gaps, and the archive it should not repeat. */
-export function proposalPrompt({ office, work, gaps, known }) {
+function proposalPrompt({ office, work, gaps, known }) {
   const system = [
     'You are the office\'s memory. You read what the team finished and what it searched for and did not find, and you propose what the company should keep: knowledge entries and guidelines.',
     'Answer with one JSON object:',
@@ -86,7 +86,7 @@ export function proposalPrompt({ office, work, gaps, known }) {
 const obj = (properties) => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties });
 const str = { type: 'string' };
 /** The schema the model's proposals must follow. */
-export const PROPOSAL_SCHEMA = obj({
+const PROPOSAL_SCHEMA = obj({
   proposals: { type: 'array', items: obj({ kind: { type: 'string', enum: SUGGESTION_KINDS }, title: str, body: str, target: str, rationale: str }) },
 });
 

@@ -19,7 +19,7 @@ export function fakeContext(manifest, o = {}) {
     get: (k, fallback = null) => (kv.has(`${k}@${slug}`) ? structuredClone(kv.get(`${k}@${slug}`)) : fallback),
     set: (k, v) => { kv.set(`${k}@${slug}`, structuredClone(v)); return v; },
   });
-  const calls = { say: [], send: [], log: [], runs: [], answers: [], works: [], changed: 0, resync: 0 };
+  const calls = { say: [], send: [], log: [], runs: [], answers: [], works: [], changed: 0, resync: 0, notified: [], every: [] };
   const knowledge = [...(o.knowledge || [])];
   const works = new Map();
   const offices = o.offices || [{ id: 'main', name: 'Main office', kind: 'dev' }];
@@ -93,6 +93,8 @@ export function fakeContext(manifest, o = {}) {
     },
     resync: () => { calls.resync++; return []; },
     kit: o.kit || { cleanTool: (v) => ({ ok: true, tool: v }), toolOf: () => null, howTo: (tool) => JSON.stringify(tool) },
+    every: (minutes, fn) => { const job = { minutes, fn }; calls.every.push(job); return () => { calls.every.splice(calls.every.indexOf(job), 1); }; },
+    notify: (o) => { calls.notified.push(o); return true; },
     say: (t, extra) => calls.say.push({ text: t, ...extra }),
     send: (e) => calls.send.push(e),
     directives: o.directives || null,

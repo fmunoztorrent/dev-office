@@ -6,12 +6,12 @@
 //   h  repeats the help · q (or ctrl+c) closes the office
 // Without an interactive terminal (in the background, `serve`) only the log is written, without colors.
 
-import { spawn } from 'node:child_process';
 import { defaultLook, phaseInfo } from '../public/sim.js';
 import { t, timeOf, LANGUAGES } from '../public/i18n.js';
 import { weatherIcon } from '../public/sky.js';
 import { clean } from './screen.js';
 import { AGENT_NAME } from '../public/targets.js';
+import { openBrowser } from '../server/lifecycle.js';
 
 const DIM = '\x1b[2m', BOLD = '\x1b[1m', RESET = '\x1b[0m';
 const rgb = (hexStr) => { const n = parseInt(String(hexStr).replace('#', ''), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
@@ -51,13 +51,6 @@ export function activityLine(ev) {
     default: break;
   }
   return { text, tone, speaker };
-}
-
-/** Opens a URL in the system's browser (without waiting). */
-export function openBrowser(url) {
-  const cmd = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open';
-  const args = process.platform === 'win32' ? ['/c', 'start', '', url] : [url];
-  try { spawn(cmd, args, { stdio: 'ignore', detached: true }).on('error', () => {}).unref(); return true; } catch { return false; }
 }
 
 /**

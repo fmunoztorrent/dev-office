@@ -15,7 +15,7 @@ export const SETTINGS_GROUPS = [
 export const SETTINGS_SECTIONS = SETTINGS_GROUPS.flatMap(([, ids]) => ids);
 
 /** What each section draws, part by part (each part, one renderer of settings-ui.js). */
-export const SETTINGS_PARTS = {
+const SETTINGS_PARTS = {
   general: ['general', 'game'],
   company: ['company', 'autonomy'],
   plugins: ['plugins', 'engines'],
@@ -29,7 +29,7 @@ export const SETTINGS_PARTS = {
 };
 
 /** The pages inside a section that are not a plugin's: their parts. */
-export const SETTINGS_PAGES = { company: { people: ['look'] } };
+const SETTINGS_PAGES = { company: { people: ['look'] } };
 
 /** The sections of before → [section, page] where their part is now. */
 export const SETTINGS_MOVED = {

@@ -32,7 +32,7 @@ export function el(tag, attrs = {}, ...children) {
 /** Appends what there is: the DOM's own append writes a null or a false as text ("null" under a list). */
 const add = (node, ...kids) => node.append(...kids.flat().filter((c) => c !== null && c !== undefined && c !== false && c !== ''));
 const api = (path, body, method = body === undefined ? 'GET' : 'POST') =>
-  fetch(path.replace(/^\/v1\/youtube/, OWN), { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
+  fetch(OWN + path, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
     .then((r) => r.json()).catch((err) => ({ ok: false, error: netError(err) }));
 
 export const TABS = ['playlists', 'gallery', 'articles'];
@@ -116,7 +116,7 @@ export function createDesk(ctx) {
 
   async function render() {
     tabs();
-    st.desk = await api(`/v1/youtube/desk${st.office ? `?office=${encodeURIComponent(st.office)}` : ''}`);
+    st.desk = await api(`/desk${st.office ? `?office=${encodeURIComponent(st.office)}` : ''}`);
     const box = $('yt-body');
     box.innerHTML = '';
     add(box, department());
@@ -175,7 +175,7 @@ export function createDesk(ctx) {
       go.disabled = true;
       const out = await fetch('/v1/plugins/youtube', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agent: `cli:${pick.value}` }) }).then((r) => r.json()).catch((e) => ({ ok: false, error: e.message }));
       if (!out.ok) { go.disabled = false; say(out.error || '?'); return; }
-      const saved = await api('/v1/youtube/agent', { model: model.value, effort: effort.value }, 'PUT');
+      const saved = await api('/agent', { model: model.value, effort: effort.value }, 'PUT');
       go.disabled = false;
       if (!saved.ok) { say(saved.error || '?'); return; }
       say(current ? U('agentSaved') : U('agentSet', { agent: pick.selectedOptions[0]?.textContent || pick.value }), true);
@@ -207,7 +207,7 @@ export function createDesk(ctx) {
     clearInterval(st.writeTimer);
     const tick = async () => {
       if (!st.writings.length || !dialog.open) { clearInterval(st.writeTimer); st.writeTimer = null; return; }
-      const out = await api('/v1/youtube/articles');
+      const out = await api('/articles');
       if (!out.ok || !st.writings.length) return;
       let working = 0;
       for (const w of st.writings) {
@@ -231,13 +231,13 @@ export function createDesk(ctx) {
   }
 
   async function retryRequest(id) {
-    const res = await api(`/v1/youtube/articles/${encodeURIComponent(id)}/retry`, { office: st.desk?.department?.office?.id || undefined }, 'POST');
+    const res = await api(`/articles/${encodeURIComponent(id)}/retry`, { office: st.desk?.department?.office?.id || undefined }, 'POST');
     if (!res.ok) { say(res.error || '?'); return null; }
     return res;
   }
 
   async function discardRequest(id) {
-    const res = await api(`/v1/youtube/articles/${encodeURIComponent(id)}`, undefined, 'DELETE');
+    const res = await api(`/articles/${encodeURIComponent(id)}`, undefined, 'DELETE');
     if (!res.ok) { say(res.error || '?'); return false; }
     return true;
   }
@@ -320,7 +320,7 @@ export function createDesk(ctx) {
       clearInterval(st.loginTimer);
       let n = 0;
       st.loginTimer = setInterval(async () => {
-        const now = await api('/v1/youtube');
+        const now = await api('');
         if (now.connected) { clearInterval(st.loginTimer); say(U('connectedNow', { channel: now.channel?.title || '—' }), true); if (dialog.open && st.tab === 'playlists') render(); }
         else if (++n > 90 || !dialog.open) { clearInterval(st.loginTimer); if (dialog.open) say(U('loginTimeout')); }
       }, 2000);
@@ -332,10 +332,10 @@ export function createDesk(ctx) {
       const save = el('button', { type: 'button', class: 'btn ghost' }, U('saveClient'));
       save.onclick = async () => {
         save.disabled = true;
-        const out = await api('/v1/youtube/settings', { clientFile: file.value.trim() }, 'PUT');
+        const out = await api('/settings', { clientFile: file.value.trim() }, 'PUT');
         save.disabled = false;
         if (!out.ok) { say(out.error || '?'); return; }
-        const now = await api('/v1/youtube');
+        const now = await api('');
         if (!now.configured) { say(U('clientBad')); return; }
         say('');
         render(); // the button works now
@@ -351,12 +351,12 @@ export function createDesk(ctx) {
   }
 
   async function playlists(box) {
-    const status = await api('/v1/youtube');
+    const status = await api('');
     // not being able to ask is not being signed out
     if (!status.ok) { say(status.error || '?'); return; }
     if (!status.connected) { add(box, signIn(status)); return; }
     const showHidden = remember('showHidden') === '1';
-    const out = await api(`/v1/youtube/playlists${showHidden ? '?hidden=1' : ''}`);
+    const out = await api(`/playlists${showHidden ? '?hidden=1' : ''}`);
     const hidden = el('input', { type: 'checkbox', checked: showHidden, onchange: (e) => { remember('showHidden', e.target.checked ? '1' : '0'); render(); } });
     add(box, el('div', { class: 'ar-row yt-tools' },
       el('label', { class: 'yt-check' }, hidden, U('showHidden')),
@@ -365,11 +365,11 @@ export function createDesk(ctx) {
     if (!out.playlists.length) { add(box, el('p', { class: 'fl-dim' }, U('none'))); return; }
     add(box, el('ul', { class: 'yt-list' }, out.playlists.map((p) => el('li', { class: p.hidden ? 'yt-hidden' : '' },
       el('button', { type: 'button', class: 'yt-open', onclick: () => { st.playlist = p.id; render(); } }, el('b', {}, p.title), ' ', el('span', { class: 'fl-dim' }, U('videosN', { n: p.count ?? '?' })), p.hidden ? el('span', { class: 's-tag' }, U('hiddenTag')) : null),
-      el('button', { type: 'button', class: 'btn ghost', onclick: async () => { await api(`/v1/youtube/playlists/${encodeURIComponent(p.id)}/hidden`, { hidden: !p.hidden }, 'PUT'); render(); } }, p.hidden ? U('unhide') : U('hide'))))));
+      el('button', { type: 'button', class: 'btn ghost', onclick: async () => { await api(`/playlists/${encodeURIComponent(p.id)}/hidden`, { hidden: !p.hidden }, 'PUT'); render(); } }, p.hidden ? U('unhide') : U('hide'))))));
   }
 
   async function playlist(box) {
-    const out = await api(`/v1/youtube/videos?playlist=${encodeURIComponent(st.playlist)}`);
+    const out = await api(`/videos?playlist=${encodeURIComponent(st.playlist)}`);
     add(box, el('div', { class: 'ar-row yt-tools' }, el('button', { type: 'button', class: 'btn ghost', onclick: () => { st.playlist = null; render(); } }, U('back'))));
     if (!out.ok) { say(out.error || '?'); return; }
     const sort = remember('sort') || 'newest';
@@ -415,7 +415,7 @@ export function createDesk(ctx) {
     add(box, picking);
 
     // the request: a template, your direction, where its conclusions go, and the transcription quote
-    const lib = await api('/v1/youtube/templates');
+    const lib = await api('/templates');
     const tpl = el('select', { 'aria-label': U('template') }, el('option', { value: '' }, U('noTemplate')),
       el('optgroup', { label: U('presetsGroup') }, (lib.presets || []).map((x) => el('option', { value: x.id }, x.name))),
       (lib.custom || []).length ? el('optgroup', { label: U('customGroup') }, lib.custom.map((x) => el('option', { value: x.id }, x.name))) : null);
@@ -486,7 +486,7 @@ export function createDesk(ctx) {
       go.disabled = true;
       go.classList.add('busy');
       go.textContent = U('sending');
-      const res = await api('/v1/youtube/articles', { office: st.desk?.department?.office?.id || undefined, playlist: out.playlist.url, videos: sel.map((v) => v.id), template: tpl.value || undefined, prompt: prompt.value.trim() || undefined, for: target.value, transcribe: accept.checked, ...(sel.length > 1 && mode.value === 'each' ? { perVideo: true } : {}) });
+      const res = await api('/articles', { office: st.desk?.department?.office?.id || undefined, playlist: out.playlist.url, videos: sel.map((v) => v.id), template: tpl.value || undefined, prompt: prompt.value.trim() || undefined, for: target.value, transcribe: accept.checked, ...(sel.length > 1 && mode.value === 'each' ? { perVideo: true } : {}) });
       go.classList.remove('busy');
       update();
       if (!res.ok) { say(res.error || '?'); if (res.quote) update(); return; }
@@ -519,7 +519,7 @@ export function createDesk(ctx) {
   // ---------------------------------------------------------------- 🗂 the gallery
 
   async function gallery(box) {
-    const lib = await api('/v1/youtube/templates');
+    const lib = await api('/templates');
     const card = (x, preset) => el('li', { class: `yt-tpl${preset ? ' preset' : ''}` },
       el('b', {}, x.name), x.description ? el('p', { class: 'fl-dim' }, x.description) : null,
       el('details', {}, el('summary', {}, U('body')), el('p', { class: 'yt-tpl-body' }, x.body)),
@@ -528,7 +528,7 @@ export function createDesk(ctx) {
         preset ? null : el('button', { type: 'button', class: 'btn ghost', onclick: () => { st.editing = { ...x }; render(); } }, U('edit')),
         preset ? null : el('button', { type: 'button', class: 'btn ghost', onclick: async () => {
           if (!confirm(U('removeAsk', { name: x.name }))) return;
-          const out = await api(`/v1/youtube/templates/${encodeURIComponent(x.id)}`, undefined, 'DELETE');
+          const out = await api(`/templates/${encodeURIComponent(x.id)}`, undefined, 'DELETE');
           say(out.ok ? U('removed') : out.error || '?', !!out.ok);
           render();
         } }, U('remove'))));
@@ -550,7 +550,7 @@ export function createDesk(ctx) {
     const save = el('button', { type: 'button', class: 'btn' }, U('save'));
     save.onclick = async () => {
       const data = { name: name.value, description: description.value, body: body.value };
-      const out = x.id ? await api(`/v1/youtube/templates/${encodeURIComponent(x.id)}`, data, 'PUT') : await api('/v1/youtube/templates', data);
+      const out = x.id ? await api(`/templates/${encodeURIComponent(x.id)}`, data, 'PUT') : await api('/templates', data);
       if (!out.ok) { say(out.error || '?'); return; }
       st.editing = null;
       say(U('saved'), true);
@@ -565,7 +565,7 @@ export function createDesk(ctx) {
   // ---------------------------------------------------------------- 📰 the articles
 
   async function articles(box) {
-    const out = await api('/v1/youtube/articles');
+    const out = await api('/articles');
     if (!out.ok) { say(out.error || '?'); return; }
     add(box, el('h3', {}, U('requests')));
     add(box, out.requests.length
@@ -626,7 +626,7 @@ export function createDesk(ctx) {
       render();
     };
     const skill = el('button', { type: 'button', class: 'btn ghost', disabled: !st.desk?.department?.agent }, U('skill'));
-    skill.onclick = async () => { skill.disabled = true; const r = await api(`/v1/youtube/articles/${encodeURIComponent(e.id)}/skill`, { office: st.desk?.department?.office?.id || undefined }); say(r.ok ? U('skillAsked') : r.error || '?', !!r.ok); };
+    skill.onclick = async () => { skill.disabled = true; const r = await api(`/articles/${encodeURIComponent(e.id)}/skill`, { office: st.desk?.department?.office?.id || undefined }); say(r.ok ? U('skillAsked') : r.error || '?', !!r.ok); };
     // the article as input for a prompt to any agent the office can launch: the prompt dialog shows it attached
     const usePrompt = el('button', { type: 'button', class: 'btn ghost', onclick: () => ctx.lib.openPrompt?.({
       input: { kind: 'article', id: e.id, title: e.title, body: e.body, excerpt: e.config?.excerpt, icon: '📰', label: U('inputArticle') },

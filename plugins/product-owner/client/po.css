@@ -10,6 +10,7 @@
 .po-path { grid-column: 1 / -1; font-size: .8em; color: var(--text-3, #7b8096); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .po-warn { grid-column: 1 / -1; font-size: .8em; color: var(--danger, #c8372d); }
 .po-x { align-self: center; }
+.po-ask { display: grid; gap: 10px; }
 .po-ask textarea { width: 100%; box-sizing: border-box; }
 .po-ask .s-row { align-items: center; justify-content: space-between; }
 .po-new { margin-top: 10px; }

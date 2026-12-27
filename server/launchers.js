@@ -35,7 +35,7 @@ const LISTINGS = {
 };
 
 /** The executable an agent's CLI is (Claude Code's can be overridden for the tests and the dev sessions). */
-export const binOf = (h, env = process.env) => (h === 'claude-code' && env.DEV_TEAM_OFFICE_CLAUDE_BIN) || HARNESSES[h].bin;
+const binOf = (h, env = process.env) => (h === 'claude-code' && env.DEV_TEAM_OFFICE_CLAUDE_BIN) || HARNESSES[h].bin;
 
 export class Launchers {
   /**
@@ -86,10 +86,10 @@ export class Launchers {
    * [{ id, name, bin, path, available, models: [{ id, source }], modelsExact }]. `modelsExact`: the list
    * is the CLI's own (a model outside it is refused); otherwise it is only what the office suggests.
    */
-  async list() {
+  list() {
     const models = this.prefs()?.models;
-    const out = [];
-    for (const h of HARNESS_IDS) {
+    // (all at once: each one's listing takes its time)
+    return Promise.all(HARNESS_IDS.map(async (h) => {
       const bin = binOf(h, this.env);
       const exe = this.find(bin);
       const listed = exe ? await this.#listed(h, exe) : null;
@@ -102,10 +102,12 @@ export class Launchers {
         for (const [pid, p] of profilesFor(models, h)) for (const r of MODEL_ROLES) add(list, p.roles?.[r], `profile:${pid}`);
         (ALIASES[h] || []).forEach((m) => add(list, m, 'alias'));
       }
-      out.push({ id: h, name: HARNESSES[h].label, bin, path: exe || null, available: !!exe, models: list, modelsExact: !!listed });
-    }
-    return out;
+      return { id: h, name: HARNESSES[h].label, bin, path: exe || null, available: !!exe, models: list, modelsExact: !!listed };
+    }));
   }
+
+  /** Which agents are installed here, by id: only that, so it is known at once (`list` asks each one for its models). */
+  installed() { return HARNESS_IDS.filter((h) => this.find(binOf(h, this.env))); }
 
   /** The folder an instruction runs in: a registered project (id or path), a folder, or the office's own. */
   #cwd({ project, cwd, agents }) {
@@ -159,7 +161,13 @@ export class Launchers {
       }
       // its last session there, if recent: resumed with its context
       const last = RESUMABLE.has(h) ? this.company?.recentSession?.(h, real) : null;
-      if (last) {
+      // (Pi goes by an id of the office's own, which its CLI does not know: it is told what it was asked and what it said)
+      const before = last && h === 'pi' ? [...(this.hub.tasks?.values() || [])].findLast((x) => x.session === last.id && x.status === 'done' && !x.repliedBy) : null;
+      if (before && (!picked.m || picked.m === before.model)) {
+        const out = this.hub.reply(before.id, text);
+        if (out.ok) { this.#record(out, text, { title, from, mode: 'prompt' }); return { ...out, agent: h, office, continued: 'resumed', session: last.id }; }
+      }
+      if (last && h !== 'pi') {
         const out = this.hub.submit({ ...base, mode: 'launch', cwd: dir, raw: true, resume: last.id });
         if (out.ok) this.#record(out, text, { title, from, mode: 'prompt' });
         return out.ok ? { ...out, agent: h, office, continued: 'resumed', session: last.id } : { ...out, status: 400 };

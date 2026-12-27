@@ -13,6 +13,7 @@ import { t } from './i18n.js';
 import { netError } from './net.js';
 import { renderMarkdown } from './markdown.js';
 import { silencesOffice } from './purpose.js';
+import { createPages } from './pages.js';
 
 const $ = (id) => document.getElementById(id);
 const KINDS = ['note', 'decision', 'doc', 'term', 'minute', 'skill', 'connector', 'paper', 'article', 'prompt'];
@@ -210,6 +211,7 @@ export function createArchiveUi({ getOffices = () => [], hhmm = (ts) => new Date
   $('ar-q').oninput = () => { clearTimeout(st.timer); st.timer = setTimeout(() => { st.q = $('ar-q').value.trim(); load(); }, 220); };
   $('ar-new').onclick = () => edit(null);
   $('ar-ask').onclick = () => ask();
+  const pages = createPages({ dialog, pages: { list: [$('ar-list'), $('ar-tabs'), $('ar-q'), $('ar-import'), $('ar-ask'), $('ar-new')], detail: [$('ar-detail')] }, back: 'list', word: () => t('ui.pageBack') });
   $('ar-import').onclick = () => importer();
 
   /** Opens the archive: { kind } shows only that kind, { create: true } a new entry. */
@@ -219,7 +221,7 @@ export function createArchiveUi({ getOffices = () => [], hhmm = (ts) => new Date
     if (!dialog.open) dialog.showModal();
     await load();
     if (create) edit(null, { kind: st.kind || 'note' });
-    else { show(st.current?.id || null); $('ar-q').focus(); }
+    else { pages.go('list'); show(st.current?.id || null); $('ar-q').focus({ preventScroll: true }); }
   }
 
   async function load() {
@@ -251,7 +253,7 @@ export function createArchiveUi({ getOffices = () => [], hhmm = (ts) => new Date
     if (st.kind === 'gaps') return renderGaps(ul);
     if (!st.entries.length) ul.append(el('li', { class: 'fl-empty' }, st.q ? A('none', { q: st.q }) : A('empty')));
     for (const e of st.entries) {
-      ul.append(el('li', { class: `ar-item${st.current?.id === e.id ? ' sel' : ''}`, tabindex: '0', onclick: () => show(e.id), onkeydown: (ev) => { if (ev.key === 'Enter') show(e.id); } },
+      ul.append(el('li', { class: `ar-item${st.current?.id === e.id ? ' sel' : ''}`, tabindex: '0', onclick: () => pick(e.id), onkeydown: (ev) => { if (ev.key === 'Enter') pick(e.id); } },
         el('span', { class: 'ar-icon', title: t(`knowledgeKind.${e.kind}`) }, ICON[e.kind] || '📄'),
         el('div', { class: 'ar-what' },
           el('b', {}, e.name ? `${e.name} — ${e.title}` : e.title),
@@ -259,8 +261,11 @@ export function createArchiveUi({ getOffices = () => [], hhmm = (ts) => new Date
     }
   }
 
+  const pick = (id) => { pages.go('detail'); return show(id); };
+
   async function show(id) {
     st.view = 'show';
+    if (!id) pages.go('list');
     const box = $('ar-detail');
     box.innerHTML = '';
     if (!id) { st.current = null; box.append(el('p', { class: 'fl-empty' }, A('pickOne'))); renderList(); return; }
@@ -375,7 +380,7 @@ export function createArchiveUi({ getOffices = () => [], hhmm = (ts) => new Date
 
   /** The form: a new entry (null) or that one. */
   function edit(e, { kind } = {}) {
-    st.view = 'edit';
+    st.view = 'edit'; pages.go('detail');
     const box = $('ar-detail');
     box.innerHTML = '';
     const k = e?.kind || kind || st.kind || 'note';
@@ -478,7 +483,7 @@ export function createArchiveUi({ getOffices = () => [], hhmm = (ts) => new Date
 
   /** Loading documents: files (picked or dropped) or a web address; their readable text is kept and indexed. */
   async function importer() {
-    st.view = 'import';
+    st.view = 'import'; pages.go('detail');
     const box = $('ar-detail');
     box.innerHTML = '';
     const files = el('input', { type: 'file', multiple: true, accept: '.md,.markdown,.txt,.csv,.tsv,.json,.yaml,.yml,.xml,.html,.htm,.pdf,.docx,.odt,.rtf,.epub' });
@@ -550,7 +555,7 @@ export function createArchiveUi({ getOffices = () => [], hhmm = (ts) => new Date
 
   /** Ask an agent: it writes the skill (or connector, note, doc) and saves it with save_knowledge. */
   async function ask() {
-    st.view = 'ask';
+    st.view = 'ask'; pages.go('detail');
     const box = $('ar-detail');
     box.innerHTML = '';
     const targets = ((await api('/v1/agents')).agents || []).filter((a) => a.exists !== false);

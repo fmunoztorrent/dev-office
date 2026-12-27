@@ -145,7 +145,7 @@ function boxText(n, w, big = false) {
  * Draws the tree of an impact in `box`. `status`: a line over it (the model analyzing, or how it went);
  * `title`: the order. ⤢ opens the graph.
  */
-export function renderImpact(box, map, { title = '', status = '' } = {}) {
+function renderImpact(box, map, { title = '', status = '' } = {}) {
   hideBubble();
   if (!map) { box.hidden = true; box.replaceChildren(); return; }
   const tree = impactTree(map, { title: clip(title.split('\n')[0], 40) || U('task'), unknownLabel: U('unknown'), kindLabel });
@@ -252,7 +252,7 @@ export function openImpactGraph(map, { title = '' } = {}) {
  * `offices`: [{ id, name }]. What you answered survives a redraw (the model may add questions). Returns
  * { answers: () => [...], missing: () => the first one not answered, or null }.
  */
-export function impactQuestions(box, unknown = [], { projects = [], offices = [], head = '' } = {}) {
+function impactQuestions(box, unknown = [], { projects = [], offices = [], head = '' } = {}) {
   const kept = box._kept || (box._kept = new Map()); // key → { field: value }
   const P = (k) => t(`exec.ui.${k}`);
   const projectSelect = (first) => el('select', { 'aria-label': P('ansProject') }, first !== undefined ? el('option', { value: '' }, first) : null, projects.map((a) => el('option', { value: a.id }, `${a.name}${a.dept ? ` · ${a.dept}` : ''}`)));

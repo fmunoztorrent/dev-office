@@ -22,7 +22,7 @@ process.env.HOME = HOME; // os.homedir() honors $HOME (darwin/linux): isolates t
 // $HOME. It is deliberately NOT skipped: a skip that passes silently is worse than this failure.
 assert.equal(os.homedir(), HOME, 'os.homedir() ignoró $HOME: el aislamiento del install no rige en esta plataforma');
 
-const { listTeams, installTeam, provisionTeam, removeTeamAgents } = await import('../bin/team.js');
+const { listTeams, installTeam, provisionTeam, removeTeamAgents } = await import('../server/team.js');
 const { detectHarness, parseAgentFile, parseAgentToml } = await import('../integrations/common/devteam.mjs');
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');

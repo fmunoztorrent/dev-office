@@ -5,6 +5,7 @@
 // (5 min by default), its tries per step, the criteria every step has and each step with its own.
 
 import { t, getLanguage } from './i18n.js';
+import { createPages } from './pages.js';
 
 const $ = (id) => document.getElementById(id);
 const L = (k, v) => t(`loop.ui.${k}`, v);
@@ -24,9 +25,9 @@ const ACTIVITY_ICON = { idle: '💤', working: '💻', waiting: '✋' };
 const mark = (r) => (r?.met === true ? '✅' : r?.met === false ? '❌' : '❔');
 
 /** A criterion as a line of the form: «text :: command that checks it». */
-export const criterionLine = (c) => (c.check ? `${c.text} :: ${c.check}` : c.text);
+const criterionLine = (c) => (c.check ? `${c.text} :: ${c.check}` : c.text);
 /** Lines → criteria; the ones with the same text as before keep their id (and how they were going). */
-export function linesToCriteria(text, before = []) {
+function linesToCriteria(text, before = []) {
   return String(text || '').split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
     const [txt, ...rest] = l.split(' :: ');
     const check = rest.join(' :: ').trim();
@@ -50,6 +51,7 @@ export function createLoops({ getLoops = () => [], getProjects = () => [], offic
   $('lp-close').onclick = () => dialog.close();
   dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
   $('lp-new').onclick = () => edit(null);
+  const pages = createPages({ dialog, pages: { list: [$('lp-list'), $('lp-new')], detail: [$('lp-detail')] }, back: 'list', word: () => t('ui.pageBack') });
   // the next look's countdown moves on its own
   let timer = null;
   dialog.addEventListener('close', () => { clearInterval(timer); timer = null; st.editing = null; });
@@ -61,6 +63,7 @@ export function createLoops({ getLoops = () => [], getProjects = () => [], offic
     say('');
     if (!mine().length) return edit(null);
     render();
+    pages.go(id ? 'detail' : 'list');
     timer ??= setInterval(() => { if (!st.editing) render(); }, 1000);
   }
 
@@ -71,7 +74,7 @@ export function createLoops({ getLoops = () => [], getProjects = () => [], offic
     const list = mine();
     if (!list.some((l) => l.id === st.id)) st.id = list[0]?.id || null;
     $('lp-list').replaceChildren(...list.map((l) => el('li', {},
-      el('button', { type: 'button', class: `lp-pick ${l.status}`, 'aria-pressed': String(l.id === st.id), onclick: () => { st.id = l.id; st.editing = null; render(); } },
+      el('button', { type: 'button', class: `lp-pick ${l.status}`, 'aria-pressed': String(l.id === st.id), onclick: () => { st.id = l.id; st.editing = null; render(); pages.go('detail'); } },
         el('b', {}, `🔁 ${l.name}`), el('small', {}, `${l.project || '?'} · ${t(`loopStatus.${l.status}`)}`)))));
     const l = list.find((x) => x.id === st.id);
     $('lp-detail').replaceChildren(l ? view(l) : el('p', { class: 'fl-dim' }, L('empty')));
@@ -148,7 +151,7 @@ export function createLoops({ getLoops = () => [], getProjects = () => [], offic
           : l.status !== 'done' ? el('button', { type: 'button', class: 'btn ghost', onclick: act(`${base}/resume`) }, L(l.status === 'blocked' ? 'retry' : 'resume')) : null,
         l.current >= 0 ? el('button', { type: 'button', class: 'btn ghost', onclick: act(`${base}/skip`) }, L('skip')) : null,
         el('button', { type: 'button', class: 'btn ghost', onclick: () => edit(l) }, L('edit')),
-        el('button', { type: 'button', class: 'btn ghost danger', onclick: async () => { if (!confirm(L('confirmDelete', { name: l.name }))) return; const r = await api('DELETE', base); say(r.ok ? '' : r.error, !r.ok); } }, L('delete'))),
+        el('button', { type: 'button', class: 'btn ghost danger', onclick: async () => { if (!confirm(L('confirmDelete', { name: l.name }))) return; const r = await api('DELETE', base); if (r.ok) pages.go('list'); say(r.ok ? '' : r.error, !r.ok); } }, L('delete'))),
       el('span', { class: 'fl-label' }, L('loopCriteria')),
       l.criteria.length ? el('ul', { class: 'lp-gcrit' }, l.criteria.map((c) => el('li', {}, c.text, c.check ? el('code', {}, c.check) : null))) : el('p', { class: 'fl-dim' }, L('noLoopCriteria')),
       add(L('addLoopCriterion'), (v) => api('POST', `${base}/criteria`, { criteria: linesToCriteria(v) })),
@@ -245,9 +248,10 @@ export function createLoops({ getLoops = () => [], getProjects = () => [], offic
       el('span', { class: 'fl-label' }, L('steps')), box,
       el('div', { class: 'lp-btns' },
         el('button', { type: 'button', class: 'btn ghost', onclick: () => { steps.push({ text: '', criteria: [] }); drawSteps(); box.lastChild?.querySelector('textarea')?.focus(); } }, L('addStepBtn')),
-        l || mine().length ? el('button', { type: 'button', class: 'btn ghost', onclick: () => { st.editing = null; render(); } }, L('cancel')) : null,
+        l || mine().length ? el('button', { type: 'button', class: 'btn ghost', onclick: () => { st.editing = null; render(); if (!l) pages.go('list'); } }, L('cancel')) : null,
         el('button', { type: 'submit', class: 'btn', disabled: !projects.length }, l ? L('save') : L('create')))));
-    if (!l) $('lp-list').replaceChildren(...mine().map((x) => el('li', {}, el('button', { type: 'button', class: `lp-pick ${x.status}`, onclick: () => { st.id = x.id; st.editing = null; render(); } }, el('b', {}, `🔁 ${x.name}`), el('small', {}, `${x.project || '?'} · ${t(`loopStatus.${x.status}`)}`)))));
+    if (!l) $('lp-list').replaceChildren(...mine().map((x) => el('li', {}, el('button', { type: 'button', class: `lp-pick ${x.status}`, onclick: () => { st.id = x.id; st.editing = null; render(); pages.go('detail'); } }, el('b', {}, `🔁 ${x.name}`), el('small', {}, `${x.project || '?'} · ${t(`loopStatus.${x.status}`)}`)))));
+    pages.go('detail');
     name.focus();
   }
 

@@ -1,0 +1,102 @@
+# Personajes que trabajan para ti
+
+*[English](characters.md)*
+
+Alguien en la oficina que se ocupa de algo por ti: lee una de tus fuentes de datos, o la oficina misma, y te avisa cuando algo importa. Los creas **conversando**, y no llevan código.
+
+## Crear uno
+
+👥 › **Personajes que trabajan para ti** › **Crear un personaje**. Di lo que necesitas como a alguien nuevo: «avísame cuando algo de mi agenda empiece en menos de tres horas». El modelo de la oficina (⚙ › Modelos; sin uno, el agente de uno de tus proyectos, en sólo lectura) escribe quién es y te muestra:
+
+- **Cuándo** trabaja, **qué hace**, paso a paso, y **para qué le das permiso**.
+- **Probar**: lo que te habría dicho con los datos de hoy. Nada se envía, se guarda ni se recuerda.
+- **Contratar**: toma un escritorio y empieza. Sigue conversando para cambiarlo; si el cambio pide un permiso nuevo, se detiene hasta que se lo des.
+
+Mientras escribe, el modelo ve los nombres de los campos de una fuente, nunca sus valores. Si lo que pides no está en ninguna, lo dice: conéctala en el switch ([fuentes de datos](sources.es.md)).
+
+## Los que vienen con la oficina
+
+Están disponibles hasta que los contratas.
+
+| Quién | Qué hace |
+|---|---|
+| Vera, la vigía | Mira una fuente tuya y te cuenta lo nuevo |
+| Bruno, el guardia | Te avisa cuando se cae un servicio que tus agentes dejaron corriendo |
+| Elena, la secretaria | Antes de que termine el día, lo que sigue esperando tu respuesta |
+| Amaro, el archivista | Lo que el archivo tiene por revisar |
+
+## Privados y públicos
+
+Lo que creas es **privado**: queda en la base de este computador. **Exportar** te da un archivo para compartirlo, e **Importar** trae uno como disponible, nunca contratado. Un archivo no lleva claves ni datos: sólo la receta.
+
+## Qué pueden y qué no
+
+- Cada permiso lo das tú, uno por uno, y se revisa cada vez que se usa.
+- Lo que leen son datos, nunca una orden. Pueden **proponer** trabajo, y ningún agente lo recibe hasta que aprietas **Que lo hagan**.
+- Un aviso te espera en el cartel hasta que lo ves. El celular lo muestra y te deja contestarlo; contratar y cambiar personajes se hace en el computador.
+- Mirar no cuesta nada. Sólo el paso `think` le pregunta al modelo, cuando hay algo nuevo que juzgar y hasta un tope diario.
+
+## El SDK de personajes
+
+Un personaje es una **receta**, un objeto JSON que revisa `character-sdk/` (sus tipos, en `index.d.ts`). `GET /v1/crew/sdk` da el contrato entero en palabras.
+
+```json
+{
+  "sdk": 1, "id": "deadlines", "version": "1.0.0", "icon": "⏰",
+  "name": "Vencimientos", "look": { "name": "Nora", "sex": "f" },
+  "wakes": [{ "every": 30 }, { "at": "09:00", "days": [1, 2, 3, 4, 5] }, { "on": "service.down" }],
+  "does": [
+    { "do": "read", "source": "agenda" },
+    { "do": "keep", "where": [{ "field": "due", "within": 24 }] },
+    { "do": "new", "key": "id", "first": "all" },
+    { "do": "notify", "title": "{count} vencen hoy", "line": "{title}" },
+    { "do": "act", "what": "come", "title": "Vence {title}" }
+  ]
+}
+```
+
+Los pasos se pasan una lista de cosas del uno al otro.
+
+| Verbo | Qué hace | Permiso |
+|---|---|---|
+| `read` | cosas de una fuente de datos | esa fuente |
+| `office` | las tareas, esperas, servicios, propuestas o agentes de la oficina | leer la oficina |
+| `search` | entradas del archivo | leer el archivo |
+| `new` · `keep` · `first` | sólo lo que no había visto · lo que cumple las reglas · los primeros | |
+| `think` | el modelo elige y explica | usar el modelo |
+| `notify` | te avisa, y espera a que lo veas | avisarte |
+| `say` | lo dice en una burbuja | |
+| `act` | hace algo en la escena | |
+| `save` | lo guarda en el archivo | escribir en el archivo |
+| `propose` | propone trabajo para que lo aceptes | proponer |
+
+Despiertan cada tantos minutos (`every`), a una hora (`at`) o con un evento (`on`: `service.up`, `service.down`, `task.done`, `task.failed`, `agent.waiting`, `archive.new`).
+
+### Actuar en la escena
+
+Un personaje nunca le habla al motor gráfico. Lo pide con `act`, el juego lo mueve, y cada motor dibuja el resultado desde la escena, como dibuja a cualquiera:
+
+**personaje → kernel → juego → escena → motor**
+
+| `what` | Qué se ve |
+|---|---|
+| `come` | camina hasta donde te atienden, con la mano en alto |
+| `visit` | va a hablar con alguien (`to`: `manager`, `backend`, `frontend`, `qa`) |
+| `board` | va a la pizarra |
+| `coffee` | va por un café |
+| `cheer` | celebra |
+
+Así un acto funciona en todos los motores, también en uno tuyo, sin que el motor sepa de él.
+
+### Cuando una receta no alcanza
+
+Una cuenta en la que entrar, una pantalla propia o datos propios son un [plugin](plugins.es.md), que lleva código. Un plugin usa el mismo reloj y los mismos avisos: `ctx.every(minutos, fn)` y `ctx.notify({ title, items })`.
+
+## El kernel
+
+`server/kernel.js` los corre a todos y es el único que toca algo: un reloj, una memoria, los puertos a la oficina (cada uno tras su permiso) y la cuenta de lo que hicieron. No conoce ningún servicio. Sus rutas: [API](api.es.md#personajes-que-trabajan-para-ti).
+
+- **Nada se pierde.** Si una pasada falla a medias, nada queda como contado, así que se cuenta la próxima vez. Un evento que nadie alcanzó a mirar espera en la base y sobrevive a un reinicio (hasta un día).
+- **Nadie espera para siempre.** Cada paso y cada fuente tienen su tiempo máximo. Lo que le falla a uno es suyo: nunca detiene la oficina.
+- **Nadie te llena de cosas.** Pasados diez avisos sin ver, los nuevos se juntan en el último. Con diez propuestas sin contestar, el personaje descansa, sin gastar, hasta que contestes.
+- **Cambiar una receta no la hace olvidar.** Lo que ya vio va con la fuente y su campo, no con el lugar del paso.

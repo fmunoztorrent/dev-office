@@ -86,7 +86,7 @@ function files(w) {
  *   extra    (box, work) => the part its plugin adds, or null
  *   hhmm     (ts) => the time, in the office's zone
  */
-export function workCard(w, { office = null, extra = null, hhmm = (ts) => new Date(ts).toLocaleTimeString(), onChange = () => {}, onSent = () => {} } = {}) {
+function workCard(w, { office = null, extra = null, hhmm = (ts) => new Date(ts).toLocaleTimeString(), onChange = () => {}, onSent = () => {} } = {}) {
   const status = t(`works.status.${w.status}`);
   const editForm = el('div', { class: 'pw-edit-form', hidden: true });
   const head = el('div', { class: 'pw-head' },

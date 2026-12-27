@@ -327,7 +327,7 @@ test('la CLI: dev-team-office architecture en tu idioma (sin la oficina corriend
   try {
     const r = cli('architecture');
     assert.equal(r.status, 0, r.stderr);
-    assert.match(r.stdout, /^Empresa: 2 área\(s\), 3 departamento\(s\), 5 repositorios, 3 relación\(es\) entre ellos, 2 recurso\(s\) de infraestructura\./);
+    assert.match(r.stdout, /^Empresa: 2 áreas, 3 departamentos, 5 repositorios, 3 relaciones entre ellos, 2 recursos de infraestructura\./);
     assert.match(r.stdout, /Área «General»\n {2}Departamento «Desarrollo» \(main\)/);
     assert.match(r.stdout, /Departamento «Pagos» \(pagos\): un cambio va pagos-core → pagos-bff → pagos-web/);
     assert.match(r.stdout, /usa pagos-bff \(llama a su API: la pantalla de pagos\)/);

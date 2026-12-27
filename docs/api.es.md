@@ -122,6 +122,25 @@ Las órdenes, las directivas y el archivo de la sala de mapas sirven a todas las
 
 Los cables del switch (`server/sources.js`): `GET`/`POST /v1/sources`, `GET`/`PUT`/`DELETE /v1/sources/<id>`, `POST /v1/sources/<id>/plug` y `/unplug`, y `GET`/`POST /v1/sources/<id>/read` (sus datos tal cual). Las claves sólo como `${VARIABLE}`. Los pedidos de la antena: `GET /v1/antenna` y `POST /v1/antenna/requests/<key>/accept` o `/discard` ([la antena](sources.es.md#la-antena-claude-duet-y-las-sesiones-remotas)). [Más](sources.es.md#la-api)
 
+## Personajes que trabajan para ti
+
+Los personajes hechos de datos (`server/kernel.js`). [Más](characters.es.md)
+
+| Ruta | Qué hace |
+|---|---|
+| `GET /v1/crew` | `{ ok, crew, alerts }`: quiénes hay, con sus pasos en palabras, y lo que tienen que contarte |
+| `GET /v1/crew/sdk` | El contrato, en palabras |
+| `POST /v1/crew` | Una receta para guardar, como disponible |
+| `POST /v1/crew/cast` `{ messages: [{ who: "you" \| "model", text }], recipe? }` | Un turno de la conversación: `{ ok, say, recipe, missing, about }` |
+| `POST /v1/crew/try` `{ recipe \| id, inputs?, office? }` | Lo que haría; nada se envía, se guarda ni se recuerda |
+| `POST /v1/crew/<id>/hire` `{ needs, inputs?, office? }` | `409` con los `needs` de ahora si no son los que permites |
+| `POST /v1/crew/<id>/rest` · `/work` · `/run` | Pausarlo, que vuelva a trabajar, o una vez ahora |
+| `GET` · `DELETE /v1/crew/<id>` | Uno de ellos · despedirlo |
+| `PUT /v1/crew/<id>/body` `{ body }` | El cuerpo 3D que lleva (un id de `GET /v1/bodies`), o `null` |
+| `POST /v1/alerts/<id>/done` · `/accept` | Visto · aceptar el trabajo que propone |
+
+Quien mira recibe `{ type: "crew" }`, `{ type: "alerts" }` y `{ type: "crew-act", id, what, to, text }` (lo que dicen o hacen en la escena).
+
 ## Plugins
 
 Los plugins de personas (`server/plugins.js`): cuáles hay, encendidos o apagados, dónde trabajan, y las rutas propias de cada uno. [Más](plugins.es.md)
@@ -285,9 +304,13 @@ Formato y protocolo con los agentes: [pipelines.es.md](pipelines.es.md).
 |---|---|---|
 | `GET` | `/v1/settings?office=<id>` | Responde `{ office: { id, file, appearance, prefs }, offices, systemZone, herdr }` (`file`: la base SQLite; `appearance`: la de esa oficina) |
 | `PUT` | `/v1/settings` | `{ prefs?: { … }, appearance?: { rol: { name?, title?, sex?, personality?, style?, shirt?, pants?, hair?, skin?, long?, beard?, glasses? } \| null }, office? }` |
-| `GET` | `/v1/characters?office=<id>` | Quién es quién (toda la empresa, o un departamento): `{ ok, characters: [{ id, name, title, kind: "team" \| "visitor" \| "persona" \| "expert", does, when, … }], others }`; una persona trae además `plugin`, `persona`, `agent`, `available`, `why` y `actions` |
+| `GET` | `/v1/characters?office=<id>` | Quién es quién (toda la empresa, o un departamento): `{ ok, characters: [{ id, name, title, kind: "team" \| "visitor" \| "persona" \| "crew" \| "expert", does, when, … }], others }`; una persona trae además `plugin`, `persona`, `agent`, `available`, `why` y `actions` |
 | `GET` | `/v1/characters/<rol>?office=<id>` | Contesta el personaje como JSON, para compartirlo: `{ kind: "dev-team-office/character", version: 1, role, name, sex, personality, style, shirt, … }` |
 | `PUT` | `/v1/characters/<rol>?office=<id>` | Ese JSON: pasa a ser el `<rol>` de esa oficina (las claves desconocidas o inválidas se ignoran; `400` si no es un personaje) |
+| `GET` | `/v1/bodies` | Los cuerpos 3D de esta oficina: `{ ok, bodies: [{ id, name, author, license, use, share, kind, weight, faces, at }] }`. [Más](bodies.es.md) |
+| `POST` | `/v1/bodies?name=<archivo>` | Los bytes del archivo, tal cual. Lo revisa y lo guarda: `{ ok, body, warnings, bodies }`; `422` con `errors` si no cumple el contrato |
+| `DELETE` | `/v1/bodies/<id>` | Lo saca; quien lo llevaba se dibuja como antes |
+| `GET` | `/bodies/<id>.glb` | El archivo, para el motor que lo dibuja |
 | `GET` | `/v1/settings/export?skills=0` | Tus ajustes como archivo JSON (`attachment`): `{ kind: "dev-team-office/settings", version: 2, app, exportedAt, prefs, areas: [{ id, name, instructions }], departments: [{ id, name, area, timezone, location, instructions, autonomy, characters }], projects: [{ name, path, harness, bin?, args?, department, kind?, instructions }], relations: [{ from, to, how, note? }], instructions: [{ path, instructions }], mine: { skills, tools }, skills: [{ name, from, description, files: { "SKILL.md": "…", … } }], experts, resources }`. `skills` son tus skills con sus archivos de texto (las de las carpetas personales de tus agentes y las skills de proyecto que usan tus expertos; `?skills=0`: ninguna). No van el historial (la bitácora, los encargos, las directivas, las dailies, las preguntas), el archivo, ni el piso u oficina que miras (`prefs.view` guarda sólo `mode`). No se guarda ningún secreto, así que ninguno viaja |
 | `POST` | `/v1/settings/import?skills=global\|repos\|none&repos=<id o carpeta>,…` | Ese JSON. Mezcla: lo que trae reemplaza lo de aquí y lo demás queda. Cada pieza se revisa por su cuenta: `{ ok, applied: { prefs, areas, departments, characters, projects, relations, skills, installed, tools, experts, resources }, installed: [{ name, label, action, dir }], skipped: [{ what, error }] }`. Sus skills van a tus carpetas personales (`global`, por defecto), a los repositorios registrados de `repos` (`.claude/skills` para Claude Code, `.agents/skills` para los demás) o a ninguna parte (`none`: las privadas quedan en ⚙ › Mío, apagadas); una skill distinta que ya esté nunca se pisa (`skipped`). `400` si no es un archivo de ajustes o viene de una versión más nueva |
 | `POST` | `/v1/reset` | `{ parts: ["prefs", "look", "company", "activity", "archive"] }` (cualquiera de ellas): vuelve al primer día, en una sola transacción. `company` deja la oficina principal vacía y nunca toca las carpetas de los repositorios; tus skills y herramientas privadas quedan. `{ ok, reset }`, o `400` si no eliges nada |
@@ -302,7 +325,7 @@ Formato y protocolo con los agentes: [pipelines.es.md](pipelines.es.md).
 | `models` | los perfiles de modelos: `{ active, profiles: { <id>: { label, harnesses, roles: { default, manager, qa… } } } }`. `active` es el que usa un encargo (`null`: el modelo de cada agente). `{ models: { active } }` sólo elige uno. Una sesión nueva arranca con el `default` del perfil; las etapas de un pipeline sin modelo toman el de su rol |
 | `weather` | `true` / `false` (clima real o simulado) |
 | `view` | `{ office: <id>, mode: "flat" \| "iso" }`: la oficina que se mira y cómo se ve en el navegador (frontal, por defecto, o cenital isométrica) |
-| `engine` | el motor gráfico que dibuja la oficina: `"canvas"` (por defecto, el base) o uno instalado (`"plan"`, `"blocks"`, los tuyos). [Más](engines.es.md) |
+| `engine` | el motor gráfico que dibuja la oficina: `"canvas"` (por defecto, el base) o uno instalado (los tuyos, o los de tus fuentes). [Más](engines.es.md) |
 | `theme` | `"pixel"` (por defecto, el base) o uno instalado (`"anime"`, los tuyos): cómo se ve la gente y quiénes son. [Más](engines.es.md). Cada tema guarda sus propios personajes: `appearance` (en `GET\|PUT /v1/settings`, `/v1/characters/<rol>`, el archivo de ajustes) es siempre la del tema en uso; cambiar de tema manda el `{ type: "appearance" }` de cada oficina |
 | `herdr` | `{ launch: bool, subagents: bool, direction: "right" \| "down", startAgent: "auto" \| "none" \| <id de agente> }` (`subagents`: un pane por subagente) |
 | `log` | `{ life: bool }` (la vida de la oficina en la bitácora) |
@@ -491,6 +514,7 @@ La oficina también funciona al revés: puedes mandarle una tarea al agente.
 | `GET` | `/v1/tasks/<id>` | | `{ ok, task }`: una tarea con la salida que guardó (`output`) y su `result`; `404` si la oficina no la conoce |
 | `POST` | `/v1/tasks/<id>/cancel` | | `{ ok }`; también deja una que se cortó |
 | `POST` | `/v1/tasks/<id>/resume` | | `{ ok, task }`: inicia otra vez una tarea que falló, con su mismo id (`cause`: `restart`, `signin`, `credit`, `timeout`, `missing`, `stopped` o `agent`) |
+| `POST` | `/v1/tasks/<id>/reply` | `{ text }` o `{ dismiss: true }` | `{ ok, task }`: contesta una tarea terminada (la que terminó preguntándote algo lleva su `question`), y su agente sigue en la `task` nueva; `dismiss` deja la pregunta |
 | `GET` | `/v1/working` | | `{ ok, tasks }`: lo que se cortaría si la oficina se cerrara ahora |
 | `POST` | `/v1/hooks/claude-code` | JSON del hook | Lo que la oficina tiene para esa sesión: `{ task?: { id, text }, pipeline?: { id, pipeline, task }, cancel?: [id] }`. Qué hacer con eso lo decide el hook ([`hook.mjs`](../integrations/claude-code/hook.mjs)) |
 
@@ -619,6 +643,60 @@ Una conexión del navegador (manda un `Origin`) que no manda `client` en 3 s se 
 El chat, los saludos y los comandos van a la oficina que mira el visor.
 
 Si el mensaje trae `id`, el servidor responde `{ "type": "ack", "id", "ok", "accepted"? }`. Así un cliente puede confirmar que su evento entró.
+
+## Las tareas recomendadas
+
+Lo que hay por hacer para quien está libre (`server/ideas/`): trabajo que quedó cortado, lo que encuentra la revisión de la propia oficina, tareas de todos los días para el repositorio, y lo que ofrece cada plugin (su hook `ideas(office)`). No se le pregunta a ningún modelo, salvo con `more`.
+
+| Método | Ruta | Cuerpo | Respuesta |
+|---|---|---|---|
+| `GET` | `/v1/ideas?office=<id>&role=<rol>` | | `{ ok, office, projects, agents, ideas: [{ id, title, why, role, … }] }`, las más útiles primero. `projects` y `agents`: cuántos repositorios tiene el departamento y cuántos CLI de agentes hay instalados (sin unos u otros, no hay a quién darla) |
+| `POST` | `/v1/ideas/assign` | `{ id, office?, role? }` | La asigna: parte de inmediato como una tarea del agente del repositorio. `404` si ya no está en la lista |
+| `POST` | `/v1/ideas/dismiss` | `{ id, office? }` | No la quieres: no se vuelve a proponer |
+| `POST` | `/v1/ideas/more` | `{ office? }` | Le pide más ideas al agente del repositorio, en sólo lectura (gasta tokens de ese agente, así que sólo cuando lo pides) |
+
+## El loop de conocimiento
+
+Lo que la oficina propone a partir del trabajo terminado ([curación](curation.es.md)); nada se guarda hasta que lo apruebas.
+
+| Método | Ruta | Respuesta |
+|---|---|---|
+| `GET` | `/v1/suggestions?office=&status=pending \| approved \| discarded` | `{ ok, suggestions }` |
+| `POST` | `/v1/suggestions/<id>/approve` · `/v1/suggestions/<id>/discard` | La guarda (en el archivo, o en las indicaciones a las que va) · la descarta, para siempre |
+| `DELETE` | `/v1/suggestions/<id>` | La saca de la lista |
+| `GET` | `/v1/work-log?office=&since=<ms>` | `{ ok, work }`: las conclusiones del trabajo terminado |
+| `DELETE` | `/v1/work-log/<id>` | Olvida una |
+
+## Todas las rutas
+
+Directo del código: cada función es un archivo en [`server/routes`](../server/routes/index.js). Una ruta nueva aparece aquí con `node scripts/routes.mjs --write`, y un test avisa cuando esto quedó atrás.
+
+<!-- routes: node scripts/routes.mjs --write -->
+| Función | Rutas |
+|---|---|
+| [`system.js`](../server/routes/system.js) | `GET /v1/health`<br>`GET /v1/state`<br>`GET /api/state`<br>`GET /v1/working`<br>`POST /v1/messages`<br>`POST /v1/commands`<br>`GET POST /v1/panes`<br>`POST /v1/herdr/launch` |
+| [`events.js`](../server/routes/events.js) | `POST /v1/events`<br>`POST /event`<br>`POST /v1/hooks/claude-code`<br>`POST /v1/hooks/claude-code/permission`<br>`POST /v1/hooks/claude-code/wait`<br>`POST /v1/agents/announce`<br>`GET /v1/projects`<br>`POST /v1/events/<source>`<br>`POST /event/<source>` |
+| [`settings.js`](../server/routes/settings.js) | `GET PUT /v1/settings`<br>`GET /v1/settings/export`<br>`POST /v1/settings/import`<br>`POST /v1/reset`<br>`GET /v1/weather`<br>`GET /v1/places` |
+| [`offices.js`](../server/routes/offices.js) | `GET POST /v1/offices`<br>`POST /v1/standup`<br>`GET /v1/characters`<br>`PUT /v1/projects/instructions`<br>`GET POST /v1/areas`<br>`GET PUT PATCH DELETE /v1/offices/<id>`<br>`POST /v1/offices/<id>/standup`<br>`GET /v1/offices/<id>/narrate`<br>`GET POST /v1/offices/<id>/retro`<br>`GET PUT /v1/characters/<role>`<br>`PUT DELETE /v1/areas/<id>` |
+| [`agents.js`](../server/routes/agents.js) | `GET POST /v1/agents`<br>`POST /v1/agents/detect`<br>`GET /v1/launchers`<br>`POST /v1/instructions`<br>`POST /v1/prompt`<br>`POST /v1/briefs`<br>`POST /v1/run`<br>`GET /v1/clarifications`<br>`GET /v1/prompts/history`<br>`GET /v1/agents/<id>/mcp`<br>`POST /v1/agents/<id>/team`<br>`GET PUT PATCH DELETE /v1/agents/<id>`<br>`POST /v1/agents/<id>/prompt`<br>`POST /v1/clarifications/<id>/answer`<br>`POST /v1/clarifications/<id>/cancel` |
+| [`tasks.js`](../server/routes/tasks.js) | `GET POST /v1/tasks`<br>`GET POST /v1/pipelines`<br>`POST /v1/ask`<br>`GET /v1/asks`<br>`GET /v1/tasks/<id>`<br>`POST /v1/tasks/<id>/cancel`<br>`POST /v1/tasks/<id>/resume`<br>`POST /v1/tasks/<id>/reply`<br>`POST /v1/pipelines/<id>/cancel`<br>`POST /v1/pipelines/<id>/update` |
+| [`waiting.js`](../server/routes/waiting.js) | `GET /v1/prompts`<br>`GET /v1/services`<br>`POST /v1/prompts/<id>/answer`<br>`GET /v1/services/<id>/log`<br>`POST /v1/services/<id>/terminal` |
+| [`ideas.js`](../server/routes/ideas.js) | `GET /v1/ideas`<br>`POST /v1/ideas/assign`<br>`POST /v1/ideas/dismiss`<br>`POST /v1/ideas/more` |
+| [`directives.js`](../server/routes/directives.js) | `GET POST /v1/directives`<br>`POST /v1/directives/plan`<br>`POST /v1/impact/answers`<br>`POST /v1/orders`<br>`POST /v1/handoff`<br>`GET /v1/directives/<id>`<br>`POST /v1/directives/<id>/cancel`<br>`POST /v1/systems/<id>/brief` |
+| [`map.js`](../server/routes/map.js) | `GET /v1/map`<br>`GET /v1/architecture`<br>`GET POST /v1/resources`<br>`GET /v1/resources/explain`<br>`POST /v1/components`<br>`GET POST /v1/relations`<br>`POST /v1/relations/explore`<br>`GET POST /v1/systems`<br>`POST /v1/systems/suggest`<br>`PUT DELETE /v1/resources/<id>`<br>`DELETE /v1/components/<id>`<br>`DELETE /v1/relations/<id>`<br>`PUT DELETE /v1/systems/<id>` |
+| [`archive.js`](../server/routes/archive.js) | `GET POST /v1/knowledge`<br>`GET /v1/knowledge/search`<br>`POST /v1/knowledge/import`<br>`GET /v1/knowledge/gaps`<br>`POST /v1/knowledge/generate`<br>`GET /v1/archive/schema`<br>`POST /v1/archive/items`<br>`GET /v1/archive/index`<br>`POST /v1/archive/reindex`<br>`GET /v1/suggestions`<br>`GET /v1/work-log`<br>`POST /v1/knowledge/gaps/<id>/resolve`<br>`POST /v1/knowledge/<id>/incorporate`<br>`POST /v1/knowledge/<id>/install`<br>`GET PUT PATCH DELETE /v1/knowledge/<id>`<br>`POST /v1/suggestions/<id>/approve`<br>`POST /v1/suggestions/<id>/discard`<br>`DELETE /v1/suggestions/<id>`<br>`DELETE /v1/work-log/<id>` |
+| [`experts.js`](../server/routes/experts.js) | `GET POST /v1/experts`<br>`GET /v1/experts/suggest`<br>`GET POST /v1/mine`<br>`GET /v1/mine/tools`<br>`PUT DELETE /v1/experts/<id>`<br>`POST /v1/experts/<id>/run`<br>`GET /v1/skills/<name>`<br>`PUT DELETE /v1/mine/<id>` |
+| [`loops.js`](../server/routes/loops.js) | `GET POST /v1/loops`<br>`POST /v1/loops/draft`<br>`POST /v1/loops/report`<br>`GET PUT DELETE /v1/loops/<id>`<br>`POST /v1/loops/<id>/pause`<br>`POST /v1/loops/<id>/resume`<br>`POST /v1/loops/<id>/skip`<br>`POST /v1/loops/<id>/tick`<br>`POST /v1/loops/<id>/criteria`<br>`POST /v1/loops/<id>/steps`<br>`POST /v1/loops/<id>/mark` |
+| [`plugins.js`](../server/routes/plugins.js) | `GET /v1/plugins`<br>`GET /v1/plugins/tools`<br>`GET POST /v1/works`<br>`GET /v1/works/next`<br>`PUT /v1/plugins/<id>`<br>`DELETE /v1/plugins/<id>/data`<br>`POST /v1/plugins/tools/<name>`<br>`GET POST /v1/plugins/<id>/personas`<br>`PUT DELETE /v1/plugins/<id>/personas/<slug>`<br>`POST /v1/plugins/<id>/brief`<br>`GET POST PUT PATCH DELETE /v1/plugins/<id>/api`<br>`GET POST PUT PATCH DELETE /v1/plugins/<id>/api/<rest>`<br>`GET /plugins/<id>/<file>`<br>`GET PATCH DELETE /v1/works/<id>`<br>`POST /v1/works/<id>/deliver`<br>`GET /v1/works/<id>/files/<n>` |
+| [`crew.js`](../server/routes/crew.js) | `GET POST /v1/crew`<br>`GET /v1/crew/sdk`<br>`POST /v1/crew/cast`<br>`POST /v1/crew/try`<br>`GET POST /v1/bodies`<br>`GET DELETE /v1/crew/<id>`<br>`POST /v1/crew/<id>/hire`<br>`POST /v1/crew/<id>/rest`<br>`POST /v1/crew/<id>/work`<br>`POST /v1/crew/<id>/run`<br>`PUT /v1/crew/<id>/body`<br>`POST /v1/alerts/<id>/done`<br>`POST /v1/alerts/<id>/accept`<br>`DELETE /v1/bodies/<id>`<br>`GET /bodies/<id>.glb` |
+| [`sources.js`](../server/routes/sources.js) | `GET POST /v1/sources`<br>`GET /v1/antenna`<br>`GET PUT DELETE /v1/sources/<id>`<br>`POST /v1/sources/<id>/plug`<br>`POST /v1/sources/<id>/unplug`<br>`GET POST /v1/sources/<id>/read`<br>`POST /v1/antenna/requests/<id>/accept`<br>`POST /v1/antenna/requests/<id>/discard` |
+| [`models.js`](../server/routes/models.js) | `GET /v1/intelligence`<br>`POST /v1/intelligence/test`<br>`GET /v1/narrator`<br>`POST /v1/narrator/test`<br>`POST /v1/triage` |
+| [`activity.js`](../server/routes/activity.js) | `GET POST /v1/activity` |
+| [`e2e.js`](../server/routes/e2e.js) | `GET POST /v1/e2e`<br>`GET DELETE /v1/e2e/<id>`<br>`GET /v1/e2e/<id>/<test>/frame\|video\|shot`<br>`GET /v1/e2e/<id>/<test>/frame\|video\|shot/<n>` |
+| [`addons.js`](../server/routes/addons.js) | `GET /v1/engines`<br>`POST /v1/engines/scan`<br>`GET /v1/themes`<br>`POST /v1/themes/scan`<br>`GET POST /v1/marketplaces`<br>`PUT /v1/engines/<id>`<br>`GET /engines/<id>/<file>`<br>`PUT /v1/themes/<id>`<br>`GET /themes/<id>/<file>`<br>`DELETE /v1/marketplaces/<id>`<br>`POST /v1/marketplaces/<id>/update`<br>`POST /v1/marketplaces/<id>/install` |
+
+**Mensajes del WebSocket (`type`):** `event`, `register`, `task_update`, `pipeline_update`, `task`, `task_cancel`, `order`, `brief`, `run`, `clarify_answer`, `clarify_cancel`, `directive`, `directive_cancel`, `pipeline_start`, `pipeline_cancel`, `standup`, `ask`, `chat`, `poke`, `command`, `view`, `prefs`, `client`.
+<!-- /routes -->
 
 ## Ejemplos
 

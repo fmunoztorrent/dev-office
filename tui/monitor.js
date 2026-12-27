@@ -12,8 +12,7 @@ import { t, timeOf, setLanguage } from '../public/i18n.js';
 import { AGENT_NAME } from '../public/targets.js';
 import { fit, strWidth } from './screen.js';
 import { activityLine } from './console.js';
-import { roleStatus } from '../server/office.js';
-import { ROLE_ICON } from '../server/subpanes.js';
+import { ROLE_ICON, roleStatus } from '../public/status.js';
 
 const ESC = '\x1b[';
 const ENTER = `${ESC}?1049h${ESC}?25l`;

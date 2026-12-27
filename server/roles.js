@@ -20,7 +20,6 @@ export { isRetired };
 
 // The PO is the user: they give the orders and decide what gets done. An agent never plays it.
 export const AGENT_ROLE_IDS = ALL_ROLE_IDS;
-export const isVisitor = (r) => VISITOR_ROLES.includes(r);
 export const agentRole = (r) => normRole(r);
 
 // Phases of the development flow (see docs/events-by-role.md). English aliases are accepted.

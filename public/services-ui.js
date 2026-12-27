@@ -5,6 +5,7 @@
 
 import { t } from './i18n.js';
 import { netError } from './net.js';
+import { createPages } from './pages.js';
 
 const $ = (id) => document.getElementById(id);
 const LINES_MAX = 4000; // what the terminal keeps (the rest is in the log)
@@ -35,6 +36,7 @@ export function createServices({ getServices = () => [], getHerdr = () => ({}), 
   dialog.addEventListener('close', () => { clearTimeout(st.timer); st.id = null; });
   dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); }); // outside the card
   $('svc-pane').onclick = openPane;
+  const pages = createPages({ dialog, pages: { list: [$('svc-list')], detail: [$('svc-term')] }, back: 'list', word: () => t('ui.pageBack') });
 
   /** Opens the list; with `id`, that service's terminal (by default, the newest one running). */
   function open(id) {
@@ -43,6 +45,7 @@ export function createServices({ getServices = () => [], getHerdr = () => ({}), 
     const list = getServices();
     const pick = list.find((s) => s.id === id) || list.find((s) => s.id === st.id) || list.find((s) => s.status === 'running') || list[0];
     if (pick) choose(pick.id); else showTerm(null);
+    pages.go(id ? 'detail' : 'list');
   }
 
   /** The list changed (it came over WebSocket): it is redrawn if it is open. */
@@ -57,7 +60,7 @@ export function createServices({ getServices = () => [], getHerdr = () => ({}), 
     const list = getServices();
     $('svc-empty').hidden = list.length > 0;
     $('svc-list').replaceChildren(...list.map((s) => el('li', { class: `svc ${s.status}` },
-      el('button', { type: 'button', class: 'svc-pick', 'aria-pressed': String(s.id === st.id), onclick: () => choose(s.id) },
+      el('button', { type: 'button', class: 'svc-pick', 'aria-pressed': String(s.id === st.id), onclick: () => { choose(s.id); pages.go('detail'); } },
         el('span', { class: 'svc-dot', 'aria-hidden': 'true' }),
         el('span', { class: 'svc-main' },
           el('b', {}, s.name || s.command),

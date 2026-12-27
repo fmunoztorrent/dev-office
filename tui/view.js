@@ -952,7 +952,7 @@ function drawPanel(scr, L, scene, model) {
   }
 }
 
-export function logText(ev) {
+function logText(ev) {
   if (ev.kind === 'phase') {
     const ph = phaseInfo(ev.phase);
     return `${ph.label}${ev.text ? `: ${ev.text}` : ''}`;

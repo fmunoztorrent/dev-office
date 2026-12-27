@@ -1,0 +1,8 @@
+{
+  "sdk": 1, "id": "night-guard", "version": "1.0.0", "icon": "🛡",
+  "name": { "en": "Guard", "es": "Guardia" },
+  "description": { "en": "Tells you as soon as a service your agents left running goes down.", "es": "Te avisa apenas se cae un servicio que tus agentes dejaron corriendo." },
+  "look": { "name": "Bruno", "sex": "m", "style": "concise", "shirt": "#274060", "hair": "#1b1b1b", "beard": true },
+  "wakes": [{ "on": "service.down" }],
+  "does": [{ "do": "notify", "title": { "en": "{title} went down", "es": "Se cayó {title}" }, "urgent": true }]
+}

@@ -57,7 +57,7 @@ export function harnessOfClient(name = '') {
 const expand = (p) => String(p || '').trim().replace(/^~(?=$|\/)/, os.homedir());
 
 /** The office API: through the Unix socket if it exists, otherwise over HTTP. null if it does not answer. */
-export function officeApi({ base, socket }) {
+function officeApi({ base, socket }) {
   // `timeout`: how long to wait for the answer (longer for what asks a model)
   return async function api(route, body, method = body === undefined ? 'GET' : 'POST', { timeout = 4000 } = {}) {
     const data = body === undefined ? undefined : JSON.stringify(body);
@@ -260,8 +260,8 @@ const TOOLS = [
   },
   {
     name: 'send_brief',
-    title: 'Send a new brief to the office',
-    description: "The whiteboard's New brief: what the user needs, in words, for a department. The manager decides which project it goes to (the first one it names, the only one, or, naming none, the ones its words reach: several become a directive) and may ask questions before it goes to work. It starts an agent that changes that project's files: send only work the user asked for, and never the task you are doing yourself. For several projects by name, send_directive; when you already know the project, send_task; when you want to pick the agent and a folder, relay_instruction. Returns an id: follow_request tells how it goes and brings the questions.",
+    title: 'Send a new request to the office',
+    description: "The whiteboard's New request: what the user needs, in words, for a department. The manager decides which project it goes to (the first one it names, the only one, or, naming none, the ones its words reach: several become a directive) and may ask questions before it goes to work. It starts an agent that changes that project's files: send only work the user asked for, and never the task you are doing yourself. For several projects by name, send_directive; when you already know the project, send_task; when you want to pick the agent and a folder, relay_instruction. Returns an id: follow_request tells how it goes and brings the questions.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -792,7 +792,7 @@ export function createMcp({ base = 'http://127.0.0.1:4317', socket = null, versi
       if (String(pack || '').toLowerCase() !== 'none') {
         const ask = pack ? { team: String(pack) } : {};
         if (h) given = okOr(await api(`/v1/agents/${encodeURIComponent(reg.data.id)}/team`, ask));
-        else { const { provisionTeam } = await import('../bin/team.js'); given = provisionTeam({ dir, harness: reg.data.harness, ...ask }); }
+        else { const { provisionTeam } = await import('./team.js'); given = provisionTeam({ dir, harness: reg.data.harness, ...ask }); }
         if (given.installed) d = detectHarness(dir);
         else if (!['has-team', 'kept'].includes(given.reason)) throw new ToolError(`could not give it the team "${pack || 'example'}": ${given.reason}`);
       }
@@ -806,7 +806,7 @@ export function createMcp({ base = 'http://127.0.0.1:4317', socket = null, versi
       const session = env.DEV_TEAM_OFFICE_SESSION || (harnessOfClient(client.name) === 'claude-code' ? env.CLAUDE_CODE_SESSION_ID : undefined);
       const roles = Object.fromEntries(team.filter((x) => x.role).map((x) => [x.name.toLowerCase(), x.role]));
       if (h && session && Object.keys(roles).length) await api('/v1/events/generic', { session, cwd: dir, kind: 'agent_roles', roles });
-      if (h && open) { const { openBrowser } = await import('../tui/console.js'); openBrowser(h.url); }
+      if (h && open) { const { openBrowser } = await import('./lifecycle.js'); openBrowser(h.url); }
       const line = (x) => `  ${x.name}${x.scope === 'project' ? '' : ' (global)'} → ${x.role ? `${x.character} (${ROLE_NAME[x.role] || x.role})${x.how === 'declared' ? '' : ` · by its ${x.how}`}` : 'no role: add `role:` to its file'}`;
       const text = [
         h ? `🏢 Dev Team Office ${started ? 'started at' : 'is running at'} ${h.url}` : `🏢 Dev Team Office is not running: ${reg.data.registered ? 'registered' : 'saved'} for when it opens (dev-team-office)`,
@@ -846,7 +846,7 @@ export function createMcp({ base = 'http://127.0.0.1:4317', socket = null, versi
       const { h, started } = await ensureRunning();
       if (!h) throw new ToolError('the office did not start: see ~/.dev-team-office/office.log');
       if (open) {
-        const { openBrowser } = await import('../tui/console.js');
+        const { openBrowser } = await import('./lifecycle.js');
         openBrowser(h.url);
       }
       return { text: `${started ? 'Started' : 'Already running'}: ${h.url}${open ? ' (opened in the browser)' : ''}`, data: { running: true, started, url: h.url } };
@@ -1002,7 +1002,7 @@ export function createMcp({ base = 'http://127.0.0.1:4317', socket = null, versi
       ].filter(Boolean).join('\n');
       const group = (kind, title) => { const l = out.characters.filter((c) => c.kind === kind); return l.length ? `${title}\n${l.map(line).join('\n')}` : ''; };
       const others = `Nobody in particular\n${out.others.map((x) => `- ${x.name}: ${x.does}`).join('\n')}`;
-      return { text: [group('team', 'The team'), group('visitor', 'Visiting specialists'), group('persona', "The plugins' personas"), group('expert', 'Experts in a skill'), others].filter(Boolean).join('\n\n'), data: { characters: out.characters, others: out.others } };
+      return { text: [group('team', 'The team'), group('visitor', 'Visiting specialists'), group('persona', "The plugins' personas"), group('crew', 'Characters the user hired (they watch something and tell the user)'), group('expert', 'Experts in a skill'), others].filter(Boolean).join('\n\n'), data: { characters: out.characters, others: out.others } };
     },
 
     async send_brief({ text, office, agent, model } = {}) {
@@ -1358,13 +1358,13 @@ export function createMcp({ base = 'http://127.0.0.1:4317', socket = null, versi
     },
 
     async list_teams() {
-      const { listTeams } = await import('../bin/team.js');
+      const { listTeams } = await import('./team.js');
       const teams = listTeams();
       return { text: teams.map((t) => `${t.name}: ${Object.entries(t.roles || {}).map(([r, x]) => `${r}=${x.agent}`).join(', ')}`).join('\n') || 'No team packs.', data: { teams } };
     },
 
     async install_team({ team, harness, project } = {}) {
-      const { installTeam } = await import('../bin/team.js');
+      const { installTeam } = await import('./team.js');
       const out = installTeam({ team, harness, project: project ? where(project) : undefined });
       if (!out.ok) throw new ToolError(out.error);
       return { text: out.lines.join('\n'), data: out };

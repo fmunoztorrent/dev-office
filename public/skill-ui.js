@@ -42,7 +42,7 @@ function dialog() {
 }
 
 /** Opens the modal with a skill's instructions (by its name). */
-export async function openSkill(skill) {
+async function openSkill(skill) {
   const m = dialog();
   m.title.textContent = t('ui.skill.title', { skill });
   m.body.replaceChildren(el('p', 'quiet', t('ui.skill.loading')));

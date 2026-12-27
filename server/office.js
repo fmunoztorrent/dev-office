@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { adapt } from './adapters.js';
 import { ALL_ROLE_IDS, roleForTool, roleForText, describe, clip, normRole, agentRole, normPhase, filePathOf } from './roles.js';
+import { roleStatus } from '../public/status.js';
 import { t } from '../public/i18n.js';
 import { realDir, insideDir } from './paths.js';
 import { unguided } from './guides.js';
@@ -60,15 +61,9 @@ function excerpt(text, { max = 1200, lines = 14, head = false } = {}) {
   if (!kept) return undefined;
   return kept.length > max ? (head ? `${kept.slice(0, max - 1)}…` : `…${kept.slice(-(max - 1))}`) : kept;
 }
-/** Announcements: they are logged but do not change any role's state. */
-const ANNOUNCEMENTS = new Set(['dispatch', 'clarify', 'standup', 'retro', 'narrate', 'pane_open', 'pane_close', 'pane_state', 'service_up', 'service_down', 'autocompact', 'loop', 'e2e']);
-/** What state a character ends up in after one of its events (shared by the office and the monitor).
- *  A failed tool is not "blocked": the agent reads the error and goes on, so it keeps working.
- *  `null` for announcements, which do not change the state (nor set it to idle). */
 // Ends of a turn: what a role did before one is not what it is doing now (Office.working).
 const TURN_MARKS = new Set(['turn_end', 'done', 'session_end']);
 const WORKING_MS = 30 * 60_000;
-export const roleStatus = (ev) => (ANNOUNCEMENTS.has(ev.kind) ? null : ev.phase === 'red' ? 'red' : ev.kind === 'waiting' ? 'waiting' : ev.kind === 'done' ? 'done' : ['turn_end', 'session_end', 'resumed'].includes(ev.kind) ? 'idle' : 'working');
 const SUB_TOOLS = new Set(['task', 'agent', 'subagent', 'subagent_run', 'subagent_continue']);
 const COMMAND_TOOLS = new Set(['bash', 'shell', 'exec', 'exec_command', 'local_shell', 'unified_exec', 'bash_background']);
 

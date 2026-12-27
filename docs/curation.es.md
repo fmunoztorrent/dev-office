@@ -22,7 +22,7 @@ conclusiones y los vacíos del archivo (lo que los agentes buscaron y no encontr
 
 Una falla se propone (como nota) sólo cuando la misma ocurrió al menos dos veces en un proyecto. Las que no son culpa del trabajo (la oficina se cerró, el agente no tenía la sesión iniciada o saldo) nunca se leen.
 
-Las propuestas aparecen en el chip **💡** del HUD. Cada una tiene **✔ Guardar** y **✖ Descartar** (y
+Las propuestas aparecen en el chip **📥** del HUD. Cada una tiene **✔ Guardar** y **✖ Descartar** (y
 *Guardar todas* / *Descartar todas*).
 
 ## Aprobar, descartar, y no volver a pedir

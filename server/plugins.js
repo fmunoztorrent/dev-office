@@ -63,7 +63,7 @@ const SERVED = /^(client|locales|assets)\/[\w./-]+\.(js|css|png|svg|jpg|webp|jso
 /** The mark of a skill a plugin installed: its folder can be taken away (and only then). */
 export const skillMark = (id) => `<!-- dev-team-office plugin: ${id} -->`;
 /** A persona's slug (the plugin's own is ''). */
-export const PERSONA_SLUG = /^[a-z0-9][a-z0-9-]{0,23}$/;
+const PERSONA_SLUG = /^[a-z0-9][a-z0-9-]{0,23}$/;
 /** Another persona's own look, the same every time for her slug (her shirt, hair, skin and glasses). */
 function variantOf(slug) {
   let h = 2166136261;
@@ -72,7 +72,7 @@ function variantOf(slug) {
   return { shirt: pick(LOOK_PALETTES.shirt, 0), hair: pick(LOOK_PALETTES.hair, 5), skin: pick(LOOK_PALETTES.skin, 10), glasses: ((h >>> 15) & 3) === 0 };
 }
 /** Where a persona's tools file goes, in her agent's folder. */
-export const toolsFile = (id, slug = '') => `${id}${slug ? `.${slug}` : ''}.md`;
+const toolsFile = (id, slug = '') => `${id}${slug ? `.${slug}` : ''}.md`;
 const ARCHIVE_MARK = 'dev-team-office archive';
 
 /** A SKILL.md with the plugin's mark after its front matter (so we know it is ours to update or take away). */
@@ -586,6 +586,7 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
     const live = this.live.get(id);
     if (!live) return;
     this.live.delete(id);
+    this.services.kernel?.drop(id);
     try { await live.stop?.(); } catch (err) { this.log(`plugin ${id}: ${err.message}`); }
     this.syncSkills(id);
   }
@@ -700,6 +701,10 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
       resync: () => (this.live.has(id) ? this.syncSkills(id) : []),
       /** The tool kit (public/tool-kit.js): a tool of its own, checked and told to its agent. */
       kit: { cleanTool, toolOf, howTo },
+      /** Its clock: fn every so many minutes while the plugin is on (the kernel's). Returns what stops it. */
+      every: (minutes, fn) => S.kernel?.every(id, minutes, fn) || (() => {}),
+      /** Tells you something: it waits for you in the office until you see it ({ title, items: [{ text, link }], urgent }). */
+      notify: ({ title, items = [], urgent = false, office = null } = {}) => { const who = this.persona(id)?.look?.name || p.manifest.id; return !!S.kernel?.notify({ crew: `plugin:${id}`, who, icon: p.manifest.icon || '🧩', title, items, urgent, office }); },
       /** Its persona says something on its floors (and it goes to the log with `log`). */
       say: (text, extra = {}) => S.broadcast?.({ type: 'plugin', id, event: { kind: 'say', text, ts: Date.now(), ...extra } }),
       /** Anything for its browser part. */
@@ -921,6 +926,20 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
 
   /** The data source drivers the plugins that are on bring (their `sources` hook). */
   sourceDrivers() { return [...this.live.values()].flatMap((live) => (Array.isArray(live?.sources) ? live.sources : [])); }
+
+  /**
+   * What the plugins that are on propose to do in a department (their `ideas` hook), for the office's own list
+   * (server/ideas): given, it is a work of its persona, like one of her actions.
+   */
+  ideas(office) {
+    return [...this.live].flatMap(([id, live]) => {
+      if (typeof live?.ideas !== 'function' || !this.departmentsOf(id).some((o) => o.id === office)) return [];
+      return (this.#safe(id, () => live.ideas({ office })) || []).filter((x) => x?.id && x.title && x.text).slice(0, 5).map((x) => ({
+        id: `${id}:${x.id}`, who: this.persona(id, x.persona || '')?.look?.name || '', title: String(x.title), why: String(x.why || ''), check: !!x.check, weight: 40,
+        action: { type: 'work', plugin: id, action: x.action || '', text: String(x.text), persona: x.persona || '' },
+      }));
+    });
+  }
 
   /** The personas of the plugins that are on, with the departments they work in. */
   personas() {

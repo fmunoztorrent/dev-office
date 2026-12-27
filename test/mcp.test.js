@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { startServer } from '../server/server.js';
 import { openStore } from '../server/store.js';
 import { createMcp, harnessOfClient, PROTOCOL_VERSIONS } from '../server/mcp.js';
-import { installTeam } from '../bin/team.js';
+import { installTeam } from '../server/team.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const BIN = path.join(here, '..', 'bin', 'dev-team-office.js');

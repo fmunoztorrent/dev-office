@@ -4,6 +4,8 @@ import './es.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSim, assignees, TECH, WORKERS, LINGER_MS, SPOT, TEAM, SKULL, PIZZA, CAFE, CAFE_SEATS, ARCHIVE_ROOM, ARCHIVE_SPOT, PARTITION, RACK, SOFA, TV, HOT_DESKS, ENTRANCE, TAG_MS, SAY, readMs } from '../public/sim.js';
+import { ACTS } from '../character-sdk/index.js';
+import { buildScene } from '../public/scene.js';
 import { Screen } from '../tui/screen.js';
 import { computeLayout, drawFrame } from '../tui/view.js';
 
@@ -733,4 +735,26 @@ test('al abrir la página, quien estaba trabajando recuerda en qué y de qué se
   sim.restore({ backend: { status: 'working', text: 'Leyendo pagos.js', session: 's1' }, qa: { status: 'idle', text: '' } }, []);
   assert.deepEqual([sim.agents.backend.state, sim.agents.backend.text, sim.agents.backend.restored], ['working', 'Leyendo pagos.js', 's1']);
   assert.equal(sim.agents.qa.restored, undefined);
+});
+
+test('lo que un personaje hace en la escena: cada acto del SDK lo mueve el juego, llega a la escena y vuelve a su escritorio', () => {
+  for (const what of ACTS) {
+    const { sim, run } = office(3);
+    sim.setResidents([{ id: 'crew:ana', look: { name: 'Ana', sex: 'f' } }]);
+    const a = sim.resident('crew:ana');
+    const home = { x: a.x, y: a.y };
+    assert.equal(sim.perform('crew:ana', { what, to: 'qa', text: 'hola' }), true, what);
+    let moved = false, spoke = false, hand = false;
+    run(60, () => { const v = buildScene(sim).visitors.concat(buildScene(sim).experts || []).find((x) => x.cfg.name === 'Ana'); if (!v) return; moved ||= Math.hypot(v.x - home.x, v.y - home.y) > 40; spoke ||= v.bubble?.text === 'hola'; hand ||= v.handUp; });
+    assert.equal(moved, what !== 'cheer', `${what}: camina`);
+    assert.equal(spoke, true, `${what}: habla`);
+    assert.equal(hand, what === 'come', `${what}: la mano`);
+    assert.deepEqual([Math.round(a.x), Math.round(a.y), a.handUp], [Math.round(home.x), Math.round(home.y), false], `${what}: vuelve`);
+  }
+  const { sim } = office(3);
+  assert.equal(sim.perform('crew:nadie', { what: 'come' }), false);
+  sim.setResidents([{ id: 'crew:ana', look: { name: 'Ana' } }]);
+  assert.equal(sim.perform('crew:ana', { what: 'volar' }), false);
+  sim.raise(['crew:ana']);
+  assert.equal(sim.resident('crew:ana').raised, true);
 });

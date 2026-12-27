@@ -8,11 +8,11 @@ import { TEAM, VISITORS, defaultLook } from '../public/sim.js';
 import { MAIN_OFFICE } from './store.js';
 
 /**
- * The characters: [{ id, name, title, kind: 'team' | 'visitor' | 'persona' | 'expert', icon, does, when, … }].
+ * The characters: [{ id, name, title, kind: 'team' | 'visitor' | 'persona' | 'crew' | 'expert', icon, does, when, … }].
  * A persona also has { plugin, persona (its slug), offices, agent, available, why, actions: [{ id, label, takes, makes, max }] }.
  * @param office  only who works in this department (the team and the visitors work in all of them); its names are used
  */
-export function characters({ store, plugins, office = null } = {}) {
+export function characters({ store, plugins, kernel = null, office = null } = {}) {
   const looks = store.getAppearance(office || MAIN_OFFICE) || {};
   const role = (id, kind) => {
     const look = { ...defaultLook(id), ...(looks[id] || {}) };
@@ -34,6 +34,11 @@ export function characters({ store, plugins, office = null } = {}) {
         actions: plugins.actions(p.id).map((a) => ({ id: a.id, label: a.label, takes: a.takes, makes: a.makes, max: a.count?.max || 1 })),
       });
     }
+  }
+  // the ones made of data that you hired (server/kernel.js)
+  for (const c of kernel?.list() || []) {
+    if (!['working', 'asks'].includes(c.status) || (office && c.office && c.office !== office)) continue;
+    out.push({ id: `crew:${c.id}`, name: c.look.name, title: c.name, kind: 'crew', icon: c.icon, does: c.description || c.does.join(' · '), when: c.wakes.join(' · ') });
   }
   for (const e of store.listExperts()) {
     out.push({

@@ -19,6 +19,7 @@
 
 import { EventEmitter } from 'node:events';
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -32,6 +33,7 @@ import { t as tr } from '../public/i18n.js';
 import { MAIN_OFFICE } from './store.js';
 import { claudeCompactEnv } from './compact.js';
 import { agentFailure, failureCause } from './humanize.js';
+import { closingQuestion } from './questions.js';
 
 // The end of what a session printed that says why it failed (not a warning of one of its extensions).
 const lastWords = (output) => { const why = agentFailure(output.slice(-20).join('\n')); return why ? `: ${clip(why, 200)}` : ''; };
@@ -67,7 +69,7 @@ export function piScrubKeys({ agent = null, model = null } = {}) {
 }
 
 /** Removes the parent Pi session's markers (and, for a Pi agent with its own login, its provider key env). */
-export function scrubPiEnv(env, { agent = null, model = null, blank = false } = {}) {
+function scrubPiEnv(env, { agent = null, model = null, blank = false } = {}) {
   for (const k of piScrubKeys({ agent, model })) { if (blank) env[k] = ''; else delete env[k]; }
   return env;
 }
@@ -95,12 +97,15 @@ const PANE_CLOSE_MS = 5_000;
 // how long, after a restart, a pane or an open session has to show up before its task is given up as cut
 const ADRIFT_MS = 10 * 60_000;
 const OPEN = ['queued', 'sent', 'running'];
+// what it said last is kept while its question waits for you, and for how long it calls you
+const SAID_MAX = 3000;
+const ASKING_MS = 48 * 3600_000;
 // what is of this moment and does not go to the database
-const PASSING = new Set(['paneClosing', 'connId', 'turnError', 'paneDoneAt', 'prompt', 'allow']);
+const PASSING = new Set(['paneClosing', 'connId', 'turnError', 'paneDoneAt', 'prompt', 'allow', 'tail']);
 
 // A brief starts with its scope: the agent works only inside its project's folder, and only on what
 // is asked (the stay-focused skill). The 📁 line is the office's: it is taken out of the board's title.
-export const SCOPE_MARK = '📁 ';
+const SCOPE_MARK = '📁 ';
 export const scoped = (text, dir, guide = '', reads = []) => {
   // (reads: the folders it may read without changing anything: what its artifact uses, server/systems.js)
   const home = (p) => String(p).replace(os.homedir(), '~');
@@ -351,11 +356,53 @@ export class TaskHub extends EventEmitter {
       start = () => { if (conn) this.#deliver(t, conn); else { this.#set(t, 'queued', tr('task.queuedClaude')); this.reach?.flush(t.session); } };
     }
     clearTimeout(t.paneClosing);
-    Object.assign(t, { output: [], result: '', cause: '', concluded: false, resultCaptured: false, pane: null, paneClosing: null, paneDoneAt: 0, turnError: null, connId: undefined, tries: (t.tries || 1) + 1 });
+    Object.assign(t, { output: [], result: '', cause: '', concluded: false, resultCaptured: false, pane: null, paneClosing: null, paneDoneAt: 0, turnError: null, question: '', said: '', repliedBy: null, connId: undefined, tries: (t.tries || 1) + 1 });
     if (t.mode === 'launch') t.session = null;
     this.#dispatchEvent(t);
     start();
     return { ok: true, task: this.#public(t) };
+  }
+
+  /** It ended with a question for you (server/questions.js): it stays with the task until you answer it. */
+  #asked(t, text) {
+    // (a plugin's work and a harness command have who follows them, and a side question is answered in its own chat)
+    t.question = t.background || t.command || (t.mode === 'session' && t.raw) ? '' : closingQuestion(text);
+    t.said = t.question ? String(text).trim().slice(-SAID_MAX) : '';
+  }
+
+  /**
+   * Your answer to a task that ended asking you something (or a word more on one that ended): its agent goes on from
+   * there. Claude Code continues that very session; the others start one that is told what was asked and what they said.
+   */
+  reply(id, text) {
+    const t = this.tasks.get(String(id));
+    if (!t) return { ok: false, error: tr('err.unknownTask') };
+    text = String(text ?? '').trim();
+    if (!text) return { ok: false, error: tr('err.taskEmpty') };
+    if (t.status !== 'done' || t.repliedBy) return { ok: false, error: tr('err.cantReply') };
+    const next = { title: text, agent: t.agent, from: tr('events.you'), office: t.office, meta: { agentId: t.agentId, entry: t.entry } };
+    let out;
+    if (t.mode === 'session') out = this.submit({ ...next, text, session: t.session, raw: t.raw });
+    else {
+      const resume = t.agent === 'claude-code' ? t.session : null;
+      const room = Math.max(0, TEXT_MAX - text.length - 300);
+      const told = resume ? text : tr('task.replyTo', { task: clip(t.text, Math.floor(room * 0.4)), said: (t.said || t.output.join('\n')).slice(-Math.floor(room * 0.6)), answer: text });
+      out = this.submit({ ...next, text: told, mode: 'launch', cwd: t.cwd, launch: t.launch, model: t.model, effort: t.effort, reads: t.reads, level: t.level, resume, raw: !!resume || t.raw });
+    }
+    if (!out.ok) return out;
+    t.repliedBy = out.task.id;
+    this.#save(t);
+    this.#changed();
+    return out;
+  }
+  /** You do not want to answer it: it stops calling you. */
+  dismiss(id) {
+    const t = this.tasks.get(String(id));
+    if (!t) return { ok: false, error: tr('err.unknownTask') };
+    t.question = '';
+    this.#save(t);
+    this.#changed();
+    return { ok: true };
   }
 
   /** What would be cut if the office closed now: its sessions in the background. */
@@ -457,6 +504,13 @@ export class TaskHub extends EventEmitter {
     delete env.DEV_TEAM_OFFICE_SESSION_ALIAS;
     // the Pi extension adopts this session id: so the task knows which session is doing it
     if (task.agent === 'pi') { env.DEV_TEAM_OFFICE_SESSION = `pi-${task.id}`; task.session = env.DEV_TEAM_OFFICE_SESSION; } else delete env.DEV_TEAM_OFFICE_SESSION;
+    // Claude Code takes the id of its session: so the task knows it too, and your answer can continue it (reply)
+    if (task.agent === 'claude-code') {
+      const own = argv.some((a) => ['--session-id', '--resume', '-r', '--continue', '-c'].includes(a));
+      if (task.resume) task.session = task.resume;
+      else if (!own) { task.session = randomUUID(); argv = [...argv.slice(0, 2), '--session-id', task.session, ...argv.slice(2)]; }
+      if (task.session) this.office.bindSession?.(task.session, task.office);
+    }
     Object.assign(env, fenced(task.agent, env));
     if (task.agent === 'claude-code') Object.assign(env, claudeCompactEnv(this.prefs()));
     let child;
@@ -476,6 +530,8 @@ export class TaskHub extends EventEmitter {
       }
       this.#changed();
     };
+    task.tail = '';
+    child.stdout.on('data', (chunk) => { task.tail = (task.tail + chunk.toString('utf8')).slice(-SAID_MAX * 2); });
     child.stdout.on('data', collect);
     child.stderr.on('data', collect);
     child.on('error', (err) => { if (this.children.get(task.id) === child) this.#set(task, 'failed', err.message, err.code === 'ENOENT' ? 'missing' : undefined); });
@@ -485,7 +541,7 @@ export class TaskHub extends EventEmitter {
       if (task.status !== 'running') return this.#changed(); // cancelled, or cut by the office closing
       // its turn ended in a model error: the reason, not the exit code (an agent may exit with 0 anyway)
       if (task.turnError && !signal) this.#fail(task, task.turnError);
-      else if (code === 0) this.#set(task, 'done', tr('task.finished'));
+      else if (code === 0) { this.#asked(task, task.tail); this.#set(task, 'done', tr('task.finished')); }
       else this.#set(task, 'failed', signal ? tr('task.killed', { signal }) : tr('task.exitCode', { code, last: lastWords(task.output) }), signal ? 'stopped' : undefined);
     });
   }
@@ -524,7 +580,7 @@ export class TaskHub extends EventEmitter {
   answered(session, text) {
     const answer = String(text || '').trim();
     if (!answer) return;
-    for (const t of this.tasks.values()) if (t.agent === 'claude-code' && t.session === session && t.status === 'running' && t.mode === 'session') { t.result = answer; t.output = answer.split('\n').slice(-200); }
+    for (const t of this.tasks.values()) if (t.agent === 'claude-code' && t.session === session && t.status === 'running' && t.mode === 'session') { t.result = answer; t.output = answer.split('\n').slice(-200); this.#asked(t, answer); }
   }
 
   /** Resolves with the task when it ends (done, failed or cancelled). */
@@ -658,6 +714,8 @@ export class TaskHub extends EventEmitter {
     return {
       id: t.id, text: t.title, agent: t.agent, model: t.model || null, agentId: t.agentId, entry: t.entry, session: t.session, mode: t.mode, cwd: t.cwd, command: t.command, status: t.status, detail: t.detail, cause: t.cause || undefined, office: t.office, pane: t.pane,
       output: t.mode === 'launch' || t.output?.length ? t.output.slice(-12) : undefined, from: t.from, createdAt: t.createdAt, updatedAt: t.updatedAt,
+      // it ended asking you this, and you have not answered
+      ...(t.status === 'done' && t.question && !t.repliedBy && Date.now() - t.updatedAt < ASKING_MS ? { question: t.question } : {}),
     };
   }
 
@@ -668,7 +726,7 @@ export class TaskHub extends EventEmitter {
   /** One task as the clients see it, with all the output it kept and its result (or null). */
   view(id) {
     const task = this.tasks.get(String(id));
-    return task ? { ...this.#public(task), output: task.output, result: task.result || '' } : null;
+    return task ? { ...this.#public(task), output: task.output, result: task.result || '', ...(task.said ? { said: task.said } : {}) } : null;
   }
   snapshot(office) {
     const mine = (o) => !office || (o || MAIN_OFFICE) === office;

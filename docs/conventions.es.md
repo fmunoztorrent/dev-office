@@ -30,9 +30,11 @@ Estas son las reglas del código de Dev Team Office. Las sigue quien contribuya 
 
 | Carpeta | Qué va ahí |
 |---|---|
-| `bin/` | El ejecutable (`dev-team-office`) y `setup`/`install`/`team` |
-| `server/` | El servidor: API HTTP y WebSocket, oficinas, eventos, roles, tareas, pipelines, herdr, MCP y la base |
+| `bin/` | El ejecutable (`dev-team-office`) y `setup`/`install` |
+| `server/` | La oficina: oficinas, eventos, roles, tareas, pipelines, herdr, MCP, la base; lo que contesta, en `server/routes/` (un archivo por función) y `server/messages.js` |
 | `public/` | El juego en el navegador, y lo que comparte con la terminal (`sim.js`, `sky.js`, `clock.js`, `i18n.js`) |
+| `plugins/`, `characters/` | Las personas que traen una funcionalidad entera, y los personajes hechos de datos que vienen con la oficina |
+| `plugin-sdk/`, `character-sdk/` | Sus contratos: tipos, revisiones y kit de pruebas. El de los renderers es `public/sdk/` |
 | `engines/`, `themes/` | Los motores gráficos y los temas de la gente de la oficina, cada uno en una carpeta autocontenida ([Motores y temas](engines.es.md)) |
 | `tui/` | La terminal: el juego, la bitácora, el monitor, los ajustes y el visor de un subagente |
 | `integrations/` | Lo que corre del lado de cada agente (hooks de Claude Code y Codex, plugin de OpenCode, extensión de Pi) y su librería común |
@@ -41,7 +43,7 @@ Estas son las reglas del código de Dev Team Office. Las sigue quien contribuya 
 | `docs/` | La documentación |
 | `test/` | Los tests (`node --test`) y sus fixtures |
 
-Para agregar algo:
+Quién puede usar a quién está en [las capas](internals.es.md#las-capas), y dónde se enchufa cada cosa nueva, en [Cómo hacerla crecer](internals.es.md#cómo-hacerla-crecer); `test/structure.test.js` lo revisa. Tres de las más comunes, paso a paso:
 
 - **Una herramienta o un archivo que lo haga otro personaje:** las reglas de [`server/roles.js`](../server/roles.js) y `TEXT_RULES` en [`integrations/common/devteam.mjs`](../integrations/common/devteam.mjs).
 - **Un agente nuevo:**
@@ -63,6 +65,18 @@ Para agregar algo:
 - **Los íconos son pixel art.** Un emoji que la interfaz usa como ícono (el de un botón, un título, un chip, un badge, un estado sobre la cabeza de alguien) tiene su dibujo de 12 × 12 en [`public/pixel-icons.js`](../public/pixel-icons.js): la página lo muestra como SVG nítido y el canvas lo dibuja píxel a píxel. Uno nuevo necesita su dibujo (`ICONS`) y su emoji (`EMOJI`); si no, falla `test/pixel-icons.test.js`. Lo que escriben o dicen las personas y los agentes (un chat, una burbuja, la bitácora, el archivo) conserva sus emoji (`KEEP`).
 - El dibujo mismo pasa por el SDK de renderers ([`rendering.es.md`](rendering.es.md)).
 
+## Palabras que entiende cualquiera
+
+Quien abre la oficina puede no programar. Lo que lee dice qué pasa y qué puede hacer, sin la jerga del proyecto:
+
+- **Un botón dice lo que hace** («Asignar», «Ver cómo»), con su nombre al lado del ícono. Si no tiene un botón propio, «Más» lo explica en una línea.
+- **Ninguna palabra de adentro a la vista:** ni loop, brief, backlog, commit, endpoint ni el nombre de un archivo. Son rutinas, tareas, cambios guardados… Lo que sólo necesita quien programa va al final, bajo su propio título («Para quien programa»).
+- **Una pantalla tiene una cosa principal que hacer.** Lo que no se puede hacer ahora no se muestra, o dice en una frase qué falta y dónde conseguirlo.
+- **Una pantalla vacía propone el paso siguiente,** y a quien no tiene nada que hacer se le recomiendan tareas (`server/ideas/`).
+- **Lo que gasta o cambia algo lo dice antes,** y nada parte hasta que alguien lo pide.
+- **En el celular se mira y se pide.** Lo que se configura en el computador no se pide ahí.
+- **Uno y varios se escriben bien:** en un texto, `{n} tarea(s)` queda «1 tarea» o «3 tareas» según el número que va antes (`public/i18n.js`); nadie lee nunca el «(s)».
+
 ## Eventos y roles
 
 - Todo lo que entra a la oficina se traduce al **formato genérico** ([`api.es.md`](api.es.md#formato-genérico-de-un-evento)).
@@ -75,7 +89,7 @@ Para agregar algo:
 
 ## Las migraciones de la base
 
-- `MIGRATIONS` en [`server/store.js`](../server/store.js) es posicional: `PRAGMA user_version` dice cuántas corrieron, y la migración *i* lleva la base de la versión *i* a la *i + 1*. Una nueva va siempre al final, y nunca se cambia una que ya salió.
+- `MIGRATIONS` en [`server/migrations.js`](../server/migrations.js) es posicional: `PRAGMA user_version` dice cuántas corrieron, y la migración *i* lleva la base de la versión *i* a la *i + 1*. Una nueva va siempre al final, y nunca se cambia una que ya salió.
 - Dos ramas que agregan una migración cada una la numeran igual: quien junta segundo pone la suya después de la otra. Escríbela para que pueda correr sobre una base que ya la tiene (`CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`).
 - Al abrirla, la oficina compara la base con lo que sus migraciones hacen de una vacía (`schemaGaps`): si le falta una tabla o una columna, se niega a abrirla con un error claro en vez de fallar en su primer uso.
 

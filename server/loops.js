@@ -22,8 +22,7 @@ import { MAIN_OFFICE } from './store.js';
 import { insideDir } from './paths.js';
 
 export const LOOP_INTERVAL = 5; // minutes between looks, by default
-export const LOOP_TRIES = 5; // rounds of a step before it asks you, by default
-export const LOOP_STATUS = ['running', 'paused', 'blocked', 'done'];
+const LOOP_TRIES = 5; // rounds of a step before it asks you, by default
 export const ARCH_LOOP_ID = 'sys-architecture';
 export const ARCH_LOOP_INTERVAL = 720; // minutes between looks of the architecture monitor, by default (12 hours)
 const ARCH_LOOP_LEGACY_INTERVAL = 10; // the old default: an existing monitor still on it moves to 12 hours once
@@ -68,7 +67,7 @@ export function cleanCriteria(list, prefix = 'c', taken = []) {
 export const criteriaOf = (loop, step) => [...(loop.criteria || []), ...(step?.criteria || [])];
 
 /** The step that is going (the first one not done nor skipped), or -1. */
-export const currentIndex = (loop) => (loop.steps || []).findIndex((s) => !['done', 'skipped'].includes(s.status));
+const currentIndex = (loop) => (loop.steps || []).findIndex((s) => !['done', 'skipped'].includes(s.status));
 
 /**
  * What an answer says of each criterion, from its lines «✅ 1», «❌ 2 — why» (or «[x] 1», «[ ] 2»): { [id]: { met, note } }.
@@ -117,7 +116,7 @@ export function stepBrief(loop, step, { kind = 'start', index = 0 } = {}) {
  * The prompt an agent gets to turn a prompt you wrote into a loop: its name, interval, tries, the
  * criteria of the whole loop and its steps (each with its own criteria).
  */
-export function loopDraftPrompt({ prompt, project = '', lang = getLanguage() } = {}) {
+function loopDraftPrompt({ prompt, project = '', lang = getLanguage() } = {}) {
   const language = LANGUAGES[lang] || 'English';
   const system = [
     'You design a project loop for Dev Team Office: a loop works a repository step by step on its own, every interval of minutes, and sends each step to the project\'s agent as a brief, with success criteria that the agent reports.',

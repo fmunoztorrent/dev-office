@@ -4,8 +4,7 @@
 import './es.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { EventEmitter } from 'node:events';
-import { openStore, MAIN_OFFICE } from '../server/store.js';
+import { openStore } from '../server/store.js';
 import { ConclusionLog } from '../server/conclusions.js';
 import { CurationDesk, fingerprintOf, similar, normalizeTarget } from '../server/curation.js';
 import { Archive } from '../server/archive.js';

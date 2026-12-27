@@ -476,13 +476,14 @@ const NO_CREDIT = /insufficient[ _](?:balance|credit|quota|funds)|credit balance
 const TOO_LONG = /timed?[ -]?out|timeout|ETIMEDOUT|deadline exceeded/i;
 const NO_LOGIN = /\b401\b|unauthori[sz]ed|authentication[ _](?:failed|error)|invalid (?:api[ _-]?key|authentication)|api key (?:has )?(?:expired|is invalid)/i;
 
-/** Why a task failed: `restart` (the office closed), `signin`, `credit`, `timeout`, `missing` (no CLI),
- * `stopped` (someone ended its process) or `agent` (the work itself). */
-export const CAUSES = ['restart', 'signin', 'credit', 'timeout', 'missing', 'stopped', 'agent'];
 /** The causes that are of the machine or the account, not of the work: never a lesson for the agent. */
 export const ENVIRONMENT = new Set(['restart', 'signin', 'credit', 'timeout', 'missing', 'stopped']);
 
-/** The cause of a failure, from the line that tells it (agentFailure's, or an error of the office's own). */
+/**
+ * Why a task failed, from the line that tells it (agentFailure's, or an error of the office's own): `restart` (the
+ * office closed), `signin`, `credit`, `timeout`, `missing` (no CLI), `stopped` (someone ended its process) or `agent`
+ * (the work itself).
+ */
 export function failureCause(text) {
   const s = String(text ?? '');
   if (/\bENOENT\b/.test(s)) return 'missing';

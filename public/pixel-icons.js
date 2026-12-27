@@ -87,6 +87,20 @@ export const ICONS = {
     'kkkk.kkkk...',
     '............',
   ],
+  target: [
+    '....kkkk....',
+    '..kkrrrrkk..',
+    '.krrwwwwrrk.',
+    '.krwwrrwwrk.',
+    'krwwrwwrwwrk',
+    'krwrwrrwrwrk',
+    'krwrwrrwrwrk',
+    'krwwrwwrwwrk',
+    '.krwwrrwwrk.',
+    '.krrwwwwrrk.',
+    '..kkrrrrkk..',
+    '....kkkk....',
+  ],
   write: [
     '.........kk.',
     '........kyyk',
@@ -1910,7 +1924,7 @@ export const EMOJI = {
   '📌': 'pushpin', '🧐': 'monocle', '📑': 'tabs', '🔓': 'unlock', '📐': 'ruler', '♻': 'recycle', '🟢': 'greendot',
   '🐞': 'bug', '🔬': 'microscope', '🔧': 'wrench', '🎨': 'palette', '🏗': 'crane', '🛡': 'shield', '⛔': 'noentry',
   '📱': 'mobile', '📊': 'chart', '📣': 'megaphone', '⚡': 'zap', '🪣': 'bucket', '⏰': 'alarmclock',
-  '📰': 'newspaper', '💸': 'money',
+  '📰': 'newspaper', '💸': 'money', '🎯': 'target',
 };
 
 /** An emoji or symbol, as the interface writes it (with or without its variation selector, a skin tone…). */
@@ -2009,7 +2023,7 @@ let pixels = true;   // off: another engine's look is on, and the interface's em
 let watched = null;  // what watchPixelIcons looks after
 
 /** Turns the emoji of the interface's texts under `root` into pixel icons (the ones it knows). */
-export function pixelize(root) {
+function pixelize(root) {
   if (!pixels || !root || typeof document === 'undefined') return 0;
   let n = 0;
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {

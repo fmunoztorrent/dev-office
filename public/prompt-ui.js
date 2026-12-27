@@ -14,7 +14,7 @@ import { readIntent, triageIntent } from './ask.js';
 
 const $ = (id) => document.getElementById(id);
 const P = (k, v) => t(`ui.prompt.${k}`, v);
-const LAST = 'dto.prompt.agent';
+const LAST = 'dto.prompt.agent', LAST_WHERE = 'dto.prompt.where';
 const RECENT_MS = 12 * 3600_000;
 export const PROMPT_MAX = 4000; // matches server/tasks.js TEXT_MAX: one task's text
 const opt = (value, text) => Object.assign(document.createElement('option'), { value, textContent: text });
@@ -79,6 +79,7 @@ export function promptTargets(agents = [], officeDir = '') {
 export function createPrompt({ getSessions = () => new Map(), getLive = () => [], defaultCwd = () => '', hhmm = (ts) => new Date(ts).toLocaleTimeString(), onAsk = null } = {}) {
   const dlg = $('prompt');
   const agent = $('dp-agent'), where = $('dp-where'), text = $('dp-text'), fresh = $('dp-fresh'), note = $('dp-note'), ctx = $('dp-context'), go = $('dp-send'), inputBox = $('dp-input');
+  const summary = $('dp-summary');
   let installed = [], projects = [], input = null, who = () => ({ agent: agent.value, model: '' }), sending = false;
 
   /** The input attached to the prompt (an article): its name. It stays attached; none from the dock. */
@@ -95,6 +96,8 @@ export function createPrompt({ getSessions = () => new Map(), getLive = () => []
   const dir = () => where.value || defaultCwd();
   /** What sending now would do: go on in its open session, continue its last one there, or start one. */
   function preview() {
+    const picked = agent.selectedOptions[0]?.textContent || '';
+    summary.textContent = agent.value && where.options.length ? P('summary', { agent: picked, where: where.selectedOptions[0]?.dataset.name || '' }) : picked || P('none');
     if (!agent.value) { ctx.textContent = P('none'); return; }
     if (fresh.checked) { ctx.textContent = P('newOne'); return; }
     const live = getLive().find((c) => c.agent === agent.value && c.session && sameDir(c.cwd, dir()));
@@ -122,10 +125,13 @@ export function createPrompt({ getSessions = () => new Map(), getLive = () => []
       projects = promptTargets(a.agents || [], defaultCwd());
     } catch (err) { note.textContent = netError(err); }
     who = fillWho(agent, $('dp-model'), installed, { keep: { agent: agent.value || localStorage.getItem(LAST) || '', model: $('dp-model').value }, onChange: preview });
-    const was = where.value;
+    const first = !where.options.length, was = where.value;
     const base = defaultCwd().split('/').filter(Boolean).pop() || defaultCwd();
-    where.replaceChildren(Object.assign(opt('', `${P('office')} (${base})`), { title: defaultCwd() }), ...projects.map((p) => Object.assign(opt(p.path, p.name || p.id), { title: p.path })));
-    if (projects.some((p) => p.path === was)) where.value = was;
+    const place = (value, text, name, title) => { const o = opt(value, text); o.title = title; o.dataset.name = name; return o; };
+    where.replaceChildren(place('', `${P('office')} (${base})`, P('officeShort'), defaultCwd()), ...projects.map((p) => place(p.path, p.name || p.id, p.name || p.id, p.path)));
+    // where: what you had picked; the first time, where you sent the last one, or your project (the office's own folder is to improve the game)
+    const last = localStorage.getItem(LAST_WHERE), has = (path) => projects.some((p) => p.path === path);
+    if (!first) { if (has(was)) where.value = was; } else if (last !== '') where.value = has(last) ? last : projects[0]?.path || '';
     go.disabled = !installed.length;
     preview();
     text.focus();
@@ -167,7 +173,7 @@ export function createPrompt({ getSessions = () => new Map(), getLive = () => []
       const r = await fetch('/v1/prompt', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: said, title: body, ...who(), cwd: dir(), fresh: fresh.checked }) });
       const out = await r.json();
       if (!out.ok) { note.textContent = out.error || '?'; return; }
-      localStorage.setItem(LAST, agent.value);
+      localStorage.setItem(LAST, agent.value); localStorage.setItem(LAST_WHERE, where.value);
       text.value = '';
       fresh.checked = false;
       input = null;

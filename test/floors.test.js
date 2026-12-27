@@ -320,9 +320,9 @@ test('el monitor de la terminal cuenta las directivas en curso y lo que guarda e
   assert.deepEqual([n.directives, n.knowledge], [1, 3]);
   mon.floorEvent({ floor: 'exec', kind: 'directive', text: 'Agregar /health', total: 2, offices: ['Principal', 'Pagos'] });
   mon.floorEvent({ floor: 'archive', kind: 'saved', text: 'Minuta', entryKind: 'minute' });
-  assert.deepEqual(mon.model.log.map((l) => l.text), ['🏛 Directiva «Agregar /health» a 2 repositorio(s): Principal, Pagos'], 'las actas no se cuentan');
+  assert.deepEqual(mon.model.log.map((l) => l.text), ['🏛 Directiva «Agregar /health» a 2 repositorios: Principal, Pagos'], 'las actas no se cuentan');
   const screen = renderMonitor(mon, { cols: 240, rows: 30, color: false, now: Date.now() }).join('\n');
-  assert.match(screen, /🏛 1 directiva\(s\) en curso/);
+  assert.match(screen, /🏛 1 directiva en curso/);
   assert.match(screen, /📚 3 en el archivo/);
 });
 
@@ -381,7 +381,7 @@ test('operaciones no satura un departamento: toma hasta `capacity` encargos abie
   const desk = new DirectiveDesk({ store, registry, hub, archive: null, company: null });
   const d = desk.create({ text: 'Logger nuevo en todos lados', offices: ['Pagos'] }).directive;
   assert.deepEqual(d.parts.map((p) => p.status), ['running', 'waiting', 'waiting', 'waiting'], 'una cabe (ya tenía uno abierto)');
-  assert.match(d.parts[1].detail, /^el departamento tiene 2 encargo\(s\) abiertos$/);
+  assert.match(d.parts[1].detail, /^el departamento tiene 2 encargos abiertos$/);
   // one ends: the next one goes
   hub.tasks.get('t0').status = 'done';
   hub.emit('change');

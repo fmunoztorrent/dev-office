@@ -160,7 +160,7 @@ const newTask = (body, command) => `Nueva tarea enviada por el usuario desde Dev
 /**
  * A permission, a question or a plan of Claude's, answered from the office (server/permissions.js): Claude Code shows its
  * dialog at the same time and ends this process if you answer there. A `claude -p` of yours is left alone; one the
- * office launched (nobody is at its screen) waits a few minutes for you, and then goes on with its usual «no».
+ * office launched (nobody is at its screen) waits hours for you, wherever you are, and then goes on with its usual «no».
  */
 async function askTheOffice(input, session) {
   const env = process.env;

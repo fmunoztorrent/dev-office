@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
-import { intentOf, readIntent, triageIntent, composeAsk, ASK_MAX } from '../public/ask.js';
+import { intentOf, readIntent, triageIntent, composeAsk, waitingAsks, ASK_MAX } from '../public/ask.js';
 import { startServer } from '../server/server.js';
 
 const dirs = [];
@@ -185,4 +185,19 @@ test('el modal de preguntas y la conexión con el prompt: hilo con más inputs y
   assert.match(promptUi, /title: body/, 'el prompt directo guarda su título visible');
   const css = fs.readFileSync(new URL('../public/style.css', import.meta.url), 'utf8');
   assert.match(css, /\.ask-dlg \.ask-thread\s*\{/);
+});
+
+test('waitingAsks: al reconectarse, lo que se contestó mientras no estabas llega a la línea que esperaba', () => {
+  const q = '¿Qué estás haciendo?';
+  const ask = (id, createdAt, status = 'answered') => ({ id, question: q, createdAt, status, answer: `respuesta ${id}` });
+  const known = { status: 'asking', ask: 'btw-1', question: q, ts: 1_000_000 };
+  const lost = { status: 'asking', ask: 'pending', question: q, ts: 1_100_000 }; // its confirmation was lost too
+  const done = { status: 'answered', ask: 'btw-0', question: q, ts: 900_000 };
+  const asks = [ask('btw-2', 1_100_300), ask('btw-1', 1_000_200), ask('btw-0', 900_100)]; // the newest first, as the office gives them
+  assert.deepEqual(waitingAsks([done, known, lost], asks).map(([l, a]) => [l.ask, a.id]), [['btw-1', 'btw-1'], ['pending', 'btw-2']]);
+  // an old answer to the same words is not this one's
+  assert.deepEqual(waitingAsks([lost], [ask('btw-0', 900_100)]), []);
+  // nothing waits, or an office that says nothing of its asks
+  assert.deepEqual(waitingAsks([done], asks), []);
+  assert.deepEqual(waitingAsks([known], undefined), []);
 });

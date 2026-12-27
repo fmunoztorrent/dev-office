@@ -208,7 +208,7 @@ test('el reporter le cuenta a la oficina la corrida en vivo; la oficina guarda l
     // QA hizo la corrida en el juego: empezó, una falló, terminó
     const log = server.office.snapshot().log.filter((e) => e.kind === 'e2e');
     assert.deepEqual(log.map((e) => [e.phase, e.role]), [['start', 'qa'], ['fail', 'qa'], ['end', 'qa']]);
-    assert.match(log[0].text, /2 prueba\(s\) e2e de tienda/);
+    assert.match(log[0].text, /2 pruebas e2e de tienda/);
     assert.match(log[1].text, /saluda/);
     assert.match(log[2].text, /1 ✓ · 1 ✗/);
 

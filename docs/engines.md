@@ -14,10 +14,8 @@ One engine and one theme are on at a time: turning one on turns the other off. T
 | Kind | Id | What it is |
 |---|---|---|
 | Engine | `canvas` | **The base.** The office in pixel art, in front view and in isometric top-down view |
-| Engine | `plan` | A plain plan seen from above. It is the SDK's reference: a new engine can start from it |
-| Engine | `blocks` | The office in 3D blocks, with WebGL and two cameras |
 | Theme | `pixel` | **The base.** The usual team |
-| Theme | `anime` | A team of adult women in the style of Japanese anime. The base engine draws them this way; `plan` and `blocks` draw the same people in their own way |
+| Theme | `anime` | A team of adult women in the style of Japanese anime. The base engine draws them this way; another engine may draw the same people in its own way |
 
 ## Turning them on and off
 
@@ -25,10 +23,9 @@ In **⚙ › Plugins › Graphics engines and styles** you pick the engine and t
 
 ```bash
 dev-team-office engines                   # which there are, and the one that is on
-dev-team-office engines on blocks
+dev-team-office engines on voxel
 dev-team-office engines off               # the base one again
-dev-team-office engines uninstall blocks
-dev-team-office engines install blocks    # it came with the office: it is back
+dev-team-office engines uninstall voxel
 dev-team-office themes on anime           # the same commands, for the themes
 ```
 
@@ -110,7 +107,7 @@ The base interface is the pixel-art one: it is always there, it cannot be uninst
 | `portraits` | The portraits (the sheet, the settings) | `portrait(canvas, cfg, options)` in its instance |
 | `look` | How the dialogs and the settings look, without pixel-art icons | A stylesheet: `"look": "client/look.css"` |
 
-The game hides its own while that engine draws, and shows it again the moment it is turned off or fails. **What is never replaced:** what a dialog says and does, the answers your agents wait for, the settings and the keyboard. The engine asks for them (`host.ui.run`) and the game opens its own. The details, in [Rendering](rendering.md#the-engines-interface).
+The game hides its own while that engine draws, and shows it again the moment it is turned off or fails. **What is never replaced:** what a dialog says and does, the answers your agents wait for, the settings and the keyboard. The engine asks for them (`host.ui.run`) and the game opens its own, where the engine says if it has a place for them (`host.ui.frame`: a screen of its world). The details, in [Rendering](rendering.md#the-engines-interface).
 
 ### A theme's people
 

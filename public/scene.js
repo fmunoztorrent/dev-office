@@ -5,10 +5,8 @@
 //
 //   - the canvas one in the browser (engines/canvas), front view (`flat`) or isometric top-down (`iso`);
 //   - the terminal one (tui/view.js), with half blocks;
-//   - the reference one (engines/plan): a plain top-down plan, to check the contract and to
-//     start a new renderer from (docs/engines.md: each engine is a folder you turn on);
-//   - whatever comes next (a 3D one): it registers itself with the renderer SDK (public/sdk/index.js) and
-//     reads the same scene.
+//   - whatever comes next (a 3D one): each engine is a folder you turn on (docs/engines.md; `dev-team-office engines new`
+//     makes one that already draws). It registers itself with the renderer SDK (public/sdk/index.js) and reads the same scene.
 //
 // Coordinates: the floor plane is x (left → right, LEFT..W) by y (back wall → front, 0..H), in world units
 // (WORLD.units.perMeter of them make a meter); height goes up from the floor. A person's (x, y) is where
@@ -36,7 +34,7 @@ function actorOf(a, kind) {
     // the character's card: name, title, look and their desk
     cfg: {
       name: c.name, title: c.title, sex: c.sex, shirt: c.shirt, pants: c.pants, hair: c.hair, skin: c.skin,
-      long: !!c.long, beard: !!c.beard, glasses: !!c.glasses, prop: c.prop || null, icon: c.icon || null,
+      long: !!c.long, beard: !!c.beard, glasses: !!c.glasses, body: c.body || null, prop: c.prop || null, icon: c.icon || null,
       seat: c.seat ? { x: c.seat.x, y: c.seat.y } : null,
     },
     x: a.x, y: a.y, face: a.face || 1, sideways: a.sideways !== false,
@@ -45,7 +43,7 @@ function actorOf(a, kind) {
     gait: a.walking ? gait(a) : null,
     state: a.state, text: a.text || '', taskAt: a.taskAt ?? -Infinity,
     // what they do with their body: a jump (until), shaking (until), a hand up
-    jumpUntil: a.jumpUntil || 0, shakeUntil: a.shakeUntil || 0, handUp: !!a.handUp,
+    jumpUntil: a.jumpUntil || 0, shakeUntil: a.shakeUntil || 0, handUp: !!(a.handUp || a.raised),
     carry: a.carry || false, food: a.food || null, cafeSeat: a.cafeSeat ? { ...a.cafeSeat } : null,
     // over their head: what they say, what their agent is doing (the badge), what they imagine
     bubble: a.bubble ? { ...a.bubble } : null, tag: a.tag ? { text: a.tag.text, until: a.tag.until } : null, badge: a.badge || null,

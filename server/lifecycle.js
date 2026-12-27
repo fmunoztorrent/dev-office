@@ -144,3 +144,10 @@ export async function startOffice({ base, port, root = ROOT, env = process.env, 
   }
   return { ok: false, log };
 }
+
+/** Opens a URL in the system's browser (without waiting). */
+export function openBrowser(url) {
+  const cmd = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open';
+  const args = process.platform === 'win32' ? ['/c', 'start', '', url] : [url];
+  try { spawn(cmd, args, { stdio: 'ignore', detached: true }).on('error', () => {}).unref(); return true; } catch { return false; }
+}

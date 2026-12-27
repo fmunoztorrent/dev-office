@@ -8,8 +8,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createSim, setExperts, TEAM, HOT_DESKS } from '../public/sim.js';
 import { buildScene, peopleOf, personIn, WORLD, SCENE_VERSION } from '../public/scene.js';
-import { registerRenderer, getRenderer, listRenderers, unregisterRenderer } from '../public/sdk/index.js';
-import { drawPlan } from '../engines/plan/client/index.js';
+import { registerRenderer, getRenderer, listRenderers, unregisterRenderer, createHost, createRenderer, defineRenderer } from '../public/sdk/index.js';
+import voxel from './fixtures/engine.mjs';
 import '../public/game.js';
 import { Screen } from '../tui/screen.js';
 import { computeLayout, drawFrame } from '../tui/view.js';
@@ -108,13 +108,14 @@ test('los renderers se registran; el plano de referencia dibuja la oficina sólo
   unregisterRenderer('prueba-3d');
   assert.ok(listRenderers().some((r) => r.id === 'canvas'), 'el motor base se registra con el juego');
   const { sim, now } = office();
-  const calls = [];
-  const ctx = new Proxy({}, { get: (_, k) => (k in ctx ? undefined : (...a) => calls.push([k, ...a])), set: () => true });
-  const out = drawPlan(ctx, buildScene(sim, { now: now() }), 1216, 760);
-  assert.equal(out.rooms, WORLD.rooms.length);
-  assert.ok(out.people.includes('backend'));
-  assert.ok(out.people.some((id) => id.startsWith('new:visit:s1:sme:x1')), 'la experta, también');
-  assert.ok(calls.some(([k, text]) => k === 'fillText' && text === 'Cobrar con tarjeta'), 'la tarea de la pizarra');
+  // an engine that knows only the SDK draws everyone the scene has, and nothing else tells it who there is
+  const scene = buildScene(sim, { now: now() }), dots = [];
+  const ctx = new Proxy({}, { get: (_, k) => (...a) => { if (k === 'arc') dots.push(a); }, set: () => true });
+  createRenderer(defineRenderer({ id: 'voxel', create: voxel.create }), createHost({ width: 1216, height: 760, getContext: () => ctx })).draw(scene);
+  const there = peopleOf(scene).filter((a) => a.pose !== 'hidden' && !a.gone);
+  assert.ok(there.some((a) => a.id === 'backend') && there.some((a) => a.id.startsWith('new:visit:s1:sme:x1')), 'la experta, también');
+  assert.equal(dots.length, there.length);
+  assert.equal(scene.board.title, 'Cobrar con tarjeta', 'la tarea de la pizarra');
 });
 
 test('la terminal es otro renderer de la misma escena', () => {

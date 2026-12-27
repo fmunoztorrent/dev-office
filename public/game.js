@@ -32,7 +32,7 @@ const fitCanvas = (c, { width, height, pixelRatio }) => {
  * @param zone      the office's time zone (null: the system's); changed with sim.setZone
  * @param view      'flat' (the front view, the default) or 'iso' (the isometric top-down one)
  * @param renderer  a registered renderer's id (public/sdk/index.js) to draw the office with; null: the canvas's own
- * @param ui        what an engine with its own interface shows and does (public/interface.js): { state, on, run }
+ * @param ui        what an engine with its own interface shows and does (public/interface.js): { state, on, run, opened, close, frame }
  * @param onRendererError  (id, error) => another renderer failed (starting or drawing): the canvas's own draws again
  */
 export function createGame(canvas, { onSelect, onBoardClick, onRackClick, onRugClick, onArchiveClick, onSwitchClick, onHover, onDoorClick, onRendererError, ui = NO_UI, now: clockNow = () => new Date(), zone = null, view = 'flat', renderer = null } = {}) {
@@ -77,8 +77,8 @@ export function createGame(canvas, { onSelect, onBoardClick, onRackClick, onRugC
     const root = document.createElement('div'), told = new Set();
     root.className = 'renderer-ui';
     canvas.after(layer, root);
-    const leave = () => { for (const off of told) off(); layer.remove(); root.remove(); };
-    const own = { root, state: ui.state, run: ui.run, on(fn) { const off = ui.on(fn); told.add(off); return () => { off(); told.delete(off); }; } };
+    const leave = () => { for (const off of told) off(); ui.frame?.(null); layer.remove(); root.remove(); };
+    const own = { root, state: ui.state, run: ui.run, opened: ui.opened, close: ui.close, frame: ui.frame, on(fn) { const off = ui.on(fn); told.add(off); return () => { off(); told.delete(off); }; } };
     const s = size();
     fitCanvas(layer, s);
     try {

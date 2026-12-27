@@ -39,7 +39,7 @@ test('cómo va el equipo y qué está bloqueado: de la gente de la oficina y de 
   const same = 'arreglando el sitio';
   assert.equal(localAnswer('teamHow', { people: [{ name: 'Diego', state: 'working', text: 'Leyendo a.js', goal: same }, { name: 'Andrés', state: 'working', text: 'Corriendo los tests', goal: same }] }), '2 trabajando: Diego y Andrés, arreglando el sitio.');
   assert.equal(localAnswer('teamHow', { people: [{ name: 'Ana', state: 'idle' }] }), 'Nadie está trabajando ahora.');
-  assert.equal(localAnswer('blocked', { people, prompts: 1 }), 'Sí: Sofía (tests en rojo: el test del cupón). 1 pregunta(s) de los agentes te esperan (✋).');
+  assert.equal(localAnswer('blocked', { people, prompts: 1 }), 'Sí: Sofía (tests en rojo: el test del cupón). Los agentes esperan tu respuesta a 1 pregunta (✋).');
   assert.equal(localAnswer('blocked', { people: [] }), 'Nada bloqueado: nadie te espera.');
 });
 

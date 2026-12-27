@@ -8,8 +8,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { startServer, DEFAULT_PORT, DEFAULT_HOST, VERSION, defaultSocketPath } from '../server/server.js';
-import { listTeams, installTeam, installTeamSkills, removeTeamAgents } from './team.js';
+import { listTeams, installTeam, installTeamSkills, removeTeamAgents } from '../server/team.js';
 import { openStore, dbFile } from '../server/store.js';
+import { Bodies, bodyReport } from '../server/bodies.js';
 import { detectHarness } from '../integrations/common/devteam.mjs';
 import { t, has, setLanguage, getLanguage } from '../public/i18n.js';
 import { systemZone, countryName, zoneInfo } from '../public/clock.js';
@@ -19,7 +20,7 @@ import { exportSettings, importSettings } from '../server/settings-io.js';
 import { normRole } from '../server/roles.js';
 import { AgentHealth } from '../server/health.js';
 import { AGENT_LABEL } from '../server/tasks.js';
-import { compareVersions, installedVersion, officeMode, sameInstall, stopOffice, startOffice, officeWork, waitForWork } from '../server/lifecycle.js';
+import { compareVersions, installedVersion, openBrowser, officeMode, sameInstall, stopOffice, startOffice, officeWork, waitForWork } from '../server/lifecycle.js';
 import { setupDepartment } from '../server/departments.js';
 import { Archive } from '../server/archive.js';
 
@@ -123,7 +124,7 @@ async function cmdOpen({ game = false, notes: carried = [] } = {}) {
     return cmdWatch(`ws://${new URL(base).host}/v1/ws`, t('console.attached'));
   }
   if (wantsMonitor()) {
-    const [{ runMonitor }, { localFeed }, { runTui }, { openBrowser }] = await Promise.all([import('../tui/monitor.js'), import('../tui/feeds.js'), import('../tui/app.js'), import('../tui/console.js')]);
+    const [{ runMonitor }, { localFeed }, { runTui }] = await Promise.all([import('../tui/monitor.js'), import('../tui/feeds.js'), import('../tui/app.js')]);
     const endpoints = [server.url, tilde(server.socket)].filter(Boolean);
     const feed = localFeed(server);
     setImmediate(() => { for (const n of notes) server.bus.emit('log', { ts: Date.now(), text: n }); });
@@ -154,7 +155,7 @@ async function cmdOpen({ game = false, notes: carried = [] } = {}) {
 async function cmdMonitorRemote() {
   if (!process.stdout.isTTY || !process.stdin.isTTY) fail(t('cli.needsTty'));
   const ws = `ws://${new URL(base).host}/v1/ws`;
-  const [{ runMonitor }, { remoteFeed }, { runTui }, { openBrowser }] = await Promise.all([import('../tui/monitor.js'), import('../tui/feeds.js'), import('../tui/app.js'), import('../tui/console.js')]);
+  const [{ runMonitor }, { remoteFeed }, { runTui }] = await Promise.all([import('../tui/monitor.js'), import('../tui/feeds.js'), import('../tui/app.js')]);
   const feed = remoteFeed(ws);
   await runMonitor({
     feed, colorMode: colorMode() || (process.env.COLORTERM ? 'truecolor' : '256'), info: { version: VERSION, url: base, local: false },
@@ -361,6 +362,37 @@ async function cmdAgents() {
     console.log(`  --pipeline ${a.entries.map((e) => e.id).join(' | ')}`);
     if (a.instructions) console.log(`  📋 ${a.instructions.replace(/\n/g, '\n     ')}`);
   }
+}
+
+// The 3D bodies (server/bodies.js): `check` needs no office, only the contract.
+async function cmdBodies() {
+  const [, sub = 'list', ref] = args._, office = str(args.office) || 'main';
+  const live = await runningOffice();
+  const at = (what) => path.resolve(what || fail(t('body.cli.usage')));
+  const read = () => { try { return fs.readFileSync(at(ref)); } catch (err) { return fail(t('cli.couldNot', { error: err.message })); } };
+  const line = (b) => `${b.id}  ${b.name}${b.author ? ` · ${b.author}` : ''} · ${t(`body.use.${b.use || 'unknown'}`)} · ${t('body.weighs', { mb: (b.weight.bytes / 1048576).toFixed(1), triangles: b.weight.triangles })}`;
+  if (sub === 'check') {
+    const r = bodyReport(read());
+    console.log(r.ok ? t('body.cli.good', { name: r.about.name || path.basename(ref) }) : t('body.cli.bad'));
+    for (const e of [...r.errors, ...r.warnings.map((w) => `! ${w}`)]) console.log(`  ${e}`);
+    if (!r.ok) process.exitCode = 1;
+    return;
+  }
+  const store = openStore(), bodies = new Bodies(path.join(path.dirname(store.file), 'bodies'));
+  try {
+    if (sub === 'list') { const all = bodies.list(); console.log(all.length ? all.map(line).join('\n') : t('body.cli.none')); return; }
+    if (sub === 'rm' && ref) { if (!bodies.remove(ref)) fail(t('err.notFound')); console.log(t('body.removed', { name: ref })); return; }
+    if (sub !== 'add') fail(t('body.cli.usage'));
+    const role = args.role === undefined ? null : normRole(str(args.role)) || fail(t('cli.characterRole'));
+    const r = bodies.add(read(), path.basename(ref));
+    if (!r.ok) fail(`${t('body.cli.bad')} ${r.error}`);
+    console.log([t('body.added', { name: r.body.name }), line(r.body), ...r.warnings.map((w) => `! ${w}`)].join('\n'));
+    if (!role) { console.log(t('body.cli.wornBy')); return; }
+    const look = { ...(store.getAppearance(office)[role] || {}), body: r.body.id };
+    const out = live ? await api('/v1/settings', { office, appearance: { [role]: look } }, 'PUT') : store.setAppearance({ [role]: look }, office);
+    if (!out?.ok) fail(t('cli.couldNot', { error: out?.error || t('cli.noAnswer') }));
+    console.log(t('body.cli.worn', { name: look.name || defaultLook(role).name, role }));
+  } finally { store.close(); }
 }
 
 // A character as JSON, to share it (public/character.js): export one, or import one into a role.
@@ -1170,7 +1202,7 @@ if (args.version) { console.log(VERSION); process.exit(0); }
 
 const commands = {
   open: () => cmdOpen({ game: !!args.game }), game: () => cmdOpen({ game: true }), monitor: () => cmdOpen(), serve: cmdServe, start: cmdStart, stop: cmdStop, restart: () => (args['if-outdated'] || args['if-running'] ? cmdRefresh() : cmdRestart()), watch: () => cmdWatch(args._[1]), status: cmdStatus,
-  demo: cmdDemo, send: cmdSend, task: cmdTask, tasks: cmdTasks, install: cmdSetup, setup: cmdSetup, uninstall: cmdUninstall, doctor: cmdDoctor, update: cmdUpdate, agents: cmdAgents, offices: cmdOffices, departments: cmdOffices, character: cmdCharacter, config: cmdConfig,
+  demo: cmdDemo, send: cmdSend, task: cmdTask, tasks: cmdTasks, install: cmdSetup, setup: cmdSetup, uninstall: cmdUninstall, doctor: cmdDoctor, update: cmdUpdate, agents: cmdAgents, offices: cmdOffices, departments: cmdOffices, character: cmdCharacter, bodies: cmdBodies, body: cmdBodies, config: cmdConfig,
   pane: cmdPane, follow: cmdFollow, join: cmdJoin, prompt: cmdPrompt, team: cmdTeam, mcp: cmdMcp, btw: cmdBtw, daily: cmdDaily, standup: cmdDaily, architecture: cmdArchitecture, map: cmdArchitecture, e2e: cmdE2e, plugins: cmdPlugins, plugin: cmdPlugins, engines: () => cmdAddons('engine'), engine: () => cmdAddons('engine'), marketplace: cmdMarketplace, marketplaces: cmdMarketplace, themes: () => cmdAddons('theme'), theme: () => cmdAddons('theme'), relay: cmdRelay, archive: cmdArchive, activity: cmdActivity, settings: cmdSettings, help: () => console.log(HELP()),
 };
 const cmd = commands[args._[0] || 'open'];

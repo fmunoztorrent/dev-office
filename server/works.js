@@ -16,7 +16,7 @@ import { randomUUID } from 'node:crypto';
 import { t } from '../public/i18n.js';
 import { insideDir } from './paths.js';
 
-export const IMAGE_FILE = /\.(png|jpe?g|webp|gif)$/i;
+const IMAGE_FILE = /\.(png|jpe?g|webp|gif)$/i;
 export const WORK_KIND = /^[a-z][a-z0-9-]{1,30}$/;
 const MAX_TEXT = 20_000;     // what a work keeps of what it delivered
 const BRIEF_MAX = 3800;      // a task's text is up to 4000 (server/tasks.js): what of its source fits goes in it

@@ -10,6 +10,7 @@
 //             its own until you pick a test.
 
 import { t } from './i18n.js';
+import { createPages } from './pages.js';
 
 const $ = (id) => document.getElementById(id);
 const U = (k, v) => t(`e2e.ui.${k}`, v);
@@ -77,7 +78,9 @@ export function createE2E() {
     if (st.run !== r.id) Object.assign(st, { run: r.id, test: null, follow: true, pos: 0, detail: null });
     if (!dialog.open) dialog.showModal();
     await load();
+    pages.go('list');
   }
+  const pages = createPages({ dialog, pages: { list: [$('e2e-tests'), $('e2e-runs')], detail: [$('e2e-view')] }, back: 'list', word: () => t('ui.pageBack') });
   $('e2e-close').onclick = () => dialog.close();
   dialog.addEventListener('close', () => stop());
   dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
@@ -113,7 +116,7 @@ export function createE2E() {
     const c = d.counts;
     $('e2e-sum').replaceChildren(el('span', { class: `e2e-pill ${d.status}` }, U(`status.${d.status}`)), ` ✓ ${c.passed} · ✗ ${c.failed}${c.running ? ` · ◌ ${c.running}` : ''} / ${d.total}`);
     $('e2e-tests').replaceChildren(...d.tests.map((x) => el('li', {},
-      el('button', { type: 'button', class: `e2e-test ${x.status}${x.idx === st.test ? ' sel' : ''}`, onclick: () => { st.follow = false; st.test = x.idx; st.pos = x.start || 0; stop(); render(); if (x.frames.length) play(); } },
+      el('button', { type: 'button', class: `e2e-test ${x.status}${x.idx === st.test ? ' sel' : ''}`, onclick: () => { st.follow = false; st.test = x.idx; st.pos = x.start || 0; stop(); render(); pages.go('detail'); if (x.frames.length) play(); } },
         el('span', { class: 'e2e-ico' }, ICON[x.status] || '·'),
         el('span', { class: 'e2e-name' }, x.title, el('small', {}, `${x.file}${x.line ? `:${x.line}` : ''}${x.retry ? ` · ${U('retry', { n: x.retry })}` : ''}`)),
         el('span', { class: 'e2e-dur' }, x.status === 'running' ? '…' : secs(x.duration))))));

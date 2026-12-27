@@ -60,6 +60,16 @@ test('una pregunta con opciones: una por una, y se pueden marcar varias', async 
   assert.deepEqual((await out).decision, { behavior: 'allow', updatedInput: { ...input, answers: { '¿Base?': 'SQLite', '¿Qué más?': 'Tests, Docs' } } });
 });
 
+test('un trabajo en segundo plano te espera horas: no se rinde mientras vas en camino con el teléfono', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const desk = new PermissionDesk({ holdMs: 20 * 3600_000 });
+  desk.wait({ ...bash, alone: true });
+  t.mock.timers.tick(10 * 3600_000);
+  assert.equal(desk.list().length, 1);
+  t.mock.timers.tick(2 * 3600_000);
+  assert.equal(desk.list().length, 0, 'antes que el tope de su hook (12 h)');
+});
+
 test('si contestas en el computador, la pregunta se va de la oficina; en segundo plano no espera para siempre', async () => {
   const desk = new PermissionDesk({ graceMs: 20, aloneMs: 40 });
   let lost;

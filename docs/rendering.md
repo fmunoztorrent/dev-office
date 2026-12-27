@@ -20,8 +20,6 @@ The game and what draws it are separate, and they only talk through the **render
 | Id | What it is | How it answers the pointer |
 |---|---|---|
 | `canvas` | The game's own pixel art (`engines/canvas`), in two views: front (`flat`) and isometric top-down (`iso`). **The base**: it is always there, and draws when no other engine is on or the one that is on fails | Its own `pick` (people by their sprite, desks, the whiteboard, the rack, the rug, the door, the archive, the switch), plus `project` and `toWorld` |
-| `plan` | The reference (`engines/plan`): a plain top-down plan drawn only from the scene. Where a new renderer can start from. | No pick: `project` and `toWorld`, and the SDK finds what is there |
-| `blocks` | A 3D one in plain WebGL (`engines/blocks`): the world and the people as lit blocks, with two cameras, `orbit` and `top` (the `v` key). | No pick: `project` (through its camera) and `toWorld` (a ray onto the floor) |
 
 Each one is a folder you install, turn on and off like a plugin: [Engines and themes](engines.md). `public/addons.js` loads the one that is on and registers it.
 
@@ -66,7 +64,10 @@ An engine that brings its interface (`overrides` in its `engine.json`: [the part
 | `root` | A layer over the canvas for its HTML (`null` without a page). It lets the pointer through: what is pressed says `pointer-events: auto`. The game removes it with the engine |
 | `state()` | How everything is now, as data: `lang`, `actions`, `offices`, `office`, `time`, `connected`, `context`, `models` and `attention` |
 | `on(fn)` | Tells when something of the state changes. Returns how to stop listening |
-| `run(id, arg)` | Does an action, as its button would. Also `'answer'` (with the `key` of who waits for you) and `'office'` (go to one). Answers whether there was one |
+| `run(id, arg)` | Does an action, as its button would. Also `'answer'` (with the `key` of who waits for you) `'office'` (go to one) and `'person'` (what a click on them does). Answers whether there was one |
+| `opened()` | What is open over the office now, the last one on top: the dialogs' ids, `'sheet'` (someone's card), `'feed'` (the activity) and `'settings'` |
+| `close(all?)` | Closes what is on top, as its ✕ would (with `all`, everything). Answers whether there was something |
+| `frame(place)` | Everything the game opens goes in a place of the engine's, with its layout for a phone: `{ width, height, radius?, transform? }` in pixels of the canvas (at least 240 × 240), `transform` being a CSS one from its top left corner. Call it again to move it, and with `null` to give it back to the page. The game takes it back when the engine leaves |
 
 `state().actions` are **all** the game's buttons (`ACTIONS`), each with its `id`, `icon`, `key`, `group`, `label`, `hint`, `count`, `hidden` and `on`. A new button of the game shows up there by itself, so an engine that goes through the list never falls short. `test/interface.test.js` checks that none is missing.
 
@@ -102,7 +103,7 @@ The game asks the renderer about the pointer in **fractions** of the canvas, and
 | Target | Action | What the game does |
 |---|---|---|
 | a person, or a desk (`desk:<role>`) | `{ type: 'select', person }` | Their card (a desk is its owner's) |
-| `whiteboard` | `{ type: 'board' }` | The expanded whiteboard, or a new brief |
+| `whiteboard` | `{ type: 'board' }` | The expanded whiteboard, or a new request |
 | `rack` | `{ type: 'services' }` | The services left running |
 | `entrance` | `{ type: 'lift' }` | The panel of the building's floors |
 | `archive`, `shelf:<n>`, `cabinet:<n>`, `reading-table` | `{ type: 'archive' }` | The archive |
@@ -144,7 +145,7 @@ export default {
 };
 ```
 
-1. **Create it** with `dev-team-office engines new mine`: a folder that already draws, in your data folder. The scaffold's code is a good place to start; `engines/plan` is another.
+1. **Create it** with `dev-team-office engines new mine`: a folder that already draws, in your data folder. The scaffold's code is a good place to start.
 2. **Turn it on** with `dev-team-office engines on mine` (or in ⚙ › Plugins). The HUD, the dialogs, the log and the clicks are the game's; your engine only draws and answers. If it fails, the base one draws and the game says why.
 3. **Check it** against the contract:
 
@@ -187,7 +188,7 @@ The types (`Scene`, `Actor`, `World`, `Prop`, `Host`, `RendererInstance`, `Rende
 | Field | What it is |
 |---|---|
 | `id`, `role`, `kind` | Who: `kind` is `team`, `newcomer`, `visitor`, `expert` or `extra` (someone of the building on a break: office life when it is quiet, never anyone's work) |
-| `cfg` | Their card: `name`, `title`, `sex`, `shirt`, `pants`, `hair`, `skin` (colors `#rrggbb`), `long`, `beard`, `glasses`, `prop` (what is on their desk) and `seat` (their chair: `{ x, y }`) |
+| `cfg` | Their card: `name`, `title`, `sex`, `shirt`, `pants`, `hair`, `skin` (colors `#rrggbb`), `long`, `beard`, `glasses`, `body` (the 3D body they wear, or `null`: `await kit.openBody(body)`, [more](bodies.md)), `prop` (what is on their desk) and `seat` (their chair: `{ x, y }`) |
 | `x`, `y` | Where their feet are, on the floor (seated: their chair) |
 | `pose` | `stand`, `walk`, `sit`, `perch` (on a chair that is not theirs: lunch), `back` (from behind: on the sofa) or `hidden` (out of sight) |
 | `face`, `sideways` | Which way they look (`-1` left, `1` right) and whether they walk sideways |
@@ -215,7 +216,7 @@ The types (`Scene`, `Actor`, `World`, `Prop`, `Host`, `RendererInstance`, `Rende
 | `props` | The furniture: `{ id, kind, x, y, w, d, h, action?, … }` — the middle of its footprint on the floor, its footprint, its height and, if clicking it does something, its `action`. A desk per character (`owner`), the hot desks (`index`), the whiteboard (`face`: its writable part in the front view's pixels; `surface`: the same in the world, the plane `y` from height `z0` to `z1`), the clock, the alarm, the sign, the TV, the sofa (`seats`), the rack, the extinguisher, the meeting table and its rug, the living room's rug, the plants, the archive's room, bookcases, filing cabinets and reading table, the switch (`ports`), the café's counter, fridge and espresso machine, its long table (`seats`), the planters and the office's door |
 | `spots` | Where people go: `board`, `coffee`, `table`, `sofa`, `entrance` |
 
-**Coordinates:** the floor is `x` (left → right) by `y` (back → front), in world units; height (`z`) goes up from the floor. A 3D renderer maps them to its own space, for example `X = x`, `Y = z`, `Z = y` (as `blocks.js` does), dividing by `perMeter` to work in meters.
+**Coordinates:** the floor is `x` (left → right) by `y` (back → front), in world units; height (`z`) goes up from the floor. A 3D renderer maps them to its own space, for example `X = x`, `Y = z`, `Z = y`, dividing by `perMeter` to work in meters.
 
 ## Versions
 

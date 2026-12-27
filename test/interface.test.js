@@ -4,7 +4,9 @@ import './es.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { ACTIONS, OVERRIDES, EMPTY_STATE, NO_UI, createInterface } from '../public/interface.js';
+import { ACTIONS, OVERRIDES, EMPTY_STATE, NO_UI, MORE_BUTTON, TWICE, createInterface } from '../public/interface.js';
+import { moreOf } from '../public/more-ui.js';
+import { checkFrame, fixedAt, narrow, narrowRules } from '../public/frame.js';
 import { t, ta } from '../public/i18n.js';
 import { checkEngineManifest } from '../public/sdk/manifest.js';
 import { defineRenderer, createRenderer, createHost } from '../public/sdk/index.js';
@@ -17,8 +19,8 @@ test('cada botón del juego es una acción: uno nuevo no se le olvida a un motor
   const covered = new Set(OVERRIDES.controls.map((s) => s.slice(1)));
   const known = new Set(ACTIONS.flatMap((a) => [a.button, a.chip]).filter(Boolean));
   const hud = [...html.matchAll(/<button id="([\w-]+)" class="([^"]*)"/g)].filter(([, , cls]) => /\bhud-btn\b|\bsvc-chip\b|\bask-chip\b/.test(cls)).map((m) => m[1]);
-  assert.ok(hud.length >= 10, hud.join());
-  for (const id of hud) assert.ok(known.has(id), `#${id} no tiene su acción en public/interface.js`);
+  assert.ok(hud.length >= 8, hud.join());
+  for (const id of hud) assert.ok(id === MORE_BUTTON || known.has(id), `#${id} no tiene su acción en public/interface.js`);
   for (const id of known) assert.ok(html.includes(`id="${id}"`), `#${id} ya no existe`);
   // and what an engine hides is hidden whole, by the same list the stylesheet has
   for (const [part, list] of Object.entries(OVERRIDES)) for (const sel of list) {
@@ -37,6 +39,20 @@ test('cada botón del juego es una acción: uno nuevo no se le olvida a un motor
   // its keys are the page's
   for (const a of ACTIONS) if (a.key) assert.ok(main.includes(`k === '${a.key}'`) || main.includes(`e.key === '${a.key}'`), `la tecla ${a.key} de ${a.id}`);
   assert.equal(new Set(ACTIONS.map((a) => a.id)).size, ACTIONS.length);
+});
+
+test('«Más» tiene, explicado, todo lo que no está a la vista: una acción nueva llega sola', () => {
+  const state = ACTIONS.map((a) => ({ ...a, label: a.id, hint: '', count: 0, hidden: a.id === 'e2e', on: false }));
+  const shown = ['prompt', 'ideas', 'work', 'activity', 'settings'];
+  const got = moreOf(state, shown).flatMap((g) => g.actions.map((a) => a.id));
+  const opened = Object.keys(TWICE);
+  assert.deepEqual(new Set([...got, ...shown, ...opened, 'e2e']), new Set(ACTIONS.map((a) => a.id)), 'nada se pierde');
+  assert.equal(new Set(got).size, got.length);
+  // what is shown has its button in sight
+  for (const id of shown) assert.ok(ACTIONS.find((a) => a.id === id).button, id);
+  assert.deepEqual(moreOf([...state, { id: 'nueva', group: 'work', label: 'Nueva', hint: '' }], shown)[0].actions.at(-1).id, 'nueva');
+  // without its tabs, the map room is the way in
+  assert.ok(moreOf(state.filter((a) => a.id !== 'orders'), shown).flatMap((g) => g.actions).some((a) => a.id === 'maproom'));
 });
 
 /** Just enough page for own(). */
@@ -61,7 +77,7 @@ test('el estado y las acciones: lo que un motor ve y lo que puede pedir', (tt) =
   let told = 0;
   const off = gui.on(() => told++);
   assert.deepEqual(gui.state().actions.map((a) => [a.id, a.hidden, a.count]), [['board', false, 0], ['prompts', true, 0], ['departments', false, 0]]);
-  assert.equal(gui.state().actions[0].label, 'Pizarra');
+  assert.equal(gui.state().actions[0].label, 'Tareas');
   assert.equal(gui.run('prompts'), false, 'escondida, no se pide');
   asking = [{ key: 'p:1', who: 'Claude', what: '¿Sigo?', since: 1, label: 'Responder', go }];
   gui.changed(); gui.changed(); page.frame();
@@ -98,4 +114,39 @@ test('el manifiesto y el SDK: sólo lo que la interfaz base define', () => {
   assert.equal(host.ui, NO_UI);
   assert.deepEqual(host.ui.state(), EMPTY_STATE);
   assert.throws(() => createRenderer({ id: 'voxel', overrides: ['portraits'], create: () => ({ draw() {} }) }, host), /portrait/);
+});
+
+test('un lugar del motor para lo que abre el juego: qué se acepta, y las reglas de una pantalla angosta', () => {
+  assert.deepEqual(checkFrame({ width: 360.4, height: 700, radius: [0, 0, 20, 20], transform: 'matrix3d(1,0,0,0,0,1,0,0,0,0,1,0,-3.5e-7,2,0,1) translate(0px, 44px)' }),
+    { width: 360, height: 700, radius: '0.0px 0.0px 20.0px 20.0px', transform: 'matrix3d(1,0,0,0,0,1,0,0,0,0,1,0,-3.5e-7,2,0,1) translate(0px, 44px)' });
+  for (const bad of [null, {}, { width: 100, height: 700 }, { width: 360, height: NaN }, { width: Infinity, height: 700 }, { width: 360, height: 700, transform: 'none; background: url(x)' }]) assert.equal(checkFrame(bad), null);
+  // (an iPhone with its keyboard up, as measured: it scrolls 116 and what is fixed does not know)
+  assert.deepEqual(fixedAt({ pageLeft: 0, pageTop: 116, offsetLeft: 0, offsetTop: 116 }, { scrollX: 0, scrollY: 116 }), { x: 0, y: -116 });
+  assert.deepEqual(fixedAt({ pageLeft: 0, pageTop: 40, offsetLeft: 0, offsetTop: 0 }, { scrollX: 0, scrollY: 40 }), { x: 0, y: 0 });
+  assert.equal(narrow('(max-width: 720px)', 360), true);
+  assert.equal(narrow('screen and (max-width: 720px)', 721), false);
+  assert.equal(narrow('(max-width: 720px) and (orientation: landscape)', 360), false);
+  assert.equal(narrow('(prefers-reduced-motion: reduce)', 360), false);
+  const rule = (selectorText, cssText) => ({ selectorText, style: { cssText } });
+  const css = narrowRules([
+    { cssRules: [rule('.a', 'color: red;'), { media: { mediaText: '(max-width: 600px)' }, cssRules: [rule('.b, .c', 'padding: 0px;')] }, { media: { mediaText: '(min-width: 900px)' }, cssRules: [rule('.d', 'top: 0px;')] }] },
+    { get cssRules() { throw new Error('SecurityError'); } },
+  ], 360);
+  assert.match(css, /:is\(\.b, \.c\) \{ padding: 0px; \}/);
+  assert.doesNotMatch(css, /\.a|\.d/);
+});
+
+test('lo abierto: se sabe qué hay, se cierra lo de arriba, y el lugar se devuelve al irse el motor', (tt) => {
+  const page = fakePage(tt), open = { feed: true, sheet: true }, frames = [], people = [];
+  const panel = (id) => ({ open: () => open[id], close: () => { open[id] = false; } });
+  const gui = createInterface({ t, actions: {}, read: () => ({}), person: (id) => people.push(id), panels: { feed: panel('feed'), sheet: panel('sheet') }, frame: { set: (p) => { frames.push(p); return !!p; } } });
+  assert.deepEqual(gui.opened(), ['feed', 'sheet']);
+  assert.equal(gui.close(), true); assert.deepEqual(gui.opened(), ['feed']);
+  assert.equal(gui.close(), true); assert.equal(gui.close(), false);
+  assert.equal(gui.run('person', 'qa'), true); assert.equal(gui.run('person'), false); assert.deepEqual(people, ['qa']);
+  gui.own(page.screen, { id: 'x3', overrides: ['controls'] }); frames.length = 0;
+  assert.equal(gui.frame({ width: 300, height: 500 }), true);
+  gui.own(page.screen, { id: 'canvas', overrides: [] });
+  assert.equal(frames.at(-1), null);
+  assert.deepEqual([NO_UI.opened(), NO_UI.close(), NO_UI.frame()], [[], false, false]);
 });

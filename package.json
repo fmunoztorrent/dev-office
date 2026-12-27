@@ -43,6 +43,8 @@
     "engines",
     "themes",
     "plugin-sdk",
+    "character-sdk",
+    "characters",
     "!plugins/*/test",
     "docs",
     "teams",

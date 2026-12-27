@@ -20,8 +20,6 @@ El juego y lo que lo dibuja están separados, y sólo se hablan a través del **
 | Id | Qué es | Cómo contesta al puntero |
 |---|---|---|
 | `canvas` | El pixel art del juego (`engines/canvas`), en dos vistas: frontal (`flat`) y cenital isométrica (`iso`). **El base**: siempre está, y dibuja cuando no hay otro motor encendido o el que está encendido falla | Su propio `pick` (la gente por su sprite, los escritorios, la pizarra, el rack, la alfombra, la puerta, el archivo, el switch), y además `project` y `toWorld` |
-| `plan` | El de referencia (`engines/plan`): un plano simple visto desde arriba, dibujado sólo con la escena. Desde donde puede partir un renderer nuevo. | Sin pick: `project` y `toWorld`, y el SDK encuentra lo que hay |
-| `blocks` | Uno en 3D con WebGL puro (`engines/blocks`): el mundo y la gente como bloques iluminados, con dos cámaras, `orbit` y `top` (la tecla `v`). | Sin pick: `project` (con su cámara) y `toWorld` (un rayo hasta el piso) |
 
 Cada uno es una carpeta que se instala, se enciende y se apaga como un plugin: [Motores y temas](engines.es.md). `public/addons.js` carga el que está encendido y lo registra.
 
@@ -66,7 +64,10 @@ Un motor que trae su interfaz (`overrides` en su `engine.json`: [las partes](eng
 | `root` | Una capa sobre el canvas para su HTML (`null` sin página). Deja pasar el puntero: lo que se aprieta dice `pointer-events: auto`. El juego la quita con el motor |
 | `state()` | Cómo está todo ahora, como datos: `lang`, `actions`, `offices`, `office`, `time`, `connected`, `context`, `models` y `attention` |
 | `on(fn)` | Avisa cuando algo del estado cambia. Devuelve cómo dejar de escuchar |
-| `run(id, arg)` | Hace una acción, como su botón. También `'answer'` (con la `key` de quien te espera) y `'office'` (ir a una). Contesta si había una |
+| `run(id, arg)` | Hace una acción, como su botón. También `'answer'` (con la `key` de quien te espera) `'office'` (ir a una) y `'person'` (lo que hace un clic en alguien). Contesta si había una |
+| `opened()` | Qué hay abierto sobre la oficina, lo último arriba: los ids de los diálogos, `'sheet'` (la ficha de alguien), `'feed'` (la actividad) y `'settings'` |
+| `close(all?)` | Cierra lo de más arriba, como su ✕ (con `all`, todo). Contesta si había algo |
+| `frame(place)` | Todo lo que abre el juego va en un lugar del motor, con su forma de celular: `{ width, height, radius?, transform? }` en píxeles del canvas (al menos 240 × 240), donde `transform` es una de CSS desde su esquina de arriba a la izquierda. Se llama otra vez para moverlo, y con `null` vuelve a la página. El juego lo recupera cuando el motor se va |
 
 `state().actions` son **todos** los botones del juego (`ACTIONS`), cada uno con su `id`, `icon`, `key`, `group`, `label`, `hint`, `count`, `hidden` y `on`. Un botón nuevo del juego aparece ahí solo, así que un motor que recorre la lista nunca queda corto. `test/interface.test.js` revisa que no falte ninguno.
 
@@ -144,7 +145,7 @@ export default {
 };
 ```
 
-1. **Créalo** con `dev-team-office engines new mio`: una carpeta que ya dibuja, en tu carpeta de datos. Ese código sirve para partir; `engines/plan` también.
+1. **Créalo** con `dev-team-office engines new mio`: una carpeta que ya dibuja, en tu carpeta de datos. Ese código sirve para partir.
 2. **Enciéndelo** con `dev-team-office engines on mio` (o en ⚙ › Plugins). El HUD, los diálogos, la bitácora y los clics son del juego; tu motor sólo dibuja y contesta. Si falla, dibuja el base y el juego dice por qué.
 3. **Revísalo** contra el contrato:
 
@@ -187,7 +188,7 @@ Los tipos (`Scene`, `Actor`, `World`, `Prop`, `Host`, `RendererInstance`, `Rende
 | Campo | Qué es |
 |---|---|
 | `id`, `role`, `kind` | Quién: `kind` es `team`, `newcomer`, `visitor`, `expert` o `extra` (alguien del edificio en su descanso: la vida de la oficina cuando está tranquila, nunca el trabajo de nadie) |
-| `cfg` | Su ficha: `name`, `title`, `sex`, `shirt`, `pants`, `hair`, `skin` (colores `#rrggbb`), `long`, `beard`, `glasses`, `prop` (lo que tiene en su escritorio) y `seat` (su silla: `{ x, y }`) |
+| `cfg` | Su ficha: `name`, `title`, `sex`, `shirt`, `pants`, `hair`, `skin` (colores `#rrggbb`), `long`, `beard`, `glasses`, `body` (el cuerpo 3D que lleva, o `null`: `await kit.openBody(body)`, [más](bodies.es.md)), `prop` (lo que tiene en su escritorio) y `seat` (su silla: `{ x, y }`) |
 | `x`, `y` | Dónde están sus pies, en el piso (sentado: su silla) |
 | `pose` | `stand`, `walk`, `sit`, `perch` (en una silla que no es la suya: el almuerzo), `back` (de espaldas: en el sillón) o `hidden` (fuera de la vista) |
 | `face`, `sideways` | Hacia dónde mira (`-1` izquierda, `1` derecha) y si camina de lado |
@@ -215,7 +216,7 @@ Los tipos (`Scene`, `Actor`, `World`, `Prop`, `Host`, `RendererInstance`, `Rende
 | `props` | Los muebles: `{ id, kind, x, y, w, d, h, action?, … }` — el centro de su huella en el piso, su huella, su altura y, si un clic hace algo, su `action`. Un escritorio por personaje (`owner`), los escritorios libres (`index`), la pizarra (`face`: la parte donde se escribe en píxeles de la vista frontal; `surface`: lo mismo en el mundo, el plano `y` desde la altura `z0` hasta `z1`), el reloj, la alarma, el letrero, la tele, el sillón (`seats`), el rack, el extintor, la mesa de reuniones y su alfombra, la alfombra del living, las plantas, la sala del archivo, sus estanterías, sus archiveros y su mesa de lectura, el switch (`ports`), el mesón, el refrigerador y la cafetera de la cafetería, su mesa larga (`seats`), las jardineras y la puerta de la oficina |
 | `spots` | Adónde va la gente: `board`, `coffee`, `table`, `sofa`, `entrance` |
 
-**Coordenadas:** el piso es `x` (izquierda → derecha) por `y` (fondo → frente), en unidades del mundo; la altura (`z`) sube desde el piso. Un renderer en 3D las lleva a su propio espacio, por ejemplo `X = x`, `Y = z`, `Z = y` (como `blocks.js`), dividiendo por `perMeter` para trabajar en metros.
+**Coordenadas:** el piso es `x` (izquierda → derecha) por `y` (fondo → frente), en unidades del mundo; la altura (`z`) sube desde el piso. Un renderer en 3D las lleva a su propio espacio, por ejemplo `X = x`, `Y = z`, `Z = y`, dividiendo por `perMeter` para trabajar en metros.
 
 ## Versiones
 

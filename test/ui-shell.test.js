@@ -11,12 +11,13 @@ const html = fs.readFileSync(new URL('../public/index.html', import.meta.url), '
 const between = (start, end) => { const a = html.indexOf(start), b = html.indexOf(end, a); return a < 0 || b < 0 || b < a ? '' : html.slice(a, b); };
 const tag = (id) => { const i = html.indexOf(`id="${id}"`); if (i < 0) return ''; const a = html.lastIndexOf('<', i); const b = html.indexOf('</button>', i); return html.slice(a, b + 9); };
 
-test('el encabezado del juego: la vista, pantalla completa y ajustes van junto al selector de oficina; el prompt va solo fuera del dock', () => {
+test('lo que está a la vista: el selector y los ajustes arriba; abajo, pocos botones y cada uno con su nombre', () => {
   const top = between('<div class="hud hud-tl">', '<span id="conn"');
-  for (const id of ['view-mode', 'fullscreen', 'open-settings']) assert.match(top, new RegExp(`id="${id}"`), `${id} en la barra superior`);
+  assert.match(top, /id="open-settings"/);
   const dock = between('<div class="hud dock" id="dock"', '<!-- the prompt goes alone');
-  for (const id of ['view-mode', 'fullscreen', 'open-settings', 'open-prompt']) assert.doesNotMatch(dock, new RegExp(`id="${id}"`), `${id} no va en el dock`);
-  for (const id of ['open-log', 'open-work', 'open-loops-dock', 'open-daily']) assert.match(dock, new RegExp(`id="${id}"`), `${id} sigue en el dock`);
+  const ids = [...dock.matchAll(/<button id="([\w-]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(ids, ['open-log', 'open-work', 'open-ideas', 'open-more'], 'lo demás va en «Más», explicado');
+  for (const id of [...ids, 'open-prompt']) assert.match(tag(id), /class="hud-label" data-i18n="[\w.]+"/, `${id} dice su nombre`);
   assert.match(tag('open-prompt'), /prompt-float/, 'el prompt va flotante y aparte');
   assert.ok(html.includes('id="models-hud"'), 'el contador de modelos');
 });
