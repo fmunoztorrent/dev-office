@@ -9,6 +9,7 @@ The office grows with parts other people make: characters, plugins, engines, the
 | Part | Its contract | Its check |
 |---|---|---|
 | A character | `character-sdk/` ([guide](characters.md)) | `checkCharacter` |
+| Asking any of them something, and how they answer | `character-sdk/talk.js` ([guide](characters.md#asking-them-something-and-how-they-answer)) | `checkRequest` · `checkMessage` |
 | A plugin | `plugin-sdk/` ([guide](plugins.md)) | `dev-team-office plugins check` |
 | An engine or a theme | `public/sdk/` ([guide](engines.md)) | `dev-team-office engines check` · `themes check` |
 | A 3D body | `public/sdk/body.js` ([guide](bodies.md)) | `checkBody` |
@@ -49,6 +50,7 @@ What each contract asks for:
 |---|---|---|
 | A character | `action`: its button. `inputs`: its questions; the ones with a `value` stay folded | 28 letters; 3 questions in sight and 6 in all (`INTERFACE`) |
 | | What you get from it is not written: it comes from its steps (`givesOf`), so it never promises something else | |
+| Any character, while they work | How it goes, one question, what they deliver or why they could not: the same card for all | 1 question at a time, 2 to 4 answers (`TALK`) |
 | An engine with its own interface | Where each button goes: `place` in `host.ui.state().actions` | 1 main one (`main`), 3 in sight (`sight`) and the rest behind a single «More» (`more`) |
 | A plugin | `actions` in `plugin.json`: what it can be asked, in words | The game draws them as options, over a single button: send |
 

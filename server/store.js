@@ -1210,7 +1210,7 @@ export class Store {
     return r ? {
       id: r.id, plugin: r.plugin, action: r.action || null, kind: r.kind, title: r.title, status: r.status, office: r.office_id || null,
       agent: r.agent_id || null, persona: r.persona || null, taskId: r.task_id || null, parent: r.parent || null, source: json(r.source, null), text: r.text,
-      files: json(r.files, []), data: json(r.data, null), error: r.error, createdAt: r.created_at, updatedAt: r.updated_at,
+      files: json(r.files, []), data: json(r.data, null), talk: json(r.talk, null), error: r.error, createdAt: r.created_at, updatedAt: r.updated_at,
     } : null;
   }
   getWork(id) { return this.#work(this.db.prepare('SELECT * FROM works WHERE id = ?').get(String(id))); }
@@ -1228,19 +1228,19 @@ export class Store {
   }
   createWork(w) {
     const now = Date.now();
-    this.db.prepare(`INSERT INTO works (id, plugin, persona, action, kind, title, status, office_id, agent_id, task_id, parent, source, text, files, data, error, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    this.db.prepare(`INSERT INTO works (id, plugin, persona, action, kind, title, status, office_id, agent_id, task_id, parent, source, text, files, data, error, talk, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(w.id, w.plugin, w.persona || null, w.action || null, w.kind, w.title || '', w.status || 'working', w.office || null, w.agent || null, w.taskId || null, w.parent || null,
-        w.source ? JSON.stringify(w.source) : null, w.text || '', JSON.stringify(w.files || []), w.data ? JSON.stringify(w.data) : null, w.error || '', now, now);
+        w.source ? JSON.stringify(w.source) : null, w.text || '', JSON.stringify(w.files || []), w.data ? JSON.stringify(w.data) : null, w.error || '', w.talk ? JSON.stringify(w.talk) : null, now, now);
     return this.getWork(w.id);
   }
-  /** Changes some of it: status, text, files, data, error, title, taskId. */
+  /** Changes some of it: status, text, files, data, error, title, taskId, talk. */
   updateWork(id, patch = {}) {
     const cur = this.getWork(id);
     if (!cur) return null;
     const n = { ...cur, ...patch };
-    this.db.prepare('UPDATE works SET title = ?, status = ?, task_id = ?, text = ?, files = ?, data = ?, error = ?, updated_at = ? WHERE id = ?')
-      .run(n.title || '', n.status, n.taskId || null, n.text || '', JSON.stringify(n.files || []), n.data ? JSON.stringify(n.data) : null, n.error || '', Date.now(), cur.id);
+    this.db.prepare('UPDATE works SET title = ?, status = ?, task_id = ?, text = ?, files = ?, data = ?, error = ?, talk = ?, updated_at = ? WHERE id = ?')
+      .run(n.title || '', n.status, n.taskId || null, n.text || '', JSON.stringify(n.files || []), n.data ? JSON.stringify(n.data) : null, n.error || '', n.talk ? JSON.stringify(n.talk) : null, Date.now(), cur.id);
     return this.getWork(cur.id);
   }
   /** A work and the ones made from it. */

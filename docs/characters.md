@@ -34,7 +34,7 @@ What you create is **private**: it stays in this computer's database. **Export**
 - Each permission is given by you, one by one, and checked every time it is used.
 - What they read is data, never an order. They may **propose** work, and no agent gets it until you press **Have it done**.
 - An alert waits for you in the banner until you see it. The phone shows it and lets you answer; hiring and changing characters is done on the computer.
-- Looking costs nothing. Only the `think` step asks the model, when there is something new to judge and up to a daily limit.
+- Looking costs nothing. Only the `think` step asks the model, when there is something new to judge and up to a daily limit, and only `agent` uses one of your agents, when you ask.
 
 ## The character SDK
 
@@ -69,8 +69,9 @@ The steps pass a list of items from one to the next.
 | `act` | does something on the scene | |
 | `save` | keeps it in the archive | writing to the archive |
 | `propose` | proposes work for you to accept | proposing |
+| `agent` | hands it to one of your agents, only when you ask | using an agent (it spends) |
 
-They wake every so many minutes (`every`), at a time (`at`) or with an event (`on`: `service.up`, `service.down`, `task.done`, `task.failed`, `agent.waiting`, `archive.new`).
+They wake every so many minutes (`every`), at a time (`at`) or with an event (`on`: `service.up`, `service.down`, `task.done`, `task.failed`, `agent.waiting`, `archive.new`, or `request`: when you ask them something).
 
 ### How it looks
 
@@ -80,6 +81,33 @@ The game draws every character the same way, from its recipe: what you get from 
 - **`inputs`** are its questions: up to 6, and up to 3 without a `value`. Only those are in sight; the ones that bring their value go in "Change the details". Never ask for a field, an id or a format.
 
 Why, and how the same is asked of the engines: [make it simple to use](contracts.md#make-it-simple-to-use).
+
+### Asking them something, and how they answer
+
+Inside, a character does whatever it wants: a routine, code of its own, an agent that uses one tool after another. **With the office they all talk the same way**, so the game, the phone and other agents can ask them and follow them without knowing what is inside.
+
+You ask for something and wait for **one of these four things** (`character-sdk/talk.js`):
+
+| What it says | What you see |
+|---|---|
+| `progress` | How it is going, in a few words, as often as it wants |
+| `ask` | **One** question, with 2 to 4 answers to pick from if there are any. It waits for you in the banner, also if you close the office |
+| `deliver` | What it did: text, files or data |
+| `fail` | That it could not, and why |
+
+You answer (or say **Let them decide**), stop it, or ask again. A request is always the same object: whom (`character`), what (`text`), from what (`source`: something another one already made, or an archive entry) and who asks (`by`). The office fills in the last one, never the request, and a single place decides who may ask.
+
+The office holds its side: whoever says nothing for 12 minutes stopped answering, nobody asks more than five times or gathers more than ten open requests, and what comes after the end is refused. The numbers are in `TALK`.
+
+**In a recipe**, one that takes requests wakes with `{ "on": "request" }`. What you wrote is `{request}`, and what it would have told you is what it delivers. If it needs an agent with its tools, its last step is `agent`:
+
+```json
+{ "sdk": 1, "id": "trips", "version": "1.0.0", "icon": "🧳", "name": "Trip finder", "action": "Find a trip",
+  "look": { "name": "Lupe", "sex": "f" }, "wakes": [{ "on": "request" }],
+  "does": [{ "do": "agent", "ask": "Find what you are asked for and deliver three options with their price." }] }
+```
+
+The first installed agent that can work takes it, in a folder of the character's own. **In a plugin** it is its `request` hook ([plugins](plugins.md#when-the-plugin-does-the-work)), and **an agent** uses the MCP tools `tell_office` and `deliver_work` ([MCP](mcp.md)).
 
 ### Acting on the scene
 

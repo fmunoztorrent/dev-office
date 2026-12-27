@@ -184,8 +184,8 @@ my-plugin/
                              persona: { skill, icon?, look: { name, sex, style, shirt, hair, glasses, icon?… } },
                              departments: { kinds: ["research"] }, duties: [words], options: {…},
                              actions: [{ id, label: { en, es }, prompt: { en, es },
-                                         takes?: [kind], makes?: kind, count?: { max, prompt: { en, es } } }] }
-  server/index.js          export default { migrate(ctx), setup(ctx) → { route, tools, snapshot, importUrl, onKnowledge, onWork, folder, sources, ideas, stop } }
+                                         takes?: [kind], makes?: kind, own?: true, count?: { max, prompt: { en, es } } }] }
+  server/index.js          export default { migrate(ctx), setup(ctx) → { route, tools, snapshot, importUrl, onKnowledge, onWork, folder, sources, ideas, request, stop } }
   client/index.js          export default { activate(ctx) → { open, work, tip, settings, onState, onWork, onEvent, deactivate } }
   client/*.css, assets/    what the browser part needs (served at /plugins/<id>/…)
   locales/en.js, es.js     its texts (ctx.t('key') reads plugins.<id>.key)
@@ -220,9 +220,30 @@ Every part is optional. `sdk` is the contract version it was written for: a newe
 
 (`ctx` still lends the office's internals, `store`, `archive`, `registry`, `hub` and `company`, to the plugins that come with it; they are not part of the contract and may change.)
 
-**Its hooks** (what `setup` returns): `route({ method, path, query, body })` answers its routes (`{ json, status }`, `{ redirect }` or `{ page }`); `tools` are MCP tools (`{ name, description, inputSchema, run(args) → { text, data } }`); `snapshot()` is what the browser gets; `importUrl(url, opts)` takes a URL for `archive import`; `onKnowledge(entry)` hears the archive; `onWork(work)` hears its works change; `folder(agent)` is what its departments' folders need, `{ doc, tools }` (`doc` goes to `tools/<id>.md`; each tool's MCP server and permissions are installed, and taken back when they are no longer wanted; a tool with `server` is one the agent already has, and only its permission is written); `sources` are new kinds of [data source](sources.md) (`{ kind, icon, label, fields, check(config), read(config, query, io) }`); `ideas({ office })` is what its persona could do now, for the office's recommended tasks (`[{ id, title, why?, text, action? }]`): at once and without a model or the network, because the list is made each time someone looks at it; given, it is a work of hers like any other; `stop()` cleans up when it is turned off.
+**Its hooks** (what `setup` returns): `route({ method, path, query, body })` answers its routes (`{ json, status }`, `{ redirect }` or `{ page }`); `tools` are MCP tools (`{ name, description, inputSchema, run(args) → { text, data } }`); `snapshot()` is what the browser gets; `importUrl(url, opts)` takes a URL for `archive import`; `onKnowledge(entry)` hears the archive; `onWork(work)` hears its works change; `folder(agent)` is what its departments' folders need, `{ doc, tools }` (`doc` goes to `tools/<id>.md`; each tool's MCP server and permissions are installed, and taken back when they are no longer wanted; a tool with `server` is one the agent already has, and only its permission is written); `sources` are new kinds of [data source](sources.md) (`{ kind, icon, label, fields, check(config), read(config, query, io) }`); `ideas({ office })` is what its persona could do now, for the office's recommended tasks (`[{ id, title, why?, text, action? }]`): at once and without a model or the network, because the list is made each time someone looks at it; given, it is a work of hers like any other; `request(req, office)` answers what was asked of it ([below](#when-the-plugin-does-the-work)); `stop()` cleans up when it is turned off.
 
 In the browser, `activate(ctx)` receives `id`, `t`, `tr`, `api(path, body, method)` (its own routes), `css(file)`, `offices()`, `persona()`, `state()`, `hhmm(ts)` and `lib` (`netError`, `renderMarkdown`, `silencesOffice`, `toolPicker`, `toolError`, `cleanTool`, `howTo`). `lib` also has `nextSteps(box, { kind, source, office, next })`, the *Next:* buttons for what it keeps elsewhere, and `openPrompt({ input })`, the office's *Prompt to an agent* dialog with an input attached (`{ kind, id, title, body?, icon?, label? }`: its text goes first in the prompt, and its id when the rest does not fit). It returns what a click on its persona opens (`open({ office })`; without it, the brief with its `actions` and its works), its part under each of its works (`work(box, work)`: the community manager's *Publish on your networks*), what it does with its news (`onEvent(event) → { say, ms, working }`, `onWork(work)`), its settings page (`settings(box, { card, msg })`, reached from ⚙ › Plugins › Configure) and `deactivate()`.
+
+### When the plugin does the work
+
+A persona's work is almost always done by her agent. When the plugin's own code does it, mark the action with `own: true` (and no `prompt`) and answer in the `request` hook. Inside it can take any steps it wants, one after another; with the office it talks [as everyone does](characters.md#asking-them-something-and-how-they-answer):
+
+```js
+export default { setup(ctx) { return {
+  async request(req, office) {
+    office.progress('Reading the figures');
+    const plan = await firstStep(req.text);
+    if (!req.answers.length) return { say: 'ask', text: 'Which month?', options: ['This one', 'The last one'] };
+    office.progress('Writing the report');
+    return { say: 'deliver', title: 'Report', text: await lastStep(plan, req.answers[0].answer) };
+  },
+}; } };
+```
+
+- After asking, `request` **is called again** with the same request and the answer in `req.answers`: keep nothing in memory for it.
+- `req.action` is the action, or `null` when you were asked just in words. `req.source` brings what was already made, and `req.by`, who asks.
+- `office.signal` is cut when they do not want it any more. An error that escapes counts as "could not".
+- To test it: `askWith(live, { text, answers })`, in `plugin-sdk/testing.js`, talks just as the office does.
 
 **Testing it:** `plugin-sdk/testing.js` gives a `fakeContext(manifest)` with every port in memory (what it did is in `ctx.calls`), `setupWith(serverPart, manifest)` (it runs `migrate` and `setup` and checks the hooks: `{ ctx, live }`) and `request(method, path, body)` for its routes. The scaffold's own test shows how.
 

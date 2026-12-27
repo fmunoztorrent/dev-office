@@ -21,7 +21,7 @@ import { pathToFileURL } from 'node:url';
 export const SDK_VERSION = 1;
 export const PLUGIN_ID = /^[a-z][a-z0-9-]{1,39}$/;
 /** What a server part may return from setup(ctx). Anything else is ignored (and checkServer warns). */
-export const SERVER_HOOKS = ['route', 'tools', 'snapshot', 'importUrl', 'onKnowledge', 'onWork', 'folder', 'sources', 'ideas', 'stop'];
+export const SERVER_HOOKS = ['route', 'tools', 'snapshot', 'importUrl', 'onKnowledge', 'onWork', 'folder', 'sources', 'ideas', 'request', 'stop'];
 /** What a browser part may return from activate(ctx). */
 export const CLIENT_HOOKS = ['settings', 'open', 'work', 'tip', 'onState', 'onWork', 'onEvent', 'deactivate'];
 /** What a data source driver must have, and what it may. */
@@ -78,7 +78,8 @@ export function checkManifest(m, { dir = null } = {}) {
         else if (ids.has(a.id)) errors.push(`${at}.id "${a.id}" twice`);
         ids.add(a.id);
         if (!localized(a.label)) errors.push(`${at}.label: its button's text`);
-        if (!localized(a.prompt)) errors.push(`${at}.prompt: what it asks her agent`);
+        if (a.own !== undefined && typeof a.own !== 'boolean') errors.push(`${at}.own: true when the plugin's own code does it (its request hook), not her agent`);
+        if (a.own !== true && !localized(a.prompt)) errors.push(`${at}.prompt: what it asks her agent`);
         if (a.takes !== undefined && (!Array.isArray(a.takes) || !a.takes.every(isText))) errors.push(`${at}.takes: the kinds of work it starts from`);
         if (a.makes !== undefined && !isText(a.makes)) errors.push(`${at}.makes: the kind of work it makes`);
       }

@@ -162,6 +162,8 @@ test('ask_character: un trabajo de una persona, y encadenar el siguiente desde l
     assert.match((await call('ask_character', { character: 'Nadie', action: 'image' })).text, /Valentina \[plugin:graphic-design\]/);
     assert.match((await call('ask_character', { character: 'Tomás', action: 'image', text: 'x' })).text, /draft, schedule, report/);
     assert.equal((await call('ask_character', { character: 'Tomás', action: 'draft', text: 'x', from: '../x' })).error, true);
+    const inWords = await call('ask_character', { character: 'Valentina', text: 'un robot' });
+    assert.deepEqual([inWords.error, inWords.json?.kind], [false, 'image'], inWords.text);
 
     const post = await call('ask_character', { character: 'tomás', action: 'draft', text: 'el lanzamiento' });
     assert.equal(post.error, false, post.text);
@@ -173,7 +175,7 @@ test('ask_character: un trabajo de una persona, y encadenar el siguiente desde l
 
     const slow = await call('ask_character', { character: 'Valentina', action: 'image', text: 'algo lento' });
     assert.equal((await call('cancel_request', { id: slow.json.id })).error, false);
-    await until(async () => (await call('follow_request', { id: slow.json.id })).json.status === 'failed');
+    await until(async () => (await call('follow_request', { id: slow.json.id })).json.status === 'cancelled');
     assert.match((await call('cancel_request', { id: slow.json.id })).text, /not in progress/);
   } finally { await o.s.close(); }
 });

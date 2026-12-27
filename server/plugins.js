@@ -119,7 +119,7 @@ export class PluginHost extends EventEmitter {
     this.live = new Map();    // id → what its setup returned (it is on)
     // its persona's work, and how it passes to the next one
     this.works = new Works({ store, host: this, hub: services.hub || null });
-    this.works.on('change', (w) => this.#workChanged(w));
+    this.works.on('change', (w, extra) => this.#workChanged(w, extra));
   }
 
   // ---------------------------------------------------------------- finding them
@@ -253,7 +253,7 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
     const list = this.found.get(id)?.manifest?.actions;
     const kinds = (v) => (Array.isArray(v) ? v : v ? [v] : []).map(String).filter((k) => WORK_KIND.test(k));
     return (Array.isArray(list) ? list : []).filter((a) => a && /^[a-z][\w-]{0,39}$/.test(String(a.id || ''))).map((a) => ({
-      id: a.id, label: localized(a.label) || a.id, prompt: localized(a.prompt), takes: kinds(a.takes), makes: kinds(a.makes)[0] || 'work',
+      id: a.id, label: localized(a.label) || a.id, prompt: localized(a.prompt), own: !!a.own, takes: kinds(a.takes), makes: kinds(a.makes)[0] || 'work',
       count: a.count && Number(a.count.max) > 1 ? { max: Math.min(10, Math.round(Number(a.count.max))), prompt: localized(a.count.prompt) || '{n}' } : null,
     }));
   }
@@ -425,11 +425,14 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
   }
 
   /** A work changed: its plugin hears it (`onWork`) and the browsers get it. */
-  #workChanged(w) {
+  #workChanged(w, { said, seen } = {}) {
     if (!w) return;
+    const work = w.removed ? { id: w.id, plugin: w.plugin, removed: true } : this.works.view(this.store.getWork(w.id));
+    this.services.broadcast?.({ type: 'work', work });
+    if (seen || w.plugin.includes(':')) return; // you saw it (the work is the same), or it is not a plugin's: whoever it is of hears it in server.js
     const live = this.live.get(w.plugin);
     if (live && typeof live.onWork === 'function') this.#safe(w.plugin, () => live.onWork(w));
-    this.services.broadcast?.({ type: 'plugin', id: w.plugin, event: { kind: 'work', work: w.removed ? { id: w.id, removed: true } : this.works.view(this.store.getWork(w.id)) } });
+    this.services.broadcast?.({ type: 'plugin', id: w.plugin, event: { kind: 'work', work, said } });
   }
 
   /** What the clients see of each plugin. */
@@ -691,7 +694,7 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
       agentOf: (office) => this.workerOf(id, office?.id || office || null).agent || null,
       /** Its personas' work (server/works.js): a brief of its own as a work (`persona`: whose), and the ones it has. */
       works: {
-        create: (o = {}) => this.works.create({ ...o, plugin: id }),
+        create: (o = {}) => this.works.create({ ...o, character: '', plugin: id, by: o.by ? String(o.by) : { kind: 'character', id: `plugin:${id}`, name: this.persona(id)?.look?.name || id } }),
         // any work (a post's images are the designer's): the works pass from one persona to the next
         get: (wid) => this.works.get(wid),
         list: (o = {}) => this.works.list({ plugin: id, ...o }),

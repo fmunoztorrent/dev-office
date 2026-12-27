@@ -50,9 +50,10 @@ export const allPersonas = (list) => (Array.isArray(list) ? list : []).filter((p
  * @param hhmm       (ts) => a date and time in the office's zone
  * @param onChange   () => the list changed (the game redraws its residents, ⚙ › Plugins its cards)
  * @param onError    (text) => a plugin that did not load, said where you see it
+ * @param onSeen     (work) => you opened one of her works
  * @param openPrompt (opts) => the office's direct prompt dialog, with an input attached ({ input })
  */
-export function createPlugins({ getOffices = () => [], hhmm = (ts) => new Date(ts).toLocaleString(), onChange = () => {}, onError = () => {}, openPrompt = () => {}, warningFor = () => '' } = {}) {
+export function createPlugins({ getOffices = () => [], hhmm = (ts) => new Date(ts).toLocaleString(), onChange = () => {}, onError = () => {}, openPrompt = () => {}, warningFor = () => '', onSeen = () => {} } = {}) {
   let list = [];
   let shown = null; // the persona dialog's works, while it is open ({ refresh })
   const loaded = new Map(); // id → { live, links: [<link>], version }
@@ -154,13 +155,14 @@ export function createPlugins({ getOffices = () => [], hhmm = (ts) => new Date(t
     const close = el('button', { type: 'button', className: 'brief-x', textContent: '✕' });
     close.setAttribute('aria-label', t('settings.close'));
     // what she did, and who goes on from it (a work's plugin may add its own part: the community manager's networks)
-    const works = el('section', { className: 'pw' });
+    const works = el('section', { className: 'pw' }), now = el('div', { className: 'rq-opens' });
     const sent = (out, step) => onError(t('works.ui.sent', { name: step?.name || name, title: out.work?.title || '' }), true);
-    shown = worksList(works, { plugin: p.id, persona: slug, office: here, hhmm, onSent: sent, extra: (w) => { const e = loaded.get(w.plugin); return e?.live.work ? (box, x) => e.live.work(box, x) : null; } });
+    shown = worksList(works, { plugin: p.id, persona: slug, office: here, hhmm, onSent: sent, onSeen, now, extra: (w) => { const e = loaded.get(w.plugin); return e?.live.work ? (box, x) => e.live.work(box, x) : null; } });
     const dlg = el('dialog', { id: 'plugin-brief', className: 'brief floors-dlg' },
       el('form', { method: 'dialog' },
         el('header', { className: 'brief-head' }, el('span', { className: 'pin' }), el('h2', { textContent: `${p.icon} ${name} · ${who.look?.title || p.name}` }), close),
         el('div', { className: 'brief-body' },
+          now,
           here ? null : el('p', { className: 'fl-dim', textContent: B('none') }),
           el('div', { className: 's-row' }, acts),
           el('label', { className: 'note' }, text),
@@ -253,7 +255,7 @@ export function createPlugins({ getOffices = () => [], hhmm = (ts) => new Date(t
         try { e?.live.onWork?.(event.work); } catch { /* hers */ }
         const w = event.work;
         // the persona who made it says it (another one of its personas: at her own desk)
-        if (w && !w.removed && (w.status === 'done' || w.status === 'failed') && !HOUSEKEEPING.has(w.kind)) return { say: t(`works.say.${w.status}`, { title: w.title }), ms: 6000, persona: w.persona || '' };
+        if (w && !w.removed && ['asking', 'done', 'failed'].includes(w.status) && !HOUSEKEEPING.has(w.kind)) return { say: t(`works.say.${w.status}`, { title: w.title }), ms: 6000, persona: w.persona || '' };
         return null;
       }
       try { return e?.live.onEvent?.(event) || null; } catch { return null; }

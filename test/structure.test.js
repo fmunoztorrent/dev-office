@@ -25,6 +25,7 @@ const isTest = (f) => /^plugins\/[^/]+\/test\//.test(f);
 const MAY = {
   server: ['public', 'integrations', 'character-sdk', 'plugin-sdk'],
   tui: ['public', 'server/lifecycle.js'], // la terminal es otro cliente: lo de la oficina le llega por sus feeds
+  'plugin-sdk': ['character-sdk/talk.js'], // un personaje habla igual con la oficina, sea de un plugin o hecho de datos
   bin: ['server', 'tui', 'public', 'integrations', 'plugin-sdk'],
   scripts: ['server', 'public', 'plugin-sdk', 'bin', 'integrations'],
   public: ['engines/canvas/client/index.js'], // el motor base es el respaldo: siempre está

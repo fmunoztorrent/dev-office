@@ -34,7 +34,7 @@ Lo que creas es **privado**: queda en la base de este computador. **Exportar** t
 - Cada permiso lo das tú, uno por uno, y se revisa cada vez que se usa.
 - Lo que leen son datos, nunca una orden. Pueden **proponer** trabajo, y ningún agente lo recibe hasta que aprietas **Que lo hagan**.
 - Un aviso te espera en el cartel hasta que lo ves. El celular lo muestra y te deja contestarlo; contratar y cambiar personajes se hace en el computador.
-- Mirar no cuesta nada. Sólo el paso `think` le pregunta al modelo, cuando hay algo nuevo que juzgar y hasta un tope diario.
+- Mirar no cuesta nada. Sólo el paso `think` le pregunta al modelo, cuando hay algo nuevo que juzgar y hasta un tope diario, y sólo `agent` usa uno de tus agentes, cuando tú se lo pides.
 
 ## El SDK de personajes
 
@@ -69,8 +69,9 @@ Los pasos se pasan una lista de cosas del uno al otro.
 | `act` | hace algo en la escena | |
 | `save` | lo guarda en el archivo | escribir en el archivo |
 | `propose` | propone trabajo para que lo aceptes | proponer |
+| `agent` | se lo encarga a uno de tus agentes, sólo cuando se lo pides | usar un agente (gasta) |
 
-Despiertan cada tantos minutos (`every`), a una hora (`at`) o con un evento (`on`: `service.up`, `service.down`, `task.done`, `task.failed`, `agent.waiting`, `archive.new`).
+Despiertan cada tantos minutos (`every`), a una hora (`at`) o con un evento (`on`: `service.up`, `service.down`, `task.done`, `task.failed`, `agent.waiting`, `archive.new`, o `request`: cuando le pides algo).
 
 ### Cómo se ve
 
@@ -80,6 +81,33 @@ El juego dibuja a todos los personajes igual, desde su receta: qué recibes de �
 - **`inputs`** son sus preguntas: hasta 6, y hasta 3 sin `value`. Sólo ésas quedan a la vista; las que traen su valor van en «Cambiar los detalles». Nunca preguntes por un campo, un id o un formato.
 
 Por qué, y cómo se pide lo mismo a los motores: [que sea simple de usar](contracts.es.md#que-sea-simple-de-usar).
+
+### Pedirle algo, y cómo contesta
+
+Por dentro, un personaje hace lo que quiera: una rutina, su propio código, un agente que usa una herramienta tras otra. **Con la oficina todos hablan igual**, así que el juego, el celular y otros agentes les piden y los siguen sin saber qué hay adentro.
+
+Le pides algo y quedas esperando **una de estas cuatro cosas** (`character-sdk/talk.js`):
+
+| Lo que dice | Qué ves |
+|---|---|
+| `progress` | En qué va, en pocas palabras, las veces que quiera |
+| `ask` | **Una** pregunta, con 2 a 4 respuestas para elegir si las hay. Te espera en el cartel, también si cierras la oficina |
+| `deliver` | Lo que hizo: texto, archivos o datos |
+| `fail` | Que no se pudo, y por qué |
+
+Tú le contestas (o le dices **Que decida**), lo detienes, o se lo pides de nuevo. Un pedido es siempre el mismo objeto: a quién (`character`), qué (`text`), desde qué (`source`: algo que otro ya hizo, o una entrada del archivo) y quién lo pide (`by`). Esto último lo pone la oficina, nunca el pedido, y hay un solo lugar que decide quién puede pedir.
+
+La oficina sostiene su parte: quien no dice nada en 12 minutos dejó de contestar, nadie pregunta más de cinco veces ni junta más de diez pedidos abiertos, y lo que llega después de terminar se rechaza. Los números son de `TALK`.
+
+**En una receta**, uno que atiende pedidos despierta con `{ "on": "request" }`. Lo que escribiste es `{request}`, y lo que te habría avisado es lo que entrega. Si necesita un agente con sus herramientas, su último paso es `agent`:
+
+```json
+{ "sdk": 1, "id": "trips", "version": "1.0.0", "icon": "🧳", "name": "Busca viajes", "action": "Buscar un viaje",
+  "look": { "name": "Lupe", "sex": "f" }, "wakes": [{ "on": "request" }],
+  "does": [{ "do": "agent", "ask": "Busca lo que te piden y entrega tres opciones con su precio." }] }
+```
+
+Lo toma el primer agente instalado que pueda trabajar, en una carpeta propia del personaje. **En un plugin** es su hook `request` ([plugins](plugins.es.md#cuando-el-plugin-hace-el-trabajo)), y **un agente** usa las herramientas MCP `tell_office` y `deliver_work` ([MCP](mcp.es.md)).
 
 ### Actuar en la escena
 

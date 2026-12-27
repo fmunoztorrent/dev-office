@@ -22,6 +22,7 @@ import { PipelineHub } from './pipeline.js';
 import { AgentRegistry } from './registry.js';
 import { ClarifyDesk } from './clarify.js';
 import { Kernel } from './kernel.js';
+import { createHands } from './hands.js';
 import { Bodies } from './bodies.js';
 import { Compactor, syncClaudeCompact } from './compact.js';
 import { Narrator } from './narrator.js';
@@ -201,6 +202,7 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
   hub.sources = sources;
   // the kernel (server/kernel.js): the characters made of data (character-sdk), with their clock, memory and permissions
   const { autostart: kernelStart = true, ...kernelRest } = kernelOpt;
+  const hands = createHands({ hub, installed: () => launchers.installed(), root: store.file && store.file !== ':memory:' ? path.join(path.dirname(store.file), 'crew-agents') : null });
   const kernel = new Kernel({
     store, log, ...kernelRest,
     services: {
@@ -209,7 +211,7 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
       ask: (o) => intel.ask(o),
       propose: ({ text, office, from }) => briefToDepartment({ text, from }, valid(office)),
       search: async (query, office, limit) => (await ragSearch(store, query, { office, k: limit, embedder, gap: false })).results.map((x) => ({ id: String(x.entryId), title: x.title, text: x.text || '', kind: x.kind || '' })),
-      view: (what, office) => officeItems(what, office),
+      view: (what, office) => officeItems(what, office), hand: (x) => hands.hand(x),
     },
   });
   const plugins = new PluginHost({
@@ -229,6 +231,9 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
   // the tools you set up for a folder (its plugins' personas): what the agent launched there may use
   hub.allowsFor = (dir, harness) => plugins.allowsFor(dir, harness);
   pluginsRef = plugins;
+  // the characters made of data are asked like any other, and tell how they go at their desk
+  plugins.works.use('crew', { find: (id) => kernel.asked(id), who: (id) => kernel.who(id), start: (id, request, line) => kernel.answer(id, request, line), instead: (tried) => launchers.installed().some((a) => !tried.includes(a)) });
+  plugins.works.on('change', (w, x) => { if (x?.said && w.plugin.startsWith('crew:')) kernel.emit('say', { id: w.plugin.slice(5), office: w.office, text: x.said }); });
   await plugins.start();
   /** The office itself as items, for the characters that look at it (character-sdk VIEWS). */
   function officeItems(what, office) {
@@ -370,7 +375,7 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
       appearance: store.getAppearance(id), weather: weatherOf(id)?.current || null,
       office: company.info(id), offices: company.list(), prefs: prefs(), herdr: herdr ? herdr.status() : { available: false, panes: [] },
       asks: asks.list(id, 10), clarifications: clarify.list(id), services: services.list(id), prompts: promptsOf(id),
-      directives: directives.list(), archive: archive.snapshot(), plugins: plugins.list(), crew: kernel.list(), alerts: kernel.alerts(), engines: engines(), themes: themes(), overview: overview(), systems: systemsPublic(), loops: loops.list(), experts: store.listExperts(), e2e: e2e.list(),
+      directives: directives.list(), archive: archive.snapshot(), plugins: plugins.list(), crew: kernel.list(), alerts: kernel.alerts(), works: plugins.works.current(), engines: engines(), themes: themes(), overview: overview(), systems: systemsPublic(), loops: loops.list(), experts: store.listExperts(), e2e: e2e.list(),
       suggestions: curation.list({ office: id }), workLog: store.listWorkLog({ office: id, limit: 20 }),
     };
   };

@@ -10,6 +10,7 @@ import { t } from './i18n.js';
 import { netError } from './net.js';
 import { PHONE } from './pan.js';
 import { createPages } from './pages.js';
+import { callWorks, resultPart, talkPart } from './request-ui.js';
 
 const C = (k, v) => t(`crew.ui.${k}`, v);
 const PREFIX = 'crew:';
@@ -37,11 +38,12 @@ const residentsOf = (crew, office) => (crew || []).filter((c) => ['working', 'as
  * @param openSources  () => the switch, to connect a data source
  * @param openModels   () => ⚙ › Models
  * @param getSources   () => the data sources ([{ id, name, plugged }])
+ * @param requests     what you asked them, while it goes on (public/request-ui.js)
  * @param onChange     () => who works, or what they have to say, changed
  */
-export function createCrew({ getOffices = () => [], office = () => 'main', openSources = () => {}, openModels = () => {}, getSources = () => [], onChange = () => {} } = {}) {
+export function createCrew({ getOffices = () => [], office = () => 'main', openSources = () => {}, openModels = () => {}, getSources = () => [], requests = null, onChange = () => {} } = {}) {
   let crew = [], alerts = [];
-  const st = { id: null, talk: null, trial: null, busy: false };
+  const st = { id: null, talk: null, trial: null, busy: false, drafts: {} };
   let dlg = null, ui = null, pages = null;
 
   function build() {
@@ -141,32 +143,47 @@ export function createCrew({ getOffices = () => [], office = () => 'main', openS
     const trial = async (b) => { b.textContent = C('trying'); st.trial = await api('POST', '/v1/crew/try', { id: c.id, inputs: answers, office: where || null }); b.textContent = C('try'); box.replaceChildren(trialBox(st.trial) || ''); box.scrollIntoView({ block: 'nearest' }); };
     const box = el('div', { class: 'crew-trial', role: 'status' }, trialBox(st.trial));
     const offices = getOffices();
-    const run = async () => {
-      const out = await api('POST', `/v1/crew/${c.id}/run`);
-      say(!out.ok ? out.error : out.did?.length ? C('ran', { what: out.did.map((d) => d.text).join(' · ') }) : C('ranQuiet'), !out.ok);
+    // asking them something, and what became of it: the same for every character (request-ui.js)
+    const working = c.status === 'working' && !!c.action;
+    const words = working && c.words ? el('textarea', { rows: 2, maxlength: 8000, placeholder: C('askWhat'), 'aria-label': C('askWhat'), value: st.drafts[c.id] || '', oninput: (e) => { st.drafts[c.id] = e.target.value; } }) : null;
+    const ask = async () => {
+      const text = words?.value.trim() || '';
+      if (words && !text) return words.focus();
+      // (they start before the answer comes back, and that draws this again: what you wrote is taken off first)
+      if (words) { words.value = ''; delete st.drafts[c.id]; }
+      const out = await callWorks('POST', '', { character: `${PREFIX}${c.id}`, text });
+      if (!out.ok) { if (words) { words.value = st.drafts[c.id] = text; } return say(out.error, true); }
+      say();
+      requests?.hear(out.work);
     };
+    const asks = el('div', { class: 'crew-asks' }), going = working && !!requests?.of(PREFIX + c.id).length;
+    if (working) askedOf(c, asks);
     const mine = !board();
     // one thing to do, in sight; how they work and what is changed once in a while, folded
     const main = idle || c.status === 'asks' ? (mine ? act(idle ? C('hire') : C('allow'), hire, 'btn') : null)
       : c.status === 'resting' ? act(C('work'), () => api('POST', `/v1/crew/${c.id}/work`), 'btn')
-      : c.action ? act(c.action, run, 'btn') : null;
-    const other = idle ? act(C('try'), trial) : c.status === 'working' ? act(C('rest'), () => api('POST', `/v1/crew/${c.id}/rest`)) : null;
+      : working ? act(c.action, ask, 'btn') : null;
+    // (someone who waits for your words does nothing meanwhile: pausing them is with the rest, folded)
+    const rest = c.status === 'working' ? act(C('rest'), () => api('POST', `/v1/crew/${c.id}/rest`)) : null;
+    const other = idle ? act(C('try'), trial) : words ? null : rest;
     const last = c.runs[0];
     return el('div', { class: 'lp-view' },
       el('div', { class: 'lp-head' }, el('h3', {}, `${c.look.name} · ${c.name}`), el('span', { class: `lp-status ${{ working: 'running', asks: 'blocked' }[c.status] || 'paused'}` }, C(`status.${c.status}`))),
       c.description ? el('p', { class: 'crew-about' }, c.description) : null,
-      c.gives?.length ? el('p', { class: 'fl-dim' }, `${C('gives')}: ${c.gives.join(' · ')}`) : null,
+      c.gives?.length && !words ? el('p', { class: 'fl-dim' }, `${C('gives')}: ${c.gives.join(' · ')}`) : null,
       c.error ? el('p', { class: 'lp-detail-msg blocked' }, c.error) : null,
       idle ? inputsForm(c, answers) : null,
       idle && offices.length > 1 ? el('label', { class: 'note' }, el('span', {}, C('department')), el('select', { onchange: (e) => { where = e.target.value; } }, el('option', { value: '' }, C('all')), offices.map((o) => el('option', { value: o.id, selected: o.id === where }, o.name)))) : null,
       // (what you allow is never folded while you are about to allow it)
       idle || c.status === 'asks' ? lines(C('needs'), c.needs.map((n) => n.text)) : null,
-      main || other ? el('div', { class: 'lp-btns crew-do' }, main, other) : null,
-      box,
-      last ? el('section', {}, el('h4', {}, C('last')), el('p', { class: 'fl-dim' }, runText(last))) : null,
+      // what goes on comes first; asking for something else waits below, folded
+      going ? asks : null,
+      going && words ? el('details', { class: 'crew-more', open: !!st.drafts[c.id] }, el('summary', {}, t('works.ui.another')), words, main) : null,
+      going ? null : [words, main || other ? el('div', { class: 'lp-btns crew-do' }, main, other) : null, box, asks],
+      last && !working ? el('section', {}, el('h4', {}, C('last')), el('p', { class: 'fl-dim' }, runText(last))) : null,
       el('details', { class: 'crew-more' }, el('summary', {}, C('how')),
         lines(C('wakes'), c.wakes), lines(C('does'), c.does), idle || c.status === 'asks' ? null : lines(C('needs'), c.needs.map((n) => n.text)),
-        c.runs.length > 1 ? lines(C('lately'), c.runs.slice(1).map(runText)) : null,
+        c.runs.length > (working ? 0 : 1) ? lines(C('lately'), c.runs.slice(working ? 0 : 1).map(runText)) : null,
         mine ? el('section', {}, el('h4', {}, t('body.label')), bodyField({ el, value: c.look.body, name: c.look.name, onPick: async (id, said, ok = true) => {
           if ((id || false) !== (c.look.body || false)) {
             const out = await api('PUT', `/v1/crew/${c.id}/body`, { body: id || null });
@@ -175,11 +192,30 @@ export function createCrew({ getOffices = () => [], office = () => 'main', openS
           }
           if (said) say(said, !ok);
         } })) : null,
-        mine && (c.yours || !idle) ? el('div', { class: 'lp-btns' },
-          c.yours ? act(C('change'), () => talk(c)) : null,
-          c.yours ? act(C('share'), () => download(c)) : null,
-          act(C('fire'), async () => { if (confirm(C('fireAsk', { name: c.look.name }))) { await api('DELETE', `/v1/crew/${c.id}`); st.id = null; render(); } }, 'btn ghost danger')) : null));
+        words || (mine && (c.yours || !idle)) ? el('div', { class: 'lp-btns' },
+          words ? rest : null,
+          mine && c.yours ? act(C('change'), () => talk(c)) : null,
+          mine && c.yours ? act(C('share'), () => download(c)) : null,
+          mine && act(C('fire'), async () => { if (confirm(C('fireAsk', { name: c.look.name }))) { await api('DELETE', `/v1/crew/${c.id}`); st.id = null; render(); } }, 'btn ghost danger')) : null));
   }
+
+  /** What you asked someone: what goes on now, whole, and the last thing they delivered; the rest, by name. */
+  async function askedOf(c, box) {
+    const out = await callWorks('GET', `?plugin=${encodeURIComponent(PREFIX + c.id)}&limit=12`);
+    if (!box.isConnected || box.contains(document.activeElement?.closest?.('textarea'))) return;
+    const all = out.works || [], open = all.filter((w) => w.open), ended = all.filter((w) => !w.open && w.status !== 'cancelled');
+    const [last, ...before] = open.length ? [] : ended; // (while something goes on, only that)
+    const changed = (w) => requests?.hear(w);
+    const one = (w) => el('section', { class: 'crew-ask' }, el('h4', {}, `${t('works.ui.asked')}: ${w.asked || w.title}`), talkPart(w, { changed }) || resultPart(w, { changed }));
+    box.replaceChildren(...open.map(one), ...(last ? [one(last)] : []),
+      ...(before.length ? [el('details', { class: 'crew-more' }, el('summary', {}, t('works.ui.before')), el('ul', { class: 'crew-lines' }, before.map((w) => el('li', {}, el('button', { type: 'button', class: 'rq-quiet', onclick: () => requests?.open(w.id) }, w.title)))))] : []));
+    if (last) requests?.seen(last);
+  }
+  requests?.listen((w) => {
+    const box = dlg?.open && !st.talk && w.character === `${PREFIX}${st.id}` && ui.detail.querySelector('.crew-asks');
+    if (!box) return;
+    if (ui.detail.contains(document.activeElement?.closest?.('textarea'))) askedOf({ id: st.id }, box); else render();
+  });
 
   function download(c) {
     const a = el('a', { href: URL.createObjectURL(new Blob([`${JSON.stringify(c.recipe, null, 2)}\n`], { type: 'application/json' })), download: `${c.id}.json` });

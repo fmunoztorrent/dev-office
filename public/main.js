@@ -6,6 +6,7 @@ import { createSettings } from './settings-ui.js';
 import { createServices } from './services-ui.js';
 import { createSources } from './sources-ui.js';
 import { createCrew, crewOf } from './crew-ui.js';
+import { createRequests } from './request-ui.js';
 import { createBoardView } from './board-ui.js';
 import { createPrompts } from './prompts-ui.js';
 import { createDirectivesUi, createOrderUi, createArchiveUi } from './floors-ui.js';
@@ -240,6 +241,7 @@ function connect() {
       onSuggestions(st.suggestions || []);
       crewUi.set(st.crew || []);
       crewUi.setAlerts(st.alerts || []);
+      requests.set(st.works);
       e2eUi.update(st.e2e || []);
       onExperts(st.experts || []);
       plugins.set(st.plugins || []);
@@ -258,6 +260,7 @@ function connect() {
     if (msg.type === 'plugins') { plugins.set(msg.plugins || []); settings?.pluginsChanged?.(); }
     if (msg.type === 'plugin') onPluginEvent(msg.id, msg.event);
     if (msg.type === 'crew') crewUi.set(msg.crew);
+    if (msg.type === 'work') onWork(msg.work);
     if (msg.type === 'alerts') crewUi.setAlerts(msg.alerts);
     if (msg.type === 'crew-act' && (!msg.office || msg.office === office?.id)) game.sim.perform(`crew:${msg.id}`, msg);
     if (msg.type === 'addons') addons.set(msg);
@@ -293,7 +296,16 @@ const send = (obj) => ws?.readyState === 1 && ws.send(JSON.stringify(obj));
 
 // the switch's cables: the data sources (the game draws one per source on the office's wall)
 // the characters made of data (server/kernel.js): creating them, hiring them and what they tell you
+// what you asked any character, while it goes on (server/works.js)
+const requests = createRequests({ onChange: () => { syncResidents(); renderAttention(); } });
+/** One of them asks you something, or ended: whoever it is says it at their desk (a plugin's persona, in onPluginEvent). */
+function onWork(w) {
+  const news = requests.hear(w);
+  if (news && crewOf(w.character)) game.sim.resident(w.character)?.say(t(`works.say.${news}`, { title: w.title }), 6000);
+  if ($('work').open) renderTeam(); // (what each one is on)
+}
 const crewUi = createCrew({
+  requests,
   getOffices: () => offices, office: () => office?.id || 'main', getSources: () => sourcesUi.list || [], openSources: () => sourcesUi.open(), openModels: () => settings.open('models'),
   onChange: () => { syncResidents(); renderAttention(); if ($('work').open) renderTeam(); },
 });
@@ -368,6 +380,7 @@ const plugins = createPlugins({
   hhmm: (ts) => `${new Date(ts).toLocaleDateString(getLanguage())} ${hhmm(ts)}`,
   // ⚙ › Plugins too: its buttons («Configure», a persona's own page) are there once its browser part loaded
   onChange: () => { setExperts([...experts, ...plugins.allPersonas()]); syncResidents(); settings?.pluginsChanged?.(); },
+  onSeen: (w) => requests.seen(w),
   onError: (text) => sysLine(text),
   // a plugin may open the direct prompt with one of its things attached (the YouTube article)
   openPrompt: (opts) => promptUi.open(opts),
@@ -387,7 +400,7 @@ function openPersona(id) {
 /** The personas who work every day in the office you watch, at their desks. */
 function syncResidents() {
   game.sim.setResidents([...plugins.personasFor(office?.id), ...crewUi.residents(office?.id || 'main')]);
-  game.sim.raise(crewUi.raised());
+  game.sim.raise([...crewUi.raised(), ...requests.raised()]);
 }
 /** Something a plugin said: its persona says it on this floor, if she works here. */
 function onPluginEvent(id, ev = {}) {
@@ -499,7 +512,7 @@ function attentionItems() {
       acts: [{ label: t('attention.answer'), run: () => { $('inbox').close(); openReply(x); } }, { label: t('attention.noNeed'), quiet: true, run: () => replyTask(x.id, { dismiss: true }).then((out) => { if (!out.ok) alertTask(out.error); }) }],
     });
   }
-  items.push(...crewUi.attention());
+  items.push(...crewUi.attention(), ...requests.attention());
   for (const w of sessionWaits()) {
     items.push({
       key: `s:${w.session}:${w.since}`, who: w.who, what: w.what, since: w.since,
@@ -1599,7 +1612,10 @@ function agentLine(session, harness = null) {
 function renderTeam() {
   const ul = $('team');
   ul.innerHTML = '';
-  const row = (cfg, { actor = null, what, session, harness = null, onclick, sel = false, action = null }) => {
+  // what you asked someone and is not over (their question first) is what they are on, wherever its agent is
+  const asked = (id) => { const all = requests.of(id); return all.find((w) => w.status === 'asking') || all[0] || null; };
+  const row = (cfg, { actor = null, what, session, harness = null, onclick, sel = false, action = null, on = null }) => {
+    if (on) [what, action] = [on.question?.text || on.progress || on.title, el('span', `pill ${on.status}`, t(`works.status.${on.status}`))];
     const li = document.createElement('li');
     li.className = sel ? 'sel' : '';
     if (onclick) li.onclick = onclick;
@@ -1607,7 +1623,7 @@ function renderTeam() {
     const who = el('div');
     const name = el('span', 'who', `${cfg.icon ? `${cfg.icon} ` : ''}${cfg.name} · ${cfg.title || ''}`.replace(/ · $/, ''));
     name.style.color = cfg.shirt;
-    who.append(name, el('span', 'what', what || t('ui.noActivity')), agentLine(session, harness));
+    who.append(name, el('span', 'what', what || t('ui.noActivity')), ...(on && !harness ? [] : [agentLine(session, harness)]));
     li.append(dot, who, action || el('span', `pill ${actor?.state || 'idle'}`, actor ? moodOf(actor) : t('ui.roster.idle')));
     return li;
   };
@@ -1631,7 +1647,7 @@ function renderTeam() {
     for (const p of personas) {
       const g = (game.sim?.ghosts || []).find((x) => x.resident && x.expert === p.id);
       const cfg = { ...(p.look || {}), title: p.title || p.look?.title || '' };
-      ul.append(row(cfg, { actor: g || null, what: g?.text || p.topic || '', session: sessionOfActor(g), harness: harnessOf(workerOf(p)), onclick: () => { $('work').close(); plugins.open(plugins.pluginOf(p.id), { office: office?.id || null, persona: plugins.slugOf(p.id) }); } }));
+      ul.append(row(cfg, { actor: g || null, what: g?.text || p.topic || '', session: sessionOfActor(g), harness: harnessOf(workerOf(p)), on: asked(p.id), onclick: () => { $('work').close(); plugins.open(plugins.pluginOf(p.id), { office: office?.id || null, persona: plugins.slugOf(p.id) }); } }));
     }
   }
   const hired = crewUi.residents(office?.id || 'main');
@@ -1639,7 +1655,7 @@ function renderTeam() {
     ul.append(head('crew'));
     for (const c of hired) {
       const g = game.sim?.resident(c.id);
-      ul.append(row({ ...c.look, title: c.title }, { actor: g || null, what: g?.raised ? t('crew.ui.waits') : c.title, session: null, onclick: () => { $('work').close(); crewUi.open(crewOf(c.id)); } }));
+      ul.append(row({ ...c.look, title: c.title }, { actor: g || null, what: g?.raised ? t('crew.ui.waits') : c.title, session: null, on: asked(c.id), onclick: () => { $('work').close(); crewUi.open(crewOf(c.id)); } }));
     }
   }
   if (experts.length) {

@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { damaged } from './fixtures/damage.mjs';
 import { checkCharacter, fillInputs } from '../character-sdk/index.js';
+import { checkMessage, checkRequest } from '../character-sdk/talk.js';
 import { checkManifest, checkSource, checkHooks, checkServer, checkClient } from '../plugin-sdk/index.js';
 import { checkEngineManifest, checkThemeManifest } from '../public/sdk/manifest.js';
 import { exportCharacter, parseCharacter } from '../public/character.js';
@@ -35,6 +36,8 @@ const CONTRACTS = [
   ['una fuente de datos', { name: 'X', kind: 'http', office: 'main', note: 'n', config: { url: 'https://x.test', headers: { a: '${A}' } }, share: { agents: true } }, (d) => new Sources({ store: openStore(':memory:'), env: {} }).create(d)],
   ...['cli', 'http', 'mcp'].map((via) => [`una herramienta (${via})`, { via, name: 'x', preset: 'p', command: 'x --y', url: 'https://x.test', method: 'POST', headers: { a: 'b' }, args: ['a'], server: 's', notes: 'z', cost: 'c' }, (d) => cleanTool(d, { p: { via, command: 'y' } })]),
   ['un personaje compartido', exportCharacter('qa', { name: 'Ana', sex: 'f', shirt: '#112233', personality: 'calm' }), (d) => parseCharacter(JSON.stringify(d))],
+  ['lo que se le pide a un personaje', { character: 'crew:lupe', action: 'x', text: 'y', source: { work: 'w-1' }, count: 2, office: 'main' }, checkRequest],
+  ...[{ say: 'progress', text: 'x' }, { say: 'ask', text: '¿x?', options: ['a', 'b'] }, { say: 'deliver', title: 't', text: 'x', files: ['a.png'], data: { a: 1 } }, { say: 'fail', text: 'x' }].map((m) => [`lo que un personaje le dice a la oficina (${m.say})`, m, checkMessage]),
   ['lo que entra al archivo', { items: [{ kind: 'note', title: 'x', body: 'y', tags: ['a'], origin: 'o', config: { a: 1 } }] }, itemsOf],
   ['los ajustes', exportSettings(store), (d) => parseSettings(JSON.stringify(d))],
 ];

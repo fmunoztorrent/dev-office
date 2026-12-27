@@ -184,8 +184,8 @@ mi-plugin/
                              persona: { skill, icon?, look: { name, sex, style, shirt, hair, glasses, icon?… } },
                              departments: { kinds: ["research"] }, duties: [palabras], options: {…},
                              actions: [{ id, label: { en, es }, prompt: { en, es },
-                                         takes?: [tipo], makes?: tipo, count?: { max, prompt: { en, es } } }] }
-  server/index.js          export default { migrate(ctx), setup(ctx) → { route, tools, snapshot, importUrl, onKnowledge, onWork, folder, sources, ideas, stop } }
+                                         takes?: [tipo], makes?: tipo, own?: true, count?: { max, prompt: { en, es } } }] }
+  server/index.js          export default { migrate(ctx), setup(ctx) → { route, tools, snapshot, importUrl, onKnowledge, onWork, folder, sources, ideas, request, stop } }
   client/index.js          export default { activate(ctx) → { open, work, tip, settings, onState, onWork, onEvent, deactivate } }
   client/*.css, assets/    lo que necesita la parte del navegador (servido en /plugins/<id>/…)
   locales/en.js, es.js     sus textos (ctx.t('clave') lee plugins.<id>.clave)
@@ -220,9 +220,30 @@ Cada parte es opcional. `sdk` es la versión del contrato para la que se escribi
 
 (El `ctx` todavía presta lo interno de la oficina, `store`, `archive`, `registry`, `hub` y `company`, a los plugins que vienen con ella; no es parte del contrato y puede cambiar.)
 
-**Sus hooks** (lo que devuelve `setup`): `route({ method, path, query, body })` contesta sus rutas (`{ json, status }`, `{ redirect }` o `{ page }`); `tools` son herramientas MCP (`{ name, description, inputSchema, run(args) → { text, data } }`); `snapshot()` es lo que recibe el navegador; `importUrl(url, opts)` toma una URL para `archive import`; `onKnowledge(entrada)` escucha el archivo; `onWork(trabajo)` escucha cuando cambian sus trabajos; `folder(agent)` es lo que necesitan las carpetas de sus departamentos, `{ doc, tools }` (`doc` va a `tools/<id>.md`; se instalan el servidor MCP y los permisos de cada herramienta, y se retiran cuando ya no se piden; una herramienta con `server` es una que el agente ya tiene, y sólo se escribe su permiso); `sources` son tipos nuevos de [fuente de datos](sources.es.md) (`{ kind, icon, label, fields, check(config), read(config, query, io) }`); `ideas({ office })` es lo que su persona podría hacer ahora, para las tareas recomendadas de la oficina (`[{ id, title, why?, text, action? }]`): al instante y sin modelo ni red, porque la lista se arma cada vez que alguien la mira; asignada, es un trabajo suyo como cualquier otro; `stop()` limpia al apagarlo.
+**Sus hooks** (lo que devuelve `setup`): `route({ method, path, query, body })` contesta sus rutas (`{ json, status }`, `{ redirect }` o `{ page }`); `tools` son herramientas MCP (`{ name, description, inputSchema, run(args) → { text, data } }`); `snapshot()` es lo que recibe el navegador; `importUrl(url, opts)` toma una URL para `archive import`; `onKnowledge(entrada)` escucha el archivo; `onWork(trabajo)` escucha cuando cambian sus trabajos; `folder(agent)` es lo que necesitan las carpetas de sus departamentos, `{ doc, tools }` (`doc` va a `tools/<id>.md`; se instalan el servidor MCP y los permisos de cada herramienta, y se retiran cuando ya no se piden; una herramienta con `server` es una que el agente ya tiene, y sólo se escribe su permiso); `sources` son tipos nuevos de [fuente de datos](sources.es.md) (`{ kind, icon, label, fields, check(config), read(config, query, io) }`); `ideas({ office })` es lo que su persona podría hacer ahora, para las tareas recomendadas de la oficina (`[{ id, title, why?, text, action? }]`): al instante y sin modelo ni red, porque la lista se arma cada vez que alguien la mira; asignada, es un trabajo suyo como cualquier otro; `request(req, office)` contesta lo que le piden ([abajo](#cuando-el-plugin-hace-el-trabajo)); `stop()` limpia al apagarlo.
 
 En el navegador, `activate(ctx)` recibe `id`, `t`, `tr`, `api(ruta, cuerpo, método)` (sus propias rutas), `css(archivo)`, `offices()`, `persona()`, `state()`, `hhmm(ts)` y `lib` (`netError`, `renderMarkdown`, `silencesOffice`, `toolPicker`, `toolError`, `cleanTool`, `howTo`). `lib` también tiene `nextSteps(caja, { kind, source, office, next })`, los botones *Siguiente:* para lo que guarda en otra parte, y `openPrompt({ input })`, el diálogo *Prompt a un agente* de la oficina con un input adjunto (`{ kind, id, title, body?, icon?, label? }`: su texto va primero en el prompt, y su id cuando el resto no cabe). Devuelve lo que abre un clic en su persona (`open({ office })`; sin él, el encargo con sus `actions` y sus trabajos), su parte bajo cada uno de sus trabajos (`work(caja, trabajo)`: el *Publicar en tus redes* del community manager), qué hace con sus novedades (`onEvent(evento) → { say, ms, working }`, `onWork(trabajo)`), su página de ajustes (`settings(caja, { card, msg })`, a la que se llega desde ⚙ › Plugins › Configurar) y `deactivate()`.
+
+### Cuando el plugin hace el trabajo
+
+El trabajo de una persona lo hace casi siempre su agente. Si lo hace el código del plugin, marca la acción con `own: true` (sin `prompt`) y contesta en el hook `request`. Adentro puede dar los pasos que quiera, uno tras otro; con la oficina habla [como todos](characters.es.md#pedirle-algo-y-cómo-contesta):
+
+```js
+export default { setup(ctx) { return {
+  async request(req, office) {
+    office.progress('Leyendo las cifras');
+    const plan = await firstStep(req.text);
+    if (!req.answers.length) return { say: 'ask', text: '¿De qué mes?', options: ['Este', 'El pasado'] };
+    office.progress('Escribiendo el informe');
+    return { say: 'deliver', title: 'Informe', text: await lastStep(plan, req.answers[0].answer) };
+  },
+}; } };
+```
+
+- Después de preguntar, `request` **se llama de nuevo** con el mismo pedido y la respuesta en `req.answers`: no guardes nada en memoria para eso.
+- `req.action` es la acción, o `null` si te lo pidieron sólo con palabras. `req.source` trae lo que ya estaba hecho, y `req.by`, quién lo pide.
+- `office.signal` se corta si ya no lo quieren. Un error que se escape se cuenta como «no se pudo».
+- Para probarlo: `askWith(live, { text, answers })`, de `plugin-sdk/testing.js`, conversa igual que la oficina.
 
 **Probarlo:** `plugin-sdk/testing.js` da un `fakeContext(manifest)` con todos los puertos en memoria (lo que hizo queda en `ctx.calls`), `setupWith(parteDelServidor, manifest)` (corre `migrate` y `setup` y revisa los hooks: `{ ctx, live }`) y `request(método, ruta, cuerpo)` para sus rutas. El test del andamio muestra cómo.
 

@@ -200,6 +200,7 @@ La gente que trae algo, y sus datos
   server/connections.js    las conexiones MCP que un agente ya tiene (sólo sus nombres)
   server/departments.js    los departamentos que no son de software: I+D y marketing
   server/kernel.js · casting.js  lo que corre a los personajes hechos de datos, y crear uno conversando
+  server/hands.js           el agente que hace el trabajo de uno de ellos cuando se lo pides
   server/bodies.js         los cuerpos 3D que alguien trae para sus personajes
   server/sources.js        las fuentes de datos (el switch de red): bases, APIs, comandos, servidores MCP, archivos
 
@@ -236,6 +237,7 @@ El navegador (public/)
   public/loops-ui.js · e2e-ui.js · services-ui.js · prompts-ui.js  los loops, la pantalla e2e, los servicios y las preguntas de los agentes
   public/pulse-ui.js · models-hud.js  la tarjeta de en qué está cada uno, y los modelos que corren ahora
   public/curation-ui.js    las propuestas del loop de conocimiento
+  public/request-ui.js     lo que le pediste a un personaje mientras sigue: la misma tarjeta para todos
   public/plugins.js · works-ui.js · phone-ui.js · skill-ui.js  la parte del navegador de los plugins, sus trabajos, llamar a un experto,
                            el texto de una skill
   public/crew-ui.js · sources-ui.js  los personajes que trabajan para ti, y el switch de red

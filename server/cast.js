@@ -9,7 +9,7 @@ import { MAIN_OFFICE } from './store.js';
 
 /**
  * The characters: [{ id, name, title, kind: 'team' | 'visitor' | 'persona' | 'crew' | 'expert', icon, does, when, … }].
- * A persona also has { plugin, persona (its slug), offices, agent, available, why, actions: [{ id, label, takes, makes, max }] }.
+ * One made of data ('crew') also has { asks, words, gives, available, why }. A persona also has { plugin, persona (its slug), offices, agent, available, why, actions: [{ id, label, takes, makes, max }] }.
  * @param office  only who works in this department (the team and the visitors work in all of them); its names are used
  */
 export function characters({ store, plugins, kernel = null, office = null } = {}) {
@@ -38,7 +38,9 @@ export function characters({ store, plugins, kernel = null, office = null } = {}
   // the ones made of data that you hired (server/kernel.js)
   for (const c of kernel?.list() || []) {
     if (!['working', 'asks'].includes(c.status) || (office && c.office && c.office !== office)) continue;
-    out.push({ id: `crew:${c.id}`, name: c.look.name, title: c.name, kind: 'crew', icon: c.icon, does: c.description || c.does.join(' · '), when: c.wakes.join(' · ') });
+    out.push({ id: `crew:${c.id}`, name: c.look.name, title: c.name, kind: 'crew', icon: c.icon, does: c.description || c.does.join(' · '), when: c.wakes.join(' · '),
+      // what you ask them (ask_character, without an action): their button, and whether it goes with your words
+      asks: c.action, words: c.words, gives: c.gives, available: c.status === 'working' && !!c.action, why: c.status === 'asks' ? t('crew.err.needsYou', { name: c.look.name }) : c.action ? '' : t('crew.err.alone', { name: c.look.name }) });
   }
   for (const e of store.listExperts()) {
     out.push({

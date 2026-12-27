@@ -2,6 +2,7 @@
 // of them, their own routes; and the personas' work (server/works.js): what each one delivered and who goes on from it.
 import { HttpError, refuse, reply, result } from '../router.js';
 import { serveFile, servePage, streamFile } from '../http.js';
+import { checkRequest } from '../../character-sdk/talk.js';
 import { t } from '../../public/i18n.js';
 
 const ID = ':id([a-z][a-z0-9-]+)', WORK = '/v1/works/:id(w-[\\w-]+)';
@@ -52,12 +53,23 @@ export function pluginRoutes(route, { plugins }) {
     // the work it starts from: { work: "w-…" }, or just its id; anything else is said, not ignored
     const source = typeof b.source === 'string' && /^w-[\w-]+$/.test(b.source) ? { work: b.source } : b.source ?? null;
     if (source !== null && (typeof source !== 'object' || Array.isArray(source) || !Object.keys(source).length)) return { ok: false, error: t('works.err.source') };
+    // whoever it is, by `character`: the same request for all of them (character-sdk/talk.js)
+    if (b.character !== undefined) {
+      const { character, action, text, count, office } = b, ask = { character, action, text, count, office, source };
+      const { ok, errors } = checkRequest(ask);
+      return ok ? result(plugins.works.create({ ...ask, text: text || '', from: source, by: String(b.from || '') }), 201) : result({ ok: false, status: 400, error: errors[0], errors });
+    }
     return result(plugins.brief(String(b.plugin || ''), { action: b.action, text: b.text, office: b.office || null, from: b.from, source, count: b.count, persona: b.persona || '' }), 201);
   });
   route('GET', WORK, ({ params: { id } }) => { const w = plugins.works.get(id); return w ? { work: w } : refuse(404, t('works.err.unknown', { id })); });
   route('PATCH', WORK, async ({ params, body }) => result(plugins.works.rename(params.id, await body())));
   route('DELETE', WORK, ({ params }) => result(plugins.works.remove(params.id)));
+  // the conversation about it: what the character says (progress, ask, deliver, fail), and what you do
+  route('POST', `${WORK}/tell`, async ({ params, body }) => result(plugins.works.tell(params.id, await body())));
   route('POST', `${WORK}/deliver`, async ({ params, body }) => result(plugins.works.deliver(params.id, await body())));
+  route('POST', `${WORK}/answer`, async ({ params, body }) => result(plugins.works.answer(params.id, await body())));
+  route('POST', `${WORK}/cancel`, ({ params }) => result(plugins.works.cancel(params.id)));
+  route('POST', `${WORK}/seen`, ({ params }) => result(plugins.works.seen(params.id)));
   route('GET', `${WORK}/files/:n(\\d+)`, ({ params, res }) => {
     const f = plugins.works.file(params.id, params.n);
     if (!f) return refuse(404, t('err.notFound'));

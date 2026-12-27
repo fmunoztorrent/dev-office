@@ -178,7 +178,7 @@ export function setup(ctx) {
       if (w.status === 'done') {
         const list = channelsOf(w);
         p.state.set('channels', { list, at: Date.now(), error: list.length ? '' : ctx.t('err.noneRead'), work: null });
-      } else if (w.status === 'failed') p.state.set('channels', { ...channels(p), error: w.error || ctx.t('err.noneRead'), work: null });
+      } else if (['failed', 'cancelled'].includes(w.status)) p.state.set('channels', { ...channels(p), error: w.error || ctx.t('err.noneRead'), work: null });
       else return;
       ctx.changed();
     },

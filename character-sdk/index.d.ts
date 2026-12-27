@@ -1,6 +1,8 @@
 // The character SDK's types: the whole contract between Dev Team Office and a character. A character is a recipe
 // (data, no code) that the office's kernel runs; what is not here, a character cannot do.
 
+export * from './talk.js';
+
 export const SDK_VERSION: 1;
 export const CHARACTER_ID: RegExp;
 
@@ -20,7 +22,9 @@ export type Wake =
   | { every: number }
   /** In the time zone of their office. days: 1 (Monday) to 7. */
   | { at: string; days?: number[] }
-  | { on: OfficeEvent };
+  | { on: OfficeEvent }
+  /** Someone asks them something in words: one item, { text, source? }. */
+  | { on: 'request' };
 
 type Value = string | number | boolean | null;
 export type Rule = { field: string } & (
@@ -41,12 +45,14 @@ export type Step =
   /** On the scene: the game moves them, and every graphics engine draws it. */
   | { do: 'act'; what: Act; to?: 'manager' | 'backend' | 'frontend' | 'qa'; title?: Localized }
   | { do: 'save'; title: Localized; line?: Localized; kind?: 'note' | 'decision' | 'doc' }
-  | { do: 'propose'; title: Localized; line?: Localized };
+  | { do: 'propose'; title: Localized; line?: Localized }
+  /** One of the user's agents does it with its own tools and talks with the office by talk.d.ts. Last, and only if every wake is a request. */
+  | { do: 'agent'; ask: string };
 
 /** How they look: the game draws them from the recipe, so these limits are what keeps every character simple. */
 export const INTERFACE: Readonly<{ action: number; asks: number; inputs: number; label: number }>;
-/** What someone gets from a character: a notice, work to accept, an entry in the archive, something on the scene. */
-export type Gives = 'notice' | 'work' | 'note' | 'scene';
+/** What someone gets from a character: the result of what they asked, a notice, work to accept, an entry in the archive, something on the scene. */
+export type Gives = 'result' | 'notice' | 'work' | 'note' | 'scene';
 export const GIVES: readonly Gives[];
 
 /** What whoever hires them answers: "$id" alone in a value takes the answer, "{$id}" puts it inside a text. */
@@ -60,7 +66,7 @@ export interface Character {
   icon?: string;
   name: Localized;
   description?: Localized;
-  /** Their main button: what you ask them, starting with a verb (28 characters). Only if does[0] brings something by itself. */
+  /** Their main button: what you ask them, starting with a verb (28 characters). Only if they wake with a request, or does[0] brings something by itself. */
   action?: Localized;
   look: { name: string; sex?: 'f' | 'm'; style?: string; shirt?: string; hair?: string; skin?: string; glasses?: boolean; beard?: boolean };
   inputs?: Input[];
@@ -70,12 +76,13 @@ export interface Character {
   thinks?: number;
 }
 
-/** 'source:<id>' | 'office' | 'archive:read' | 'archive:write' | 'think' | 'notify' | 'propose' */
+/** 'source:<id>' | 'office' | 'archive:read' | 'archive:write' | 'think' | 'notify' | 'propose' | 'agent' */
 export type Need = string;
 
 export interface Verb { does: string; needs?(step: object): Need | null; writes?: boolean; gives?: Gives; args: Record<string, [required: boolean, ok: (v: unknown) => boolean, what: string]> }
 export const VERBS: Readonly<Record<Step['do'], Verb>>;
 export const EVENTS: readonly OfficeEvent[];
+export const REQUEST: 'request';
 export const VIEWS: readonly OfficeView[];
 export const ACTS: readonly Act[];
 export const PEOPLE: readonly string[];
@@ -85,6 +92,8 @@ export function needsOf(c: Character): Need[];
 export function givesOf(c: Character): Gives[];
 /** They have something to do when you ask, not only when something happens. */
 export function onRequest(c: Character): boolean;
+/** They are asked in words: they wake with a request. */
+export function inWords(c: Character): boolean;
 export function fillInputs(c: Character, answers?: Record<string, unknown>): { recipe: Character; missing: string[] };
 export function fieldOf(item: unknown, name: string): unknown;
 export function fill(text: string, data: Item): string;

@@ -401,6 +401,11 @@ export const MIGRATIONS = [
      data       TEXT NOT NULL,                 -- JSON: who, what, its items; the row goes when you have seen it
      created_at INTEGER NOT NULL
    );`,
+  // 26 → 27: what a character and the office say about a work (character-sdk/talk.js, server/works.js): who asked, how it
+  // is going, its question and your answers. `plugin` may also be another kind of character: crew:<id>
+  (db) => {
+    if (!db.prepare('PRAGMA table_info(works)').all().some((c) => c.name === 'talk')) db.exec('ALTER TABLE works ADD COLUMN talk TEXT');
+  },
 ];
 /** Runs one migration: its SQL, or what its function does. */
 const migrate = (db, m) => (typeof m === 'function' ? m(db) : db.exec(m));

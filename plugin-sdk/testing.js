@@ -2,6 +2,7 @@
 // `fakeContext({ manifest })` gives every port of index.d.ts; what the plugin did is kept in `ctx.calls` (what it
 // said, the prompts it sent to agents, the works it created) for the test to look at.
 
+import { TALK, checkMessage, newTalk } from '../character-sdk/talk.js';
 import { checkHooks } from './index.js';
 
 /** A request to a plugin's route, as the office makes it. */
@@ -105,6 +106,21 @@ export function fakeContext(manifest, o = {}) {
     calls,
   };
   return ctx;
+}
+
+/**
+ * Asks a plugin for one of its `own` actions, as the office does: { said: [what it told], out: how it ended }. `answers`: what
+ * you answer to each question, in order; without one left, it ends in the question. A message out of the contract throws.
+ */
+export async function askWith(live, { action = null, text = '', source = null, answers = [], by = { kind: 'you', id: 'you', name: 'You' }, office = 'main' } = {}) {
+  const said = [], given = [], signal = new AbortController().signal;
+  const held = (m) => { const c = checkMessage(m); if (!c.ok) throw new Error(c.errors.join('; ')); return m; };
+  const progress = (x) => { said.push(held({ say: 'progress', text: x }).text); };
+  for (let i = 0; ; i++) {
+    const out = held(await live.request({ v: newTalk(by).v, id: 'w-test', character: 'plugin:test', action, text, source, by, answers: structuredClone(given), office, at: Date.now() }, { progress, signal }));
+    if (out.say !== 'ask' || i >= answers.length || i >= TALK.asks) return { said, out };
+    given.push({ question: out.text, answer: answers[i] });
+  }
 }
 
 /** Runs a server part's setup with a fake context and checks what it returned: { ctx, live }. */

@@ -2,6 +2,8 @@
 // here; anything else it could reach (ctx.store, ctx.archive…) is the office's inside and may change.
 // test/plugin-sdk.test.js checks that the host gives every port listed in PluginContext.
 
+import type { Asker, CharacterRequest, OfficeLine, Outcome, RequestState } from '../character-sdk/talk.js';
+
 export const SDK_VERSION: 1;
 
 // ------------------------------------------------------------------------------------------------- plugin.json
@@ -28,8 +30,10 @@ export interface Action {
   /** a-z, 0-9 and -: what the work is called (POST /v1/works { plugin, action }). */
   id: string;
   label: Localized;
-  /** What its persona's agent is asked; the work's text goes after it. */
-  prompt: Localized;
+  /** What its persona's agent is asked; the work's text goes after it. (Not with `own`.) */
+  prompt?: Localized;
+  /** true: the plugin's own code does it (the `request` hook), one step or tool of its own after another, instead of an agent. */
+  own?: boolean;
   /** The kinds of work it can start from (article, image, post…). */
   takes?: string[];
   /** The kind of work it makes. */
@@ -85,14 +89,21 @@ export interface ToolSpec {
   [key: string]: unknown;
 }
 
-/** A work: one of its personas' briefs as a thing with a result that passes to the next one. */
+/**
+ * A work: what someone asked one of its personas, with a result that passes to the next one. The conversation about it is
+ * the one of every character (character-sdk/talk.d.ts).
+ */
 export interface Work {
   id: string;
   plugin: string;
   persona: string;
   action: string;
   kind: string;
-  status: 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
+  status: RequestState;
+  /** Who asked, the last thing it said of how it goes, and the question that waits for an answer. */
+  by?: Asker | null;
+  progress?: string;
+  question?: { text: string; options: string[] | null } | null;
   title: string;
   text: string;
   result: string | null;
@@ -221,6 +232,12 @@ export interface ServerHooks {
   sources?: SourceDriver[];
   /** What its persona could do now, for the office's list of ideas. At once and without spending: nothing starts until the user gives one. */
   ideas?(o: { office: string }): Idea[];
+  /**
+   * What was asked with one of its `own` actions, or just in words (`request.action` is null). Whatever it does inside is its own business: with the office it only says
+   * how it goes (`office.progress`) and ends with an outcome: { say: 'deliver' | 'ask' | 'fail', … }. After asking it is called
+   * again with the same request and the answer in `request.answers`: keep nothing in memory for it.
+   */
+  request?(request: CharacterRequest, office: OfficeLine): Promise<Outcome> | Outcome;
   stop?(): void | Promise<void>;
 }
 

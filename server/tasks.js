@@ -374,13 +374,13 @@ export class TaskHub extends EventEmitter {
    * Your answer to a task that ended asking you something (or a word more on one that ended): its agent goes on from
    * there. Claude Code continues that very session; the others start one that is told what was asked and what they said.
    */
-  reply(id, text) {
+  reply(id, text, { title = text } = {}) {
     const t = this.tasks.get(String(id));
     if (!t) return { ok: false, error: tr('err.unknownTask') };
     text = String(text ?? '').trim();
     if (!text) return { ok: false, error: tr('err.taskEmpty') };
     if (t.status !== 'done' || t.repliedBy) return { ok: false, error: tr('err.cantReply') };
-    const next = { title: text, agent: t.agent, from: tr('events.you'), office: t.office, meta: { agentId: t.agentId, entry: t.entry } };
+    const next = { title, agent: t.agent, from: tr('events.you'), office: t.office, meta: { agentId: t.agentId, entry: t.entry }, background: t.background };
     let out;
     if (t.mode === 'session') out = this.submit({ ...next, text, session: t.session, raw: t.raw });
     else {

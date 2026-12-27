@@ -9,6 +9,7 @@ La oficina crece con piezas que hace otra gente: personajes, plugins, motores, t
 | Pieza | Su contrato | Su revisión |
 |---|---|---|
 | Un personaje | `character-sdk/` ([guía](characters.es.md)) | `checkCharacter` |
+| Pedirle algo a cualquiera de ellos, y cómo contesta | `character-sdk/talk.js` ([guía](characters.es.md#pedirle-algo-y-cómo-contesta)) | `checkRequest` · `checkMessage` |
 | Un plugin | `plugin-sdk/` ([guía](plugins.es.md)) | `dev-team-office plugins check` |
 | Un motor o un tema | `public/sdk/` ([guía](engines.es.md)) | `dev-team-office engines check` · `themes check` |
 | Un cuerpo 3D | `public/sdk/body.js` ([guía](bodies.es.md)) | `checkBody` |
@@ -49,6 +50,7 @@ Lo que cada contrato pide:
 |---|---|---|
 | Un personaje | `action`: su botón. `inputs`: sus preguntas; con `value` quedan plegadas | 28 letras; 3 preguntas a la vista y 6 en total (`INTERFACE`) |
 | | Lo que recibes de él no se escribe: sale de sus pasos (`givesOf`), así nunca promete otra cosa | |
+| Cualquier personaje, mientras trabaja | En qué va, una pregunta, lo que entrega o por qué no pudo: la misma tarjeta para todos | 1 pregunta a la vez, 2 a 4 respuestas (`TALK`) |
 | Un motor con su propia interfaz | Dónde va cada botón: `place` en `host.ui.state().actions` | 1 principal (`main`), 3 a la vista (`sight`) y el resto tras un solo «Más» (`more`) |
 | Un plugin | `actions` en `plugin.json`: lo que se le puede pedir, en palabras | El juego las dibuja como opciones, sobre un solo botón: enviar |
 

@@ -12,13 +12,20 @@
 //     "does":  [{ "do": "read", "source": "calendar" }, { "do": "keep", "where": [{ "field": "due", "within": 24 }] },
 //               { "do": "new", "key": "id" }, { "do": "notify", "title": "{count} due today", "line": "{title}" }] }
 //
+// How any character talks with the office (a request, its progress, a question, what it delivers) is in talk.js: the same
+// for these, for a plugin's and for whoever has an agent inside.
+//
 // No dependencies and no DOM: the office, the tests and anyone's tools read the same contract. Types: index.d.ts.
+
+export * from './talk.js';
 
 export const SDK_VERSION = 1;
 export const CHARACTER_ID = /^[a-z][a-z0-9-]{1,39}$/;
 
 /** What happens in the office and can wake someone. Each one brings an item: { event, title, text, office, at, … }. */
 export const EVENTS = Object.freeze(['service.up', 'service.down', 'task.done', 'task.failed', 'agent.waiting', 'archive.new']);
+/** The other thing that wakes them: someone asks them something, in their words. It brings one item: { text, source }. */
+export const REQUEST = 'request';
 /** What can be read of the office itself (the `office` verb). */
 export const VIEWS = Object.freeze(['tasks', 'waiting', 'services', 'proposals', 'agents']);
 
@@ -47,7 +54,7 @@ const message = {
  */
 export const INTERFACE = Object.freeze({ action: 28, asks: 3, inputs: 6, label: 80 });
 /** What someone gets from a character, in the order it is told. */
-export const GIVES = Object.freeze(['notice', 'work', 'note', 'scene']);
+export const GIVES = Object.freeze(['result', 'notice', 'work', 'note', 'scene']);
 
 /**
  * The verbs: everything a character can do. `needs(step)`: the permission it takes (null: none); `args`: what each one
@@ -68,7 +75,7 @@ export const VERBS = Object.freeze({
   },
   search: {
     does: 'gets entries of the company\'s archive', needs: () => 'archive:read',
-    args: { query: [true, (v) => isStr(v, 300), 'the words to look for'], limit: [false, (v) => Number.isInteger(v) && v > 0 && v <= 50, '1 to 50'] },
+    args: { query: [true, (v) => isStr(v, 300), 'the words to look for; {request}: what they were asked'], limit: [false, (v) => Number.isInteger(v) && v > 0 && v <= 50, '1 to 50'] },
   },
   new: {
     does: 'keeps only what was not seen before (remembered between runs). The first time it only learns what is already there',
@@ -111,6 +118,11 @@ export const VERBS = Object.freeze({
     does: 'proposes work to the office. The user reads it and accepts it before any agent gets it', needs: () => 'propose', writes: true, gives: 'work',
     args: { ...message, title: [true, (v) => localized(v, 2000), 'the brief; {count}, {summary} and any {field} of the first item'] },
   },
+  agent: {
+    does: 'hands it to one of the user\'s agents, which uses its own tools, one after another, for as long as it takes, asks if something is missing and delivers the result. Only for who is asked (every wake is { "on": "request" }) and only as the last step: it costs',
+    needs: () => 'agent', writes: true, gives: 'result',
+    args: { ask: [true, (v) => isStr(v, 2000), 'the job: what to do and what to deliver. What they were asked and the items go with it'] },
+  },
 });
 
 /** The rules of `keep`: [the check of its value, whether it passes]. `since`/`within`: hours back / ahead from now. */
@@ -141,8 +153,13 @@ const HEX = /^#[0-9a-f]{6}$/i;
 const ruleOf = (op) => (Object.hasOwn(RULES, op) ? RULES[op] : null);
 
 const GETS = ['read', 'office', 'search']; // the verbs that bring something by themselves
+const wakesWith = (c, on) => (Array.isArray(c?.wakes) ? c.wakes : []).filter((w) => w?.on === on).length;
+/** Whether they are asked in words ("translate this"): the game gives them a place to write. */
+export const inWords = (c) => wakesWith(c, REQUEST) > 0;
+/** Whether they only work when they are asked. */
+const onlyAsked = (c) => inWords(c) && wakesWith(c, REQUEST) === c.wakes.length;
 /** Whether they have something to do when you ask, or only when something happens. */
-export const onRequest = (c) => Array.isArray(c?.does) && GETS.includes(c.does[0]?.do);
+export const onRequest = (c) => inWords(c) || (Array.isArray(c?.does) && GETS.includes(c.does[0]?.do));
 
 /**
  * Whether a recipe keeps the contract: { ok, errors }, each error saying where and what goes there. What the contract does
@@ -161,7 +178,7 @@ export function checkCharacter(c) {
   if (!localized(c.name, 60)) bad('name', 'what they do, in a few words: a text or { en, es }');
   if (c.description !== undefined && !localized(c.description, 500)) bad('description', 'a text or { en, es }');
   if (c.action !== undefined && !localized(c.action, INTERFACE.action)) bad('action', `their button: what you ask them, starting with a verb, up to ${INTERFACE.action} characters: a text or { en, es }`);
-  else if (c.action !== undefined && !onRequest(c)) bad('action', `there is nothing to do when asked: does[0] would have to be one of ${GETS.join(', ')}`);
+  else if (c.action !== undefined && !onRequest(c)) bad('action', `there is nothing to do when asked: they would have to wake with { on: "${REQUEST}" }, or start with one of ${GETS.join(', ')}`);
   if (!isObj(c.look) || !isStr(c.look.name, 30)) bad('look.name', "the character's first name");
   else {
     only(c.look, ['name', 'sex', 'style', 'shirt', 'hair', 'skin', 'glasses', 'beard'], 'look');
@@ -196,7 +213,7 @@ export function checkCharacter(c) {
     if (kinds[0] === 'every' && !(Number.isInteger(w.every) && w.every >= 1 && w.every <= 1440) && !pending(w.every)) bad(`${at}.every`, 'minutes: 1 to 1440');
     if (kinds[0] === 'at' && !like(w.at, /^([01]\d|2[0-3]):[0-5]\d$/) && !pending(w.at)) bad(`${at}.at`, 'HH:MM, 24 hours');
     if (w.days !== undefined && !(Array.isArray(w.days) && w.days.length && w.days.every((d) => Number.isInteger(d) && d >= 1 && d <= 7))) bad(`${at}.days`, '1 (Monday) to 7 (Sunday)');
-    if (kinds[0] === 'on' && !EVENTS.includes(w.on)) bad(`${at}.on`, EVENTS.join(' | '));
+    if (kinds[0] === 'on' && !EVENTS.includes(w.on) && w.on !== REQUEST) bad(`${at}.on`, [...EVENTS, REQUEST].join(' | '));
   });
 
   if (!Array.isArray(c.does) || !c.does.length || c.does.length > 20) bad('does', 'a list of 1 to 20 steps');
@@ -217,6 +234,10 @@ export function checkCharacter(c) {
       });
     });
     if (!c.does.some((s) => typeof s?.do === 'string' && Object.hasOwn(VERBS, s.do) && VERBS[s.do].writes)) bad('does', `nobody would notice: end with one of ${Object.keys(VERBS).filter((k) => VERBS[k].writes).join(', ')}`);
+    const hands = c.does.findIndex((s) => s?.do === 'agent');
+    if (hands >= 0 && hands !== c.does.length - 1) bad(`does[${hands}]`, 'agent goes last, once: the agent delivers the result');
+    if (hands >= 0 && !onlyAsked(c)) bad(`does[${hands}]`, `agent spends: only for who works when asked, so every wake is { on: "${REQUEST}" } (otherwise, propose)`);
+    if (!inWords(c) && c.does.some((s) => s?.do === 'search' && like(s.query, /\{request\}/))) bad('does', `{request}: nobody asks them in words, they would have to wake with { on: "${REQUEST}" }`);
     const wakesAlone = Array.isArray(c.wakes) && c.wakes.some((w) => w?.on);
     if (!wakesAlone && !GETS.includes(c.does[0]?.do)) bad('does[0]', `start with one of ${GETS.join(', ')}: only an event brings something of its own`);
   }
@@ -224,7 +245,11 @@ export function checkCharacter(c) {
 }
 
 /** What you get from them, once each (GIVES): from what they do, so it never promises something else. */
-export const givesOf = (c) => GIVES.filter((g) => (c.does || []).some((s) => VERBS[s.do]?.gives === g));
+export function givesOf(c) {
+  // (whoever you ask answers you right there: it is not a notice)
+  const of = (s) => { const g = VERBS[s.do]?.gives; return g === 'notice' && onlyAsked(c) ? 'result' : g; };
+  return GIVES.filter((g) => (c.does || []).some((s) => of(s) === g));
+}
 
 /** What it needs you to allow, once each and in order: ['source:calendar', 'think', 'notify']. */
 export const needsOf = (c) => [...new Set((c.does || []).map((s) => VERBS[s.do]?.needs?.(s) ?? null).filter(Boolean))];
@@ -294,7 +319,8 @@ export function sdkText() {
     ...Object.entries(VERBS).map(verb), '',
     `RULES of keep: is, not, has (contains, no accents or case), in (a list), over, under (numbers), exists (true/false), since (hours back from now), within (hours ahead from now).`,
     `WAKES: { "every": minutes } | { "at": "HH:MM", "days": [1..7, Monday is 1] } | { "on": ${EVENTS.map((e) => `"${e}"`).join(' | ')} } (an event brings one item: event, title, text, office, at).`,
-    `INTERFACE: the game draws the character, always the same way. "action" (optional, up to ${INTERFACE.action} characters): their main button, what the user asks them, starting with a verb ("See what is pending"); only when does[0] is one of ${GETS.join(', ')}. "inputs": ${INTERFACE.inputs} at most, and ${INTERFACE.asks} at most without a "value". Those are the only ones in sight, so give a value to everything with an answer that suits most people, and never ask for a field's name, an id or a format.`,
+    `ASKED IN WORDS: { "on": "${REQUEST}" } is for who does something when the user asks ("translate this", "find me a hotel"). It brings one item, { text } with what was asked; {text} of that item, or {request} in any title and in search.query, are those words, and think and agent get them too. What notify says is then the answer. With more than one or two steps, or with tools (files, the web, a program), end with agent: what happens inside is theirs, and they tell the office how it goes, ask and deliver.`,
+    `INTERFACE: the game draws the character, always the same way. "action" (optional, up to ${INTERFACE.action} characters): their main button, what the user asks them, starting with a verb ("See what is pending"); only when they wake with "${REQUEST}" or does[0] is one of ${GETS.join(', ')}. "inputs": ${INTERFACE.inputs} at most, and ${INTERFACE.asks} at most without a "value". Those are the only ones in sight, so give a value to everything with an answer that suits most people, and never ask for a field's name, an id or a format.`,
     'TEXTS: {field} or {nested.field} of the item; {count} and {summary} in titles; {note} is what think wrote on an item.',
   ].join('\n');
 }
