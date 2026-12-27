@@ -34,6 +34,9 @@ export const defineClient = (client) => client;
 export const defineSource = (driver) => driver;
 
 const isText = (v) => typeof v === 'string' && v.trim().length > 0;
+// (what comes in a file may be anything: only a text is compared, and what is wrong is shown as it was written)
+const like = (v, re) => typeof v === 'string' && re.test(v);
+const as = (v) => (typeof v === 'string' ? v : JSON.stringify(v));
 const localized = (v) => isText(v) || (v && typeof v === 'object' && Object.values(v).some(isText));
 
 /**
@@ -43,12 +46,12 @@ const localized = (v) => isText(v) || (v && typeof v === 'object' && Object.valu
 export function checkManifest(m, { dir = null } = {}) {
   const errors = [], warnings = [];
   if (!m || typeof m !== 'object' || Array.isArray(m)) return { ok: false, errors: ['plugin.json: not an object'], warnings };
-  if (!PLUGIN_ID.test(String(m.id || ''))) errors.push(`id "${m.id}": a-z, 0-9 and -, 2 to 40 characters, starting with a letter`);
-  if (dir && m.id && m.id !== path.basename(dir)) errors.push(`id "${m.id}" is not its folder's name (${path.basename(dir)})`);
+  if (!like(m.id, PLUGIN_ID)) errors.push(`id "${as(m.id)}": a-z, 0-9 and -, 2 to 40 characters, starting with a letter`);
+  if (dir && m.id && m.id !== path.basename(dir)) errors.push(`id "${as(m.id)}" is not its folder's name (${path.basename(dir)})`);
   const sdk = m.sdk ?? 1;
   if (!Number.isInteger(sdk) || sdk < 1) errors.push(`sdk ${JSON.stringify(m.sdk)}: the contract's version, a whole number`);
   else if (sdk > SDK_VERSION) errors.push(`sdk ${sdk}: written for a newer office (this one speaks ${SDK_VERSION})`);
-  if (m.version !== undefined && !/^\d+\.\d+\.\d+/.test(String(m.version))) errors.push(`version "${m.version}": semver (1.0.0)`);
+  if (m.version !== undefined && !like(m.version, /^\d+\.\d+\.\d+/)) errors.push(`version "${as(m.version)}": semver (1.0.0)`);
   if (m.version === undefined) warnings.push('version: without one, the browser may keep an old copy of its client');
   if (!localized(m.name)) errors.push('name: its name, as text or { en, es }');
   for (const k of ['name', 'description']) {
@@ -58,7 +61,7 @@ export function checkManifest(m, { dir = null } = {}) {
     const p = m.persona;
     if (!p || typeof p !== 'object') errors.push('persona: an object { skill, look }');
     else {
-      if (p.skill !== undefined && !/^[a-z0-9][a-z0-9-]{0,59}$/.test(String(p.skill))) errors.push(`persona.skill "${p.skill}": a skill's name`);
+      if (p.skill !== undefined && !like(p.skill, /^[a-z0-9][a-z0-9-]{0,59}$/)) errors.push(`persona.skill "${as(p.skill)}": a skill's name`);
       if (!p.look || !isText(p.look.name)) errors.push('persona.look.name: her name');
     }
   }
@@ -71,7 +74,7 @@ export function checkManifest(m, { dir = null } = {}) {
       for (const [i, a] of m.actions.entries()) {
         const at = `actions[${i}]`;
         if (!a || typeof a !== 'object') { errors.push(`${at}: an object`); continue; }
-        if (!/^[a-z][a-z0-9-]{0,39}$/.test(String(a.id || ''))) errors.push(`${at}.id "${a.id}"`);
+        if (!like(a.id, /^[a-z][a-z0-9-]{0,39}$/)) errors.push(`${at}.id "${as(a.id)}"`);
         else if (ids.has(a.id)) errors.push(`${at}.id "${a.id}" twice`);
         ids.add(a.id);
         if (!localized(a.label)) errors.push(`${at}.label: its button's text`);
@@ -122,12 +125,12 @@ export function checkClient(mod) {
 export function checkSource(d) {
   const errors = [], warnings = [];
   if (!d || typeof d !== 'object') return { ok: false, errors: ['a source driver is an object'], warnings };
-  if (!/^[a-z][a-z0-9-]{1,39}$/.test(String(d.kind || ''))) errors.push(`kind "${d.kind}": a-z, 0-9 and -`);
+  if (!like(d.kind, /^[a-z][a-z0-9-]{1,39}$/)) errors.push(`kind "${as(d.kind)}": a-z, 0-9 and -`);
   if (typeof d.read !== 'function') errors.push('read(config, query, io) is missing');
   if (d.check !== undefined && typeof d.check !== 'function') errors.push('check must be a function');
   if (d.fields !== undefined) {
     if (!Array.isArray(d.fields)) errors.push('fields: a list of { key, label, type }');
-    else for (const f of d.fields) if (!f || !/^[a-zA-Z][\w]{0,39}$/.test(String(f.key || ''))) errors.push(`fields: key "${f?.key}"`);
+    else for (const f of d.fields) if (!f || !like(f.key, /^[a-zA-Z][\w]{0,39}$/)) errors.push(`fields: key "${as(f?.key)}"`);
   }
   if (!localized(d.label)) warnings.push('label: how it is called in the switch');
   return { ok: !errors.length, errors, warnings };

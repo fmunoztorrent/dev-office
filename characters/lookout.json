@@ -2,6 +2,7 @@
   "sdk": 1, "id": "lookout", "version": "1.0.0", "icon": "🔎",
   "name": { "en": "Lookout", "es": "Vigía" },
   "description": { "en": "Watches one of your data sources and tells you when something new shows up.", "es": "Mira una de tus fuentes de datos y te avisa cuando aparece algo nuevo." },
+  "action": { "en": "Look now", "es": "Mirar ahora" },
   "look": { "name": "Vera", "sex": "f", "style": "concise", "shirt": "#2a9d8f", "hair": "#2b1d16", "glasses": true },
   "inputs": [
     { "id": "source", "type": "source", "label": { "en": "The source to watch", "es": "La fuente que mira" } },

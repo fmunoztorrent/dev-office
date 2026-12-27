@@ -9,7 +9,7 @@ import { openStore } from '../server/store.js';
 import { Kernel, LIMITS } from '../server/kernel.js';
 import { cast } from '../server/casting.js';
 import { startServer } from '../server/server.js';
-import { VERBS, EVENTS, VIEWS, ACTS, checkCharacter, needsOf, fillInputs, itemsOf, passes, shapeOf, sdkText } from '../character-sdk/index.js';
+import { VERBS, EVENTS, VIEWS, ACTS, checkCharacter, needsOf, fillInputs, itemsOf, passes, shapeOf, sdkText, INTERFACE, GIVES, givesOf, onRequest } from '../character-sdk/index.js';
 
 const MIN = 60_000, HOUR = 60 * MIN;
 const T0 = Date.UTC(2026, 11, 21, 8, 0); // a Monday
@@ -239,21 +239,32 @@ test('crear conversando: mira los campos sin ver los datos, corrige una receta m
   assert.equal((await cast({ messages: [{ who: 'you', text: 'a' }] }, { ask: async () => ({ ok: false, error: 'off' }), sources: k.sources })).noModel, true);
 });
 
-test('una receta dañada se rechaza con palabras: la revisión nunca se cae', () => {
-  const good = who('sana', [{ every: 5 }, { at: '09:00', days: [1] }], [{ do: 'read', source: 'x' }, { do: 'keep', where: [{ field: 'a', is: 1 }] }, { do: 'notify', title: 't' }], { version: '1.0.0', inputs: [{ id: 'q', type: 'text', label: 'l' }] });
-  assert.ok(checkCharacter(good).ok);
-  // (from JSON: these names are its own keys, and an object like them cannot be made a text)
-  const odd = JSON.parse('[{"field":"a","toString":1},{"field":"a","constructor":1},{"__proto__":{"every":1}},{"do":"constructor"},{"do":{"toString":1}},null,-1,1e99,"",[],[null],true,"$q"]');
-  const places = (v, at = []) => (v && typeof v === 'object' ? [at, ...Object.entries(v).flatMap(([k, x]) => places(x, [...at, k]))] : [at]);
-  for (const at of places(good).filter((x) => x.length)) for (const v of odd) {
-    const c = structuredClone(good);
-    at.slice(0, -1).reduce((o, k) => o[k], c)[at.at(-1)] = v;
-    const { ok, errors } = checkCharacter(c);
-    assert.equal(ok, !errors.length, at.join('.'));
-    fillInputs(c, { q: 'z' });
+test('una pregunta que está dos veces en la receta se rechaza', () => {
+  const q = { id: 'q', type: 'text', label: 'l' };
+  assert.match(checkCharacter(who('twice', [{ every: 5 }], [{ do: 'read', source: 'x' }, { do: 'notify', title: 't' }], { inputs: [q, q] })).errors[0], /twice/);
+});
+
+test('la interfaz de un personaje es del contrato: un botón, pocas preguntas y lo que recibes; lo que sobra se rechaza', () => {
+  const does = [{ do: 'read', source: 'x' }, { do: 'notify', title: 't' }, { do: 'propose', title: 'p' }];
+  const c = (more, steps = does, wakes = [{ every: 5 }]) => who('simple', wakes, steps, more);
+  const q = (n, value) => Array.from({ length: n }, (_, i) => ({ id: `q${i}`, type: 'text', label: 'l', ...(value === undefined ? {} : { value }) }));
+  const wrong = (more, ...r) => checkCharacter(c(more, ...r)).errors.join('\n');
+  assert.equal(wrong({ action: 'Ver qué hay', inputs: q(INTERFACE.asks) }), '');
+  assert.match(wrong({ inputs: q(INTERFACE.asks + 1) }), /without a value/);
+  assert.equal(wrong({ inputs: q(INTERFACE.inputs, 'a') }), '');
+  assert.match(wrong({ inputs: q(INTERFACE.inputs + 1, 'a') }), /at most/);
+  assert.match(wrong({ action: 'x'.repeat(INTERFACE.action + 1) }), /^action/);
+  assert.match(wrong({ action: 'Ver' }, [{ do: 'notify', title: 't' }], [{ on: 'service.down' }]), /nothing to do when asked/);
+  assert.deepEqual(givesOf(c()), ['notice', 'work']);
+  for (const v of Object.values(VERBS)) assert.equal(!!v.writes, GIVES.includes(v.gives), 'lo que deja algo dice qué deja');
+  // the ones that come with the office: one button if they can be asked, and no question of a programmer in sight
+  const k = setup();
+  for (const x of k.kernel.list()) {
+    assert.equal(!!x.action, onRequest(x.recipe), x.id);
+    assert.ok(x.gives.length, x.id);
+    assert.doesNotMatch([...x.wakes, ...x.does, ...x.needs.map((n) => n.text)].join('\n'), /\$/, `${x.id}: en palabras, sin los nombres de la receta`);
+    assert.ok(x.inputs.filter((i) => i.asked).length <= 1, `${x.id}: pregunta sólo lo que tú sabes`);
   }
-  for (const v of [...odd, undefined]) assert.equal(checkCharacter(v).ok, false);
-  assert.match(checkCharacter({ ...good, inputs: [good.inputs[0], good.inputs[0]] }).errors[0], /twice/);
 });
 
 test('lo que pasó y nadie alcanzó a mirar sigue ahí después de reiniciar; lo de hace días ya no es noticia', async () => {

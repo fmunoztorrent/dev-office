@@ -26,6 +26,9 @@ export const OVERRIDES = Object.freeze({
   look: [],
 });
 
+/** Where a button goes when there is little room: the one that matters, the few next to it, and everything else behind «More». */
+export const PLACES = Object.freeze({ main: 1, sight: 3, more: Infinity });
+
 /**
  * Every button of the game. `id` is also the panel it opens; `icon`, an emoji (an engine without a drawing for a new
  * one can always show it); `button`, the base interface's own in sight. The ones without a button are in «More»
@@ -33,12 +36,12 @@ export const OVERRIDES = Object.freeze({
  * (test/interface.test.js: none is left out).
  */
 export const ACTIONS = Object.freeze([
-  { id: 'prompt', icon: '⌨️', key: 'k', group: 'work', button: 'open-prompt' },
-  { id: 'ideas', icon: '💡', group: 'work', button: 'open-ideas' },
+  { id: 'prompt', icon: '⌨️', key: 'k', group: 'work', place: 'main', button: 'open-prompt' },
+  { id: 'ideas', icon: '💡', group: 'work', place: 'sight', button: 'open-ideas' },
   { id: 'brief', icon: '✉️', key: 't', group: 'work' },
   { id: 'board', icon: '📌', group: 'work' },
-  { id: 'work', icon: '👥', key: 'w', group: 'work', button: 'open-work' },
-  { id: 'activity', icon: '📰', key: 'a', group: 'work', button: 'open-log' },
+  { id: 'work', icon: '👥', key: 'w', group: 'work', place: 'sight', button: 'open-work' },
+  { id: 'activity', icon: '📰', key: 'a', group: 'work', place: 'sight', button: 'open-log' },
   { id: 'daily', icon: '🗣️', key: 'd', group: 'work' },
   { id: 'retro', icon: '🎯', group: 'work' },
   { id: 'loops', icon: '🔁', key: 'i', group: 'work', chip: 'loop-chip' },
@@ -92,9 +95,9 @@ export function createInterface({ actions, read, t, person = null, panels = {}, 
       ...EMPTY_STATE, ...now,
       // (what you answer it with stays here: an engine asks for it with run('answer', key))
       attention: (now.attention || []).map(({ key, who, what, since, label }) => ({ key, who, what, since, label })),
-      actions: ACTIONS.filter((a) => actions[a.id]).map(({ id, icon, key = '', group }) => {
+      actions: ACTIONS.filter((a) => actions[a.id]).map(({ id, icon, key = '', group, place = 'more' }) => {
         const a = actions[id];
-        return { id, icon, key, group, label: t(`interface.actions.${id}.0`), hint: t(`interface.actions.${id}.1`), count: value(a.count) || 0, hidden: !!value(a.hidden), on: !!value(a.on) };
+        return { id, icon, key, group, place, label: t(`interface.actions.${id}.0`), hint: t(`interface.actions.${id}.1`), count: value(a.count) || 0, hidden: !!value(a.hidden), on: !!value(a.on) };
       }),
     };
   };

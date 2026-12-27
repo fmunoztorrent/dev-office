@@ -69,7 +69,7 @@ An engine that brings its interface (`overrides` in its `engine.json`: [the part
 | `close(all?)` | Closes what is on top, as its ✕ would (with `all`, everything). Answers whether there was something |
 | `frame(place)` | Everything the game opens goes in a place of the engine's, with its layout for a phone: `{ width, height, radius?, transform? }` in pixels of the canvas (at least 240 × 240), `transform` being a CSS one from its top left corner. Call it again to move it, and with `null` to give it back to the page. The game takes it back when the engine leaves |
 
-`state().actions` are **all** the game's buttons (`ACTIONS`), each with its `id`, `icon`, `key`, `group`, `label`, `hint`, `count`, `hidden` and `on`. A new button of the game shows up there by itself, so an engine that goes through the list never falls short. `test/interface.test.js` checks that none is missing.
+`state().actions` are **all** the game's buttons (`ACTIONS`), each with its `id`, `icon`, `key`, `group`, `place`, `label`, `hint`, `count`, `hidden` and `on`. `place` says where it goes when there is little room: `main` (one, the button that matters), `sight` (three, next to it) or `more` (the rest, behind a single «More» with its `hint`); [why](contracts.md#make-it-simple-to-use). A new button of the game shows up there by itself, so an engine that goes through the list never falls short. `test/interface.test.js` checks that none is missing.
 
 ### An instance
 

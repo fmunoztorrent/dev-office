@@ -58,6 +58,8 @@ Y abre `http://127.0.0.1:4320`. Con `dev-team-office demo --pi --port 4320` corr
 - **Las integraciones no rompen al agente:** con la oficina apagada no hacen nada, siempre con un tope de tiempo y sin escribir en la salida del agente.
 - **El mensaje del commit** con prefijo convencional: `feat(herdr): …`, `fix(office): …`, `docs: …`.
 
+**Antes de subirlo,** prueba el commit como quien lo clona: `node scripts/clean-check.mjs`. Los cuatro pasos, y lo que se le pide a un contrato, en [Contratos](docs/contracts.es.md#antes-de-subir).
+
 ## Dónde va un cambio
 
 El proyecto está hecho de capas que sólo usan lo que les toca, y casi todo lo nuevo es un archivo y una línea en una lista. [Cómo está hecha](docs/internals.es.md#las-capas) dice qué capa usa a cuál, y [Cómo hacerla crecer](docs/internals.es.md#cómo-hacerla-crecer) dónde se enchufa cada cosa. En corto:

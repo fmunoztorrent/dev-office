@@ -50,12 +50,12 @@ export function createCrew({ getOffices = () => [], office = () => 'main', openS
       list: el('ul', { class: 'lp-list' }), detail: el('section', { class: 'lp-detail' }), msg: el('p', { class: 'b-problem muted', role: 'status', 'aria-live': 'polite' }),
       file: el('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: importFile }),
     };
-    ui.make = el('button', { type: 'button', class: 'btn', onclick: () => talk() }, C('make'));
+    ui.make = el('button', { type: 'button', class: 'btn', onclick: () => talk() });
     ui.say = el('div', { class: 'crew-say', hidden: true });
-    ui.import = el('button', { type: 'button', class: 'btn ghost', onclick: () => ui.file.click() }, C('import'));
+    ui.import = el('button', { type: 'button', class: 'btn ghost', onclick: () => ui.file.click() });
     dlg = el('dialog', { id: 'crew', class: 'brief floors-dlg crew-dlg', 'aria-labelledby': 'crew-title' },
       el('div', { class: 'lp-card' },
-        el('header', { class: 'brief-head' }, el('span', { class: 'pin', 'aria-hidden': 'true' }), el('h2', { id: 'crew-title' }, `🎭 ${C('title')}`),
+        el('header', { class: 'brief-head' }, el('span', { class: 'pin', 'aria-hidden': 'true' }), ui.title = el('h2', { id: 'crew-title' }),
           el('button', { type: 'button', class: 'brief-x', 'aria-label': t('settings.close'), onclick: () => dlg.close() }, '✕')),
         el('div', { class: 'lp-panes' }, ui.list, ui.detail),
         el('footer', { class: 'brief-foot' }, ui.msg, ui.file, ui.import, ui.make, ui.say)));
@@ -82,6 +82,8 @@ export function createCrew({ getOffices = () => [], office = () => 'main', openS
   function render() {
     if (!dlg?.open) return;
     const talking = !!st.talk;
+    // (its texts, each time: the game's language may come after it is made)
+    ui.title.textContent = `🎭 ${C('title')}`; ui.make.textContent = C('make'); ui.import.textContent = C('import');
     dlg.classList.toggle('talking', talking);
     ui.make.hidden = ui.import.hidden = talking || board();
     ui.say.hidden = !talking;
@@ -108,15 +110,22 @@ export function createCrew({ getOffices = () => [], office = () => 'main', openS
   }
   const items = (list) => el('ul', { class: 'crew-lines' }, list.map((x) => el('li', {}, /^https?:\/\//.test(x.link || '') ? el('a', { href: x.link, target: '_blank', rel: 'noopener noreferrer' }, x.text) : x.text)));
 
+  /** What only you know, in sight; what already has an answer that suits most people, folded. */
   function inputsForm(c, answers) {
-    return (c.inputs || []).map((x) => {
+    const field = asking(answers), [asked, rest] = [true, false].map((on) => (c.inputs || []).filter((x) => !!x.asked === on).map(field));
+    return [asked, rest.length ? el('details', { class: 'crew-more' }, el('summary', {}, C('more')), rest) : null];
+  }
+  function asking(answers) {
+    return (x) => {
       const set = (e) => { answers[x.id] = e.target.value; };
       const field = x.type === 'source'
         ? el('select', { onchange: set }, el('option', { value: '' }, C('pick')), getSources().filter((s) => s.plugged).map((s) => el('option', { value: s.id, selected: s.id === answers[x.id] }, s.name)))
         : el('input', { type: x.type === 'number' ? 'number' : 'text', value: answers[x.id] ?? '', oninput: set });
       return el('label', { class: 'note' }, el('span', {}, x.label), field, x.type === 'source' && !getSources().some((s) => s.plugged) ? el('button', { type: 'button', class: 's-mini', onclick: () => openSources() }, C('connect')) : null);
-    });
+    };
   }
+
+  const runText = (r) => `${new Date(r.at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })} · ${r.ok ? r.did.join(' · ') || C('nothing') : r.error}`;
 
   function view(c) {
     const answers = Object.fromEntries((c.inputs || []).map((x) => [x.id, x.value]));
@@ -132,33 +141,44 @@ export function createCrew({ getOffices = () => [], office = () => 'main', openS
     const trial = async (b) => { b.textContent = C('trying'); st.trial = await api('POST', '/v1/crew/try', { id: c.id, inputs: answers, office: where || null }); b.textContent = C('try'); box.replaceChildren(trialBox(st.trial) || ''); box.scrollIntoView({ block: 'nearest' }); };
     const box = el('div', { class: 'crew-trial', role: 'status' }, trialBox(st.trial));
     const offices = getOffices();
+    const run = async () => {
+      const out = await api('POST', `/v1/crew/${c.id}/run`);
+      say(!out.ok ? out.error : out.did?.length ? C('ran', { what: out.did.map((d) => d.text).join(' · ') }) : C('ranQuiet'), !out.ok);
+    };
+    const mine = !board();
+    // one thing to do, in sight; how they work and what is changed once in a while, folded
+    const main = idle || c.status === 'asks' ? (mine ? act(idle ? C('hire') : C('allow'), hire, 'btn') : null)
+      : c.status === 'resting' ? act(C('work'), () => api('POST', `/v1/crew/${c.id}/work`), 'btn')
+      : c.action ? act(c.action, run, 'btn') : null;
+    const other = idle ? act(C('try'), trial) : c.status === 'working' ? act(C('rest'), () => api('POST', `/v1/crew/${c.id}/rest`)) : null;
+    const last = c.runs[0];
     return el('div', { class: 'lp-view' },
       el('div', { class: 'lp-head' }, el('h3', {}, `${c.look.name} · ${c.name}`), el('span', { class: `lp-status ${{ working: 'running', asks: 'blocked' }[c.status] || 'paused'}` }, C(`status.${c.status}`))),
       c.description ? el('p', { class: 'crew-about' }, c.description) : null,
+      c.gives?.length ? el('p', { class: 'fl-dim' }, `${C('gives')}: ${c.gives.join(' · ')}`) : null,
       c.error ? el('p', { class: 'lp-detail-msg blocked' }, c.error) : null,
       idle ? inputsForm(c, answers) : null,
       idle && offices.length > 1 ? el('label', { class: 'note' }, el('span', {}, C('department')), el('select', { onchange: (e) => { where = e.target.value; } }, el('option', { value: '' }, C('all')), offices.map((o) => el('option', { value: o.id, selected: o.id === where }, o.name)))) : null,
-      about(c), box,
-      board() ? null : el('section', {}, el('h4', {}, t('body.label')), bodyField({ el, value: c.look.body, name: c.look.name, onPick: async (id, said, ok = true) => {
-        if ((id || false) !== (c.look.body || false)) {
-          const out = await api('PUT', `/v1/crew/${c.id}/body`, { body: id || null });
-          if (!out.ok) return say(out.error, true);
-          c.look.body = id;
-        }
-        if (said) say(said, !ok);
-      } })),
-      idle ? null : el('section', {}, el('h4', {}, C('lately')), c.runs.length
-        ? el('ul', { class: 'crew-lines' }, c.runs.map((r) => el('li', {}, `${new Date(r.at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })} · ${r.ok ? r.did.join(' · ') || C('nothing') : r.error}`)))
-        : el('p', { class: 'fl-dim' }, C('quiet'))),
-      el('div', { class: 'lp-btns' },
-        !board() && (idle || c.status === 'asks') ? act(idle ? C('hire') : C('allow'), hire, 'btn') : null,
-        idle ? act(C('try'), trial) : null,
-        c.status === 'working' ? act(C('run'), async () => { const out = await api('POST', `/v1/crew/${c.id}/run`); if (!out.ok) say(out.error, true); }) : null,
-        c.status === 'working' ? act(C('rest'), () => api('POST', `/v1/crew/${c.id}/rest`)) : null,
-        c.status === 'resting' ? act(C('work'), () => api('POST', `/v1/crew/${c.id}/work`), 'btn') : null,
-        c.yours && !board() ? act(C('change'), () => talk(c)) : null,
-        c.yours && !board() ? act(C('share'), () => download(c)) : null,
-        !board() && (c.yours || !idle) ? act(C('fire'), async () => { if (confirm(C('fireAsk', { name: c.look.name }))) { await api('DELETE', `/v1/crew/${c.id}`); st.id = null; render(); } }, 'btn ghost danger') : null));
+      // (what you allow is never folded while you are about to allow it)
+      idle || c.status === 'asks' ? lines(C('needs'), c.needs.map((n) => n.text)) : null,
+      main || other ? el('div', { class: 'lp-btns crew-do' }, main, other) : null,
+      box,
+      last ? el('section', {}, el('h4', {}, C('last')), el('p', { class: 'fl-dim' }, runText(last))) : null,
+      el('details', { class: 'crew-more' }, el('summary', {}, C('how')),
+        lines(C('wakes'), c.wakes), lines(C('does'), c.does), idle || c.status === 'asks' ? null : lines(C('needs'), c.needs.map((n) => n.text)),
+        c.runs.length > 1 ? lines(C('lately'), c.runs.slice(1).map(runText)) : null,
+        mine ? el('section', {}, el('h4', {}, t('body.label')), bodyField({ el, value: c.look.body, name: c.look.name, onPick: async (id, said, ok = true) => {
+          if ((id || false) !== (c.look.body || false)) {
+            const out = await api('PUT', `/v1/crew/${c.id}/body`, { body: id || null });
+            if (!out.ok) return say(out.error, true);
+            c.look.body = id;
+          }
+          if (said) say(said, !ok);
+        } })) : null,
+        mine && (c.yours || !idle) ? el('div', { class: 'lp-btns' },
+          c.yours ? act(C('change'), () => talk(c)) : null,
+          c.yours ? act(C('share'), () => download(c)) : null,
+          act(C('fire'), async () => { if (confirm(C('fireAsk', { name: c.look.name }))) { await api('DELETE', `/v1/crew/${c.id}`); st.id = null; render(); } }, 'btn ghost danger')) : null));
   }
 
   function download(c) {

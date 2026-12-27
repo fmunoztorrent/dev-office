@@ -43,7 +43,7 @@ Un personaje es una **receta**, un objeto JSON que revisa `character-sdk/` (sus 
 ```json
 {
   "sdk": 1, "id": "deadlines", "version": "1.0.0", "icon": "⏰",
-  "name": "Vencimientos", "look": { "name": "Nora", "sex": "f" },
+  "name": "Vencimientos", "action": "Ver qué vence", "look": { "name": "Nora", "sex": "f" },
   "wakes": [{ "every": 30 }, { "at": "09:00", "days": [1, 2, 3, 4, 5] }, { "on": "service.down" }],
   "does": [
     { "do": "read", "source": "agenda" },
@@ -71,6 +71,15 @@ Los pasos se pasan una lista de cosas del uno al otro.
 | `propose` | propone trabajo para que lo aceptes | proponer |
 
 Despiertan cada tantos minutos (`every`), a una hora (`at`) o con un evento (`on`: `service.up`, `service.down`, `task.done`, `task.failed`, `agent.waiting`, `archive.new`).
+
+### Cómo se ve
+
+El juego dibuja a todos los personajes igual, desde su receta: qué recibes de él, **un botón** y el resto plegado. Ningún personaje trae su propia pantalla.
+
+- **`action`** es su botón, lo que le pides cuando quieras: «Ver qué vence», hasta 28 letras. Uno que sólo despierta con un evento no tiene.
+- **`inputs`** son sus preguntas: hasta 6, y hasta 3 sin `value`. Sólo ésas quedan a la vista; las que traen su valor van en «Cambiar los detalles». Nunca preguntes por un campo, un id o un formato.
+
+Por qué, y cómo se pide lo mismo a los motores: [que sea simple de usar](contracts.es.md#que-sea-simple-de-usar).
 
 ### Actuar en la escena
 

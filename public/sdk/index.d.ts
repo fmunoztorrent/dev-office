@@ -201,6 +201,8 @@ export interface UIAction {
   /** An emoji, and its key ('' without one). */
   icon: string; key: string;
   group: 'work' | 'company' | 'machine' | 'screen';
+  /** Where it goes when there is little room (a phone): 'main' (one: the button that matters), 'sight' (three at most, next to it) or 'more' (behind one «More», with its hint). */
+  place: 'main' | 'sight' | 'more';
   /** How many are waiting there (0: none). */
   count: number;
   /** Nothing behind it now (nobody asks you anything): do not offer it. */

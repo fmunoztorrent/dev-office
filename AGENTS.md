@@ -115,6 +115,7 @@ Dev Team Office es una oficina en pixel art que muestra en vivo lo que hacen los
 | `docs/` | Las guías, con su índice en `docs/README.md`: instalación, uso, la oficina, el trabajo, la empresa, los ajustes, herdr, E2E, integraciones, MCP, API, pipelines, eventos por rol, conectar un harness, cómo está hecha, rendering y convenciones. `test/docs.test.js` revisa enlaces, anclas, imágenes y pares en/es. Las capturas del README están en `.github/assets/` (fuera del paquete) |
 | `test/` | `node --test`, con fixtures (`fake-agent.mjs`, `fake-claude.mjs`…) |
 | `scripts/dev-session.sh` | El flujo real, aislado, para probar como un usuario: instala el checkout en un `HOME` en `/tmp`, con un agente real y su sesión de herdr |
+| `scripts/clean-check.mjs` | El último commit en una copia aparte, con sólo lo que lleva: lo que olvidaste agregar falla ahí |
 | `scripts/check-renderer.mjs` | Revisa los motores y temas contra el SDK (el kit de conformidad): los de la oficina, o las carpetas que le des |
 | `scripts/routes.mjs` | La tabla de rutas y mensajes de `docs/api.md` y `docs/api.es.md`, sacada del código (`--write` la escribe) |
 | `test/structure.test.js` | La forma del proyecto: qué capa usa a cuál, sin círculos ni módulos sueltos, una función por archivo de rutas, y que exista cada dirección que pide el código |
@@ -131,6 +132,7 @@ node test/fixtures/fake-agent.mjs --url http://127.0.0.1:4320 --delay 450       
 scripts/dev-session.sh up --agent pi       # el flujo real, aislado (ver «Probar como un usuario»)
 node scripts/install-check.mjs             # la instalación de un usuario nuevo, con cada agente (--container: Linux limpio)
 node scripts/routes.mjs --write            # después de agregar o cambiar una ruta o un mensaje: su tabla en docs/api
+node scripts/clean-check.mjs               # el último commit, probado como quien lo clona (sólo con lo que lleva el commit)
 node scripts/check-renderer.mjs            # los motores y temas contra el contrato del SDK (o: … <carpeta>)
 ```
 
@@ -143,6 +145,8 @@ La oficina está hecha de capas que sólo usan lo que les toca, y casi todo lo n
 - **El núcleo no nombra agregados** (`if (theme === 'anime')`, el id de un plugin), y un agregado no importa nada de fuera de su carpeta.
 - **`server/server.js` y `public/main.js` no son el lugar por defecto.** El primero tiene un tope de líneas en su test; en el segundo sólo va lo que une una pieza con la página.
 - **Lo que ve la gente está escrito para alguien que no programa** ([convenciones](docs/conventions.es.md#palabras-que-entiende-cualquiera)): nada de «loop», «brief» ni nombres de archivos en un botón, un título o un aviso.
+- **Todo lo que se enchufa cumple [Contratos](docs/contracts.es.md):** aguanta (dañado, sin respuesta, de más, reiniciado) y es simple de usar. Un contrato nuevo o cambiado pasa por su tabla «Que aguante» y suma una línea a `CONTRACTS` (`test/contracts.test.js`).
+- **Una pantalla, una acción.** Se pregunta sólo lo que nadie más puede saber; lo demás trae su valor y queda plegado. En el celular se mira y se actúa, nunca se configura.
 - **`test/structure.test.js` lo revisa** (capas, círculos, módulos sin uso, rutas, el mapa del código). Si falla, arregla la causa: nunca lo suavices.
 
 ## Reglas
@@ -210,7 +214,7 @@ Más detalle en [docs/conventions.es.md](docs/conventions.es.md) y [CONTRIBUTING
 - **El mundo va de `x = LEFT` (negativo) a `W`, y es todo oficina:** a la izquierda, su ala con más escritorios (`HOT_DESKS`); en la pared del fondo, la puerta de vidrio (`ENTRANCE`) por la que todos entran y salen (`sim.entrance.doorAt`; un clic abre el panel de departamentos). A la derecha, arriba, la **sala de mapas** (`ARCHIVE_ROOM`, con su vidrio al frente en `ARCHIVE_ROOM.front`: nadie entra; un clic o `m` la abre, y las novedades del archivo las cuenta el manager junto a su vidrio, `sim.archiveNews`); debajo, pasada una franja de piso de la oficina, la **cafetería** (`CAFE`, `CAFE_SEATS`: la barra y la mesa larga del almuerzo), separada por jardineras con dos huecos (`PARTITION`). No hay pasillo, baño, ascensor ni piso de la dirección: `HALL`, `BATHROOM`, `OFFICE_DOOR` y `ELEVATOR` ya no existen. La vista frontal dibuja con el mundo corrido (`FLAT` en `game.js`), la terminal resta `LEFT` al convertir, y la ruta (`route` en `sim.js`) pasa por los huecos: nadie cruza una pared ni entra al archivo.
 - **Un pedido que llega por la antena nunca corre solo** (`server/antenna.js`): espera en el switch hasta que lo aceptas (va a `briefToDepartment`, como el «Nuevo encargo») o lo descartas, y el relevo se entera. Aceptado sin adónde ir, sigue esperando. Los eventos remotos se reenvían a las rutas de la oficina con `devteam_remote`. En los tests, `serveRelay` en el puerto 0 y `startServer({ antenna: { wait: 1, every } })` (`test/antenna.test.js`).
 - **El switch de red** (`SWITCH` en `sim.js`, el mueble `switch` con `action: 'sources'`): un puerto por fuente de datos (`scene.sources`, que `main.js` le da al juego con `game.setSources`; `game.sourceRead` hace parpadear su LED con el mensaje `source-read`). Los cables nunca muestran un valor: sólo el tipo, si está enchufada y si su última lectura salió bien.
-- **Lo que está a la vista es poco, a propósito:** el dock tiene cuatro botones con su nombre (Novedades, Mi equipo, Ideas, Más) y «Pedir algo» encima. Una acción nueva entra sola en «Más»; que tenga su propio botón es una decisión del usuario.
+- **Lo que está a la vista es poco, a propósito:** el dock tiene cuatro botones con su nombre (Novedades, Mi equipo, Ideas, Más) y «Pedir algo» encima. Una acción nueva entra sola en «Más»; que tenga su propio botón es una decisión del usuario. Su lugar va en `ACTIONS` (`place`), y los motores lo reciben igual.
 - **El recorrido de la primera vez** (`public/welcome.js`, `localStorage['dto.welcome']`) parte solo una vez por navegador, y su **tarea de práctica** es una película: eventos del juego en esa página, que no llegan a ningún agente ni a la bitácora. En una prueba de pantalla, márcalo como visto para que no tape lo que miras.
 - **Las ideas** (`server/ideas/`): el `id` de una idea es siempre el mismo para la misma idea, porque así se recuerda que ya la diste o no te interesó; asignarla parte un agente de verdad (en los tests, un `bin` que no exista). Listarlas nunca usa un modelo ni la red.
 - **El «Nuevo encargo» de la pizarra es sólo el texto** (navegador y terminal): el manager decide adónde va (`briefDepartment` en `server/people.js`, `POST /v1/briefs` o `{ type: 'brief' }`): el repo que nombra, el único o el que trabaja (`orderTarget`, `server/people.js`), si no los que tocan sus palabras por el mapa de impacto (varios: una directiva, `exact`), y si no se puede saber, pregunta cuál. No le vuelvas a poner selectores: elegir pipeline, sesión o perfil es de la CLI y de `POST /v1/run`.
@@ -267,6 +271,7 @@ Más detalle en [docs/conventions.es.md](docs/conventions.es.md) y [CONTRIBUTING
 - **El kernel y los personajes de datos** (`server/kernel.js`, `character-sdk/`):
   - **El kernel no conoce ningún servicio:** lo que lee un personaje es una lista de cosas con campos, venga de donde venga. Nada de un servicio en particular va ahí ni en el SDK: una conexión es una fuente del switch, y lo que necesita código es un plugin.
   - **Un verbo nuevo** va en `VERBS`, en `index.d.ts`, en `#ports` del kernel (con su permiso) y en `crew.does` de los dos idiomas; uno que deja algo hecho lleva `writes` y va en `ORDER`: los efectos se guardan hasta el final de la pasada, y en una prueba sólo se cuentan.
+  - **Su interfaz es del contrato** (`INTERFACE`): el juego dibuja a todos igual desde la receta. Un botón (`action`), a lo más 3 preguntas a la vista (sin `value`) y lo que recibes (`givesOf`, deducido de sus pasos). Un personaje nunca trae su pantalla.
   - **Lo que lee es dato, nunca una orden:** `propose` espera tu sí. Un permiso sólo se da desde la interfaz: nunca una herramienta MCP para contratar.
   - **Actuar en la escena** (`act`, `sim.perform`): el juego mueve al personaje y los motores lo dibujan de la escena. Nunca se llama a un motor.
   - En el celular sólo se siguen (`board()` en `public/crew-ui.js`): no se crean ni se contratan. En los tests, `startServer({ kernel: { autostart: false } })` y `test/kernel.test.js`.

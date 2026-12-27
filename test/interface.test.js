@@ -4,7 +4,7 @@ import './es.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { ACTIONS, OVERRIDES, EMPTY_STATE, NO_UI, MORE_BUTTON, TWICE, createInterface } from '../public/interface.js';
+import { ACTIONS, PLACES, OVERRIDES, EMPTY_STATE, NO_UI, MORE_BUTTON, TWICE, createInterface } from '../public/interface.js';
 import { moreOf } from '../public/more-ui.js';
 import { checkFrame, fixedAt, narrow, narrowRules } from '../public/frame.js';
 import { t, ta } from '../public/i18n.js';
@@ -39,6 +39,18 @@ test('cada botón del juego es una acción: uno nuevo no se le olvida a un motor
   // its keys are the page's
   for (const a of ACTIONS) if (a.key) assert.ok(main.includes(`k === '${a.key}'`) || main.includes(`e.key === '${a.key}'`), `la tecla ${a.key} de ${a.id}`);
   assert.equal(new Set(ACTIONS.map((a) => a.id)).size, ACTIONS.length);
+});
+
+test('en un celular: un botón principal, pocos a la vista y el resto en «Más»; la página cumple lo mismo que les dice a los motores', () => {
+  const at = (place) => ACTIONS.filter((a) => (a.place || 'more') === place);
+  assert.equal(at('main').length, PLACES.main);
+  assert.ok(at('sight').length > 0 && at('sight').length <= PLACES.sight);
+  for (const a of ACTIONS) assert.ok(Object.hasOwn(PLACES, a.place || 'more'), a.id);
+  const dock = html.slice(html.indexOf('id="dock"'));
+  const inDock = [...dock.slice(0, dock.indexOf('</div>')).matchAll(/<button id="([\w-]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(new Set(inDock), new Set([...at('sight').map((a) => a.button), MORE_BUTTON]));
+  const ui = createInterface({ actions: Object.fromEntries(ACTIONS.map((a) => [a.id, { run() {} }])), read: () => ({}), t: (k) => k });
+  assert.deepEqual(ui.state().actions.filter((a) => a.place !== 'more').map((a) => [a.id, a.place]), [['prompt', 'main'], ['ideas', 'sight'], ['work', 'sight'], ['activity', 'sight']]);
 });
 
 test('«Más» tiene, explicado, todo lo que no está a la vista: una acción nueva llega sola', () => {

@@ -24,7 +24,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { EVENTS, VERBS, checkCharacter, fieldOf, fill, fillInputs, itemsOf, needsOf, passes } from '../character-sdk/index.js';
+import { EVENTS, VERBS, checkCharacter, fieldOf, fill, fillInputs, itemsOf, needsOf, passes, givesOf, onRequest } from '../character-sdk/index.js';
 import { getLanguage, t } from '../public/i18n.js';
 import { zoned } from '../public/clock.js';
 
@@ -103,15 +103,20 @@ export class Kernel extends EventEmitter {
     // a text of the recipe, with a gap where a field goes
     const said = (v) => say(v).replace(/\{[^}]*\}/g, '…');
     const sourceName = (id) => this.services.sources?.get(id)?.name || id;
-    return {
+    const out = {
       wakes: recipe.wakes.map((w) => (w.every !== undefined ? t('crew.wake.every', { n: w.every }) : w.at ? t('crew.wake.at', { at: w.at, days: days(w.days) }).trim() : t(`crew.wake.${w.on}`))),
       does: recipe.does.map((s) => t(`crew.does.${s.do}`, {
         source: sourceName(s.source), what: s.what ? t(`crew.${s.do === 'act' ? 'act' : 'view'}.${s.what}`) : '', key: [s.key].flat().join(' + '), query: s.query && typeof s.query === 'string' ? s.query : '',
         count: s.count, ask: s.ask, title: said(s.title),
         where: (Array.isArray(s.where) ? s.where : []).map((r) => { const op = Object.keys(r).find((k) => k !== 'field'); return t(`crew.rule.${op}`, { field: r.field, value: [r[op]].flat().join(', ') }); }).join(s.any ? t('crew.or') : t('crew.and')),
       })),
+      gives: givesOf(recipe).map((id) => t(`crew.gives.${id}`)),
+      action: onRequest(recipe) ? say(recipe.action) || t('crew.ui.run') : null,
       needs: needsOf(recipe).map((id) => ({ id, text: id.startsWith('source:') ? t('crew.need.source', { name: sourceName(id.slice(7)) }) : t(`crew.need.${id.replace(':', '_')}`) })),
     };
+    // (a question with no answer yet is what you will pick, never its name in the recipe)
+    const open = new Set((recipe.inputs || []).map((x) => x.id)), told = (v) => String(v).replace(/\$([a-zA-Z]\w*)/g, (all, id) => (open.has(id) ? t('crew.need.yours') : all));
+    return { ...out, wakes: out.wakes.map(told), does: out.does.map(told), needs: out.needs.map((n) => ({ ...n, text: told(n.text) })) };
   }
 
   #view(row) {
@@ -124,7 +129,7 @@ export class Kernel extends EventEmitter {
     return {
       id: row.id, icon: raw.icon || '🧑', name: say(raw.name), description: say(raw.description), look: { ...raw.look, title: say(raw.name), icon: raw.icon, ...(row.body ? { body: row.body } : {}) },
       yours: !this.own.has(row.id), office: row.office, status: asks ? 'asks' : row.status, busy: this.busy.has(row.id), missing,
-      inputs: (raw.inputs || []).map((x) => ({ id: x.id, type: x.type, label: say(x.label), value: row.inputs[x.id] ?? x.value ?? '' })),
+      inputs: (raw.inputs || []).map((x) => ({ id: x.id, type: x.type, label: say(x.label), value: row.inputs[x.id] ?? x.value ?? '', asked: x.value === undefined })),
       ...this.describe(recipe), next: row.status === 'working' && !asks && Number.isFinite(every) ? every : null,
       runs: (s.runs || []).slice(0, 5), error: row.status === 'working' && this.#full(row.id, recipe) ? t('crew.err.full', { n: LIMITS.alerts }) : s.fails ? s.runs?.[0]?.error || null : null, thinks: s.thinks || null, recipe: raw,
     };

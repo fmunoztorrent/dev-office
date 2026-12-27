@@ -83,7 +83,7 @@ Qué se escribe para cada cosa y dónde se enchufa, sin tocar nada más:
 | Otro tipo de fuente de datos | Un driver, `{ kind, fields, check, read }` ([fuentes](sources.es.md)) | `DRIVERS` (`server/sources.js`), o el hook `sources` de un plugin |
 | Otro agente | Un adaptador y una integración ([conectar un harness](connect-a-harness.es.md)) | `server/adapters.js`, `integrations/` y `bin/setup.js` |
 
-Si lo que quieres no está en ninguna de estas filas, probablemente hace falta un puerto nuevo. Escríbelo primero en el contrato (sus tipos, su revisión, su documento) y úsalo después.
+Si lo que quieres no está en ninguna de estas filas, probablemente hace falta un puerto nuevo. Escríbelo primero en el contrato (sus tipos, su revisión, su documento) y úsalo después: [Contratos](contracts.es.md) tiene los pasos.
 
 ## Primero el código, los tokens al final
 
@@ -117,7 +117,8 @@ La línea de comandos y la instalación
   install.sh               el instalador de una línea (curl … | sh)
   scripts/                 las herramientas del proyecto: una demo y un evento de ejemplo (demo.js, send.js), la tabla de zonas
                            (gen-zones.mjs), la tabla de rutas de la documentación (routes.mjs), las revisiones de plugins y
-                           motores (check-plugin.mjs, check-renderer.mjs), el flujo real aislado (dev-session.sh) y la
+                           motores (check-plugin.mjs, check-renderer.mjs), un commit como lo recibe quien lo clona
+                           (clean-check.mjs), el flujo real aislado (dev-session.sh) y la
                            instalación de un usuario nuevo (install-check.mjs)
 
 El servidor: un proceso de Node

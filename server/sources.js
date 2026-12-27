@@ -317,7 +317,8 @@ const DRIVERS = [sqlite, http, command, mcp, file, relay];
 
 // ---------------------------------------------------------------- the switch
 
-const clip = (s, n) => String(s ?? '').trim().slice(0, n);
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const clip = (s, n) => (typeof s === 'object' ? '' : String(s ?? '')).trim().slice(0, n); // (what comes from outside may be anything)
 const slug = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 
 export class Sources extends EventEmitter {
@@ -356,30 +357,32 @@ export class Sources extends EventEmitter {
   get(id) { return this.list().find((s) => s.id === id) || null; }
 
   #clean(input, prev = null) {
-    const kind = String(input.kind ?? prev?.kind ?? '');
+    const kind = clip(input.kind ?? prev?.kind, 60);
     const d = this.driver(kind);
     if (!d) return { error: t('sources.err.kind', { kind, kinds: this.drivers().map((x) => x.kind).join(', ') }) };
     const config = input.config !== undefined ? input.config : prev?.config || {};
     if (!config || typeof config !== 'object' || Array.isArray(config)) return { error: t('sources.err.config') };
-    const bad = d.check?.(config);
+    let bad;
+    try { bad = d.check?.(config); } catch { bad = 'config'; } // (a driver may be a plugin's)
     if (bad) return { error: t('sources.err.field', { field: bad }) };
     const secrets = literalSecrets(config);
     if (secrets.length) return { error: t('sources.err.secret', { field: secrets[0] }) };
     if (JSON.stringify(config).length > 20_000) return { error: t('sources.err.config') };
     const name = clip(input.name ?? prev?.name ?? kind, 60);
-    const office = input.office !== undefined ? (input.office ? String(input.office) : null) : prev?.office ?? null;
+    const office = input.office !== undefined ? clip(input.office, 60) || null : prev?.office ?? null;
     if (office && !this.store.getOffice(office)) return { error: t('sources.err.office', { office }) };
     const share = { agents: true, plugins: true, ...(prev?.share || {}), ...(input.share && typeof input.share === 'object' ? input.share : {}) };
     return { source: { kind, name, config, office, share: { agents: !!share.agents, plugins: !!share.plugins }, note: clip(input.note ?? prev?.note ?? '', 300), plugged: input.plugged !== undefined ? !!input.plugged : prev?.plugged ?? true } };
   }
 
-  create(input = {}) {
-    const preset = input.preset ? PRESETS[input.preset] : null;
+  create(input) {
+    input = isObj(input) ? input : {};
+    const preset = typeof input.preset === 'string' && Object.hasOwn(PRESETS, input.preset) ? PRESETS[input.preset] : null;
     if (input.preset && !preset) return { ok: false, status: 400, error: t('sources.err.preset', { presets: Object.keys(PRESETS).join(', ') }) };
     const { source, error } = this.#clean({ ...(preset || {}), ...input, config: input.config || preset?.config });
     if (error) return { ok: false, status: 400, error };
     const all = this.#all();
-    let id = SOURCE_ID.test(String(input.id || '')) ? input.id : slug(source.name) || source.kind;
+    let id = typeof input.id === 'string' && SOURCE_ID.test(input.id) ? input.id : slug(source.name) || source.kind;
     if (!SOURCE_ID.test(id)) id = `src-${id}`.slice(0, 40);
     if (all.some((s) => s.id === id)) { if (input.id) return { ok: false, status: 409, error: t('sources.err.exists', { id }) }; let n = 2; while (all.some((s) => s.id === `${id}-${n}`)) n++; id = `${id}-${n}`; }
     const s = { id, ...source, created: Date.now() };
@@ -388,7 +391,8 @@ export class Sources extends EventEmitter {
     return { ok: true, source: this.get(id) };
   }
 
-  update(id, patch = {}) {
+  update(id, patch) {
+    patch = isObj(patch) ? patch : {};
     const all = this.#all();
     const prev = all.find((s) => s.id === id);
     if (!prev) return { ok: false, status: 404, error: t('sources.err.unknown', { id }) };

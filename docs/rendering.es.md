@@ -69,7 +69,7 @@ Un motor que trae su interfaz (`overrides` en su `engine.json`: [las partes](eng
 | `close(all?)` | Cierra lo de más arriba, como su ✕ (con `all`, todo). Contesta si había algo |
 | `frame(place)` | Todo lo que abre el juego va en un lugar del motor, con su forma de celular: `{ width, height, radius?, transform? }` en píxeles del canvas (al menos 240 × 240), donde `transform` es una de CSS desde su esquina de arriba a la izquierda. Se llama otra vez para moverlo, y con `null` vuelve a la página. El juego lo recupera cuando el motor se va |
 
-`state().actions` son **todos** los botones del juego (`ACTIONS`), cada uno con su `id`, `icon`, `key`, `group`, `label`, `hint`, `count`, `hidden` y `on`. Un botón nuevo del juego aparece ahí solo, así que un motor que recorre la lista nunca queda corto. `test/interface.test.js` revisa que no falte ninguno.
+`state().actions` son **todos** los botones del juego (`ACTIONS`), cada uno con su `id`, `icon`, `key`, `group`, `place`, `label`, `hint`, `count`, `hidden` y `on`. `place` dice dónde va cuando hay poco lugar: `main` (uno, el que importa), `sight` (tres, a su lado) o `more` (el resto, tras un solo «Más» con su `hint`); [por qué](contracts.es.md#que-sea-simple-de-usar). Un botón nuevo del juego aparece ahí solo, así que un motor que recorre la lista nunca queda corto. `test/interface.test.js` revisa que no falte ninguno.
 
 ### Una instancia
 

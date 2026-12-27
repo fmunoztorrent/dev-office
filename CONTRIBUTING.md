@@ -58,6 +58,8 @@ And open `http://127.0.0.1:4320`. `dev-team-office demo --pi --port 4320` runs t
 - **Integrations never break their agent:** with the office off they do nothing, always with a time limit and without writing to the agent's output.
 - **The commit message** with a conventional prefix: `feat(herdr): …`, `fix(office): …`, `docs: …`.
 
+**Before you push it,** try the commit as whoever clones it: `node scripts/clean-check.mjs`. The four steps, and what is asked of a contract, in [Contracts](docs/contracts.md#before-you-push).
+
 ## Where a change goes
 
 The project is made of layers that only use what they are allowed to, and most new things are one file and one line in a list. [How it is built](docs/internals.md#the-layers) says which layer uses which, and [Growing it](docs/internals.md#growing-it) where each kind of thing plugs in. In short:

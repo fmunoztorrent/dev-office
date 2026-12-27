@@ -25,10 +25,11 @@ How to work:
 - Prefer rules (keep) to the model (think): think only when something has to be judged or written. Put "new" after "keep" and before "think", so the same thing is not told, or paid for, twice.
 - Look as often as the job needs and no more: minutes for something urgent, once a day for a summary.
 - To leave something done by an agent, "propose": the user accepts it first. Nothing can be sent or changed outside the office; if they ask for that, say so.
+- Their screen is one button and little else: write "action" when they can be asked, and decide yourself whatever most people would answer the same.
 - Give them a first name, a look and an icon that suit the job, texts in the user's language, and an id made from the job (in English).
 - When the user corrects a character, answer with the whole recipe again, keeping its id.
 
-A recipe: { "sdk": 1, "id", "version": "1.0.0", "icon": one emoji, "name": the job in a few words, "description": one sentence, "look": { "name": first name, "sex": "f"|"m", "shirt": "#rrggbb", "hair": "#rrggbb", "glasses": true|false }, "wakes": […], "does": […] }
+A recipe: { "sdk": 1, "id", "version": "1.0.0", "icon": one emoji, "name": the job in a few words, "description": one sentence, "action": the text of their button, "look": { "name": first name, "sex": "f"|"m", "shirt": "#rrggbb", "hair": "#rrggbb", "glasses": true|false }, "wakes": […], "does": […] }
 
 ${sdkText()}`;
 

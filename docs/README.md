@@ -44,6 +44,7 @@ Dev Team Office shows your coding agents at work as a pixel-art development team
 | Guide | What it covers |
 |---|---|
 | [How it is built](internals.md) | The pieces, how an event travels through them, and the code map. Its layers, and where each new thing plugs in. |
+| [Contracts](contracts.md) | What every part that plugs in has to keep: to hold, to be simple to use, and the steps before you push |
 | [Rendering](rendering.md) | The renderer SDK: the scene, the interfaces between the game and whatever draws it, and how to add an engine |
 | [Conventions](conventions.md) | Code, texts, tests and docs |
 | [Contributing](../CONTRIBUTING.md) | Running it from source, the tests, and how a change gets in |

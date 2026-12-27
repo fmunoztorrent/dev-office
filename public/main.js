@@ -23,7 +23,7 @@ import { createMapRoom } from './maproom.js';
 import { fillWho, installedOf } from './who.js';
 import { createActivity } from './activity.js';
 import { createAddons } from './addons.js';
-import { createInterface } from './interface.js';
+import { ACTIONS, createInterface } from './interface.js';
 import { createFrame } from './frame.js';
 import { getRenderer, PERSON } from './sdk/index.js';
 import { drawSprite, setPortraits } from './sprite.js';
@@ -1671,7 +1671,7 @@ const ideas = createIdeas({
 });
 $('open-ideas').onclick = () => ideas.open();
 // everything that has no button of its own in sight, explained (more-ui.js)
-const more = createMore({ actions: () => gui.state().actions, run: (id) => gui.run(id), shown: ['prompt', 'ideas', 'work', 'activity', 'settings'] });
+const more = createMore({ actions: () => gui.state().actions, run: (id) => gui.run(id), shown: [...ACTIONS.filter((a) => a.place).map((a) => a.id), 'settings'] });
 $('open-more').onclick = () => more.open();
 
 const cardOpened = new Set(); // who wants to know that someone's card opened

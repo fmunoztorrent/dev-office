@@ -41,8 +41,17 @@ const message = {
 };
 
 /**
+ * How a character looks to whoever uses it. It never brings a screen of its own: the game draws it from the recipe, the
+ * same for all, so what keeps it simple is here. One main button (`action`); at most `asks` questions without an answer
+ * already in them (`value`), the only ones in sight; and up to `inputs` in all, the rest folded away.
+ */
+export const INTERFACE = Object.freeze({ action: 28, asks: 3, inputs: 6, label: 80 });
+/** What someone gets from a character, in the order it is told. */
+export const GIVES = Object.freeze(['notice', 'work', 'note', 'scene']);
+
+/**
  * The verbs: everything a character can do. `needs(step)`: the permission it takes (null: none); `args`: what each one
- * takes, [required, check, what it is]. `writes`: it leaves something behind, so a trial only tells it.
+ * takes, [required, check, what it is]. `writes`: it leaves something behind, so a trial only tells it; `gives`: what that is (GIVES).
  */
 export const VERBS = Object.freeze({
   read: {
@@ -82,24 +91,24 @@ export const VERBS = Object.freeze({
     args: { ask: [true, (v) => isStr(v, 2000), 'what to judge or to write'] },
   },
   notify: {
-    does: 'tells the user: it waits for them in the office until they see it', needs: () => 'notify', writes: true,
+    does: 'tells the user: it waits for them in the office until they see it', needs: () => 'notify', writes: true, gives: 'notice',
     args: {
       ...message,
       link: [false, (v) => isStr(v, 500), 'the address of each item: https://…/{key}'],
       urgent: [false, (v) => typeof v === 'boolean', 'true: with a sound'],
     },
   },
-  say: { does: 'says it in a bubble, at their desk', needs: () => null, writes: true, args: { title: message.title } },
+  say: { does: 'says it in a bubble, at their desk', needs: () => null, writes: true, gives: 'scene', args: { title: message.title } },
   act: {
-    does: 'does something on the scene: come (walks to where the user is, hand up), visit (goes to talk with someone of the team), board (goes to the whiteboard), coffee (goes for one), cheer (celebrates)', needs: () => null, writes: true,
+    does: 'does something on the scene: come (walks to where the user is, hand up), visit (goes to talk with someone of the team), board (goes to the whiteboard), coffee (goes for one), cheer (celebrates)', needs: () => null, writes: true, gives: 'scene',
     args: { what: [true, (v) => ACTS.includes(v), ACTS.join(' | ')], to: [false, (v) => PEOPLE.includes(v), `who they visit: ${PEOPLE.join(' | ')}`], title: [false, message.title[1], 'what they say there'] },
   },
   save: {
-    does: 'keeps it in the company\'s archive', needs: () => 'archive:write', writes: true,
+    does: 'keeps it in the company\'s archive', needs: () => 'archive:write', writes: true, gives: 'note',
     args: { ...message, kind: [false, (v) => ['note', 'decision', 'doc'].includes(v), 'note | decision | doc'] },
   },
   propose: {
-    does: 'proposes work to the office. The user reads it and accepts it before any agent gets it', needs: () => 'propose', writes: true,
+    does: 'proposes work to the office. The user reads it and accepts it before any agent gets it', needs: () => 'propose', writes: true, gives: 'work',
     args: { ...message, title: [true, (v) => localized(v, 2000), 'the brief; {count}, {summary} and any {field} of the first item'] },
   },
 });
@@ -131,6 +140,10 @@ function when(v) {
 const HEX = /^#[0-9a-f]{6}$/i;
 const ruleOf = (op) => (Object.hasOwn(RULES, op) ? RULES[op] : null);
 
+const GETS = ['read', 'office', 'search']; // the verbs that bring something by themselves
+/** Whether they have something to do when you ask, or only when something happens. */
+export const onRequest = (c) => Array.isArray(c?.does) && GETS.includes(c.does[0]?.do);
+
 /**
  * Whether a recipe keeps the contract: { ok, errors }, each error saying where and what goes there. What the contract does
  * not know is an error, never ignored: a character never seems to do something it does not.
@@ -140,13 +153,15 @@ export function checkCharacter(c) {
   const bad = (where, what) => { errors.push(`${where}: ${what}`); };
   const only = (o, keys, where) => { for (const k of Object.keys(o)) if (!keys.includes(k)) bad(`${where}${where ? '.' : ''}${k}`, `unknown (there are: ${keys.join(', ')})`); };
   if (!isObj(c)) return { ok: false, errors: ['a character is an object'] };
-  only(c, ['sdk', 'id', 'version', 'icon', 'name', 'description', 'look', 'inputs', 'wakes', 'does', 'thinks'], '');
+  only(c, ['sdk', 'id', 'version', 'icon', 'name', 'description', 'action', 'look', 'inputs', 'wakes', 'does', 'thinks'], '');
   if (c.sdk !== undefined && c.sdk !== SDK_VERSION) bad('sdk', `${SDK_VERSION} is what this office reads`);
   if (!like(c.id, CHARACTER_ID)) bad('id', 'a-z, 0-9 and -, 2 to 40');
   if (c.version !== undefined && !like(c.version, /^\d+\.\d+\.\d+$/)) bad('version', '1.0.0');
   if (c.icon !== undefined && !(isStr(c.icon, 8))) bad('icon', 'one emoji');
   if (!localized(c.name, 60)) bad('name', 'what they do, in a few words: a text or { en, es }');
   if (c.description !== undefined && !localized(c.description, 500)) bad('description', 'a text or { en, es }');
+  if (c.action !== undefined && !localized(c.action, INTERFACE.action)) bad('action', `their button: what you ask them, starting with a verb, up to ${INTERFACE.action} characters: a text or { en, es }`);
+  else if (c.action !== undefined && !onRequest(c)) bad('action', `there is nothing to do when asked: does[0] would have to be one of ${GETS.join(', ')}`);
   if (!isObj(c.look) || !isStr(c.look.name, 30)) bad('look.name', "the character's first name");
   else {
     only(c.look, ['name', 'sex', 'style', 'shirt', 'hair', 'skin', 'glasses', 'beard'], 'look');
@@ -157,13 +172,15 @@ export function checkCharacter(c) {
 
   const inputs = Array.isArray(c.inputs) ? c.inputs : [];
   if (c.inputs !== undefined && !Array.isArray(c.inputs)) bad('inputs', 'a list');
+  if (inputs.length > INTERFACE.inputs) bad('inputs', `${INTERFACE.inputs} at most: the rest, decide it in the recipe`);
+  if (inputs.filter((x) => isObj(x) && x.value === undefined).length > INTERFACE.asks) bad('inputs', `${INTERFACE.asks} at most without a value: give the others the answer most people would`);
   inputs.forEach((x, i) => {
     if (!isObj(x)) return bad(`inputs[${i}]`, 'an object');
     only(x, ['id', 'type', 'label', 'value'], `inputs[${i}]`);
     if (!like(x.id, /^[a-z][a-zA-Z0-9]{0,30}$/)) bad(`inputs[${i}].id`, 'a name: letters and digits');
     else if (inputs.findIndex((y) => y?.id === x.id) !== i) bad(`inputs[${i}].id`, `"${x.id}" is there twice`);
     if (!['source', 'text', 'number'].includes(x.type)) bad(`inputs[${i}].type`, 'source | text | number');
-    if (!localized(x.label, 120)) bad(`inputs[${i}].label`, 'what is asked: a text or { en, es }');
+    if (!localized(x.label, INTERFACE.label)) bad(`inputs[${i}].label`, `what is asked, for someone who does not program, up to ${INTERFACE.label} characters: a text or { en, es }`);
   });
   const known = new Set(inputs.map((x) => x?.id));
   /** A value that is an input ("$where") is checked once it has its answer. */
@@ -200,12 +217,14 @@ export function checkCharacter(c) {
       });
     });
     if (!c.does.some((s) => typeof s?.do === 'string' && Object.hasOwn(VERBS, s.do) && VERBS[s.do].writes)) bad('does', `nobody would notice: end with one of ${Object.keys(VERBS).filter((k) => VERBS[k].writes).join(', ')}`);
-    const gets = ['read', 'office', 'search'];
     const wakesAlone = Array.isArray(c.wakes) && c.wakes.some((w) => w?.on);
-    if (!wakesAlone && !gets.includes(c.does[0]?.do)) bad('does[0]', `start with one of ${gets.join(', ')}: only an event brings something of its own`);
+    if (!wakesAlone && !GETS.includes(c.does[0]?.do)) bad('does[0]', `start with one of ${GETS.join(', ')}: only an event brings something of its own`);
   }
   return { ok: !errors.length, errors };
 }
+
+/** What you get from them, once each (GIVES): from what they do, so it never promises something else. */
+export const givesOf = (c) => GIVES.filter((g) => (c.does || []).some((s) => VERBS[s.do]?.gives === g));
 
 /** What it needs you to allow, once each and in order: ['source:calendar', 'think', 'notify']. */
 export const needsOf = (c) => [...new Set((c.does || []).map((s) => VERBS[s.do]?.needs?.(s) ?? null).filter(Boolean))];
@@ -275,6 +294,7 @@ export function sdkText() {
     ...Object.entries(VERBS).map(verb), '',
     `RULES of keep: is, not, has (contains, no accents or case), in (a list), over, under (numbers), exists (true/false), since (hours back from now), within (hours ahead from now).`,
     `WAKES: { "every": minutes } | { "at": "HH:MM", "days": [1..7, Monday is 1] } | { "on": ${EVENTS.map((e) => `"${e}"`).join(' | ')} } (an event brings one item: event, title, text, office, at).`,
+    `INTERFACE: the game draws the character, always the same way. "action" (optional, up to ${INTERFACE.action} characters): their main button, what the user asks them, starting with a verb ("See what is pending"); only when does[0] is one of ${GETS.join(', ')}. "inputs": ${INTERFACE.inputs} at most, and ${INTERFACE.asks} at most without a "value". Those are the only ones in sight, so give a value to everything with an answer that suits most people, and never ask for a field's name, an id or a format.`,
     'TEXTS: {field} or {nested.field} of the item; {count} and {summary} in titles; {note} is what think wrote on an item.',
   ].join('\n');
 }

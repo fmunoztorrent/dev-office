@@ -359,6 +359,7 @@ export default {
   },
   // the characters the kernel runs (server/kernel.js): what they do, in words
   crew: {
+    gives: { notice: 'tells you', work: 'brings you work to accept', note: 'keeps it in the archive', scene: 'shows it in the office' },
     and: ' and ', or: ' or ', example: 'An example', ready: 'Done, here they are.', stuck: 'I could not do my work: {error}',
     day: { 1: 'Monday', 2: 'Tuesday', 3: 'Wednesday', 4: 'Thursday', 5: 'Friday', 6: 'Saturday', 7: 'Sunday' },
     wake: {
@@ -379,6 +380,7 @@ export default {
       exists: '{field} exists: {value}', since: '{field} in the last {value} h', within: '{field} in the next {value} h',
     },
     need: {
+      yours: 'what you pick',
       source: 'Read {name}', office: 'See how the office is', archive_read: 'Search the archive', archive_write: 'Save to the archive', think: 'Use the model (it costs)', notify: 'Tell you things', propose: 'Propose work (you accept it)',
     },
     err: {
@@ -393,6 +395,7 @@ export default {
       title: 'Characters', hint: 'Each one does a job for you and tells you about it. Yours are private: they stay on this computer.', make: 'Create a character', open: 'Open', close: 'Close',
       yours: 'Yours', own: "The office's", status: { candidate: 'Available', working: 'Working', resting: 'Paused', asks: 'Asks for permission' },
       hello: 'What do you want them to do? Tell me as you would tell someone new in the office.', placeholder: 'For example: every morning, tell me what was left pending', send: 'Send', thinking: 'Thinking…',
+      ran: 'Done: {what}', ranQuiet: 'Looked, and there is nothing to tell you.', how: 'How they work', more: 'Change the details', gives: 'What you get', last: 'Last time',
       wakes: 'When', does: 'What they do', needs: 'You allow them to', lately: 'Lately', nothing: 'nothing to tell', quiet: 'They have not worked yet.',
       hire: 'Hire', allow: 'Allow', saveInputs: 'Save and go on', try: 'Try', trying: 'Trying…', run: 'Do it now', rest: 'Pause', work: 'Resume', change: 'Change by talking', fire: 'Let go', share: 'Export', import: 'Import',
       fireAsk: 'Let {name} go? What they remember is deleted.', imported: '{name} came in. Look at them before you hire them.', badFile: 'That file is not a character.', pick: 'Pick a source',

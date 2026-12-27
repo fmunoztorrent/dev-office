@@ -43,7 +43,7 @@ A character is a **recipe**, a JSON object checked by `character-sdk/` (types in
 ```json
 {
   "sdk": 1, "id": "deadlines", "version": "1.0.0", "icon": "⏰",
-  "name": "Deadlines", "look": { "name": "Nora", "sex": "f" },
+  "name": "Deadlines", "action": "See what is due", "look": { "name": "Nora", "sex": "f" },
   "wakes": [{ "every": 30 }, { "at": "09:00", "days": [1, 2, 3, 4, 5] }, { "on": "service.down" }],
   "does": [
     { "do": "read", "source": "calendar" },
@@ -71,6 +71,15 @@ The steps pass a list of items from one to the next.
 | `propose` | proposes work for you to accept | proposing |
 
 They wake every so many minutes (`every`), at a time (`at`) or with an event (`on`: `service.up`, `service.down`, `task.done`, `task.failed`, `agent.waiting`, `archive.new`).
+
+### How it looks
+
+The game draws every character the same way, from its recipe: what you get from it, **one button** and the rest folded. No character brings a screen of its own.
+
+- **`action`** is its button, what you ask it whenever you want: "See what is due", up to 28 letters. One that only wakes with an event has none.
+- **`inputs`** are its questions: up to 6, and up to 3 without a `value`. Only those are in sight; the ones that bring their value go in "Change the details". Never ask for a field, an id or a format.
+
+Why, and how the same is asked of the engines: [make it simple to use](contracts.md#make-it-simple-to-use).
 
 ### Acting on the scene
 

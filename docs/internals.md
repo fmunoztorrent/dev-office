@@ -83,7 +83,7 @@ What to write for each thing, where it plugs in, and nothing else to touch:
 | Another kind of data source | A driver, `{ kind, fields, check, read }` ([sources](sources.md)) | `DRIVERS` (`server/sources.js`), or a plugin's `sources` hook |
 | Another agent | An adapter and an integration ([connect a harness](connect-a-harness.md)) | `server/adapters.js`, `integrations/` and `bin/setup.js` |
 
-If what you want is in none of these rows, it probably needs a new port. Write it first in the contract (its types, its check, its document) and use it afterwards.
+If what you want is in none of these rows, it probably needs a new port. Write it first in the contract (its types, its check, its document) and use it afterwards. [Contracts](contracts.md) has the steps.
 
 ## Code first, tokens last
 
@@ -117,7 +117,8 @@ The command line and the installation
   install.sh               the one-line installer (curl … | sh)
   scripts/                 the project's tools: a demo and a sample event (demo.js, send.js), the zone table (gen-zones.mjs), the
                            docs' route table (routes.mjs), the checks of plugins and engines (check-plugin.mjs,
-                           check-renderer.mjs), the isolated real flow (dev-session.sh) and a new user's install
+                           check-renderer.mjs), a commit as whoever clones it gets it
+                           (clean-check.mjs), the isolated real flow (dev-session.sh) and a new user's install
                            (install-check.mjs)
 
 The server: one Node process

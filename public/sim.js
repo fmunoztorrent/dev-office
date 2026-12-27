@@ -71,7 +71,7 @@ export function expertPerson(ref) {
 /** A role's person: the team's character or the visiting specialist (null if neither). */
 export const personOf = (role) => TEAM[role] || VISITORS[role] || null;
 /** A role's default look (before ⚙ › Company › Characters): the team's, or the visiting specialist's. */
-export const defaultLook = (role) => themeDefaults[role] || DEFAULT_TEAM[role] || DEFAULT_VISITORS[role];
+export const defaultLook = (role) => [themeDefaults, DEFAULT_TEAM, DEFAULT_VISITORS].find((of) => Object.hasOwn(of, role) && of[role])?.[role];
 export const TECH = ['backend', 'frontend', 'qa'];      // the workers: they come when their agent has work
 export const WORKERS = TECH;
 // how long a worker stays in the office after their last work (a coffee, a chat) before going home

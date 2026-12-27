@@ -359,6 +359,7 @@ export default {
   },
   // los personajes que corre el kernel (server/kernel.js): lo que hacen, dicho en palabras
   crew: {
+    gives: { notice: 'te avisa', work: 'te propone trabajo para aceptar', note: 'lo guarda en el archivo', scene: 'lo muestra en la oficina' },
     and: ' y ', or: ' o ', example: 'Un ejemplo', ready: 'Listo, así quedó.', stuck: 'No pude hacer mi trabajo: {error}',
     day: { 1: 'lunes', 2: 'martes', 3: 'miércoles', 4: 'jueves', 5: 'viernes', 6: 'sábado', 7: 'domingo' },
     wake: {
@@ -379,6 +380,7 @@ export default {
       exists: '{field} existe: {value}', since: '{field} en las últimas {value} h', within: '{field} en las próximas {value} h',
     },
     need: {
+      yours: 'lo que elijas',
       source: 'Leer {name}', office: 'Ver el estado de la oficina', archive_read: 'Buscar en el archivo', archive_write: 'Guardar en el archivo', think: 'Usar el modelo (gasta)', notify: 'Avisarte', propose: 'Proponerte trabajos (tú los aceptas)',
     },
     err: {
@@ -393,6 +395,7 @@ export default {
       title: 'Personajes', hint: 'Cada uno hace un trabajo por ti y te avisa. Los tuyos son privados: quedan en este computador.', make: 'Crear un personaje', open: 'Abrir', close: 'Cerrar',
       yours: 'Tuyo', own: 'De la oficina', status: { candidate: 'Disponible', working: 'Trabajando', resting: 'En pausa', asks: 'Pide permiso' },
       hello: '¿Qué quieres que haga? Cuéntamelo como se lo dirías a alguien nuevo en la oficina.', placeholder: 'Por ejemplo: avísame cada mañana qué quedó pendiente', send: 'Enviar', thinking: 'Pensando…',
+      ran: 'Listo: {what}', ranQuiet: 'Miró, y no hay nada que contarte.', how: 'Cómo trabaja', more: 'Cambiar los detalles', gives: 'Qué recibes', last: 'La última vez',
       wakes: 'Cuándo', does: 'Qué hace', needs: 'Le das permiso para', lately: 'Últimas veces', nothing: 'nada que contar', quiet: 'Todavía no ha trabajado.',
       hire: 'Contratar', allow: 'Dar permiso', saveInputs: 'Guardar y seguir', try: 'Probar', trying: 'Probando…', run: 'Hacerlo ahora', rest: 'Pausar', work: 'Que siga', change: 'Cambiarlo conversando', fire: 'Despedir', share: 'Exportar', import: 'Importar',
       fireAsk: '¿Despedir a {name}? Se borra lo que recuerda.', imported: '{name} entró. Revísalo antes de contratarlo.', badFile: 'Ese archivo no es un personaje.', pick: 'Elige una fuente',

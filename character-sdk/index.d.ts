@@ -43,7 +43,14 @@ export type Step =
   | { do: 'save'; title: Localized; line?: Localized; kind?: 'note' | 'decision' | 'doc' }
   | { do: 'propose'; title: Localized; line?: Localized };
 
+/** How they look: the game draws them from the recipe, so these limits are what keeps every character simple. */
+export const INTERFACE: Readonly<{ action: number; asks: number; inputs: number; label: number }>;
+/** What someone gets from a character: a notice, work to accept, an entry in the archive, something on the scene. */
+export type Gives = 'notice' | 'work' | 'note' | 'scene';
+export const GIVES: readonly Gives[];
+
 /** What whoever hires them answers: "$id" alone in a value takes the answer, "{$id}" puts it inside a text. */
+/** Without a `value` it is asked in sight (3 at most); with one, it is folded away, for whoever wants to change it. */
 export interface Input { id: string; type: 'source' | 'text' | 'number'; label: Localized; value?: string | number }
 
 export interface Character {
@@ -53,6 +60,8 @@ export interface Character {
   icon?: string;
   name: Localized;
   description?: Localized;
+  /** Their main button: what you ask them, starting with a verb (28 characters). Only if does[0] brings something by itself. */
+  action?: Localized;
   look: { name: string; sex?: 'f' | 'm'; style?: string; shirt?: string; hair?: string; skin?: string; glasses?: boolean; beard?: boolean };
   inputs?: Input[];
   wakes: Wake[];
@@ -64,7 +73,7 @@ export interface Character {
 /** 'source:<id>' | 'office' | 'archive:read' | 'archive:write' | 'think' | 'notify' | 'propose' */
 export type Need = string;
 
-export interface Verb { does: string; needs?(step: object): Need | null; writes?: boolean; args: Record<string, [required: boolean, ok: (v: unknown) => boolean, what: string]> }
+export interface Verb { does: string; needs?(step: object): Need | null; writes?: boolean; gives?: Gives; args: Record<string, [required: boolean, ok: (v: unknown) => boolean, what: string]> }
 export const VERBS: Readonly<Record<Step['do'], Verb>>;
 export const EVENTS: readonly OfficeEvent[];
 export const VIEWS: readonly OfficeView[];
@@ -73,6 +82,9 @@ export const PEOPLE: readonly string[];
 
 export function checkCharacter(c: unknown): { ok: boolean; errors: string[] };
 export function needsOf(c: Character): Need[];
+export function givesOf(c: Character): Gives[];
+/** They have something to do when you ask, not only when something happens. */
+export function onRequest(c: Character): boolean;
 export function fillInputs(c: Character, answers?: Record<string, unknown>): { recipe: Character; missing: string[] };
 export function fieldOf(item: unknown, name: string): unknown;
 export function fill(text: string, data: Item): string;

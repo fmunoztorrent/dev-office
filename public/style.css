@@ -1134,6 +1134,8 @@ ol.arch-list { list-style: decimal; padding-left: 20px; }
 .crew-empty { display: grid; gap: 8px; }
 .crew-dlg .lp-detail-msg p { margin: 6px 0 4px; }
 .crew-trial:empty { display: none; }
+.crew-more > summary { padding: 8px 0; }
+.crew-more[open] { display: grid; gap: 12px; }
 .crew-talk { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .crew-talk li { max-width: min(560px, 88%); padding: 10px 14px; font-size: 14.5px; line-height: 1.5; border-radius: var(--r); background: var(--surface-3); color: var(--text-1); justify-self: start; white-space: pre-wrap; overflow-wrap: anywhere; }
 .crew-talk li.you { justify-self: end; background: var(--brand-wash); }
@@ -1150,6 +1152,9 @@ ol.arch-list { list-style: decimal; padding-left: 20px; }
 @media (max-width: 720px) {
   .crew-dlg.talking .lp-list { display: none; }
   .crew-dlg .btn { min-height: 44px; }
+  .crew-dlg .lp-btns.crew-do { display: grid; }
+  .crew-dlg .crew-do .btn { min-height: 48px; }
+  .crew-more > summary { padding: 12px 0; }
   .crew-dlg .brief-foot:not(:has(> :not([hidden], :empty, input))) { display: none; }
 }
 

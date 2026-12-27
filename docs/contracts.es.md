@@ -1,0 +1,74 @@
+# Contratos
+
+[English](contracts.md) · **Español** · [Documentación](README.es.md)
+
+La oficina crece con piezas que hace otra gente: personajes, plugins, motores, temas, cuerpos 3D y fuentes de datos. Cada una se enchufa por un contrato, y el juego no conoce a ninguna por su nombre. Esta guía dice qué tiene que cumplir un contrato para que eso siga siendo cierto, y los pasos que se repiten cada vez.
+
+## Los que hay
+
+| Pieza | Su contrato | Su revisión |
+|---|---|---|
+| Un personaje | `character-sdk/` ([guía](characters.es.md)) | `checkCharacter` |
+| Un plugin | `plugin-sdk/` ([guía](plugins.es.md)) | `dev-team-office plugins check` |
+| Un motor o un tema | `public/sdk/` ([guía](engines.es.md)) | `dev-team-office engines check` · `themes check` |
+| Un cuerpo 3D | `public/sdk/body.js` ([guía](bodies.es.md)) | `checkBody` |
+| Un tipo de fuente de datos | `checkSource`, de `plugin-sdk/` ([guía](sources.es.md)) | la misma |
+
+Todos tienen lo mismo: un número de versión, sus tipos (`index.d.ts`), una revisión que contesta en palabras, su guía en los dos idiomas y sus tests.
+
+## Que aguante
+
+Pregúntate esto de cada contrato, puerto o conector, nuevo o cambiado. Cada fila tiene un ejemplo para copiar.
+
+| Pregunta | Qué se hace | Dónde está hecho |
+|---|---|---|
+| ¿Y si llega dañado? | La revisión dice qué está mal y nunca lanza un error. Se compara sólo un texto con una expresión, y una clave se busca con `Object.hasOwn` | Una línea en `CONTRACTS` ([`test/contracts.test.js`](../test/contracts.test.js)): prueba tu documento con cientos de daños |
+| ¿Y si nunca contesta? | Un tiempo máximo que pone la oficina. Avisar con una señal no basta: hay que dejar de esperar | `Sources.read` ([`server/sources.js`](../server/sources.js)) |
+| ¿Y si llega demasiado? | Un tope para todo lo que se acumula, y lo que pasa al llegar a él: juntar, descansar o rechazar, siempre dicho | `LIMITS` ([`server/kernel.js`](../server/kernel.js)) |
+| ¿Y si la oficina se reinicia? | Lo que todavía no se atendió está en la base, no en la memoria | La cola de eventos del kernel |
+| ¿Y si falla a medias? | Nada queda como hecho, se reintenta, y la falla es de esa pieza: la oficina sigue | `run` del kernel |
+| ¿Y si lo cambian? | Lo que recuerda va con lo que es, nunca con su posición en una lista | La memoria de `new` |
+| ¿Quién lo permite? | Un permiso por puerto, revisado cada vez que se usa. Lo que se lee es un dato, nunca una orden | `needsOf` |
+| ¿Gasta? | El mismo tope vale también para las pruebas | `thinks` |
+| ¿Funciona de verdad? | Un test con la oficina entera, no sólo con piezas de mentira | «todos los puertos con la oficina de verdad» ([`test/kernel.test.js`](../test/kernel.test.js)) |
+
+## Que sea simple de usar
+
+Una pieza que trae otra persona tiene que sentirse parte del juego. Por eso **la interfaz también es del contrato**: la pieza dice qué es y qué hace, y el juego la dibuja, siempre igual.
+
+1. **Una pantalla, una acción.** Di cuál es en una frase. Es el único botón con color, y su texto empieza con un verbo.
+2. **Decide tú lo que casi todos contestarían igual.** Se pregunta sólo lo que nadie más puede saber. Lo demás trae su valor y queda plegado.
+3. **En un celular se mira y se actúa.** Botones grandes en vez de formularios. Configurar, dar permisos y conectar cuentas es del computador.
+4. **Primero lo que recibes, después cómo funciona.** El detalle va plegado, al final.
+5. **Nada de palabras de programador** a la vista: ni un campo, ni un id, ni un formato.
+6. **Lo que autorizas nunca se esconde** cuando estás por autorizarlo.
+
+Lo que cada contrato pide:
+
+| Pieza | Qué dice | Límite |
+|---|---|---|
+| Un personaje | `action`: su botón. `inputs`: sus preguntas; con `value` quedan plegadas | 28 letras; 3 preguntas a la vista y 6 en total (`INTERFACE`) |
+| | Lo que recibes de él no se escribe: sale de sus pasos (`givesOf`), así nunca promete otra cosa | |
+| Un motor con su propia interfaz | Dónde va cada botón: `place` en `host.ui.state().actions` | 1 principal (`main`), 3 a la vista (`sight`) y el resto tras un solo «Más» (`more`) |
+| Un plugin | `actions` en `plugin.json`: lo que se le puede pedir, en palabras | El juego las dibuja como opciones, sobre un solo botón: enviar |
+
+## Antes de subir
+
+1. `npm test`, y mira la pantalla que cambiaste en un celular (402 × 874) y en un computador (1280 × 800), en los dos idiomas.
+2. Haz el commit con los archivos por su nombre.
+3. **Prueba ese commit como quien lo clona:**
+
+   ```bash
+   node scripts/clean-check.mjs
+   ```
+
+   Corre los tests en una copia que tiene sólo lo que lleva el commit. Un archivo que olvidaste agregar falla ahí, no en el computador de otra persona. Con `--beside <carpeta>` le pone al lado una carpeta que tus tests buscan.
+4. **Lee tu mensaje junto al código:** cada línea dice algo que el commit hace de verdad.
+
+## Un contrato nuevo
+
+1. Sus tipos y su revisión, en su propia carpeta y sin importar nada del juego.
+2. Una línea en `CONTRACTS`, y las preguntas de [Que aguante](#que-aguante).
+3. Cómo se ve, con datos: [Que sea simple de usar](#que-sea-simple-de-usar).
+4. Su guía en los dos idiomas y una fila en la tabla de arriba.
+5. Un campo nuevo es opcional y no cambia la versión. Uno que cambia de significado, o un límite más estrecho que uno ya publicado, sí.
