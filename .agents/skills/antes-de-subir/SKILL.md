@@ -5,7 +5,7 @@ description: Pasos para guardar y subir un cambio de Dev Team Office sin olvidar
 
 # Antes de subir
 
-Sólo cuando te lo piden, y en una rama, nunca directo a `main`. Este repositorio es **público**: lo que se sube queda en su historia aunque después se borre.
+Sólo cuando te lo piden, y en una rama, nunca directo a `main`. «Deja todo en git» es pedirlo: guarda y sube lo pendiente siguiendo estos pasos, también los arreglos que te pidan después de ese mismo trabajo, sin volver a preguntar. Abrir o juntar un PR y publicar una versión se piden aparte. Este repositorio es **público**: lo que se sube queda en su historia aunque después se borre.
 
 1. **Prueba:** `npm test` entero. Si cambió algo que se ve, míralo en un celular (402 × 874) y en un computador (1280 × 800), en los dos idiomas.
 2. **Mira qué va, archivo por archivo** (`git status`, `git diff`). No va:
