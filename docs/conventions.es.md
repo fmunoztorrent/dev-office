@@ -12,7 +12,7 @@ Estas son las reglas del código de Dev Team Office. Las sigue quien contribuya 
    - los hooks siempre salen con código 0.
 3. **Cero dependencias en tiempo de ejecución.** Sólo Node ≥ 22.13: `node:sqlite` para la base, el WebSocket propio ([`server/ws.js`](../server/ws.js)) y el `WebSocket` global de Node como cliente. `ws` es sólo de desarrollo, para probar el servidor contra otro cliente.
 4. **Lo local es privado.** El servidor escucha en `127.0.0.1` y en un socket Unix `0600`; las rutas que cambian algo rechazan a un sitio web ajeno. Sólo se consulta el clima a Open-Meteo, y se puede apagar.
-5. **La misma simulación en todas partes.** [`public/sim.js`](../public/sim.js) es la lógica de la oficina. La usan el navegador ([`public/game.js`](../public/game.js), con la vista frontal y la cenital) y la terminal ([`tui/`](../tui)). El reloj, la hora y el azar se pueden inyectar.
+5. **La misma simulación en todas partes.** [`public/sim.js`](../public/sim.js) es la lógica de la oficina. La usan el navegador ([`public/game.js`](../public/game.js), con la vista frontal y la cenital) y la terminal ([`tui/`](../tui)). El reloj, la hora y el azar se pueden inyectar. El juego completo es el del navegador: la terminal es una vista limitada a propósito, así que se arregla lo que falla, pero no se le agregan gráficos ni pantallas propias.
 
 ## Lenguaje y estilo
 
@@ -117,4 +117,5 @@ npm test
 - Los mensajes llevan un prefijo convencional, en español o en inglés: `feat(office): …`, `fix(herdr): …`, `docs: …`, `test: …`, `chore: …`.
 - Cada cambio de comportamiento trae su test, y su documentación si cambia lo que ve el usuario: los dos README, `docs/` o el texto de ayuda de la CLI (`cli.help` en los dos idiomas).
 - Cada versión actualiza [`CHANGELOG.md`](../CHANGELOG.md) y la versión de `package.json`, `server/server.js` y `.claude-plugin/plugin.json` (`test/release.test.js` comprueba que coincidan).
+- **Las directrices viven en el repositorio,** nunca en el perfil de alguien ni en la memoria de un agente: para personas, en `docs/`, en los dos idiomas; para agentes, en [`AGENTS.md`](../AGENTS.md) y, si son pasos, en un skill de [`.agents/skills/`](../.agents/skills).
 - `.claude/` es local de cada quien y no se versiona.

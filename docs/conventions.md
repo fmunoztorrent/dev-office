@@ -12,7 +12,7 @@ These are Dev Team Office's code rules. Contributors follow them, and so do the 
    - hooks always exit with code 0.
 3. **Zero runtime dependencies.** Only Node ≥ 22.13: `node:sqlite` for the database, our own WebSocket ([`server/ws.js`](../server/ws.js)) and Node's global `WebSocket` as the client. `ws` is a dev dependency only, to test the server against another client.
 4. **Local stays private.** The server listens on `127.0.0.1` and on a `0600` Unix socket; routes that change anything reject foreign websites. The only outbound request is the weather (Open-Meteo), and it can be turned off.
-5. **The same simulation everywhere.** [`public/sim.js`](../public/sim.js) is the office's logic. It is used by the browser ([`public/game.js`](../public/game.js), with the front and top-down views) and by the terminal ([`tui/`](../tui)). The clock, the time of day and the randomness can be injected.
+5. **The same simulation everywhere.** [`public/sim.js`](../public/sim.js) is the office's logic. It is used by the browser ([`public/game.js`](../public/game.js), with the front and top-down views) and by the terminal ([`tui/`](../tui)). The clock, the time of day and the randomness can be injected. The full game is the browser's: the terminal is a limited view on purpose, so what breaks gets fixed, but it gets no graphics or screens of its own.
 
 ## Language and style
 
@@ -117,4 +117,5 @@ npm test
 - Messages carry a conventional prefix, in English or Spanish: `feat(office): …`, `fix(herdr): …`, `docs: …`, `test: …`, `chore: …`.
 - Every behavior change comes with its test, and its documentation if users see it: both READMEs, `docs/` (both languages) or the CLI help text (`cli.help` in both languages).
 - Each release updates [`CHANGELOG.md`](../CHANGELOG.md) and the version in `package.json`, `server/server.js` and `.claude-plugin/plugin.json` (`test/release.test.js` checks they match).
+- **The guidelines live in the repository,** never in someone's profile or in an agent's memory: for people, in `docs/`, in both languages; for agents, in [`AGENTS.md`](../AGENTS.md) and, when they are steps, in a skill of [`.agents/skills/`](../.agents/skills).
 - `.claude/` is local to each person and is not committed.

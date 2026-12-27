@@ -112,6 +112,7 @@ Dev Team Office es una oficina en pixel art que muestra en vivo lo que hacen los
 | `public/loops-ui.js` | El diálogo de los loops (el chip 🔁, `i`) |
 | `public/impact.js` · `public/impact-ui.js` | El impacto de un pedido como dibujo: el árbol de sus repos (una caja cada uno, con su burbuja al pasar el puntero) y el grafo de todo lo que toca y de lo que depende (⤢), ya ubicados (`impact.js`, sin DOM, se prueba en Node); y las preguntas sobre lo que no está en el mapa (`impactQuestions`). Los usan el diálogo de directivas y el de encargo (🗺 Impacto) |
 | `public/locales/{en,es}.js` | Todos los textos de la interfaz |
+| `.agents/skills/` | Los skills para trabajar en este repositorio (`test/dev-skills.test.js` los revisa). No van en el paquete ni se instalan a nadie |
 | `docs/` | Las guías, con su índice en `docs/README.md`: instalación, uso, la oficina, el trabajo, la empresa, los ajustes, herdr, E2E, integraciones, MCP, API, pipelines, eventos por rol, conectar un harness, cómo está hecha, rendering y convenciones. `test/docs.test.js` revisa enlaces, anclas, imágenes y pares en/es. Las capturas del README están en `.github/assets/` (fuera del paquete) |
 | `test/` | `node --test`, con fixtures (`fake-agent.mjs`, `fake-claude.mjs`…) |
 | `scripts/dev-session.sh` | El flujo real, aislado, para probar como un usuario: instala el checkout en un `HOME` en `/tmp`, con un agente real y su sesión de herdr |
@@ -149,10 +150,23 @@ La oficina está hecha de capas que sólo usan lo que les toca, y casi todo lo n
 - **Una pantalla, una acción.** Se pregunta sólo lo que nadie más puede saber; lo demás trae su valor y queda plegado. En el celular se mira y se actúa, nunca se configura.
 - **`test/structure.test.js` lo revisa** (capas, círculos, módulos sin uso, rutas, el mapa del código). Si falla, arregla la causa: nunca lo suavices.
 
+## Los skills del proyecto
+
+Los pasos que se repiten están en `.agents/skills/`, versionados y para cualquier agente. **Lee el que toca antes de empezar,** aunque tu herramienta no lo cargue sola:
+
+| Skill | Cuándo |
+|---|---|
+| [`buen-diseno`](.agents/skills/buen-diseno/SKILL.md) | Al crear, cambiar o revisar algo que se ve, o un contrato que termina en pantalla |
+| [`contratos-que-aguantan`](.agents/skills/contratos-que-aguantan/SKILL.md) | Al agregar o cambiar algo que se enchufa o que recibe datos de afuera, o al revisar si es sólido |
+| [`antes-de-subir`](.agents/skills/antes-de-subir/SKILL.md) | Antes de un commit, un push, un PR o una versión |
+
+**Una directriz de desarrollo vive en un repositorio, nunca en el perfil ni en la memoria de un agente:** ahí nadie más la ve. Lo que vale para todos va aquí: en `docs/` (los dos idiomas) si es para personas, en este archivo si es una regla, o en un skill si son pasos. Lo que sólo vale en otro repositorio va en ése, y aquí no se nombra. `skills/` es otra cosa: lo que la oficina instala a sus usuarios.
+
 ## Reglas
 
 1. **No toques la instalación real del usuario.**
    - Los tests y las pruebas usan una base `:memory:` o temporal, `port: 0` (o uno distinto de 4317), `socket: null` (o uno temporal) y `weather: false`.
+   - Su oficina (puerto 4317) no se detiene ni se reinicia sin su sí.
    - Nunca uses `~/.dev-team-office/office.db`, `~/.claude`, `~/.pi`, `~/.codex` ni `~/.config/opencode` de verdad.
 2. **Los agentes reales y herdr se prueban aislados**, con `scripts/dev-session.sh`.
    - Un `HOME` temporal en `/tmp`, un puerto propio y `herdr --session <nombre>`; nunca la sesión de herdr por defecto.

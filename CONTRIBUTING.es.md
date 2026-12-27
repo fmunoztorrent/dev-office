@@ -60,6 +60,8 @@ Y abre `http://127.0.0.1:4320`. Con `dev-team-office demo --pi --port 4320` corr
 
 **Antes de subirlo,** prueba el commit como quien lo clona: `node scripts/clean-check.mjs`. Los cuatro pasos, y lo que se le pide a un contrato, en [Contratos](docs/contracts.es.md#antes-de-subir).
 
+**Si trabajas con un agente,** esos pasos ya están como skills en [`.agents/skills/`](.agents/skills), y [AGENTS.md](AGENTS.md) le dice cuándo leer cada uno.
+
 ## Dónde va un cambio
 
 El proyecto está hecho de capas que sólo usan lo que les toca, y casi todo lo nuevo es un archivo y una línea en una lista. [Cómo está hecha](docs/internals.es.md#las-capas) dice qué capa usa a cuál, y [Cómo hacerla crecer](docs/internals.es.md#cómo-hacerla-crecer) dónde se enchufa cada cosa. En corto:
