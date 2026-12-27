@@ -251,7 +251,7 @@ dev-team-office uninstall --purge      # además borra ~/.dev-team-office (tu ba
 
 `update` nunca baja de versión: avisa cuando ya tienes la versión más nueva, y solo instala una más vieja si defines `DEV_TEAM_OFFICE_REF`.
 
-Una oficina que sigue corriendo mantiene el código con que arrancó, así que después de instalar `update` (y el `curl`) la reinicia: la que está en segundo plano (la que inició Pi, el MCP o `dev-team-office start`) vuelve sola con la versión nueva, y el juego abierto en el navegador se recarga; la que está abierta en una terminal se cierra, para abrirla otra vez ahí con `dev-team-office`. Abrir un `dev-team-office` más nuevo también reemplaza una oficina más vieja que siga corriendo. A mano:
+Una oficina que sigue corriendo mantiene el código con que arrancó, así que después de instalar `update` (y el `curl`) la reinicia: la que está en segundo plano (la que inició Pi, el MCP o `dev-team-office start`) vuelve sola con la versión nueva, y el juego abierto en el navegador se recarga; la que está abierta en una terminal se cierra, para abrirla otra vez ahí con `dev-team-office`. Abrir un `dev-team-office` más nuevo también reemplaza una oficina más vieja que siga corriendo. Mientras no se reinicie, ningún comando cambia sus datos: el que necesita los de la versión nueva lo dice y te pide reiniciarla. A mano:
 
 ```bash
 dev-team-office start      # la oficina en segundo plano

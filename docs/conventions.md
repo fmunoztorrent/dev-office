@@ -92,6 +92,7 @@ Whoever opens the office may not program. What they read says what happens and w
 - `MIGRATIONS` in [`server/migrations.js`](../server/migrations.js) is positional: `PRAGMA user_version` says how many have run, and migration *i* takes the database from version *i* to *i + 1*. A new one always goes at the end, and never changes one that has shipped.
 - Two branches that each add a migration number it the same: whoever merges second moves theirs after the other's. Write it so it can run over a database that already has it (`CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`).
 - When it opens, the office compares the database with what its migrations make of an empty one (`schemaGaps`): if a table or a column is missing, it refuses to open it with a clear error instead of failing on its first use.
+- **Who brings the database up to date:** the office, when it starts (and only after checking that its port is free). A command or an agent's MCP server does it only when nobody else has it open: an open office keeps the code it started with, and its data must not change under it. If someone is using it, `openStore` refuses, changes nothing and tells you to restart the office. To know just the language, `savedLanguage()`: it reads and nothing else.
 
 ## Tests
 

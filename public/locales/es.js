@@ -895,6 +895,7 @@ export default {
     say: { asking: 'Tengo una pregunta sobre «{title}»', done: 'Listo: «{title}»', failed: 'No pude con «{title}»' },
   },
   err: {
+    dbInUse: 'tus datos son de una versión anterior y la oficina los está usando: reiníciala para ponerlos al día (dev-team-office restart). No se cambió nada',
     dbSchema: 'la base {file} no es de esta versión de la oficina: le falta {missing} (la base dice versión {version}; este código tiene {code} migraciones). Suele pasar al cambiar de rama o de versión: usa la oficina que la creó, o abre otra base con DEV_TEAM_OFFICE_DB',
     skillsNoRepos: 'no elegiste ningún repositorio registrado donde instalarlas',
     skillInstall: { exists: 'ya hay otra skill distinta con ese nombre: quedó como estaba', invalid: 'la skill del archivo no es válida' },

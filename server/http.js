@@ -60,6 +60,12 @@ export const requestOf = (req, res, url) => ({
   body: () => readJson(req), text: () => readText(req), bytes: (most) => readBytes(req, most),
 });
 
+/** Whether an office can take this address, before it touches its data: rejects like listening would (EADDRINUSE). */
+export const checkPort = (port, host) => new Promise((resolve, reject) => {
+  const probe = net.createServer().once('error', reject);
+  probe.listen(port, host, () => probe.close(() => resolve()));
+});
+
 export function serveFile(file, res, cache = 'no-cache') {
   fs.readFile(file, (err, data) => {
     if (err) return sendJson(res, 404, { ok: false, error: 'not found' });

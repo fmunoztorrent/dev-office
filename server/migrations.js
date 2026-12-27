@@ -2,6 +2,8 @@
 // running the ones a database lacks, and what it still misses of what this code needs.
 import { DatabaseSync } from 'node:sqlite';
 
+const SQLITE_BUSY = 5;
+
 // Each migration takes the database from version i to i+1 (PRAGMA user_version).
 export const MIGRATIONS = [
   `CREATE TABLE agents (
@@ -446,4 +448,30 @@ export function migrateDb(db) {
     try { migrate(db, MIGRATIONS[v]); db.exec(`PRAGMA user_version = ${v + 1}`); db.exec('COMMIT'); } catch (err) { db.exec('ROLLBACK'); throw err; }
   }
   return { version, gaps: schemaGaps(db) };
+}
+
+/** The version a database says it has, without touching it. */
+export function dbVersion(file) {
+  const db = new DatabaseSync(file, { readOnly: true });
+  try { return db.prepare('PRAGMA user_version').get().user_version; } finally { db.close(); }
+}
+
+/**
+ * Brings a database that is behind up to date, only if nobody else has it open: an office that is open keeps the code it
+ * started with, and its data must not change under it. SQLite says who is there: in WAL every connection holds a shared lock
+ * while it is open, so an exclusive one is only given to whoever is alone (an office of any version counts).
+ * @returns {boolean} false when somebody has it open (nothing was changed)
+ */
+export function upgradeAlone(file) {
+  if (dbVersion(file) >= MIGRATIONS.length) return true;
+  const db = new DatabaseSync(file);
+  try {
+    // (a moment's wait: another command that is just reading it is not an office)
+    db.exec('PRAGMA busy_timeout = 1000; PRAGMA locking_mode = EXCLUSIVE; BEGIN EXCLUSIVE; COMMIT');
+    migrateDb(db);
+    return true;
+  } catch (err) {
+    if (err.errcode === SQLITE_BUSY) return false;
+    throw err;
+  } finally { db.close(); }
 }

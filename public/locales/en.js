@@ -895,6 +895,7 @@ export default {
     say: { asking: 'I have a question about "{title}"', done: 'Done: "{title}"', failed: 'I could not do "{title}"' },
   },
   err: {
+    dbInUse: 'your data is from an earlier version and the office is using it: restart the office to bring it up to date (dev-team-office restart). Nothing was changed',
     dbSchema: 'the database {file} is not from this version of the office: it lacks {missing} (the database says version {version}; this code has {code} migrations). It usually happens after switching branches or versions: use the office that made it, or open another database with DEV_TEAM_OFFICE_DB',
     skillsNoRepos: 'no registered repository was chosen to install them in',
     skillInstall: { exists: 'there is already a different skill with that name: it was left as it was', invalid: 'the skill in the file is not valid' },

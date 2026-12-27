@@ -92,6 +92,7 @@ Quien abre la oficina puede no programar. Lo que lee dice qué pasa y qué puede
 - `MIGRATIONS` en [`server/migrations.js`](../server/migrations.js) es posicional: `PRAGMA user_version` dice cuántas corrieron, y la migración *i* lleva la base de la versión *i* a la *i + 1*. Una nueva va siempre al final, y nunca se cambia una que ya salió.
 - Dos ramas que agregan una migración cada una la numeran igual: quien junta segundo pone la suya después de la otra. Escríbela para que pueda correr sobre una base que ya la tiene (`CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`).
 - Al abrirla, la oficina compara la base con lo que sus migraciones hacen de una vacía (`schemaGaps`): si le falta una tabla o una columna, se niega a abrirla con un error claro en vez de fallar en su primer uso.
+- **Quién pone al día la base:** la oficina, al iniciar (y sólo después de comprobar que su puerto está libre). Un comando o el servidor MCP de un agente lo hace sólo si nadie más la tiene abierta: una oficina abierta sigue con el código con que arrancó, y sus datos no pueden cambiar debajo. Si alguien la usa, `openStore` se niega, no cambia nada y dice que reinicies la oficina. Para saber sólo el idioma, `savedLanguage()`: lee y nada más.
 
 ## Tests
 

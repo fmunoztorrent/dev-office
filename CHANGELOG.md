@@ -46,6 +46,7 @@ All notable changes to Dev Team Office. The format follows [Keep a Changelog](ht
 
 ### Fixed
 
+- **A command no longer changes the data of an office that is open.** After updating the code, any command, even `--help`, brought the database up to date under an office still running the version before. Now the office does it when it starts; a command only when nobody has it open, and otherwise it changes nothing and asks you to restart it. Asking for help on a new computer no longer creates the database either, and a second office on a port that is taken leaves it as it was.
 - **A damaged plugin, engine, theme, tool, source or character file is always refused in words.** One with something odd in it could stop the check halfway. Every contract goes through the same damaged documents (`test/contracts.test.js`).
 - **⚙ › Company › Characters opened from its address shows what you had saved,** not the characters as they come; saving then no longer undid it.
 - **A permission asked by a task in the background waits for you for hours, not 5 minutes.** If you were away from the screen the office answered with its usual «no», and the rest of that session's permissions were not even asked. The office still never decides for you.

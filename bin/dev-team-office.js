@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { startServer, DEFAULT_PORT, DEFAULT_HOST, VERSION, defaultSocketPath } from '../server/server.js';
 import { listTeams, installTeam, installTeamSkills, removeTeamAgents } from '../server/team.js';
-import { openStore, dbFile } from '../server/store.js';
+import { openStore, savedLanguage, dbFile } from '../server/store.js';
 import { Bodies, bodyReport } from '../server/bodies.js';
 import { detectHarness } from '../integrations/common/devteam.mjs';
 import { t, has, setLanguage, getLanguage } from '../public/i18n.js';
@@ -59,8 +59,8 @@ const base = !args.port && !args.host && process.env.DEV_TEAM_OFFICE_URL ? proce
 const tilde = (p) => (p && p.startsWith(os.homedir()) ? `~${p.slice(os.homedir().length)}` : p);
 const str = (v) => (typeof v === 'string' ? v : undefined);
 
-// the CLI messages, in the office's language (the one saved in the database)
-try { const store = openStore(); setLanguage(store.getPrefs().lang); store.close(); } catch { /* no database yet: English */ }
+// the CLI messages, in the office's language (the one saved in the database, which this only reads)
+setLanguage(savedLanguage());
 
 function fail(msg) {
   console.error(msg);
@@ -1207,4 +1207,4 @@ const commands = {
 };
 const cmd = commands[args._[0] || 'open'];
 if (!cmd) fail(`${t('cli.unknownCommand', { cmd: args._[0] })}\n\n${HELP()}`);
-cmd().catch((err) => fail(err.stack || err.message));
+cmd().catch((err) => fail(err.code === 'ERR_OFFICE_DB' ? err.message : err.stack || err.message));

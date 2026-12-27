@@ -251,7 +251,7 @@ dev-team-office uninstall --purge      # also deletes ~/.dev-team-office (your d
 
 `update` never downgrades: it says when you are already on the latest version, and it only installs an older one if you set `DEV_TEAM_OFFICE_REF`.
 
-An office that keeps running keeps the code it started with, so after installing `update` (and the `curl`) restarts it: one in the background (started by Pi, the MCP or `dev-team-office start`) comes back by itself with the new version, and the open game in the browser reloads; one open in a terminal is closed, to be opened again there with `dev-team-office`. Opening a newer `dev-team-office` also replaces an older office that is still running. By hand:
+An office that keeps running keeps the code it started with, so after installing `update` (and the `curl`) restarts it: one in the background (started by Pi, the MCP or `dev-team-office start`) comes back by itself with the new version, and the open game in the browser reloads; one open in a terminal is closed, to be opened again there with `dev-team-office`. Opening a newer `dev-team-office` also replaces an older office that is still running. Until it restarts, no command changes its data: one that needs the new version's says so and asks you to restart it. By hand:
 
 ```bash
 dev-team-office start      # the office in the background

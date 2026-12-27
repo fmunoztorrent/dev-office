@@ -22,7 +22,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { MIGRATIONS, migrateDb } from './migrations.js';
+import { MIGRATIONS, migrateDb, upgradeAlone } from './migrations.js';
 import { normRole, isRetired } from './roles.js';
 import { t, isLanguage, DEFAULT_LANGUAGE } from '../public/i18n.js';
 import { validZone } from '../public/clock.js';
@@ -113,6 +113,17 @@ export const DEFAULT_PREFS = {
 // The default language (until one is chosen in ⚙): $DEV_TEAM_OFFICE_LANG, otherwise English.
 const defaultLang = () => (isLanguage(process.env.DEV_TEAM_OFFICE_LANG) ? process.env.DEV_TEAM_OFFICE_LANG : DEFAULT_LANGUAGE);
 
+/** The language you chose, only read: saying something (a command's help) never creates or changes the database. */
+export function savedLanguage(file = dbFile()) {
+  let db = null;
+  try {
+    if (!fs.existsSync(file)) return defaultLang();
+    db = new DatabaseSync(file, { readOnly: true });
+    const lang = json(db.prepare("SELECT value FROM settings WHERE key = 'prefs'").get()?.value, null)?.lang;
+    return isLanguage(lang) ? lang : defaultLang();
+  } catch { return defaultLang(); } finally { db?.close(); }
+}
+
 export const dbFile = () => process.env.DEV_TEAM_OFFICE_DB || path.join(os.homedir(), '.dev-team-office', 'office.db');
 const legacyConfig = () => process.env.DEV_TEAM_OFFICE_CONFIG || path.join(os.homedir(), '.dev-team-office', 'config.json');
 
@@ -201,17 +212,25 @@ const LOOPS_MAX = 100;
 const RESOURCES_MAX = 300;
 const RESOURCE_STATES = ['exists', 'planned'];
 
-/** Opens (and creates or migrates) the database. `file` ':memory:' is for the tests. */
-export function openStore(file = dbFile()) {
+/** An error about the database that whoever runs a command can solve: its message is enough (bin/dev-team-office.js). */
+const dbError = (key, vars) => Object.assign(new Error(t(key, vars)), { code: 'ERR_OFFICE_DB' });
+
+/**
+ * Opens (and creates or migrates) the database. `file` ':memory:' is for the tests.
+ * @param office  it is an office that starts (server/server.js): it brings its data up to date. Anyone else (a command, an
+ *                agent's MCP server) does it only when nobody has the database open; otherwise it refuses and changes nothing
+ */
+export function openStore(file = dbFile(), { office = false } = {}) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const fresh = file === ':memory:' || !fs.existsSync(file);
+  if (!office && !fresh && !upgradeAlone(file)) throw dbError('err.dbInUse');
   const db = new DatabaseSync(file);
   if (file !== ':memory:') fs.chmodSync(file, 0o600); // only your user: it stores paths and prompts
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   const { version, gaps } = migrateDb(db);
   if (gaps.length) {
     db.close();
-    throw new Error(t('err.dbSchema', { file, missing: gaps.slice(0, 6).join(', ') + (gaps.length > 6 ? '…' : ''), version, code: MIGRATIONS.length }));
+    throw dbError('err.dbSchema', { file, missing: gaps.slice(0, 6).join(', ') + (gaps.length > 6 ? '…' : ''), version, code: MIGRATIONS.length });
   }
   const store = new Store(db, file);
   store.migrateSystems(); // the systems of before: projects and relations

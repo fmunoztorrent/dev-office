@@ -66,7 +66,7 @@ import { detectHarness, projectRoot } from '../integrations/common/devteam.mjs';
 import { t, setLanguage, getLanguage } from '../public/i18n.js';
 import { insideDir as inside, insideDir, realDir } from './paths.js';
 import { HttpError, sendJson } from './router.js';
-import { LOOPBACK, MAX_BODY, checkBrowserAccess, listenUnix, requestOf, serveStatic, urlOf } from './http.js';
+import { LOOPBACK, MAX_BODY, checkBrowserAccess, checkPort, listenUnix, requestOf, serveStatic, urlOf } from './http.js';
 import { officeRouter } from './routes/index.js';
 import { officeMessages } from './messages.js';
 import { IdeaDesk } from './ideas/index.js';
@@ -105,7 +105,9 @@ const publicTask = ({ launch, meta, ...task } = {}) => task;
  */
 export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, socket = defaultSocketPath(), log = () => {}, db, weather: weatherOpt, places: placesOpt, health: healthOpt, services: servicesOpt, herdr: herdrOpt, asks: asksOpt = {}, clarify: clarifyOpt = {}, launchers: launchersOpt = {}, rag: ragOpt = {}, standup: standupOpt = {}, mine: mineOpt = {}, loops: loopsOpt = {}, curation: curationOpt = {}, plugins: pluginsOpt = {}, kernel: kernelOpt = {}, claudeSettings = null, integrations = null, intelligence: intelOpt = {}, e2e: e2eOpt = {}, departments: deptOpt = {}, connections: connOpt = {}, sources: sourcesOpt = {}, antenna: antennaOpt = {}, permissions: permissionsOpt = {}, mode = 'terminal', outdatedAfter = 3000 } = {}) {
   const ownStore = !db || typeof db === 'string';
-  const store = ownStore ? openStore(db || dbFile()) : db; // oficinas, agentes, ajustes e historial
+  // the address first: when another office is there, this one must not have brought its data up to date
+  if (ownStore && port) await checkPort(port, host);
+  const store = ownStore ? openStore(db || dbFile(), { office: true }) : db; // oficinas, agentes, ajustes e historial
   setLanguage(store.getPrefs().lang);
   // the graphic theme decides the cast's defaults (their names in the log and the texts, too)
   setTheme(store.getPrefs().theme);
