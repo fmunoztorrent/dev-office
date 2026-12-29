@@ -37,3 +37,22 @@ test('lo que dice la gente entra como texto o como el Markdown seguro, nunca com
   const sets = [...read('contacts-ui.js').matchAll(/innerHTML\s*=\s*([^;]+);/g)].map((m) => m[1]);
   assert.deepEqual(sets, ['renderMarkdown(text)']);
 });
+
+test('al volver la conexión, lo que estás mirando se pregunta de nuevo: nunca se queda en «Pensándolo»', () => {
+  // (a phone that locks loses what was said meanwhile; the state it gets on the way back has to reach the open screen)
+  const back = read('main.js').split('requests.set(st.works);')[1].slice(0, 200);
+  assert.match(back, /appsUi\.set\(st\.appRuns\);\s+contacts\.again\(\);/);
+  assert.match(read('contacts-ui.js'), /again: \(\) => \{ if \(dlg\?\.open\) load\(\); \}/);
+  assert.match(read('main.js'), /plugins\.set\(st\.plugins \|\| \[\]\);\s+plugins\.again\(\);/);
+  assert.match(read('plugins.js'), /again: \(\) => shown\?\.refresh\(\)/);
+  const set = (f) => { const s = read(f); return s.slice(s.indexOf('    set(list) {'), s.indexOf('    hear,', s.indexOf('    set(list) {'))); };
+  assert.match(set('apps-ui.js'), /was\?\.open\) call\('GET', `app-runs\/\$\{was\.id\}`\)[\s\S]*hear\(out\.run\)/);
+  assert.match(set('request-ui.js'), /shown\?\.open\) callWorks\('GET', at\(shown\)\)[\s\S]*hear\(out\.work\)/);
+});
+
+test('a quien acabas de contratar ya está en la lista cuando se abre su conversación', () => {
+  // (the office tells who works a few seconds later: from a phone, their chat did not open)
+  const started = /function started\(c\) \{([\s\S]*?)\n  \}/.exec(read('crew-ui.js'))[1];
+  assert.ok(started.indexOf('crew = [') >= 0 && started.indexOf('crew = [') < started.indexOf('onHired('), started);
+  assert.equal(read('crew-ui.js').match(/started\(out\.character\)/g).length, 2, 'las dos formas de contratar');
+});

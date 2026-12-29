@@ -131,7 +131,13 @@ export function createRequests({ onChange = () => {} } = {}) {
     draw();
   }
   return {
-    set(list) { live = new Map(); for (const w of Array.isArray(list) ? list : []) keep(w); onChange(); },
+    set(list) {
+      live = new Map();
+      for (const w of Array.isArray(list) ? list : []) keep(w);
+      // (the connection came back: the one you are looking at may have ended meanwhile, and nobody told this screen)
+      if (dialog.isOpen && shown?.open) callWorks('GET', at(shown)).then((out) => { if (out.work) hear(out.work); });
+      onChange();
+    },
     hear, open, seen,
     /** Whoever draws them elsewhere (a character's own dialog) hears each change. */
     listen(fn) { listeners.add(fn); return () => listeners.delete(fn); },

@@ -367,8 +367,8 @@ export default {
     day: { 1: 'lunes', 2: 'martes', 3: 'miércoles', 4: 'jueves', 5: 'viernes', 6: 'sábado', 7: 'domingo' },
     wake: {
       every: 'Cada {n} min', at: 'A las {at} {days}', weekdays: 'de lunes a viernes',
-      'service.up': 'Cuando parte un servicio', 'service.down': 'Cuando se cae un servicio', 'task.done': 'Cuando termina una tarea', 'task.failed': 'Cuando falla una tarea',
-      'agent.waiting': 'Cuando un agente te espera', 'archive.new': 'Cuando entra algo al archivo', request: 'Cuando se lo pides',
+      service: { up: 'Cuando parte un servicio', down: 'Cuando se cae un servicio' }, task: { done: 'Cuando termina una tarea', failed: 'Cuando falla una tarea' },
+      agent: { waiting: 'Cuando un agente te espera' }, archive: { new: 'Cuando entra algo al archivo' }, request: 'Cuando se lo pides',
     },
     view: { tasks: 'las tareas', waiting: 'lo que te espera', services: 'los servicios', proposals: 'lo que la oficina propone guardar', agents: 'los agentes' },
     does: {

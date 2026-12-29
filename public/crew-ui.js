@@ -146,7 +146,7 @@ export function createCrew({ getOffices = () => [], office = () => 'main', openS
       // with their questions answered the permissions name the real source: you see the ones they will have
       let out = await api('POST', `/v1/crew/${c.id}/hire`, { needs: c.needs.map((n) => n.id), inputs: answers, office: where || null });
       if (out.status === 409 && out.needs && confirm(`${C('needs')}:\n${out.needs.map((n) => `· ${n.text}`).join('\n')}`)) out = await api('POST', `/v1/crew/${c.id}/hire`, { needs: out.needs.map((n) => n.id), inputs: answers, office: where || null });
-      if (out.ok && idle) return started(c.id);
+      if (out.ok && idle) return started(out.character);
       say(out.ok ? C('hired', { name: c.look.name }) : out.error, !out.ok);
     };
     const trial = async (b) => { b.textContent = C('trying'); st.trial = await api('POST', '/v1/crew/try', { id: c.id, inputs: answers, office: where || null }); b.textContent = C('try'); box.replaceChildren(trialBox(st.trial) || ''); box.scrollIntoView({ block: 'nearest' }); };
@@ -248,7 +248,12 @@ export function createCrew({ getOffices = () => [], office = () => 'main', openS
   // ---------------------------------------------------------------- creating one by talking
 
   /** They are in the office from now on: what follows is talking to them. */
-  function started(id) { st.id = id; dlg.close(); onHired(`${PREFIX}${id}`); }
+  function started(c) {
+    // (the office tells everyone who works a few seconds later: whoever hired them has them now)
+    crew = [...crew.filter((x) => x.id !== c.id), c];
+    onChange();
+    st.id = c.id; dlg.close(); onHired(`${PREFIX}${c.id}`);
+  }
 
   /** The conversation: about someone new, or to change one of yours. */
   function talk(c = null) {
@@ -288,7 +293,7 @@ export function createCrew({ getOffices = () => [], office = () => 'main', openS
       if (!out.ok) { b.disabled = false; return say(out.error, true); }
       const was = k.was;
       st.talk = null; st.id = k.recipe.id;
-      if (!was) return started(k.recipe.id);
+      if (!was) return started(out.character);
       say(C('hired', { name: k.recipe.look.name }));
       render();
     };

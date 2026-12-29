@@ -210,7 +210,15 @@ export function createApps({ office = () => 'main', make = {}, onChange = () => 
   return {
     /** The apps, or one time one of them ran. */
     async open(id = null) { box.open(); await go(id ? { at: 'run', id } : { at: 'home' }); },
-    set(list) { runs = new Map((Array.isArray(list) ? list : []).map((r) => [r.id, r])); onChange(); },
+    set(list) {
+      const was = here.at === 'run' ? runs.get(here.id) : null;
+      runs = new Map((Array.isArray(list) ? list : []).map((r) => [r.id, r]));
+      // (the connection came back: the one you are looking at may have ended meanwhile, and nobody told this screen)
+      if (was && !runs.has(was.id)) runs.set(was.id, was);
+      if (box.isOpen && was?.open) call('GET', `app-runs/${was.id}`).then((out) => { if (out.ok) { runs.set(was.id, was); hear(out.run); } });
+      else if (box.isOpen && here.at === 'home') home();
+      onChange();
+    },
     hear,
     /** Something changed in which there are, or in who they ask: drawn again, unless you are in the middle of something. */
     async refresh() { if (box.isOpen && here.at === 'home') { await load(); if (here.at === 'home') render(); } },

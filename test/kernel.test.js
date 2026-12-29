@@ -413,3 +413,33 @@ test('todos los puertos con la oficina de verdad: lee, juzga, guarda, avisa, act
   const { tasks, clarifications } = await call('GET', '/v1/state');
   assert.deepEqual([tasks || [], clarifications || []], [[], []], 'la propuesta espera');
 });
+
+test('a quien le pides algo te da el trabajo entero: ni cortado, ni una frase sobre él', async () => {
+  const text = 'La reunión pasó al jueves. '.repeat(250).trim(), letter = 'The meeting was moved to Thursday. '.repeat(250).trim();
+  const model = () => ({ summary: 'Se tradujo el texto.', items: [{ n: 1, note: letter }] });
+  for (const tells of [{ title: '{note}' }, { title: '{summary}' }, { title: 'Listo', line: '{note}' }]) {
+    const k = setup({ model });
+    k.hire(who('translator', [{ on: 'request' }], [{ do: 'think', ask: 'Traduce al inglés' }, { do: 'notify', ...tells }]));
+    const out = await k.kernel.answer('translator', { text });
+    assert.equal(out.say, 'deliver', out.text);
+    assert.ok(out.text.includes(letter), `${JSON.stringify(tells)}: ${out.text.length} de ${letter.length}`);
+    assert.ok(k.s.asked[0].user.includes(text), 'y el modelo lee entero lo que le pediste');
+    assert.ok(!k.s.asked[0].user.includes('…'), 'sin otra copia cortada, que le haría creer que falta algo');
+    assert.match(k.s.asked[0].system, /finished work itself/);
+    assert.ok(k.store.getCrew('translator').state.runs[0].did[0].length <= 300, 'lo que recuerda de cada vez sigue siendo corto');
+  }
+  // whoever judges what came from a source still says one short thing about each
+  const k = setup({ data: { x: [{ id: 1 }] }, model });
+  k.hire(who('watcher', [{ every: 5 }], [{ do: 'read', source: 'x' }, { do: 'think', ask: '¿importa?' }, { do: 'notify', title: '{summary}', line: '{note}' }]));
+  await k.pass();
+  assert.deepEqual(k.titles(), ['Se tradujo el texto.']);
+  assert.equal(k.kernel.alerts()[0].items[0].text.length, 500);
+});
+
+test('todo lo que despierta a alguien se dice en palabras, nunca con su clave', () => {
+  const k = setup();
+  for (const on of [...EVENTS, 'request']) {
+    const [said] = k.kernel.describe(who('a1', [{ on }], [{ do: 'notify', title: 'x' }])).wakes;
+    assert.doesNotMatch(said, /crew\.wake/, on);
+  }
+});

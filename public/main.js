@@ -263,11 +263,13 @@ function connect() {
       crewUi.setAlerts(st.alerts || []);
       requests.set(st.works);
       appsUi.set(st.appRuns);
+      contacts.again();
       for (const w of st.works || []) castHears?.(w);
       cast.refresh();
       e2eUi.update(st.e2e || []);
       onExperts(st.experts || []);
       plugins.set(st.plugins || []);
+      plugins.again();
       onServices(st.services || []);
       onPrompts(st.prompts || []);
       clarifications = st.clarifications || [];

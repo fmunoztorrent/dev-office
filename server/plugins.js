@@ -545,7 +545,9 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
    * another persona. { ok, work, task, agent, office } or { ok: false, status, error }.
    */
   brief(id, { action = '', text = '', office = null, from, source = null, count = null, persona = '' } = {}) {
-    return this.works.create({ plugin: id, persona, action, text, office, by: from, from: source, count });
+    // no action picked: asked in words, the same as from their chat
+    const character = action ? '' : `plugin:${id}${persona ? `:${persona}` : ''}`;
+    return this.works.create({ character, plugin: id, persona, action, text, office, by: from, from: source, count });
   }
 
   /** A work changed: its plugin hears it (`onWork`) and the browsers get it. */

@@ -184,5 +184,5 @@ export function createContacts({ people, lines, say, office = () => 'main', more
     if (id && matchMedia('(hover: hover)').matches) ui.foot.querySelector('textarea')?.focus({ preventScroll: true });
   }
   function refresh() { if (!dlg?.open) return; drawList(); drawChat(); pages.refresh(); }
-  return { open, refresh, close: () => dlg?.close(), /** You are reading the conversation with them. */ with: (id) => !!dlg?.open && at === id };
+  return { open, refresh, /** The connection came back: what you are reading may have moved on meanwhile. */ again: () => { if (dlg?.open) load(); }, close: () => dlg?.close(), /** You are reading the conversation with them. */ with: (id) => !!dlg?.open && at === id };
 }

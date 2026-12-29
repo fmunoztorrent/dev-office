@@ -61,6 +61,11 @@ All notable changes to Dev Team Office. The format follows [Keep a Changelog](ht
 
 ### Fixed
 
+- **A character you ask for something gives you all of it.** The ones made by talking cut a translation or a letter at 300 or 500 letters, and some answered with a line about the work instead of the work.
+- **Hiring someone from a phone opens their conversation.** You landed in the list of contacts, without them, until the office told it a few seconds later.
+- **Coming back to a phone that was locked shows what happened meanwhile.** An open conversation, request or app stayed on «Thinking it over» although the work had ended, or had failed.
+- **You can write to Tomás or Valentina from their card without picking one of their actions first.** It answered «write what you need» with the text right there; their chat did take it.
+- What wakes a character («when a service goes down») is said in words on their card, not with its internal name.
 - **A question reaches the Claude Code session you have open even when `claude` is not installed in the terminal** (only the desktop app). It answered that the agent was not installed.
 - What you, or its agent for you, change in a character is no longer lost: the office wrote the plugin's skill over it every time a department or an agent changed.
 - **The game opens with the engine you have on, and only that one.** The pixel art no longer shows for an instant before it.

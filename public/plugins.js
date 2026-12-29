@@ -235,6 +235,8 @@ export function createPlugins({ getOffices = () => [], hhmm = (ts) => new Date(t
   return {
     set,
     get list() { return list; },
+    /** The connection came back: what you are looking at may have ended meanwhile. */
+    again: () => shown?.refresh(),
     personasFor: (officeId) => personasFor(list, officeId),
     allPersonas: () => allPersonas(list),
     pluginOf,
