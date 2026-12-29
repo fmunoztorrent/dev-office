@@ -239,11 +239,11 @@ export function createArchiveUi({ getOffices = () => [], hhmm = (ts) => new Date
     nav.innerHTML = '';
     const total = KINDS.reduce((n, k) => n + (st.counts[k] || 0), 0);
     for (const k of ['', ...KINDS]) {
-      nav.append(el('button', { type: 'button', role: 'tab', 'aria-selected': String(st.kind === k), onclick: () => { st.kind = k; load(); } },
+      nav.append(el('button', { type: 'button', role: 'tab', ...((k ? st.counts[k] : total) ? {} : { 'data-empty': '' }), 'aria-selected': String(st.kind === k), onclick: () => { st.kind = k; load(); } },
         `${k ? `${ICON[k]} ${A(`kinds.${k}`)}` : A('all')} `, el('span', { class: 'fl-dim' }, String(k ? st.counts[k] || 0 : total))));
     }
     // what the agents searched and did not find
-    nav.append(el('button', { type: 'button', role: 'tab', class: st.gaps.length ? 'ar-gaps-tab' : '', 'aria-selected': String(st.kind === 'gaps'), onclick: () => { st.kind = 'gaps'; load(); } },
+    nav.append(el('button', { type: 'button', role: 'tab', ...(st.gaps.length ? {} : { 'data-empty': '' }), class: st.gaps.length ? 'ar-gaps-tab' : '', 'aria-selected': String(st.kind === 'gaps'), onclick: () => { st.kind = 'gaps'; load(); } },
       `${A('gaps')} `, el('span', { class: 'fl-dim' }, String(st.gaps.length))));
   }
 
@@ -434,9 +434,9 @@ export function createArchiveUi({ getOffices = () => [], hhmm = (ts) => new Date
       show(out.entry.id);
     };
     box.append(
-      el('div', { class: 'ar-form' }, row(A('kind'), f.kind), nameRow, titleRow, cmdRow, argsRow, urlRow, tagsRow, row(A('office'), f.office), row(A('project'), f.project), row(A('validUntil'), f.until),
+      el('div', { class: 'ar-form', 'data-form': '' }, row(A('kind'), f.kind), nameRow, titleRow, cmdRow, argsRow, urlRow, tagsRow, row(A('office'), f.office), row(A('project'), f.project), row(A('validUntil'), f.until),
         el('label', { class: 'note' }, bodyLabel, f.body)),
-      el('div', { class: 'ar-row' }, el('button', { type: 'button', class: 'btn ghost', onclick: () => show(e?.id || null) }, A('back')), save),
+      el('div', { class: 'ar-row', 'data-form-foot': '' }, el('button', { type: 'button', class: 'btn ghost', onclick: () => show(e?.id || null) }, A('back')), save),
     );
     sync();
     (e ? f.title : f.kind.value === 'note' ? f.title : f.name).focus();
@@ -536,8 +536,8 @@ export function createArchiveUi({ getOffices = () => [], hhmm = (ts) => new Date
     box.append(
       el('h3', {}, A('importTitle')),
       el('p', { class: 'fl-dim' }, A('importHint')),
-      el('div', { class: 'ar-form' }, drop, row(A('importUrl'), url), row(A('kind'), kind), row(A('office'), office), row(A('project'), project), row(A('tags'), tags), row(A('validUntil'), until)),
-      el('div', { class: 'ar-row' }, el('button', { type: 'button', class: 'btn ghost', onclick: () => show(st.current?.id || null) }, A('back')), go),
+      el('div', { class: 'ar-form', 'data-form': '' }, drop, row(A('importUrl'), url), row(A('kind'), kind), row(A('office'), office), row(A('project'), project), row(A('tags'), tags), row(A('validUntil'), until)),
+      el('div', { class: 'ar-row', 'data-form-foot': '' }, el('button', { type: 'button', class: 'btn ghost', onclick: () => show(st.current?.id || null) }, A('back')), go),
       log,
     );
   }
@@ -577,11 +577,11 @@ export function createArchiveUi({ getOffices = () => [], hhmm = (ts) => new Date
       $('ar-msg').classList.toggle('ok', !!out.ok);
       if (out.ok) text.value = '';
     };
-    box.append(el('div', { class: 'ar-form' },
+    box.append(el('div', { class: 'ar-form', 'data-form': '' },
       el('label', { class: 'b-field' }, el('span', {}, A('kind')), kind),
       el('label', { class: 'note' }, el('span', {}, A('describe')), text),
       el('label', { class: 'b-field' }, el('span', {}, A('agent')), targets.length ? agent : el('span', { class: 'fl-dim' }, A('noTargets'))),
-      el('div', { class: 'ar-row' }, el('button', { type: 'button', class: 'btn ghost', onclick: () => show(st.current?.id || null) }, A('back')), go)));
+      el('div', { class: 'ar-row', 'data-form-foot': '' }, el('button', { type: 'button', class: 'btn ghost', onclick: () => show(st.current?.id || null) }, A('back')), go)));
     text.focus();
   }
 

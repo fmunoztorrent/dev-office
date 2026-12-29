@@ -24,7 +24,7 @@ export default {
     let dialog = null, office = null, view = '', launchers = null, adding = false;
 
     function make() {
-      const d = el('dialog', { id: 'po-dlg', class: 'brief po-dlg', 'aria-labelledby': 'po-title' },
+      const d = el('dialog', { id: 'po-dlg', 'data-app': 'board', class: 'brief po-dlg', 'aria-labelledby': 'po-title' },
         el('div', { class: 'work-card' },
           el('header', { class: 'brief-head' }, el('span', { class: 'pin', 'aria-hidden': 'true' }), el('h2', { id: 'po-title' }), el('button', { type: 'button', class: 'brief-x', 'aria-label': ctx.tr('settings.close'), onclick: () => d.close() }, '✕')),
           el('div', { class: 'brief-body', id: 'po-body' })));
@@ -153,7 +153,7 @@ export default {
       const agent = el('select', { 'data-keep': 'agent' }, ...(s.harnesses || []).map((h) => el('option', { value: h, text: `${AGENTS[h] || h}${l.launchers && !installed.has(h) ? ` (${U('missing')})` : ''}` })));
       agent.value = kept.agent || 'pi';
       const addNote = el('p', { class: 'hint', role: 'status' });
-      const add = el('form', { class: 'po-add', onsubmit: async (e) => {
+      const add = el('form', { class: 'po-add', 'data-form': '', onsubmit: async (e) => {
         e.preventDefault();
         const out = await ctx.api('/products', { name: pname.value, path: folder.value, harness: agent.value, po: po.value, office: office || undefined });
         if (!out.ok) { addNote.textContent = out.error || '?'; addNote.className = 'b-problem'; return; }
@@ -166,7 +166,7 @@ export default {
       el('label', { class: 'b-field' }, el('span', { text: U('folder') }), folder),
       el('label', { class: 'b-field' }, el('span', { text: U('agent') }), agent),
       el('label', { class: 'b-field' }, el('span', { text: U('po') }), po),
-      el('div', { class: 's-row' }, el('button', { type: 'submit', class: 'btn ghost', text: `＋ ${U('add')}` })), addNote);
+      el('div', { class: 's-row', 'data-form-foot': '' }, el('button', { type: 'submit', class: 'btn ghost', text: `＋ ${U('add')}` })), addNote);
 
       return [
         askCard,

@@ -10,7 +10,7 @@ export const request = (method, path = '', body = {}, query = '') => ({ method, 
 
 /**
  * @param manifest  its plugin.json (at least { id })
- * @param o         what the office around it has: { offices, agents, registered, knowledge, sources: { id: SourceRead }, texts,
+ * @param o         what the office around it has: { offices, agents, registered, knowledge, sources: { id: SourceRead }, texts, keys: { id: value },
  *                  intent: (text) => { intent, certain }, answer: ({ target, text }) => { ok, answer | error } }
  */
 export function fakeContext(manifest, o = {}) {
@@ -40,11 +40,13 @@ export function fakeContext(manifest, o = {}) {
     agentOf: (office) => agents.find((a) => a.office === (office?.id || office)) || null,
     departments: () => offices.map((x) => x.id),
   });
+  const known = (k) => (manifest.needs?.keys || []).some((x) => x.id === k);
   let n = 0;
   const ctx = {
     id, dir: o.dir || '.', manifest, options: { ...(manifest.options || {}), ...(o.options || {}) },
     t: (key, vars) => text(`plugins.${id}.${key}`, vars), tr: text,
     state: state(''), dataDir: o.dataDir || null,
+    keys: { get: async (k) => (known(k) ? o.keys?.[k] ?? null : null), has: (k) => known(k) && !!o.keys?.[k] },
     db: o.db || { exec() { throw new Error('fakeContext: no database (give one in o.db)'); }, prepare() { throw new Error('fakeContext: no database'); } },
     personas: () => [{ slug: '', id: `plugin:${id}`, name: manifest.persona?.look?.name || id, look: lookOf(''), agent: null, departments: offices.map((x) => x.id) }, ...others.map((x) => structuredClone(x))],
     addPersona: (p = {}) => {

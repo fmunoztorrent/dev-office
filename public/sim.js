@@ -234,6 +234,10 @@ export const SPOT = {
 const YOU_SPOT = { x: SPOT.board.x - 70, y: SPOT.board.y };
 export const PLANTS = [[700, 400], [944, 590], [16, 744], [748, 744], [944, 744], [-236, 744]];
 const TABLE_SEATS = [[-75, -40], [-25, -42], [25, -42], [75, -40], [-108, 0], [108, 0], [-100, 42], [100, 42]];
+// Where the team stands around it (the daily, the retro, a celebration): between its chairs, never on one nor on the table.
+const TABLE_STANDS = [[0, -42], [-50, -42], [50, -42], [-50, 46], [50, 46], [0, 46]];
+/** The table takes up room: those at its front go around it, by one of its ends (`side`) and along `front`. */
+const TABLE_AROUND = { side: 132, front: SPOT.table.y + 74 };
 const CORRIDOR_TOP = 148, CORRIDOR_MID = 318, CORRIDOR_LOW = 462, CORRIDOR_FRONT = 624;
 const LANES = [-130, 25, 445, 637]; // gaps between desks where people switch aisles
 const FRONT_LANES = [240, 748]; // from the lower aisle to the front one: around the sofa and the meeting table
@@ -670,8 +674,15 @@ export function gait(a) {
 // Aisles: behind row 1, between rows, in front of row 2 (the table area) and behind the newcomers' row.
 function corridor(y) { return y < 270 ? CORRIDOR_TOP : y < 450 ? CORRIDOR_MID : y < 600 ? CORRIDOR_LOW : CORRIDOR_FRONT; }
 const nearest = (lanes, ax, bx) => lanes.reduce((best, l) => (Math.abs(ax - l) + Math.abs(bx - l) < Math.abs(ax - best) + Math.abs(bx - best) ? l : best));
-/** Inside the office: along the aisles, switching between them at the gaps. */
+/** At the front of the meeting table: from the aisle behind it, the way straight there would go through it. */
+const beforeTable = (p) => Math.abs(p.x - SPOT.table.x) < TABLE_AROUND.side && p.y > SPOT.table.y + 8 && p.y < TABLE_AROUND.front;
+/** Inside the office: along the aisles, switching between them at the gaps, and around the meeting table. */
 function officeRoute(a, b) {
+  // (by the end of the table they are nearer to; from its middle, the one on the way)
+  const end = (p, other) => ({ x: SPOT.table.x + (Math.sign(p.x - SPOT.table.x) || Math.sign(other.x - SPOT.table.x) || 1) * TABLE_AROUND.side, y: CORRIDOR_LOW });
+  const front = (p, at) => [{ x: p.x, y: TABLE_AROUND.front }, { x: at.x, y: TABLE_AROUND.front }, at];
+  if (beforeTable(a)) { const at = end(a, b); return [...front(a, at), ...officeRoute(at, b)]; }
+  if (beforeTable(b)) { const at = end(b, a); return [...officeRoute(a, at), ...front(b, at).reverse(), { x: b.x, y: b.y }]; }
   const ca = corridor(a.y), cb = corridor(b.y);
   const pts = [{ x: a.x, y: ca }];
   let x = a.x, c = ca;
@@ -1080,7 +1091,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
         const say = [['manager', T(wallDate().getHours() >= 5 && wallDate().getHours() < 12 ? 'sim.standup.open' : 'sim.standup.openLater')], ...lines.map((l) => (here(l.role) ? [l.role, l.text] : ['manager', T('sim.standup.visitor', { ...absent(l.role), text: l.text })]))];
         say.push(['manager', ev.waiting?.length ? T('sim.standup.waiting', { n: ev.waiting.length, what: short(ev.waiting[0], 50) }) : ev.open?.length ? T('sim.standup.open2', { n: ev.open.length }) : T('sim.standup.close')]);
         banner = { text: `🗣 ${ev.text}`, tone: 'chat', until: now + 8000 };
-        scene('standup', members, say, { spot: SPOT.table, gap: 3600 });
+        scene('standup', members, say, { spot: SPOT.table, stands: TABLE_STANDS, gap: 3600 });
         break;
       }
       // The narrator (server/narrator.js): when a turn ends, what they did, in their own bubble
@@ -1095,7 +1106,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
         const say = [['manager', T('sim.retro.open')], ...(ev.lines || []).map((l, i) => [others[i % Math.max(1, others.length)] || 'manager', l])];
         say.push(['manager', ev.lines?.length ? T('sim.retro.close') : T('sim.retro.none')]);
         banner = { text: `🔁 ${ev.text}`, tone: 'chat', until: now + 8000 };
-        scene('standup', members, say, { spot: SPOT.table, gap: 3600 });
+        scene('standup', members, say, { spot: SPOT.table, stands: TABLE_STANDS, gap: 3600 });
         break;
       }
       // The manager reviews your brief before it goes to work (server/clarify.js): he thinks it over
@@ -1290,7 +1301,7 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
       a.setState('done', 8000);
       a.handUp = false;
       if (a.queue.length > 4 || a.lunch || a.hidden) return;
-      const [dx, dy] = TABLE_SEATS[i];
+      const [dx, dy] = TABLE_STANDS[i % TABLE_STANDS.length];
       a.wait(i * 150).goTo({ x: SPOT.table.x + dx, y: SPOT.table.y + dy })
         .then((x) => { x.jumpUntil = simNow + 2500; if (i % 2 === 0) x.say(P(L('sim.cheers'))); })
         .wait(4200).goHome();
@@ -1380,14 +1391,16 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
    * A conversation: the participants go to `spot` (or stay where they are if it is null) and
    * talk in turns. lines: [[who, text], …]
    */
-  function scene(kind, members, lines, { spot = null, gap = 2300, after, quiet = false } = {}) {
+  function scene(kind, members, lines, { spot = null, stands = null, gap = 2300, after, quiet = false } = {}) {
     let arrive = simNow;
     const sc = { kind, members: [...members], lines: [], end: 0, after };
     if (spot) {
       members.forEach((id, i) => {
         const a = person(id);
         const off = members.length === 1 ? 0 : (i - (members.length - 1) / 2) * 44;
-        const pt = { x: Math.max(LEFT + 30, Math.min(W - 30, spot.x + off)), y: spot.y + (i % 2 ? 6 : 0) };
+        // (around something that takes up room: each one in their place; else, side by side)
+        const [dx, dy] = stands ? stands[i % stands.length] : [off, i % 2 ? 6 : 0];
+        const pt = { x: Math.max(LEFT + 30, Math.min(W - 30, spot.x + dx)), y: spot.y + dy };
         const from = { x: a.x, y: a.y };
         arrive = Math.max(arrive, simNow + (pathLength(route(from, pt), from) / SPEED) * 1000);
         a.goTo(pt);

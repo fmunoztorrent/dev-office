@@ -6,6 +6,7 @@
 //   attention()         what they have to tell you, for the banner (public/main.js attentionItems)
 
 import { bodyField } from './bodies-ui.js';
+import { draftView, wayPart } from './drafts-ui.js';
 import { t } from './i18n.js';
 import { netError } from './net.js';
 import { PHONE } from './pan.js';
@@ -39,10 +40,11 @@ const residentsOf = (crew, office) => (crew || []).filter((c) => ['working', 'as
  * @param openModels   () => ⚙ › Models
  * @param getSources   () => the data sources ([{ id, name, plugged }])
  * @param requests     what you asked them, while it goes on (public/request-ui.js)
+ * @param onHired      (id) => someone starts working for you: 'crew:<id>'
  * @param onChange     () => who works, or what they have to say, changed
  */
-export function createCrew({ getOffices = () => [], office = () => 'main', openSources = () => {}, openModels = () => {}, getSources = () => [], requests = null, onChange = () => {} } = {}) {
-  let crew = [], alerts = [];
+export function createCrew({ getOffices = () => [], office = () => 'main', openSources = () => {}, openModels = () => {}, getSources = () => [], requests = null, onHired = () => {}, onChange = () => {} } = {}) {
+  let crew = [], alerts = [], drafts = []; // (drafts: the ones with code, while they are made)
   const st = { id: null, talk: null, trial: null, busy: false, drafts: {} };
   let dlg = null, ui = null, pages = null;
 
@@ -63,9 +65,10 @@ export function createCrew({ getOffices = () => [], office = () => 'main', openS
         el('footer', { class: 'brief-foot' }, ui.msg, ui.file, ui.import, ui.make, ui.say)));
     dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
     document.body.append(dlg);
-    pages = createPages({ dialog: dlg, pages: { list: [ui.list, ui.make, ui.import], detail: [ui.detail] }, back: 'list', word: () => t('ui.pageBack') });
+    pages = createPages({ dialog: dlg, pages: { list: [ui.list, ui.make, ui.import], detail: [ui.detail] }, back: 'list', word: () => t('ui.pageBack'), onBack: () => { if (st.talk) { st.talk = null; say(); render(); } } });
   }
-  // a phone is a board: it follows who works and sends them to it; who works, and with what permission, is decided on the computer
+  // on a phone you follow them, make someone new and hire them, seeing what you allow; what reads your data to try them, a
+  // recipe's file, changing them and letting them go are on the computer
   const board = () => matchMedia(PHONE).matches;
   const say = (text = '', bad = false) => { ui.msg.textContent = text; ui.msg.classList.toggle('muted', !bad); };
 
@@ -87,17 +90,19 @@ export function createCrew({ getOffices = () => [], office = () => 'main', openS
     // (its texts, each time: the game's language may come after it is made)
     ui.title.textContent = `🎭 ${C('title')}`; ui.make.textContent = C('make'); ui.import.textContent = C('import');
     dlg.classList.toggle('talking', talking);
-    ui.make.hidden = ui.import.hidden = talking || board();
+    ui.make.hidden = talking; ui.import.hidden = talking || board();
     ui.say.hidden = !talking;
     const rank = { asks: 0, working: 1, resting: 2, candidate: 3 };
-    ui.list.replaceChildren(...crew.filter((c) => !board() || c.status !== 'candidate').sort((a, b) => rank[a.status] - rank[b.status]).map((c) => el('li', {},
+    ui.list.replaceChildren(...drafts.map((d) => el('li', {},
+      el('button', { type: 'button', class: 'lp-pick', 'aria-pressed': String(!talking && d.id === st.id), onclick: () => { st.talk = null; st.trial = null; st.id = d.id; say(); render(); pages.go('detail'); } },
+        el('b', {}, `${d.icon} ${d.look.name}`), el('small', {}, `${d.name} · ${t(`workshop.ui.status.${d.status}`)}`)))), ...[...crew].sort((a, b) => rank[a.status] - rank[b.status]).map((c) => el('li', {},
       el('button', { type: 'button', class: `lp-pick ${c.status}`, 'aria-pressed': String(!talking && c.id === st.id), onclick: () => { st.talk = null; st.trial = null; st.id = c.id; say(); render(); pages.go('detail'); } },
         el('b', {}, `${c.icon} ${c.look.name}`), el('small', {}, `${c.name} · ${C(`status.${c.status}`)}`)))));
     if (talking) return renderTalk();
-    const c = crew.find((x) => x.id === st.id);
+    const c = crew.find((x) => x.id === st.id), d = drafts.find((x) => x.id === st.id);
     // creating is the way in while nobody is picked; with someone picked, their own button is the one that matters
-    ui.make.className = c ? 'btn ghost' : 'btn';
-    ui.detail.replaceChildren(c ? view(c) : el('div', { class: 'crew-empty' }, el('p', {}, C('hint')), el('p', { class: 'fl-dim' }, C(board() ? 'pickBoard' : 'pickOne'))));
+    ui.make.className = c || d ? 'btn ghost' : 'btn';
+    ui.detail.replaceChildren(d ? draftView({ el, d, board: board(), api, say, onOn: (id) => { st.id = null; dlg.close(); onHired(id); } }) : c ? view(c) : el('div', { class: 'crew-empty' }, el('p', {}, C('hint')), el('p', { class: 'fl-dim' }, C('pickOne'))));
   }
 
   const lines = (title, list) => (list?.length ? el('section', {}, el('h4', {}, title), el('ul', { class: 'crew-lines' }, list.map((x) => el('li', {}, x)))) : null);
@@ -123,7 +128,7 @@ export function createCrew({ getOffices = () => [], office = () => 'main', openS
       const field = x.type === 'source'
         ? el('select', { onchange: set }, el('option', { value: '' }, C('pick')), getSources().filter((s) => s.plugged).map((s) => el('option', { value: s.id, selected: s.id === answers[x.id] }, s.name)))
         : el('input', { type: x.type === 'number' ? 'number' : 'text', value: answers[x.id] ?? '', oninput: set });
-      return el('label', { class: 'note' }, el('span', {}, x.label), field, x.type === 'source' && !getSources().some((s) => s.plugged) ? el('button', { type: 'button', class: 's-mini', onclick: () => openSources() }, C('connect')) : null);
+      return el('label', { class: 'note' }, el('span', {}, x.label), field, x.type === 'source' && !getSources().some((s) => s.plugged) && !board() ? el('button', { type: 'button', class: 's-mini', onclick: () => openSources() }, C('connect')) : null);
     };
   }
 
@@ -138,6 +143,7 @@ export function createCrew({ getOffices = () => [], office = () => 'main', openS
       // with their questions answered the permissions name the real source: you see the ones they will have
       let out = await api('POST', `/v1/crew/${c.id}/hire`, { needs: c.needs.map((n) => n.id), inputs: answers, office: where || null });
       if (out.status === 409 && out.needs && confirm(`${C('needs')}:\n${out.needs.map((n) => `· ${n.text}`).join('\n')}`)) out = await api('POST', `/v1/crew/${c.id}/hire`, { needs: out.needs.map((n) => n.id), inputs: answers, office: where || null });
+      if (out.ok && idle) return started(c.id);
       say(out.ok ? C('hired', { name: c.look.name }) : out.error, !out.ok);
     };
     const trial = async (b) => { b.textContent = C('trying'); st.trial = await api('POST', '/v1/crew/try', { id: c.id, inputs: answers, office: where || null }); b.textContent = C('try'); box.replaceChildren(trialBox(st.trial) || ''); box.scrollIntoView({ block: 'nearest' }); };
@@ -160,12 +166,12 @@ export function createCrew({ getOffices = () => [], office = () => 'main', openS
     if (working) askedOf(c, asks);
     const mine = !board();
     // one thing to do, in sight; how they work and what is changed once in a while, folded
-    const main = idle || c.status === 'asks' ? (mine ? act(idle ? C('hire') : C('allow'), hire, 'btn') : null)
+    const main = idle || c.status === 'asks' ? act(idle ? C('hire') : C('allow'), hire, 'btn')
       : c.status === 'resting' ? act(C('work'), () => api('POST', `/v1/crew/${c.id}/work`), 'btn')
       : working ? act(c.action, ask, 'btn') : null;
     // (someone who waits for your words does nothing meanwhile: pausing them is with the rest, folded)
     const rest = c.status === 'working' ? act(C('rest'), () => api('POST', `/v1/crew/${c.id}/rest`)) : null;
-    const other = idle ? act(C('try'), trial) : words ? null : rest;
+    const other = idle ? mine && act(C('try'), trial) : words ? null : rest;
     const last = c.runs[0];
     return el('div', { class: 'lp-view' },
       el('div', { class: 'lp-head' }, el('h3', {}, `${c.look.name} · ${c.name}`), el('span', { class: `lp-status ${{ working: 'running', asks: 'blocked' }[c.status] || 'paused'}` }, C(`status.${c.status}`))),
@@ -237,11 +243,14 @@ export function createCrew({ getOffices = () => [], office = () => 'main', openS
 
   // ---------------------------------------------------------------- creating one by talking
 
+  /** They are in the office from now on: what follows is talking to them. */
+  function started(id) { st.id = id; dlg.close(); onHired(`${PREFIX}${id}`); }
+
   /** The conversation: about someone new, or to change one of yours. */
   function talk(c = null) {
     build();
     if (!dlg.open) dlg.showModal();
-    st.talk = { messages: [], recipe: c?.recipe || null, about: null, was: c, missing: null, noModel: false, trial: null, draft: '' };
+    st.talk = { messages: [], recipe: c?.recipe || null, plan: null, way: '', lacks: [], about: null, was: c, missing: null, noModel: false, trial: null, draft: '' };
     say();
     render();
     pages.go('detail');
@@ -249,20 +258,22 @@ export function createCrew({ getOffices = () => [], office = () => 'main', openS
 
   function renderTalk() {
     const k = st.talk;
-    const text = el('textarea', { rows: 2, maxlength: 4000, placeholder: C('placeholder'), 'aria-label': C('hello'), value: k.draft, oninput: (e) => { k.draft = e.target.value; } });
+    // (room to say who you need; once you are talking, the conversation needs it more)
+    const text = el('textarea', { rows: k.messages.length ? 3 : 6, maxlength: 4000, placeholder: C('placeholder'), 'aria-label': C('hello'), value: k.draft, oninput: (e) => { k.draft = e.target.value; } });
     const send = async () => {
       const said = text.value.trim();
       if (!said || st.busy) return;
       k.messages.push({ who: 'you', text: said });
       Object.assign(k, { draft: '', missing: null, noModel: false, trial: null });
       st.busy = true; say(); renderTalk();
-      const out = await api('POST', '/v1/crew/cast', { messages: k.messages, recipe: k.recipe });
+      const out = await api('POST', '/v1/crew/cast', { messages: k.messages, recipe: k.recipe, plan: k.plan });
       st.busy = false;
       if (st.talk !== k) return;
       if (!out.ok) { k.messages.pop(); k.draft = said; k.noModel = !!out.noModel; say(out.error, true); return renderTalk(); }
       k.messages.push({ who: 'model', text: out.say });
       k.missing = out.missing;
-      if (out.recipe) { k.recipe = out.recipe; k.about = out.about; }
+      if (out.recipe) Object.assign(k, { recipe: out.recipe, about: out.about, plan: null, way: out.way });
+      else if (out.plan) Object.assign(k, { plan: out.plan, recipe: null, about: null, way: out.way, lacks: out.lacks });
       renderTalk();
     };
     text.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
@@ -271,24 +282,35 @@ export function createCrew({ getOffices = () => [], office = () => 'main', openS
       const saved = await api('POST', '/v1/crew', k.recipe);
       const out = saved.ok ? await api('POST', `/v1/crew/${k.recipe.id}/hire`, { needs: k.about.needs.map((n) => n.id), office: k.was?.office || null }) : saved;
       if (!out.ok) { b.disabled = false; return say(out.error, true); }
+      const was = k.was;
       st.talk = null; st.id = k.recipe.id;
+      if (!was) return started(k.recipe.id);
       say(C('hired', { name: k.recipe.look.name }));
       render();
     };
-    const ready = k.about;
+    const ready = k.about, plan = k.plan;
     const tell = (m) => el('li', { class: m.who }, m.text);
     const log = el('ol', { class: 'crew-talk', 'aria-live': 'polite' }, tell({ who: 'model', text: C('hello') }), k.messages.map(tell), st.busy ? tell({ who: 'model wait', text: C('thinking') }) : null);
     ui.detail.replaceChildren(el('div', { class: 'lp-view' },
-      el('div', { class: 'lp-head' }, el('h3', {}, k.was ? `${k.was.look.name} · ${k.was.name}` : C('make')), el('button', { type: 'button', class: 's-mini', onclick: () => { st.talk = null; say(); render(); } }, C('back'))),
+      el('div', { class: 'lp-head' }, el('h3', {}, k.was ? `${k.was.look.name} · ${k.was.name}` : C('make')), el('button', { type: 'button', class: 's-mini crew-leave', onclick: () => { st.talk = null; say(); render(); } }, C('back'))),
       log,
-      k.missing ? el('button', { type: 'button', class: 'btn ghost', onclick: () => openSources() }, C('connect')) : null,
-      k.noModel ? el('button', { type: 'button', class: 'btn ghost', onclick: () => { dlg.close(); openModels(); } }, C('models')) : null,
+      k.missing && !board() ? el('button', { type: 'button', class: 'btn ghost', onclick: () => openSources() }, C('connect')) : null,
+      k.noModel && !board() ? el('button', { type: 'button', class: 'btn ghost', onclick: () => { dlg.close(); openModels(); } }, C('models')) : null,
       ready ? el('article', { class: 'crew-card' },
-        el('h4', {}, `${k.recipe.icon || '🧑'} ${k.recipe.look.name}`), about(k.about), trialBox(k.trial),
+        el('h4', {}, `${k.recipe.icon || '🧑'} ${k.recipe.look.name}`), about(k.about), k.way && !k.was ? wayPart({ el, way: k.way }) : null, trialBox(k.trial),
         el('div', { class: 'lp-btns' },
           el('button', { type: 'button', class: 'btn', onclick: (e) => hire(e.currentTarget) }, k.was ? C('allow') : C('hire')),
-          el('button', { type: 'button', class: 'btn ghost', onclick: async (e) => { const b = e.currentTarget; b.disabled = true; b.textContent = C('trying'); k.trial = await api('POST', '/v1/crew/try', { recipe: k.recipe }); if (st.talk === k) renderTalk(); } }, C('try')))) : null));
-    ui.say.replaceChildren(text, el('button', { type: 'button', class: ready ? 'btn ghost' : 'btn', disabled: st.busy, onclick: send }, C('send')));
+          board() ? null : el('button', { type: 'button', class: 'btn ghost', onclick: async (e) => { const b = e.currentTarget; b.disabled = true; b.textContent = C('trying'); k.trial = await api('POST', '/v1/crew/try', { recipe: k.recipe }); if (st.talk === k) renderTalk(); } }, C('try')))) : null,
+      // one that takes code: it is only a plan, and making it is one more step
+      plan ? el('article', { class: 'crew-card' },
+        el('h4', {}, `${plan.icon} ${plan.look.name} · ${plan.name}`), lines(C('does'), plan.does), wayPart({ el, way: k.way, lacks: k.lacks }),
+        board() ? el('p', { class: 'fl-dim' }, t('workshop.ui.kept')) : [el('div', { class: 'lp-btns' }, el('button', { type: 'button', class: 'btn', onclick: async (e) => {
+          const b = e.currentTarget; b.disabled = true;
+          const out = await api('POST', `/v1/drafts/${plan.id}/build`);
+          if (!out.ok) { b.disabled = false; return say(out.error, true); }
+          st.talk = null; st.id = plan.id; say(); render();
+        } }, t('workshop.ui.build'))), el('p', { class: 'fl-dim' }, t('workshop.ui.buildNote'))]) : null));
+    ui.say.replaceChildren(text, el('button', { type: 'button', class: ready || plan ? 'btn ghost' : 'btn', disabled: st.busy, onclick: send }, C('send')));
     // what came last is what you see: their trial, the answer, what you wrote
     (k.trial ? ui.detail.querySelector('.crew-card .lp-detail-msg') : log.lastElementChild)?.scrollIntoView({ block: k.trial ? 'nearest' : 'start' });
     if (!st.busy) text.focus({ preventScroll: true });
@@ -304,7 +326,7 @@ export function createCrew({ getOffices = () => [], office = () => 'main', openS
   function openAlert(a) {
     document.getElementById('inbox')?.close();
     const box = el('dialog', { class: 'brief crew-alert', 'aria-labelledby': 'crew-alert-title' });
-    const msg = el('p', { class: 'b-problem', role: 'status' });
+    const msg = el('p', { class: 'b-problem', role: 'status' }), draft = !board() && drafts.find((d) => `draft:${d.id}` === a.crew);
     const end = (what) => async (e) => {
       const b = e.currentTarget; b.disabled = true;
       const out = await settle(a.id, what);
@@ -316,7 +338,7 @@ export function createCrew({ getOffices = () => [], office = () => 'main', openS
       el('div', { class: 'brief-body' }, el('p', { class: 'crew-title' }, a.title), a.items.length ? items(a.items) : null, msg),
       el('footer', { class: 'brief-foot' }, a.kind === 'work'
         ? [el('button', { type: 'button', class: 'btn ghost', onclick: end('done') }, C('drop')), el('button', { type: 'button', class: 'btn', onclick: end('accept') }, C('accept'))]
-        : el('button', { type: 'button', class: 'btn', onclick: end('done') }, C('seen')))));
+        : [draft ? el('button', { type: 'button', class: 'btn ghost', onclick: end('done') }, C('seen')) : null, el('button', { type: 'button', class: 'btn', onclick: async (e) => { await end('done')(e); if (draft) open(draft.id); } }, draft ? C('open') : C('seen'))])));
     box.addEventListener('close', () => box.remove());
     document.body.append(box);
     box.showModal();
@@ -325,10 +347,25 @@ export function createCrew({ getOffices = () => [], office = () => 'main', openS
   return {
     open, talk,
     get list() { return crew; },
+    get drafts() { return drafts; },
     get alerts() { return alerts; },
     set(next) { crew = Array.isArray(next) ? next : []; onChange(); if (dlg?.open && !st.talk && !dlg.contains(document.activeElement?.closest?.('input, select, textarea'))) render(); },
+    setDrafts(next) { drafts = Array.isArray(next) ? next : []; if (dlg?.open && !st.talk && !dlg.contains(document.activeElement?.closest?.('input, select, textarea'))) render(); },
     setAlerts(next) { alerts = Array.isArray(next) ? next : []; onChange(); },
     residents: (id = office()) => residentsOf(crew, id),
+    /** The ones that work for you in an office, for the contacts: whether you write to them, or their one button, and what they came to tell you. */
+    people: (at = office()) => crew.filter((c) => c.status !== 'candidate' && (!c.office || c.office === at)).map((c) => {
+      const id = `${PREFIX}${c.id}`, told = alerts.filter((a) => a.crew === c.id), can = c.status === 'working' && !!c.action && !!c.words;
+      const post = async (path, body) => { const out = await path(body); return out.ok ? '' : out.error; };
+      const does = c.status === 'asks' ? { label: C('allow'), run: () => { open(c.id); return ''; } }
+        : c.status === 'resting' ? { label: C('work'), run: () => post(() => api('POST', `/v1/crew/${c.id}/work`)) }
+        : c.action && !can ? { label: c.action, run: () => post(async () => { const out = await callWorks('POST', '', { character: id }); if (out.ok) requests?.hear(out.work); return out; }) } : null;
+      return {
+        id, look: c.look, name: c.look.name, title: c.name, now: c.status === 'working' ? '' : C(`status.${c.status}`), busy: !!c.busy, waits: told.length > 0 || c.status === 'asks', can, ph: can ? C('askWhat') : '', does,
+        last: told[0] ? { text: told[0].title, ts: told[0].at } : null,
+        notes: told.map((a) => ({ ts: a.at, title: a.title, items: a.items, acts: a.kind === 'work' ? [{ label: C('accept'), run: () => settle(a.id, 'accept') }, { label: C('drop'), run: () => settle(a.id, 'done') }] : [{ label: C('seen'), run: () => settle(a.id, 'done') }] })),
+      };
+    }),
     /** The residents with something to tell you. */
     raised: () => [...new Set(alerts.map((a) => `${PREFIX}${a.crew}`))],
     attention: () => alerts.map((a) => ({

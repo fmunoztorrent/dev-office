@@ -50,12 +50,12 @@ test('en un celular: un botón principal, pocos a la vista y el resto en «Más�
   const inDock = [...dock.slice(0, dock.indexOf('</div>')).matchAll(/<button id="([\w-]+)"/g)].map((m) => m[1]);
   assert.deepEqual(new Set(inDock), new Set([...at('sight').map((a) => a.button), MORE_BUTTON]));
   const ui = createInterface({ actions: Object.fromEntries(ACTIONS.map((a) => [a.id, { run() {} }])), read: () => ({}), t: (k) => k });
-  assert.deepEqual(ui.state().actions.filter((a) => a.place !== 'more').map((a) => [a.id, a.place]), [['prompt', 'main'], ['ideas', 'sight'], ['work', 'sight'], ['activity', 'sight']]);
+  assert.deepEqual(ui.state().actions.filter((a) => a.place !== 'more').map((a) => [a.id, a.place]), [['prompt', 'main'], ['ideas', 'sight'], ['contacts', 'sight'], ['activity', 'sight']]);
 });
 
 test('«Más» tiene, explicado, todo lo que no está a la vista: una acción nueva llega sola', () => {
   const state = ACTIONS.map((a) => ({ ...a, label: a.id, hint: '', count: 0, hidden: a.id === 'e2e', on: false }));
-  const shown = ['prompt', 'ideas', 'work', 'activity', 'settings'];
+  const shown = ['prompt', 'ideas', 'contacts', 'activity', 'settings'];
   const got = moreOf(state, shown).flatMap((g) => g.actions.map((a) => a.id));
   const opened = Object.keys(TWICE);
   assert.deepEqual(new Set([...got, ...shown, ...opened, 'e2e']), new Set(ACTIONS.map((a) => a.id)), 'nada se pierde');

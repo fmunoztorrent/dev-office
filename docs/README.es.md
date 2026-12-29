@@ -21,6 +21,7 @@ Dev Team Office muestra a tus agentes de código trabajando como un equipo de de
 | [La empresa](company.es.md) | Departamentos, repositorios, componentes, proyectos, infraestructura, y el mapa de la arquitectura |
 | [Personajes que trabajan para ti](characters.es.md) | Crear conversando a alguien que mira algo y te avisa; qué puede hacer, cómo compartirlo y el SDK de personajes |
 | [Cuerpos 3D](bodies.es.md) | Traer tu propio modelo 3D para un personaje: qué debe tener el archivo, cómo revisarlo y cómo lo dibuja un motor |
+| [Qué puede hacer cada personaje](capabilities.es.md) | La tarjeta de cada uno (qué sabe hacer, con qué agente, de qué parte y qué deja), ponerlos a trabajar uno tras otro desde una app, y para qué trabaja cada uno |
 | [Plugins](plugins.es.md) | Personajes que traen una funcionalidad entera (la investigadora de YouTube): encenderlos y apagarlos, dónde trabajan, y escribir el tuyo con el SDK de plugins |
 | [Motores y temas](engines.es.md) | Lo que dibuja la oficina y cómo se ve su gente, como agregados: encenderlos y apagarlos, instalarlos y desinstalarlos, y escribir el tuyo |
 | [Fuentes de datos](sources.es.md) | Los cables del switch: bases de datos, APIs REST, comandos, servidores MCP y archivos, enchufados para los agentes y los plugins; y la antena, por la que Claude Duet y las sesiones remotas llegan a la oficina |

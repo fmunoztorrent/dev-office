@@ -236,7 +236,7 @@ export function createLoops({ getLoops = () => [], getProjects = () => [], offic
       render();
       timer ??= setInterval(() => { if (!st.editing) render(); }, 1000);
     };
-    $('lp-detail').replaceChildren(el('form', { class: 'lp-form', onsubmit: (e) => { e.preventDefault(); save(); } },
+    $('lp-detail').replaceChildren(el('form', { class: 'lp-form', 'data-form': 'extra', onsubmit: (e) => { e.preventDefault(); save(); } },
       el('h3', {}, l ? L('editTitle', { name: l.name }) : L('newTitle')),
       el('p', { class: 'b-desc' }, L('intro')),
       projects.length ? null : el('p', { class: 'b-problem' }, L('noProjects')),
@@ -246,7 +246,7 @@ export function createLoops({ getLoops = () => [], getProjects = () => [], offic
       el('div', { class: 'lp-nums' }, field(L('every'), every), field(L('triesLabel'), tries)),
       el('span', { class: 'fl-label' }, L('loopCriteria')), el('small', { class: 'fl-dim' }, L('loopCriteriaHint')), gcrit,
       el('span', { class: 'fl-label' }, L('steps')), box,
-      el('div', { class: 'lp-btns' },
+      el('div', { class: 'lp-btns', 'data-form-foot': '' },
         el('button', { type: 'button', class: 'btn ghost', onclick: () => { steps.push({ text: '', criteria: [] }); drawSteps(); box.lastChild?.querySelector('textarea')?.focus(); } }, L('addStepBtn')),
         l || mine().length ? el('button', { type: 'button', class: 'btn ghost', onclick: () => { st.editing = null; render(); if (!l) pages.go('list'); } }, L('cancel')) : null,
         el('button', { type: 'submit', class: 'btn', disabled: !projects.length }, l ? L('save') : L('create')))));

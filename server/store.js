@@ -1921,6 +1921,22 @@ export class Store {
     this.db.prepare('INSERT INTO crew (id, data, created_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at')
       .run(row.id, JSON.stringify(row), now, now);
   }
+  listDrafts() { return this.db.prepare('SELECT data FROM drafts ORDER BY created_at, id').all().map((r) => json(r.data, null)).filter(Boolean); }
+  getDraft(id) { return json(this.db.prepare('SELECT data FROM drafts WHERE id = ?').get(String(id))?.data, null); }
+  saveDraft(row) {
+    const at = Date.now();
+    this.db.prepare('INSERT INTO drafts (id, data, created_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at')
+      .run(row.id, JSON.stringify(row), at, at);
+    return row;
+  }
+  deleteDraft(id) { return this.db.prepare('DELETE FROM drafts WHERE id = ?').run(String(id)).changes > 0; }
+  /** Where a plugin's key is kept ('keychain', 'file', 'memory'), or null: never its value. */
+  keyPlace(plugin, key) { return this.db.prepare('SELECT place FROM plugin_keys WHERE plugin = ? AND key = ?').get(String(plugin), String(key))?.place || null; }
+  keysOf(plugin) { return this.db.prepare('SELECT key FROM plugin_keys WHERE plugin = ? ORDER BY key').all(String(plugin)).map((r) => r.key); }
+  saveKeyPlace(plugin, key, place) {
+    if (!place) this.db.prepare('DELETE FROM plugin_keys WHERE plugin = ? AND key = ?').run(String(plugin), String(key));
+    else this.db.prepare('INSERT INTO plugin_keys (plugin, key, place, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (plugin, key) DO UPDATE SET place = excluded.place, updated_at = excluded.updated_at').run(String(plugin), String(key), place, Date.now());
+  }
   deleteCrew(id) { return this.db.prepare('DELETE FROM crew WHERE id = ?').run(String(id)).changes > 0; }
   /** What waits for you to see it, the oldest first. */
   listAlerts() { return this.db.prepare('SELECT data FROM alerts ORDER BY created_at, rowid').all().map((r) => json(r.data, null)).filter(Boolean); }

@@ -16,7 +16,8 @@ Las reglas y el mapa del proyecto son los mismos para todos los agentes y están
   - Manéjalo con `scripts/dev-session.sh h …`.
   - El navegador del panel abre el juego en `http://localhost:4390`.
 - **Un encargo que cambia la interfaz (`public/`) termina reiniciando el juego** para que la UI se actualice (`scripts/dev-session.sh update`, reiniciar la oficina en su pane y recargar el navegador), sin perder los agentes que el juego muestra; si no se puede conservar ese estado, avisa antes.
-- **Antes de agregar algo, mira dónde se enchufa** (AGENTS.md, «Antes de agregar algo», y [docs/internals.es.md](docs/internals.es.md#cómo-hacerla-crecer)): casi siempre es un archivo nuevo y una línea en su lista, no más código en `server/server.js` ni en `public/main.js`.
+- **AGENTS.md es corto a propósito.** Lo de cada parte está en `.agents/notes/`: `node scripts/guide.mjs <archivo>` dice cuál leer antes de tocarlo y qué tests corren.
+- **Antes de agregar algo, mira dónde se enchufa** (AGENTS.md, «Qué me piden» y «Antes de agregar algo», y [docs/internals.es.md](docs/internals.es.md#cómo-hacerla-crecer)): casi siempre es un archivo nuevo y una línea en su lista, no más código en `server/server.js` ni en `public/main.js`.
 - **Mientras trabajas**, `node --test test/structure.test.js test/docs.test.js` tarda un segundo y dice si rompiste las capas, dejaste un módulo suelto o la documentación atrasada. `npm test` entero, antes de dar algo por listo.
 - **Una captura para el usuario** se saca del juego en el navegador del panel, en celular (402 × 874) y en computador (1280 × 800), con el recorrido de la primera vez ya cerrado.
 - **Para juzgar un movimiento o una burbuja, el panel del navegador tiene que estar a la vista** (`tabs_context` lo dice; `show_pane` lo muestra). Escondido, la página corre en segundo plano: la gente casi no camina y las burbujas parecen faltar.

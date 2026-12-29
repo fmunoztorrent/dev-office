@@ -10,9 +10,12 @@ La oficina crece con piezas que hace otra gente: personajes, plugins, motores, t
 |---|---|---|
 | Un personaje | `character-sdk/` ([guía](characters.es.md)) | `checkCharacter` |
 | Pedirle algo a cualquiera de ellos, y cómo contesta | `character-sdk/talk.js` ([guía](characters.es.md#pedirle-algo-y-cómo-contesta)) | `checkRequest` · `checkMessage` |
+| Lo que puede hacer cada uno, y ponerlos uno tras otro | `public/sdk/abilities.js` ([guía](capabilities.es.md)) | `checkCard` · `checkFlow` |
 | Un plugin | `plugin-sdk/` ([guía](plugins.es.md)) | `dev-team-office plugins check` |
+| Un personaje con código, antes de escribirse | `PLAN` y `needs` ([guía](characters.es.md#cuando-una-receta-no-alcanza)) | `checkPlan` · `checkNeeds` |
 | Un motor o un tema | `public/sdk/` ([guía](engines.es.md)) | `dev-team-office engines check` · `themes check` |
 | Un cuerpo 3D | `public/sdk/body.js` ([guía](bodies.es.md)) | `checkBody` |
+| Quien dibuja, al hablar con el juego | `host` y la escena, en `public/sdk/` ([guía](rendering.es.md)) | `test/addons.test.js` · `scripts/check-renderer.mjs` |
 | Un tipo de fuente de datos | `checkSource`, de `plugin-sdk/` ([guía](sources.es.md)) | la misma |
 
 Todos tienen lo mismo: un número de versión, sus tipos (`index.d.ts`), una revisión que contesta en palabras, su guía en los dos idiomas y sus tests.
@@ -39,7 +42,7 @@ Una pieza que trae otra persona tiene que sentirse parte del juego. Por eso **la
 
 1. **Una pantalla, una acción.** Di cuál es en una frase. Es el único botón con color, y su texto empieza con un verbo.
 2. **Decide tú lo que casi todos contestarían igual.** Se pregunta sólo lo que nadie más puede saber. Lo demás trae su valor y queda plegado.
-3. **En un celular se mira y se actúa.** Botones grandes en vez de formularios. Configurar, dar permisos y conectar cuentas es del computador.
+3. **En un celular se mira y se actúa.** Botones grandes en vez de formularios. Configurar y conectar cuentas es del computador; dar permisos también, salvo los de alguien que contratas, a la vista enteros antes de tu sí.
 4. **Primero lo que recibes, después cómo funciona.** El detalle va plegado, al final.
 5. **Nada de palabras de programador** a la vista: ni un campo, ni un id, ni un formato.
 6. **Lo que autorizas nunca se esconde** cuando estás por autorizarlo.
@@ -51,8 +54,10 @@ Lo que cada contrato pide:
 | Un personaje | `action`: su botón. `inputs`: sus preguntas; con `value` quedan plegadas | 28 letras; 3 preguntas a la vista y 6 en total (`INTERFACE`) |
 | | Lo que recibes de él no se escribe: sale de sus pasos (`givesOf`), así nunca promete otra cosa | |
 | Cualquier personaje, mientras trabaja | En qué va, una pregunta, lo que entrega o por qué no pudo: la misma tarjeta para todos | 1 pregunta a la vez, 2 a 4 respuestas (`TALK`) |
+| Para qué trabaja alguien | Su épica o la tarea que pediste, bajo lo que hace; si nadie lo dijo, nada | 32 letras (`WHY_MAX`) |
 | Un motor con su propia interfaz | Dónde va cada botón: `place` en `host.ui.state().actions` | 1 principal (`main`), 3 a la vista (`sight`) y el resto tras un solo «Más» (`more`) |
 | Un plugin | `actions` en `plugin.json`: lo que se le puede pedir, en palabras | El juego las dibuja como opciones, sobre un solo botón: enviar |
+| | `needs`: lo que tienes que poner tú en el computador | 3 claves, 3 programas y 5 sitios (`NEEDS`) |
 
 ## Antes de subir
 

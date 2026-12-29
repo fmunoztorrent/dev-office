@@ -139,7 +139,7 @@ Under `/v1/plugins/youtube/api` while the plugin is on (`409` when it is off):
 
 ## One plugin, several personas
 
-A plugin can work through **more than one persona**, and what makes a persona is **her agent**. Each of your agents (Claude Code, OpenCode, Pi, Antigravity…) already has its MCP connections, signed in with its own accounts: a persona sends her work to her agent, which uses what it already has. Two community managers, say, one whose agent is a Claude Code with the Buffer of one account and another whose agent is Antigravity (`agy`) with the Buffer of another, to use two free tiers. **The office keeps no credentials:** they stay in each agent.
+A plugin can work through **more than one persona**, and what makes a persona is **her agent**. Each of your agents (Claude Code, OpenCode, Pi, Antigravity…) already has its MCP connections, signed in with its own accounts: a persona sends her work to her agent, which uses what it already has. Two community managers, say, one whose agent is a Claude Code with the Buffer of one account and another whose agent is Antigravity (`agy`) with the Buffer of another, to use two free tiers. **The office does not keep those credentials:** they stay in each agent (the keys a plugin's own code needs are [something else](#keys-and-programs)).
 
 Antigravity's work is launched by the office in the background (`agy -p`, in its folder), and its hooks (`setup`) show it live: register its folder with the `antigravity` CLI. When it launches an agent, the office gives it the permission rules its folder's tools need (Claude Code's `--allowedTools`, Antigravity's `--settings`), so it can use them in `-p` with nobody to approve them; and the brief says where its tools file is, whole.
 
@@ -201,6 +201,7 @@ Every part is optional. `sdk` is the contract version it was written for: a newe
 |---|---|
 | `t(key)`, `tr(key)` | Its texts, and the office's |
 | `state.get(key)`, `state.set(key, value)` | A key → JSON table of its own (`plugin_<id>_state`) |
+| `keys.get(id)`, `keys.has(id)` | A key of its `needs`: what you typed on the computer, or `null` ([below](#keys-and-programs)) |
 | `db` | The database, for tables of its own: always named `plugin_<id>_…` (purge drops them) |
 | `dataDir` | Its folder for files (`plugin-data/<id>/` next to the database) |
 | `departments()`, `agentOf(office)`, `persona()` | Where it works, the agent that does its work in a department, and its persona |
@@ -223,6 +224,25 @@ Every part is optional. `sdk` is the contract version it was written for: a newe
 **Its hooks** (what `setup` returns): `route({ method, path, query, body })` answers its routes (`{ json, status }`, `{ redirect }` or `{ page }`); `tools` are MCP tools (`{ name, description, inputSchema, run(args) → { text, data } }`); `snapshot()` is what the browser gets; `importUrl(url, opts)` takes a URL for `archive import`; `onKnowledge(entry)` hears the archive; `onWork(work)` hears its works change; `folder(agent)` is what its departments' folders need, `{ doc, tools }` (`doc` goes to `tools/<id>.md`; each tool's MCP server and permissions are installed, and taken back when they are no longer wanted; a tool with `server` is one the agent already has, and only its permission is written); `sources` are new kinds of [data source](sources.md) (`{ kind, icon, label, fields, check(config), read(config, query, io) }`); `ideas({ office })` is what its persona could do now, for the office's recommended tasks (`[{ id, title, why?, text, action? }]`): at once and without a model or the network, because the list is made each time someone looks at it; given, it is a work of hers like any other; `request(req, office)` answers what was asked of it ([below](#when-the-plugin-does-the-work)); `stop()` cleans up when it is turned off.
 
 In the browser, `activate(ctx)` receives `id`, `t`, `tr`, `api(path, body, method)` (its own routes), `css(file)`, `offices()`, `persona()`, `state()`, `hhmm(ts)` and `lib` (`netError`, `renderMarkdown`, `silencesOffice`, `toolPicker`, `toolError`, `cleanTool`, `howTo`). `lib` also has `nextSteps(box, { kind, source, office, next })`, the *Next:* buttons for what it keeps elsewhere, and `openPrompt({ input })`, the office's *Prompt to an agent* dialog with an input attached (`{ kind, id, title, body?, icon?, label? }`: its text goes first in the prompt, and its id when the rest does not fit). It returns what a click on its persona opens (`open({ office })`; without it, the brief with its `actions` and its works), its part under each of its works (`work(box, work)`: the community manager's *Publish on your networks*), what it does with its news (`onEvent(event) → { say, ms, working }`, `onWork(work)`), its settings page (`settings(box, { card, msg })`, reached from ⚙ › Plugins › Configure) and `deactivate()`.
+
+### Keys and programs
+
+What a plugin needs of the computer goes in `needs`, in its `plugin.json`:
+
+```json
+"needs": {
+  "keys": [{ "id": "api", "label": { "en": "Invoices key", "es": "Clave de Facturas" }, "help": { "en": "In your account, under API.", "es": "En tu cuenta, en API." }, "url": "https://example.com/keys" }],
+  "programs": [{ "id": "ffmpeg", "url": "https://ffmpeg.org" }],
+  "sites": ["api.example.com"]
+}
+```
+
+- Up to 3 keys, 3 programs and 5 sites. With `"optional": true` it is not needed to turn it on. Without the rest it does not turn on, and ⚙ › Plugins shows what is missing and where to put it.
+- The code asks for the key each time it uses it: `await ctx.keys.get('api')` (`null` when it is not there).
+- The **system's keychain** keeps it (macOS: Keychain; Linux: `secret-tool`). Without one, it goes to `keys.json`, next to the database, which only your user can read. The database knows which keys there are, never a value. `DEV_TEAM_OFFICE_KEYS=file` always uses the file.
+- If by mistake the plugin puts a key in what it delivers, says, keeps in its state or gives to an agent, it goes out as `•••`. That prevents slips; a plugin that wanted to leak it could, so turn on only the ones you want.
+
+In a test, `setupWith(server, manifest, { keys: { api: 'x' } })`.
 
 ### When the plugin does the work
 
@@ -266,3 +286,4 @@ const out = await live.route(request('GET', '/hello'));
 | Its files (the YouTube researcher: your Google access, `youtube.json`) | `plugin-data/<id>/` next to the database |
 | The plugins that come with the office | `plugins/` in the installation |
 | Yours | `plugins/` next to the database (`~/.dev-team-office/plugins/`) |
+| Their keys | The system's keychain, or `keys.json` next to the database when there is none ([more](#keys-and-programs)) |

@@ -131,12 +131,15 @@ Los personajes hechos de datos (`server/kernel.js`). [Más](characters.es.md)
 | `GET /v1/crew` | `{ ok, crew, alerts }`: quiénes hay, con sus pasos en palabras, y lo que tienen que contarte |
 | `GET /v1/crew/sdk` | El contrato, en palabras |
 | `POST /v1/crew` | Una receta para guardar, como disponible |
-| `POST /v1/crew/cast` `{ messages: [{ who: "you" \| "model", text }], recipe? }` | Un turno de la conversación: `{ ok, say, recipe, missing, about }` |
+| `POST /v1/crew/cast` `{ messages: [{ who: "you" \| "model", text }], recipe?, plan? }` | Un turno de la conversación: `{ ok, say, recipe, missing, about }`, o `{ ok, say, plan, way, lacks }` si hace falta código (`way`: `turnOn` o `computer`, con lo que falta) |
 | `POST /v1/crew/try` `{ recipe \| id, inputs?, office? }` | Lo que haría; nada se envía, se guarda ni se recuerda |
 | `POST /v1/crew/<id>/hire` `{ needs, inputs?, office? }` | `409` con los `needs` de ahora si no son los que permites |
 | `POST /v1/crew/<id>/rest` · `/work` · `/run` | Pausarlo, que vuelva a trabajar, o una vez ahora |
 | `GET` · `DELETE /v1/crew/<id>` | Uno de ellos · despedirlo |
 | `PUT /v1/crew/<id>/body` `{ body }` | El cuerpo 3D que lleva (un id de `GET /v1/bodies`), o `null` |
+| `GET /v1/drafts` | Los personajes con código en preparación: `{ drafts: [{ id, status, name, look, does, missing, keys, programs, sites, uses, error, details }] }` (`status`: `planned`, `building`, `checking`, `ready` o `failed`) |
+| `POST /v1/drafts/<id>/build` · `/on` · `DELETE /v1/drafts/<id>` | Que un agente lo escriba (o lo arregle) · encenderlo, o `409` con lo que falta (`missing`) · descartarlo |
+| `PUT` · `DELETE /v1/keys/<plugin>/<clave>` `{ value }` | Guardar o quitar una clave que ese plugin pide: `{ ok, place }`. Ninguna ruta la devuelve |
 | `POST /v1/alerts/<id>/done` · `/accept` | Visto · aceptar el trabajo que propone |
 
 Quien mira recibe `{ type: "crew" }`, `{ type: "alerts" }` y `{ type: "crew-act", id, what, to, text }` (lo que dicen o hacen en la escena).
@@ -307,7 +310,7 @@ Formato y protocolo con los agentes: [pipelines.es.md](pipelines.es.md).
 |---|---|---|
 | `GET` | `/v1/settings?office=<id>` | Responde `{ office: { id, file, appearance, prefs }, offices, systemZone, herdr }` (`file`: la base SQLite; `appearance`: la de esa oficina) |
 | `PUT` | `/v1/settings` | `{ prefs?: { … }, appearance?: { rol: { name?, title?, sex?, personality?, style?, shirt?, pants?, hair?, skin?, long?, beard?, glasses? } \| null }, office? }` |
-| `GET` | `/v1/characters?office=<id>` | Quién es quién (toda la empresa, o un departamento): `{ ok, characters: [{ id, name, title, kind: "team" \| "visitor" \| "persona" \| "crew" \| "expert", does, when, … }], others }`; una persona trae además `plugin`, `persona`, `agent`, `available`, `why` y `actions` |
+| `GET` | `/v1/characters?office=<id>` | Quién es quién (toda la empresa, o un departamento): `{ ok, characters: [{ id, name, title, kind: "team" \| "visitor" \| "persona" \| "crew" \| "expert", does, when, … }], others }`; una persona trae además `plugin`, `persona`, `agent`, `available`, `why` y `actions` `cards`: los mismos en una sola forma, con lo que puede hacer cada uno ([capacidades](capabilities.es.md)) |
 | `GET` | `/v1/characters/<rol>?office=<id>` | Contesta el personaje como JSON, para compartirlo: `{ kind: "dev-team-office/character", version: 1, role, name, sex, personality, style, shirt, … }` |
 | `PUT` | `/v1/characters/<rol>?office=<id>` | Ese JSON: pasa a ser el `<rol>` de esa oficina (las claves desconocidas o inválidas se ignoran; `400` si no es un personaje) |
 | `GET` | `/v1/bodies` | Los cuerpos 3D de esta oficina: `{ ok, bodies: [{ id, name, author, license, use, share, kind, weight, faces, at }] }`. [Más](bodies.es.md) |
@@ -692,6 +695,7 @@ Directo del código: cada función es un archivo en [`server/routes`](../server/
 | [`loops.js`](../server/routes/loops.js) | `GET POST /v1/loops`<br>`POST /v1/loops/draft`<br>`POST /v1/loops/report`<br>`GET PUT DELETE /v1/loops/<id>`<br>`POST /v1/loops/<id>/pause`<br>`POST /v1/loops/<id>/resume`<br>`POST /v1/loops/<id>/skip`<br>`POST /v1/loops/<id>/tick`<br>`POST /v1/loops/<id>/criteria`<br>`POST /v1/loops/<id>/steps`<br>`POST /v1/loops/<id>/mark` |
 | [`plugins.js`](../server/routes/plugins.js) | `GET /v1/plugins`<br>`GET /v1/plugins/tools`<br>`GET POST /v1/works`<br>`GET /v1/works/next`<br>`PUT /v1/plugins/<id>`<br>`DELETE /v1/plugins/<id>/data`<br>`POST /v1/plugins/tools/<name>`<br>`GET POST /v1/plugins/<id>/personas`<br>`PUT DELETE /v1/plugins/<id>/personas/<slug>`<br>`POST /v1/plugins/<id>/brief`<br>`GET POST PUT PATCH DELETE /v1/plugins/<id>/api`<br>`GET POST PUT PATCH DELETE /v1/plugins/<id>/api/<rest>`<br>`GET /plugins/<id>/<file>`<br>`GET PATCH DELETE /v1/works/<id>`<br>`POST /v1/works/<id>/tell`<br>`POST /v1/works/<id>/deliver`<br>`POST /v1/works/<id>/answer`<br>`POST /v1/works/<id>/cancel`<br>`POST /v1/works/<id>/seen`<br>`GET /v1/works/<id>/files/<n>` |
 | [`crew.js`](../server/routes/crew.js) | `GET POST /v1/crew`<br>`GET /v1/crew/sdk`<br>`POST /v1/crew/cast`<br>`POST /v1/crew/try`<br>`GET POST /v1/bodies`<br>`GET DELETE /v1/crew/<id>`<br>`POST /v1/crew/<id>/hire`<br>`POST /v1/crew/<id>/rest`<br>`POST /v1/crew/<id>/work`<br>`POST /v1/crew/<id>/run`<br>`PUT /v1/crew/<id>/body`<br>`POST /v1/alerts/<id>/done`<br>`POST /v1/alerts/<id>/accept`<br>`DELETE /v1/bodies/<id>`<br>`GET /bodies/<id>.glb` |
+| [`workshop.js`](../server/routes/workshop.js) | `GET /v1/drafts`<br>`POST /v1/drafts/<id>/build`<br>`POST /v1/drafts/<id>/on`<br>`DELETE /v1/drafts/<id>`<br>`PUT DELETE /v1/keys/<plugin>/<key>` |
 | [`sources.js`](../server/routes/sources.js) | `GET POST /v1/sources`<br>`GET /v1/antenna`<br>`GET PUT DELETE /v1/sources/<id>`<br>`POST /v1/sources/<id>/plug`<br>`POST /v1/sources/<id>/unplug`<br>`GET POST /v1/sources/<id>/read`<br>`POST /v1/antenna/requests/<id>/accept`<br>`POST /v1/antenna/requests/<id>/discard` |
 | [`models.js`](../server/routes/models.js) | `GET /v1/intelligence`<br>`POST /v1/intelligence/test`<br>`GET /v1/narrator`<br>`POST /v1/narrator/test`<br>`POST /v1/triage` |
 | [`activity.js`](../server/routes/activity.js) | `GET POST /v1/activity` |

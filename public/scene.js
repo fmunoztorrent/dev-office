@@ -26,7 +26,7 @@ import { season } from './sky.js';
 export const SCENE_VERSION = 2; // 2: the archive's room, the café and the door instead of the bathroom and the elevator
 
 /** A person, as a renderer needs them: who, how they look, where, in what pose and what shows over them. */
-function actorOf(a, kind) {
+function actorIn(a, kind) {
   const c = a.cfg || {};
   const pose = a.hidden ? 'hidden' : a.back ? 'back' : a.walking ? 'walk' : a.seated ? 'sit' : a.perch ? 'perch' : 'stand';
   return {
@@ -127,11 +127,12 @@ export const WORLD = Object.freeze({
  * @param now     the simulation's clock, now (ms)
  * @param floor   the floor being watched: always 'office' (kept in the scene for the SDK's renderers)
  * @param extra   what the viewer adds: who is selected and hovered, what is under the pointer (a target of the
- *                SDK: { person } or { prop }), the services left running (the rack)
+ *                SDK: { person } or { prop }), the services left running (the rack), what each one's work is for (`why`: person id → text)
  */
-export function buildScene(sim, { now = 0, floor = 'office', selected = null, hover = null, hovered = null, services = [], sources = [], covered = [] } = {}) {
+export function buildScene(sim, { now = 0, floor = 'office', selected = null, hover = null, hovered = null, services = [], sources = [], covered = [], why = {} } = {}) {
   const date = sim.date();
   const weather = sim.weather;
+  const actorOf = (a, kind) => ({ ...actorIn(a, kind), why: why[a.id] || '' });
   const team = Object.fromEntries(Object.entries(sim.agents).map(([id, a]) => [id, actorOf(a, 'team')]));
   const visitors = [
     ...sim.ghosts.map((g) => actorOf(g, g.expert ? 'expert' : g.specialist ? 'visitor' : 'newcomer')),

@@ -15,15 +15,15 @@ export function h(tag, attrs = {}, ...children) {
 
 /**
  * A dialog of the game with its head (its name and its ✕), its body and its foot. It is made the first time it opens,
- * so a feature brings its own without a line in index.html: { dlg, body, foot, open(), close(), get isOpen() }.
+ * so a feature brings its own without a line in index.html. `app` and `who`: what it is, for the engines (dialogs.js): { dlg, body, foot, open(), close(), get isOpen() }.
  */
-export function sheetDialog({ id, title, closeLabel, className = '' }) {
+export function sheetDialog({ id, title, closeLabel, className = '', app = '', who = '' }) {
   let it = null;
   const make = () => {
     const x = h('button', { type: 'button', class: 'brief-x', 'aria-label': closeLabel(), onclick: () => dlg.close(), text: '✕' });
     const name = h('h2', { id: `${id}-title` });
     const body = h('div', { class: 'brief-body' }), foot = h('footer', { class: 'brief-foot' });
-    const dlg = h('dialog', { id, class: `brief ${className}`.trim(), 'aria-labelledby': `${id}-title` }, h('div', { class: 'work-card' }, h('header', { class: 'brief-head' }, h('span', { class: 'pin', 'aria-hidden': 'true' }), name, x), body, foot));
+    const dlg = h('dialog', { id, class: `brief ${className}`.trim(), 'data-app': app || null, 'data-who': who || null, 'aria-labelledby': `${id}-title` }, h('div', { class: 'work-card' }, h('header', { class: 'brief-head' }, h('span', { class: 'pin', 'aria-hidden': 'true' }), name, x), body, foot));
     dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
     document.body.append(dlg);
     return { dlg, name, body, foot };

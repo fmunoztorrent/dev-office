@@ -17,7 +17,7 @@ const post = (path, body) => fetch(path, { method: 'POST', headers: { 'content-t
  * @param addProject () => where a project is added
  */
 export function createIdeas({ office, person, face, board = () => false, onGiven = () => {}, addProject = () => {} }) {
-  const box = sheetDialog({ id: 'ideas', className: 'ideas-dlg', title: () => t('ideas.title'), closeLabel: () => t('settings.close') });
+  const box = sheetDialog({ id: 'ideas', app: 'ideas', who: 'manager', className: 'ideas-dlg', title: () => t('ideas.title'), closeLabel: () => t('settings.close') });
   let had = { office: '', at: 0, data: null }, wait = null, offered = [];
 
   /** The office's ideas, as it has them (asked again only when they may have changed). */

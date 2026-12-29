@@ -4,6 +4,8 @@
 // without changing it, one that changes meaning bumps it. test/sdk.test.js checks these fields against
 // what buildScene really produces, so this file never drifts from the game.
 
+import type { Card, Step } from './abilities';
+
 // ---------------------------------------------------------------- the world (it does not move)
 
 /** A rectangle of floor, in world units (x left → right, y back wall → front). */
@@ -101,6 +103,8 @@ export interface Actor {
   bubble: { text: string; until: number; [k: string]: unknown } | null;
   tag: { text: string; until: number } | null;
   badge: string | null;
+  /** What that work is for: its epic or the task you asked for, up to 32 characters ('' when nobody said, or they are free). */
+  why: string;
   dream: { kind: string; start: number; until: number; [k: string]: unknown } | null;
   /** How many subagents they have assigned. */
   subagents: number;
@@ -186,6 +190,7 @@ export interface Host {
   kit: Readonly<Record<string, any>>;
   /** The game's interface, for an engine that brings its own (`overrides`). */
   ui: HostUI;
+  cast: HostCast;
   [extra: string]: unknown;
 }
 
@@ -239,6 +244,35 @@ export interface UIFrame {
   transform?: string;
 }
 
+/** Something asked to a character, as it goes. */
+export interface Job {
+  id: string; character: string; title: string;
+  status: 'working' | 'asking' | 'done' | 'failed' | 'cancelled';
+  /** The kind of result it leaves (Ability.makes). */
+  makes: string | null;
+  progress: string;
+  /** The job it went on from. */
+  from: string | null;
+}
+
+/** The characters: what each one can do and putting them to work, without knowing any of them (docs/capabilities.md). */
+export interface HostCast {
+  /** Everyone's card. Empty until the office answers: draw it again on `on`. */
+  list(): Card[];
+  refresh(): Promise<Card[]>;
+  /** Who can go on from a result of a kind. */
+  next(kind: string): Array<{ character: string; can: Ability }>;
+  /** Whether some steps can follow one another, before anything starts. */
+  check(steps: Step[]): { ok: boolean; errors: string[] };
+  /** Asks one of them, for real: an agent works and spends. Without `from`, only right after a press; with it, from a job that is done. */
+  ask(request: Step & { from?: string | null }): Promise<{ ok: true; id: string | null; door: 'work' | 'brief' } | { ok: false; error: string }>;
+  /** What was asked and how it goes, since the page opened. */
+  jobs(): Job[];
+  /** The game's own dialog of a job: their question, their result. false: there is no such job. */
+  open(id: string): boolean;
+  on(fn: () => void): () => void;
+}
+
 export interface HostUI {
   /** A layer over the canvas for its HTML (null without a page). It lets the pointer through: what is pressed says `pointer-events: auto`. The game removes it. */
   root: HTMLElement | null;
@@ -253,6 +287,50 @@ export interface HostUI {
   close(all?: boolean): boolean;
   /** Everything the game opens goes in this place of the engine's, with its layout for a phone; null, back to the page. false: it is not one. */
   frame(place: UIFrame | null): boolean;
+  /** What the game opens, described: to dress it as something of the engine's world (public/dialogs.js). */
+  dialogs: {
+    /** The ones that are open, the last one on top. */
+    open(): Dialog[];
+    /** fn is told of the ones already open, of each one that opens, changes or closes. Returns how to stop (disposing the renderer stops it too). */
+    on(fn: (what: 'open' | 'change' | 'close', dialog: Dialog) => void): () => void;
+    /** Selectors: where the interface has its own words, and what in it is somebody's (never drawn over). */
+    words: { where: string; raw: string };
+  };
+}
+
+/**
+ * A dialog as it is now. An engine may add elements of its own (each says `data-engine`) and attributes; it never moves
+ * or removes what is there. In its stylesheet the parts are `[data-part="head"]`, `title`, `close`, `body` and `foot`.
+ */
+export interface Dialog {
+  id: string;
+  el: HTMLElement;
+  /** The action it belongs to (`state().actions`), and its group; '' when it is of none. */
+  app: string;
+  group: string;
+  /** Who of the team receives you, and what it is for in a line. */
+  who: string | null;
+  about: string;
+  title: string;
+  parts: Record<'head' | 'title' | 'close' | 'body' | 'foot', HTMLElement | null>;
+  forms: DialogForm[];
+  /** As its own ✕. */
+  close(): void;
+}
+
+/** Fields that can be asked a few at a time. */
+export interface DialogForm {
+  el: HTMLElement;
+  /** Its buttons, the one that sends it and the one that leaves without sending. */
+  foot: HTMLElement;
+  send: HTMLElement;
+  leave: HTMLElement | null;
+  /** Each part is a question by itself · its other buttons are always there · it is drawn again while you fill it in. */
+  each: boolean;
+  keep: boolean;
+  stays: boolean;
+  /** What is in it, in order, without what tells how it went; `lead`: it talks about the next one (a label, a title). */
+  parts: { el: HTMLElement; lead: boolean }[];
 }
 
 /** A renderer at work. Only draw is required. */

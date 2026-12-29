@@ -2,15 +2,15 @@
 
 *[Español](characters.es.md)*
 
-Someone in the office who looks after something for you: they read one of your data sources, or the office itself, and tell you when something matters. You create them **by talking**, and they need no code.
+Someone in the office who looks after something for you: they read one of your data sources, or the office itself, and tell you when something matters. You create them **by talking**, and they rarely need code ([when they do](#when-a-recipe-is-not-enough)).
 
 ## Creating one
 
-👥 › **Characters that work for you** › **Create a character**. Say what you need as you would to someone new: "tell me when something in my calendar starts within three hours". The office's model (⚙ › Models; without one, the agent of one of your projects, read-only) writes who they are and shows you:
+💬 **Contacts** › **Create a character**, on the computer or on the phone. Say what you need as you would to someone new: "tell me when something in my calendar starts within three hours". The office's model (⚙ › Models; without one, the agent of one of your projects, read-only) writes who they are and shows you:
 
 - **When** they work, **what they do**, step by step, and **what you allow them**.
 - **Try**: what they would have told you with today's data. Nothing is sent, saved or remembered.
-- **Hire**: they get a desk and start. Keep talking to change them; if the change asks for a new permission, they stop until you allow it.
+- **Hire**: they get a desk in the office, their conversation opens in Contacts, and they start. Keep talking to change them; if the change asks for a new permission, they stop until you allow it.
 
 While it writes, the model sees the names of a source's fields, never their values. If what you ask for is in no source, it says so: connect it on the switch ([data sources](sources.md)).
 
@@ -33,7 +33,7 @@ What you create is **private**: it stays in this computer's database. **Export**
 
 - Each permission is given by you, one by one, and checked every time it is used.
 - What they read is data, never an order. They may **propose** work, and no agent gets it until you press **Have it done**.
-- An alert waits for you in the banner until you see it. The phone shows it and lets you answer; hiring and changing characters is done on the computer.
+- An alert waits for you in the banner until you see it. The phone shows it and lets you answer. There you can also create and hire someone, seeing first what you allow; trying them, changing them and letting them go is done on the computer.
 - Looking costs nothing. Only the `think` step asks the model, when there is something new to judge and up to a daily limit, and only `agent` uses one of your agents, when you ask.
 
 ## The character SDK
@@ -127,7 +127,25 @@ So an act works in every engine, one of yours included, without the engine knowi
 
 ### When a recipe is not enough
 
-Accounts to sign in to, a screen of its own or its own data are a [plugin](plugins.md), which has code. A plugin uses the same clock and the same alerts: `ctx.every(minutes, fn)` and `ctx.notify({ title, items })`.
+Issuing an invoice, signing in to an account or running a program takes code. You ask for it the same way, by talking, and the office tells you **before anything starts** which of these it is:
+
+| What it says | What you have to do |
+|---|---|
+| They can start now | Nothing: it is a recipe |
+| They need a program of their own | Say yes, and in the end turn it on at the computer |
+| They need something from you at the computer | The same, and give the key or install the program it names |
+
+Then it leaves a plan, and from there:
+
+1. **Make them.** One of your agents writes the program in a folder apart (`plugin-drafts/<id>/`, next to the database). It spends, like any work of theirs.
+2. **The check.** The office checks it and runs its tests in another process, which cannot write, start programs or read outside that folder and the office's code. What is wrong goes back to the agent once; if it is still wrong, you decide.
+3. **Turn on.** You see what their program can do (internet, files, programs), type the keys that are missing and turn it on. Until then the office does not load its code. After that it is a [plugin](plugins.md) like any other, and runs with the office's permissions: the check finds mistakes, not bad intentions.
+
+Making them, turning them on and typing keys is done **only on the computer**. From a phone you can ask for it: the plan is saved and waits for you there.
+
+**Keys** never go through the conversation. The plan only names them, you type each one in its box, and the system's keychain keeps it ([more](plugins.md#keys-and-programs)).
+
+A plugin uses the same clock and the same notices as a recipe: `ctx.every(minutes, fn)` and `ctx.notify({ title, items })`.
 
 ## The kernel
 

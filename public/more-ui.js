@@ -19,7 +19,7 @@ export function moreOf(actions, shown = []) {
  * @param shown    the ids that have their own button in sight
  */
 export function createMore({ actions, run, shown }) {
-  const box = sheetDialog({ id: 'more', className: 'more-dlg', title: () => t('more.title'), closeLabel: () => t('settings.close') });
+  const box = sheetDialog({ id: 'more', app: 'guide', who: 'manager', className: 'more-dlg', title: () => t('more.title'), closeLabel: () => t('settings.close') });
   const item = (a) => h('button', { type: 'button', class: 'more-item', 'data-action': a.id, onclick: () => { box.close(); run(a.id); } },
     h('span', { class: 'more-icon', 'aria-hidden': 'true', text: a.icon }),
     h('span', { class: 'more-text' }, h('b', { text: a.label }), h('span', { text: a.hint })),

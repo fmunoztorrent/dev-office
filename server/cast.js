@@ -9,14 +9,17 @@ import { MAIN_OFFICE } from './store.js';
 
 /**
  * The characters: [{ id, name, title, kind: 'team' | 'visitor' | 'persona' | 'crew' | 'expert', icon, does, when, … }].
- * One made of data ('crew') also has { asks, words, gives, available, why }. A persona also has { plugin, persona (its slug), offices, agent, available, why, actions: [{ id, label, takes, makes, max }] }.
+ * One made of data ('crew') also has { asks, words, gives, available, why }. A persona also has { plugin, persona (its slug), offices, agent, available, why, asks, actions: [{ id, label, takes, makes, max, words }] } (`words`: it needs yours).
+ * All of them in one shape, for a program that puts them to work: cardOf (public/sdk/abilities.js).
  * @param office  only who works in this department (the team and the visitors work in all of them); its names are used
  */
 export function characters({ store, plugins, kernel = null, office = null } = {}) {
   const looks = store.getAppearance(office || MAIN_OFFICE) || {};
   const role = (id, kind) => {
     const look = { ...defaultLook(id), ...(looks[id] || {}) };
-    return { id, name: look.name, title: looks[id]?.title || t(`team.titles.${id}`), kind, icon: look.icon || null, does: t(`cast.${id}.does`), when: t(`cast.${id}.when`) };
+    return { id, name: look.name, title: looks[id]?.title || t(`team.titles.${id}`), kind, icon: look.icon || null, does: t(`cast.${id}.does`), when: t(`cast.${id}.when`),
+      // what you ask the team goes to the manager
+      ...(id === 'manager' ? { asks: t('cast.asks.manager') } : {}) };
   };
   const out = [...Object.keys(TEAM).map((id) => role(id, 'team')), ...Object.keys(VISITORS).map((id) => role(id, 'visitor'))];
   for (const p of plugins?.list() || []) {
@@ -31,7 +34,8 @@ export function characters({ store, plugins, kernel = null, office = null } = {}
         when: t('cast.persona.when'), plugin: p.id, persona: x.slug, offices: x.departments,
         agent: agent ? { id: agent.id, name: agent.name, harness: agent.harness } : null,
         available: p.running && !!agent, why: !p.running ? t('cast.persona.off') : !agent ? t('cast.persona.nobody') : '',
-        actions: plugins.actions(p.id).map((a) => ({ id: a.id, label: a.label, takes: a.takes, makes: a.makes, max: a.count?.max || 1 })),
+        asks: t('cast.asks.persona'),
+        actions: plugins.actions(p.id).map((a) => ({ id: a.id, label: a.label, takes: a.takes, makes: a.makes, max: a.count?.max || 1, words: !a.own && (!a.prompt || /\s$/.test(a.prompt)) })),
       });
     }
   }

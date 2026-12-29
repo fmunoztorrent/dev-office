@@ -18,6 +18,7 @@
 // Its address is the page's hash: #settings/<section>. A section that keeps a draft (Characters, Models)
 // saves with the button at the bottom; the rest saves each change as you make it.
 
+import { needsForm } from './keys-ui.js';
 import { personOf, defaultLook, VISITORS, APPEARANCE_KEYS, LOOK_PALETTES, SEXES, PERSONALITIES, STYLES, randomLook, lookForSex, currentTheme } from './sim.js';
 import { bodyField } from './bodies-ui.js';
 import { exportCharacter, parseCharacter, characterFile } from './character.js';
@@ -923,12 +924,14 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
             } }, P('personaRemove'))),
           connections(y.agent));
       };
+      const needs = x.needs && needsForm({ el, plugin: x.id, needs: x.needs, send: api, changed: renderPlugins, say: (text) => msg(text) });
       return card(`${x.icon} ${x.name}`,
         el('p', { class: 'hint' }, x.description),
         el('div', { class: 's-row' },
           el('label', { class: 's-check' }, on, ` ${x.enabled ? P('on') : P('off')}`),
           el('span', { class: 's-tag' }, P('version', { v: x.version })), el('span', { class: 's-tag' }, x.builtin ? P('builtin') : P('yours')), page),
         x.error ? el('p', { class: 'hint bad' }, P('error', { error: x.error })) : null,
+        needs?.box ? [el('h4', {}, t('keys.ui.needs')), needs.box, x.needs.keys.length ? el('div', { class: 's-row' }, el('button', { type: 'button', class: 'btn ghost', onclick: async () => { if (await needs.save()) { msg(t('settings.saved'), true); renderPlugins(); } } }, t('keys.ui.save'))) : null] : null,
         el('h4', {}, P('where')),
         el('label', { class: 's-check' }, auto, ` ${autoWhere}`),
         x.chosen ? [el('div', { class: 's-checks' }, picks), x.departments.length ? null : el('p', { class: 'hint' }, P('nowhere'))] : null,
@@ -996,7 +999,7 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
   }
   /** The plugins changed (turned on or off somewhere else): ⚙ › Plugins is drawn again, unless you are typing in it. */
   function pluginsChanged() {
-    const typing = document.activeElement?.closest?.('[data-panel="plugins"] input[type="text"]');
+    const typing = document.activeElement?.closest?.('[data-panel="plugins"] :is(input[type="text"], input[type="password"])');
     if (showing('plugins') && !typing) renderPlugins();
     // its own page, drawn before its browser part loaded (a link opened as the page loads): drawn again
     else if (showing('plugin') && document.querySelector('.s-plugin-own[data-empty]')) renderPluginPage(st.sub);
@@ -1484,7 +1487,7 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
       el('form', { method: 'dialog', class: 's-repo-form', onsubmit: (e) => { e.preventDefault(); save(); } },
         el('header', { class: 'brief-head' }, el('span', { class: 'pin', 'aria-hidden': 'true' }), el('h2', { id: 's-form-title' }, f.id ? A('editTitle', { name: f.name || f.id }) : A('add')),
           el('button', { type: 'button', class: 'brief-x', 'aria-label': A('cancel'), onclick: () => dlg.close() }, '✕')),
-        el('div', { class: 's-repo-body', id: 's-agent-form' },
+        el('div', { class: 's-repo-body', id: 's-agent-form', 'data-form': 'stays' },
           el('fieldset', { class: 's-fs' }, el('legend', {}, A('basics')),
             el('label', { class: 'b-field' }, el('span', {}, A('path')), pathInput),
             el('p', { class: 'hint', id: 's-detected' }, !d ? A('detectHint') : !d.exists ? A('detectNone')

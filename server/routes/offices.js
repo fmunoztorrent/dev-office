@@ -2,6 +2,7 @@
 import { refuse, reply, result } from '../router.js';
 import { lastTask, suggestLearnings, saveRetro, learningsOf } from '../retro.js';
 import { characters, passersBy } from '../cast.js';
+import { cardOf } from '../../public/sdk/abilities.js';
 import { normRole } from '../roles.js';
 import { defaultLook } from '../../public/sim.js';
 import { exportCharacter, parseCharacter, changedLook } from '../../public/character.js';
@@ -62,10 +63,11 @@ export function officeRoutes(route, { store, company, view, valid, setupDept, of
     return result(out);
   }));
 
-  // who is who: what each character does, and what can be asked of the plugins' personas (server/cast.js)
+  // who is who: what each character does and what can be asked of them (server/cast.js); `cards`, the same in one shape for
+  // everyone, for whoever puts them to work (public/sdk/abilities.js)
   route('GET', '/v1/characters', ({ q }) => {
-    const id = q('office');
-    return id && !store.getOffice(id) ? unknown(id) : { characters: characters({ store, plugins, kernel, office: id || null }), others: passersBy() };
+    const id = q('office'), who = (list) => ({ characters: list, cards: list.map(cardOf), others: passersBy() });
+    return id && !store.getOffice(id) ? unknown(id) : who(characters({ store, plugins, kernel, office: id || null }));
   });
   // a character as JSON, to share it (public/character.js): it is exported, or one is imported in its place
   const cast = (fn) => async (c) => { const role = normRole(c.params.role); return role ? fn(c, role, valid(c.q('office'))) : refuse(404, t('err.unknownRole', { role: c.params.role })); };

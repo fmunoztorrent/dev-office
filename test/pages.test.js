@@ -35,14 +35,17 @@ test('with nothing to pick, the page is what the detail says about it', () => {
 test('a list opens what you pick over it, and ← or Esc come back', () => {
   const { d, head } = dialogOf(), list = node('ul'), detail = node('section'), box = node();
   box.append(list, detail); list.append(node('li'));
-  const pages = createPages({ dialog: d, pages: { list: [list], detail: [detail] }, back: 'list', word: () => 'Back' });
+  let left = 0;
+  const pages = createPages({ dialog: d, pages: { list: [list], detail: [detail] }, back: 'list', word: () => 'Back', onBack: () => { left += 1; } });
   const arrow = head.children[0];
   assert.deepEqual([pages.at, arrow.hidden, detail.classList.contains('page-off')], ['list', true, true]);
   pages.go('detail');
   assert.deepEqual([pages.at, arrow.hidden, arrow.attrs['aria-label'], list.classList.contains('page-off'), detail.scrollTop], ['detail', false, 'Back', true, 0]);
   let stopped = false;
   d.fire('cancel', { target: d, preventDefault() { stopped = true; } });
-  assert.deepEqual([pages.at, stopped], ['list', true]);
+  assert.deepEqual([pages.at, stopped, left], ['list', true, 1]);
+  pages.go('detail'); arrow.onclick();
+  assert.deepEqual([pages.at, left], ['list', 2], 'what was half done is let go');
   // in the list, Esc closes the dialog, as always
   stopped = false; d.fire('cancel', { target: d, preventDefault() { stopped = true; } });
   assert.equal(stopped, false);
@@ -65,5 +68,5 @@ test('only a narrow screen has pages', () => {
   assert.match(css, /\.page-back, \.page-tabs \{ display: none; \}/);
   assert.equal(css.match(/\.page-off \{/g).length, 1);
   assert.match(css, /@media \(max-width: 720px\) \{\s*\.page-off \{ display: none !important; \}/);
-  for (const f of ['floors-ui', 'loops-ui', 'services-ui', 'e2e-ui', 'crew-ui', 'board-ui', 'main']) assert.match(read(`public/${f}.js`), /createPages\(\{/, f);
+  for (const f of ['floors-ui', 'loops-ui', 'services-ui', 'e2e-ui', 'crew-ui', 'board-ui', 'contacts-ui']) assert.match(read(`public/${f}.js`), /createPages\(\{/, f);
 });

@@ -139,7 +139,7 @@ Bajo `/v1/plugins/youtube/api` mientras el plugin está encendido (`409` si est�
 
 ## Un plugin, varios personajes
 
-Un plugin puede trabajar con **más de un personaje**, y lo que hace a un personaje es **su agente**. Cada uno de tus agentes (Claude Code, OpenCode, Pi, Antigravity…) ya tiene sus conexiones MCP, con sus propias cuentas: un personaje manda su trabajo a su agente, que usa lo que ya tiene. Dos community managers, por ejemplo, uno cuyo agente es un Claude Code con el Buffer de una cuenta y otro cuyo agente es Antigravity (`agy`) con el Buffer de otra, para aprovechar dos capas gratuitas. **La oficina no guarda credenciales:** se quedan en cada agente.
+Un plugin puede trabajar con **más de un personaje**, y lo que hace a un personaje es **su agente**. Cada uno de tus agentes (Claude Code, OpenCode, Pi, Antigravity…) ya tiene sus conexiones MCP, con sus propias cuentas: un personaje manda su trabajo a su agente, que usa lo que ya tiene. Dos community managers, por ejemplo, uno cuyo agente es un Claude Code con el Buffer de una cuenta y otro cuyo agente es Antigravity (`agy`) con el Buffer de otra, para aprovechar dos capas gratuitas. **La oficina no guarda esas credenciales:** se quedan en cada agente (las claves que necesita el código de un plugin son [otra cosa](#claves-y-programas)).
 
 El trabajo de Antigravity la oficina lo lanza en segundo plano (`agy -p`, en su carpeta), y sus hooks (`setup`) lo muestran en vivo: registra su carpeta con el CLI `antigravity`. Al lanzar un agente, la oficina le da las reglas de permisos que necesitan las herramientas de su carpeta (`--allowedTools` en Claude Code, `--settings` en Antigravity), para que las use en `-p` sin que nadie las apruebe; y el encargo dice dónde está su archivo de herramientas, con su ruta completa.
 
@@ -201,6 +201,7 @@ Cada parte es opcional. `sdk` es la versión del contrato para la que se escribi
 |---|---|
 | `t(clave)`, `tr(clave)` | Sus textos, y los de la oficina |
 | `state.get(clave)`, `state.set(clave, valor)` | Una tabla clave → JSON propia (`plugin_<id>_state`) |
+| `keys.get(id)`, `keys.has(id)` | Una clave de su `needs`: lo que escribiste en el computador, o `null` ([abajo](#claves-y-programas)) |
 | `db` | La base, para tablas propias: siempre con nombre `plugin_<id>_…` (purgar las borra) |
 | `dataDir` | Su carpeta para archivos (`plugin-data/<id>/` junto a la base) |
 | `departments()`, `agentOf(office)`, `persona()` | Dónde trabaja, el agente que hace su trabajo en un departamento, y su persona |
@@ -223,6 +224,25 @@ Cada parte es opcional. `sdk` es la versión del contrato para la que se escribi
 **Sus hooks** (lo que devuelve `setup`): `route({ method, path, query, body })` contesta sus rutas (`{ json, status }`, `{ redirect }` o `{ page }`); `tools` son herramientas MCP (`{ name, description, inputSchema, run(args) → { text, data } }`); `snapshot()` es lo que recibe el navegador; `importUrl(url, opts)` toma una URL para `archive import`; `onKnowledge(entrada)` escucha el archivo; `onWork(trabajo)` escucha cuando cambian sus trabajos; `folder(agent)` es lo que necesitan las carpetas de sus departamentos, `{ doc, tools }` (`doc` va a `tools/<id>.md`; se instalan el servidor MCP y los permisos de cada herramienta, y se retiran cuando ya no se piden; una herramienta con `server` es una que el agente ya tiene, y sólo se escribe su permiso); `sources` son tipos nuevos de [fuente de datos](sources.es.md) (`{ kind, icon, label, fields, check(config), read(config, query, io) }`); `ideas({ office })` es lo que su persona podría hacer ahora, para las tareas recomendadas de la oficina (`[{ id, title, why?, text, action? }]`): al instante y sin modelo ni red, porque la lista se arma cada vez que alguien la mira; asignada, es un trabajo suyo como cualquier otro; `request(req, office)` contesta lo que le piden ([abajo](#cuando-el-plugin-hace-el-trabajo)); `stop()` limpia al apagarlo.
 
 En el navegador, `activate(ctx)` recibe `id`, `t`, `tr`, `api(ruta, cuerpo, método)` (sus propias rutas), `css(archivo)`, `offices()`, `persona()`, `state()`, `hhmm(ts)` y `lib` (`netError`, `renderMarkdown`, `silencesOffice`, `toolPicker`, `toolError`, `cleanTool`, `howTo`). `lib` también tiene `nextSteps(caja, { kind, source, office, next })`, los botones *Siguiente:* para lo que guarda en otra parte, y `openPrompt({ input })`, el diálogo *Prompt a un agente* de la oficina con un input adjunto (`{ kind, id, title, body?, icon?, label? }`: su texto va primero en el prompt, y su id cuando el resto no cabe). Devuelve lo que abre un clic en su persona (`open({ office })`; sin él, el encargo con sus `actions` y sus trabajos), su parte bajo cada uno de sus trabajos (`work(caja, trabajo)`: el *Publicar en tus redes* del community manager), qué hace con sus novedades (`onEvent(evento) → { say, ms, working }`, `onWork(trabajo)`), su página de ajustes (`settings(caja, { card, msg })`, a la que se llega desde ⚙ › Plugins › Configurar) y `deactivate()`.
+
+### Claves y programas
+
+Lo que un plugin necesita del computador se declara en `needs`, en su `plugin.json`:
+
+```json
+"needs": {
+  "keys": [{ "id": "api", "label": { "en": "Invoices key", "es": "Clave de Facturas" }, "help": { "en": "In your account, under API.", "es": "En tu cuenta, en API." }, "url": "https://example.com/keys" }],
+  "programs": [{ "id": "ffmpeg", "url": "https://ffmpeg.org" }],
+  "sites": ["api.example.com"]
+}
+```
+
+- Hasta 3 claves, 3 programas y 5 sitios. Con `"optional": true`, no hace falta para encenderlo. Sin lo demás no se enciende, y ⚙ › Plugins muestra qué falta y dónde ponerlo.
+- El código pide la clave cada vez que la usa: `await ctx.keys.get('api')` (`null` si no está).
+- La guarda el **llavero del sistema** (en macOS, Llaveros; en Linux, `secret-tool`). Sin uno, queda en `keys.json`, junto a la base, que sólo tu usuario puede leer. La base sabe qué claves hay, nunca su valor. `DEV_TEAM_OFFICE_KEYS=file` usa siempre el archivo.
+- Si por error el plugin pone una clave en lo que entrega, dice, guarda en su estado o le pasa a un agente, sale como `•••`. Eso evita descuidos; un plugin que quisiera filtrarla podría, así que enciende sólo los que quieras.
+
+En un test, `setupWith(server, manifest, { keys: { api: 'x' } })`.
 
 ### Cuando el plugin hace el trabajo
 
@@ -266,3 +286,4 @@ const out = await live.route(request('GET', '/hello'));
 | Sus archivos (la investigadora de YouTube: tu acceso a Google, `youtube.json`) | `plugin-data/<id>/` junto a la base |
 | Los plugins que vienen con la oficina | `plugins/` en la instalación |
 | Los tuyos | `plugins/` junto a la base (`~/.dev-team-office/plugins/`) |
+| Sus claves | El llavero del sistema, o `keys.json` junto a la base si no hay uno ([más](#claves-y-programas)) |

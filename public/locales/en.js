@@ -393,7 +393,7 @@ export default {
       resting: '{name} is paused.', needsYou: '{name} needs your permission to go on.', alone: '{name} works on their own: there is nothing to ask them.',
     },
     ui: {
-      button: '🎭 Characters that work for you', you: 'You', waits: 'Has something to tell you', pickBoard: 'Pick someone to see what they have done. Who you hire is decided on your computer.', pickOne: 'Pick someone, or create whoever you need.', models: 'Pick a model', back: 'Back',
+      you: 'You', pickOne: 'Pick someone, or create whoever you need.', models: 'Pick a model', back: 'Back',
       title: 'Characters', hint: 'Each one does a job for you and tells you about it. Yours are private: they stay on this computer.', make: 'Create a character', open: 'Open', close: 'Close',
       yours: 'Yours', own: "The office's", status: { candidate: 'Available', working: 'Working', resting: 'Paused', asks: 'Asks for permission' },
       hello: 'What do you want them to do? Tell me as you would tell someone new in the office.', placeholder: 'For example: every morning, tell me what was left pending', send: 'Send', thinking: 'Thinking…',
@@ -404,6 +404,29 @@ export default {
       wouldTell: 'This is what they would have told you:', wouldNot: 'With what there is now they would tell you nothing. They saw {n}.', hired: '{name} is working now.', connect: 'Connect a source', noSources: 'No sources connected.',
       seen: 'Seen', accept: 'Have it done', drop: 'Leave it', accepted: 'On its way to {target}.', department: 'Where they work', all: 'Every department',
     },
+  },
+  // a character with code, while it is made (server/workshop.js), and the keys a plugin asks for (server/keys.js)
+  workshop: {
+    title: 'writing their program', write: 'Write the program of {name}. Everything you need is in BRIEF.md, in this folder: read it whole and do it.',
+    fix: 'The check found something wrong in the program of {name}. It is at the end of BRIEF.md, in this folder: fix it.',
+    ready: '{name} is ready. Turn them on at your computer.', failed: 'The program of {name} did not come out right. See it at your computer.',
+    err: {
+      unknown: 'There is no character "{id}" being made.', busy: 'It is already being made.', notReady: 'It is not ready yet.', taken: 'There is already a character "{id}": ask for another name.',
+      many: 'There are {n} characters being made: finish or discard one.', cut: 'It was cut before it finished.', check: 'What the agent wrote did not pass the check.',
+      changed: 'Its files changed after the check. Ask for a fix to have it checked again.',
+    },
+    ui: {
+      status: { planned: 'Not made yet', building: 'Writing their program', checking: 'Being checked', ready: 'Ready to turn on', failed: 'Did not come out right' },
+      now: 'They can start now: there is nothing to do at the computer.', turnOn: 'They need a program of their own. One of your agents writes it, and in the end you turn it on at the computer.',
+      computer: 'They need a program of their own, and something from you at the computer:', kept: 'It is saved. Go on at your computer, in Contacts › Being made.',
+      build: 'Make them', buildNote: 'One of your agents writes it, and that spends. It never turns on by itself.', building: 'You can close this: I will tell you when it is done.', on: 'Turn on', fix: 'Have it fixed', drop: 'Discard',
+      dropAsk: 'Discard {name}? What was written is deleted.', details: 'What the check found', needs: 'What they need from you', can: 'What their program can do',
+      uses: { net: 'Connect to the internet', files: 'Use files on this computer', programs: 'Run programs on this computer' }, sites: 'Connects to {list}', added: '{name} works with you now.',
+    },
+  },
+  keys: {
+    err: { empty: 'Type the key.', long: 'It is too long: {n} letters at most.', save: 'The key could not be saved. Unlock the keychain and try again.', unknown: 'Nobody asks for a key "{key}".' },
+    ui: { saved: 'Saved', change: 'Change', remove: 'Remove', removeAsk: 'Remove the key "{label}"?', get: 'Where to get it', place: 'It is kept only on this computer: it does not go through the conversation or an agent.', optional: 'optional', save: 'Save', install: 'Install {name} on this computer', installed: '{name} is installed', needs: 'What it needs' },
   },
   attention: {
     asked: 'ended with a question: {text}', noNeed: 'No need', replyTitle: 'Answer it', replyLabel: 'Your answer', replySend: 'Send', replyHint: 'It goes on from where it was, with what you answer.',
@@ -436,6 +459,9 @@ export default {
   // the development flow by level (public/flow.js): the brief's 🧭 lines and the whiteboard's picker
   // who is who (server/cast.js): what each character does and what makes them show up
   cast: {
+    asks: { manager: 'Ask the team for something', persona: 'Ask for something' },
+    press: 'Asking someone for something takes the press of a button.', notDone: 'That is not finished yet.', cannot: '{name} cannot go on from there.', long: 'The chain is too long: {n} steps at most.', going: 'You are already asking for it.',
+    forWhat: 'For: {what}',
     manager: { does: 'Takes what you ask for, decides which project it goes to, brings you the agents\' questions and permissions, and keeps the board.', when: 'Always there. Moves when you send a request, when an agent plans and when something waits for your answer.' },
     backend: { does: 'Writes the server\'s code: APIs, logic, data and architecture.', when: 'When an agent reads, edits or runs code that is not interface, tests or infrastructure.' },
     frontend: { does: 'Makes the interface: components, styles and design.', when: 'When an agent works on interface files or uses the browser.' },
@@ -580,6 +606,13 @@ export default {
     applied: 'saved', discarded: 'discarded', empty: 'No proposals',
     ui: { title: '📥 The office proposes', chip: '{n} proposal(s)', key: 'Proposals (the office, when idle)', toArchive: 'the archive', toInstructions: 'the instructions', approved: 'saved “{title}”', discarded: 'discarded “{title}”', offline: 'the office is not answering' },
   },
+  // everyone, as the chats of a phone (public/contacts-ui.js)
+  contacts: {
+    drafts: 'Being made', draftsHint: '{n} with a program of their own',
+    title: 'Contacts', waits: 'Waiting for your answer', busy: 'Working', see: 'Card', open: 'What they do', pick: 'Pick someone to talk to.',
+    write: 'Write to {name}', hello: 'Tell {name} what you need and they get to work.', button: '{name} always does the same: press the button.', away: '{name} works alone and will tell you here what matters.',
+    make: 'Create a character', makeHint: 'Someone who does what you need', free: 'Who else can come', freeHint: '{n} ready to work for you',
+  },
   // every button of the game, for an engine with its own interface (public/interface.js): its short name and what it does
   interface: {
     actions: {
@@ -587,15 +620,14 @@ export default {
       ideas: ['Ideas', 'Recommended tasks, ready to assign'],
       brief: ['Request', 'Leave it with the manager, who decides who does it'],
       board: ['Tasks', 'What is pending, under way and finished'],
-      work: ['My team', 'Who is here and what they are working on'],
+      contacts: ['Contacts', 'Everyone there is: write to them and they get to work'],
+      work: ['Under way', 'The session you follow, its steps and what was sent'],
       activity: ['News', 'What is going on, told as a story'],
       daily: ['Recap', 'What everyone did since the last recap'],
       retro: ['Lessons', 'What the last task taught us'],
       loops: ['Routines', 'Work that repeats by itself until it is right'],
       prompts: ['Answer', 'What they are asking you'],
       suggestions: ['Proposals', 'What the office learned and wants to keep'],
-      crew: ['Characters', 'Who works for you and what each one does'],
-      experts: ['Experts', 'Call a specialist'],
       orders: ['Orders', 'Ask several teams for the same thing at once'],
       directives: ['Rules', 'What everyone follows while working'],
       archive: ['Archive', 'Documents, decisions and everything the company knows'],
@@ -813,6 +845,7 @@ export default {
   plugin: {
     agentFolder: 'The working folder of {plugin}: Dev Team Office made it for the agent you picked. It keeps what it needs here; it is not a repository.',
     err: {
+      needs: 'Something is missing before it can be turned on: {list}.',
       unknown: 'there is no plugin "{id}"', off: 'the plugin "{id}" is off: turn it on in ⚙ › Plugins', failed: 'the plugin "{id}" could not start: {error}',
       tool: 'no plugin that is on has a tool "{name}"', purgeOn: 'turn it off first: its data is deleted with the plugin off',
       agentTaken: 'that agent already does {name}\'s work: each persona of a plugin needs an agent of her own',
@@ -1277,8 +1310,7 @@ export default {
       historyUser: 'Question {n}', historyAgent: 'Answer {n}', currentQuestion: 'New question:',
     },
     roster: {
-      team: 'The team', guests: 'Visiting now', crew: 'They work for you', personas: 'The departments', experts: 'Experts', agent: 'with {agent}', noAgent: 'no agent now',
-      ctx: '{pct}% of context free', call: '📞 Call', open: 'Open', idle: 'free',
+      agent: 'with {agent}', noAgent: 'no agent now', ctx: '{pct}% of context free',
     },
     phone: { title: 'Call an expert', key: 'Call an expert (p)', none: 'No experts yet: add them in ⚙ › Company › Characters › Experts.', placeholder: 'What do you need from them?', call: '📞 Call', empty: 'Write what you need, or pick an action.', calling: 'Calling {name}…', sent: '{name} is on it: the task went to {agent}.' },
     lately: 'What they did lately', newcomerOf: 'Newcomer · {role} · {project}', visitorOf: 'Visiting · {role} · {project}',
@@ -1302,7 +1334,7 @@ export default {
     viewing: '🏢 Viewing: {name} ({tz})',
     weatherTitle: '{label}{temp} · {season} · {where}', weatherReal: '{place} (Open-Meteo)', weatherSim: 'simulated for the season', here: 'your city',
     feed: 'News', feedClose: 'Close the news', life: 'office life', lifeKey: 'Show the office life too: chit-chat, dreams, lunch, fires…', clear: 'clear',
-    workDetails: '📋 The work', work: '👥 My team', team: 'The team',
+    work: '📋 Under way',
     you: 'You', send: 'Send', talkPh: 'Ask {name} for something, or ask a question…',
     talkManagerPh: 'Ask the team for something, or ask a question…',
     didModel: 'Said by your narrator model (⚙ › Models)', didRules: 'From the log (with a narrator model in ⚙ › Models it says it better)',

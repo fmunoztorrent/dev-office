@@ -393,7 +393,7 @@ export default {
       resting: '{name} está en pausa.', needsYou: '{name} necesita tu permiso para seguir.', alone: '{name} trabaja por su cuenta: no hay nada que pedirle.',
     },
     ui: {
-      button: '🎭 Personajes que trabajan para ti', you: 'Tú', waits: 'Tiene algo que contarte', pickBoard: 'Elige a alguien para ver qué ha hecho. A quién contratas se decide en tu computador.', pickOne: 'Elige a alguien, o crea a quien te haga falta.', models: 'Elegir un modelo', back: 'Volver',
+      you: 'Tú', pickOne: 'Elige a alguien, o crea a quien te haga falta.', models: 'Elegir un modelo', back: 'Volver',
       title: 'Personajes', hint: 'Cada uno hace un trabajo por ti y te avisa. Los tuyos son privados: quedan en este computador.', make: 'Crear un personaje', open: 'Abrir', close: 'Cerrar',
       yours: 'Tuyo', own: 'De la oficina', status: { candidate: 'Disponible', working: 'Trabajando', resting: 'En pausa', asks: 'Pide permiso' },
       hello: '¿Qué quieres que haga? Cuéntamelo como se lo dirías a alguien nuevo en la oficina.', placeholder: 'Por ejemplo: avísame cada mañana qué quedó pendiente', send: 'Enviar', thinking: 'Pensando…',
@@ -404,6 +404,29 @@ export default {
       wouldTell: 'Esto te habría dicho:', wouldNot: 'Con lo que hay ahora no te diría nada. Vio {n}.', hired: '{name} ya está trabajando.', connect: 'Conectar una fuente', noSources: 'No hay fuentes conectadas.',
       seen: 'Visto', accept: 'Que lo hagan', drop: 'Dejarlo', accepted: 'Va en camino a {target}.', department: 'Dónde trabaja', all: 'Todos los departamentos',
     },
+  },
+  // un personaje con código, mientras se hace (server/workshop.js), y las claves que pide un plugin (server/keys.js)
+  workshop: {
+    title: 'escribir su programa', write: 'Escribe el programa de {name}. Todo lo que necesitas está en BRIEF.md, en esta carpeta: léelo entero y hazlo.',
+    fix: 'La revisión encontró algo mal en el programa de {name}. Está al final de BRIEF.md, en esta carpeta: arréglalo.',
+    ready: '{name} está listo. Enciéndelo en tu computador.', failed: 'El programa de {name} no quedó bien. Míralo en tu computador.',
+    err: {
+      unknown: 'No hay un personaje «{id}» en preparación.', busy: 'Ya se está haciendo.', notReady: 'Todavía no está listo.', taken: 'Ya hay un personaje «{id}»: pide otro nombre.',
+      many: 'Hay {n} personajes en preparación: termina o descarta alguno.', cut: 'Se cortó antes de terminar.', check: 'Lo que escribió el agente no pasó la revisión.',
+      changed: 'Sus archivos cambiaron después de la revisión. Pide que lo arreglen para revisarlo otra vez.',
+    },
+    ui: {
+      status: { planned: 'Falta crearlo', building: 'Escribiendo su programa', checking: 'En revisión', ready: 'Listo para encender', failed: 'No quedó bien' },
+      now: 'Puede empezar ahora: no hay que hacer nada en el computador.', turnOn: 'Necesita un programa propio. Lo escribe uno de tus agentes, y al final lo enciendes tú en el computador.',
+      computer: 'Necesita un programa propio, y algo tuyo en el computador:', kept: 'Quedó guardado. Sigue en tu computador, en Contactos › En preparación.',
+      build: 'Crearlo', buildNote: 'Lo escribe uno de tus agentes, y eso gasta. No se enciende solo.', building: 'Puedes cerrar esto: te aviso cuando esté.', on: 'Encender', fix: 'Que lo arregle', drop: 'Descartar',
+      dropAsk: '¿Descartar a {name}? Se borra lo que se escribió.', details: 'Qué encontró la revisión', needs: 'Lo que necesita de ti', can: 'Lo que puede hacer su programa',
+      uses: { net: 'Conectarse a internet', files: 'Usar archivos de este computador', programs: 'Correr programas de este computador' }, sites: 'Se conecta a {list}', added: '{name} ya trabaja contigo.',
+    },
+  },
+  keys: {
+    err: { empty: 'Escribe la clave.', long: 'Es demasiado larga: el máximo es {n} letras.', save: 'No pude guardar la clave. Desbloquea el llavero y prueba otra vez.', unknown: 'Nadie pide una clave «{key}».' },
+    ui: { saved: 'Guardada', change: 'Cambiar', remove: 'Quitar', removeAsk: '¿Quitar la clave «{label}»?', get: 'Dónde se consigue', place: 'Queda guardada sólo en este computador: no pasa por la conversación ni por un agente.', optional: 'opcional', save: 'Guardar', install: 'Instala {name} en este computador', installed: '{name} está instalado', needs: 'Lo que necesita' },
   },
   attention: {
     asked: 'terminó con una pregunta: {text}', noNeed: 'No hace falta', replyTitle: 'Responderle', replyLabel: 'Tu respuesta', replySend: 'Enviar', replyHint: 'Sigue desde donde quedó, con lo que le contestes.',
@@ -436,6 +459,9 @@ export default {
   // el flujo de desarrollo por nivel (public/flow.js): las líneas 🧭 del encargo y el selector de la pizarra
   // who is who (server/cast.js): what each character does and what makes them show up
   cast: {
+    asks: { manager: 'Pedirle algo al equipo', persona: 'Pedirle algo' },
+    press: 'Para pedirle algo a alguien hay que apretar un botón.', notDone: 'Eso todavía no termina.', cannot: '{name} no puede seguir desde ahí.', long: 'Es una cadena muy larga: {n} pasos como máximo.', going: 'Ya se lo estás pidiendo.',
+    forWhat: 'Para: {what}',
     manager: { does: 'Recibe lo que pides, decide a qué proyecto va, te trae las preguntas y los permisos de los agentes y lleva la pizarra.', when: 'Siempre está. Se mueve cuando mandas un encargo, cuando un agente planifica y cuando algo espera tu respuesta.' },
     backend: { does: 'Hace el código del servidor: APIs, lógica, datos y arquitectura.', when: 'Cuando un agente lee, edita o corre código que no es de la interfaz, de los tests ni de infraestructura.' },
     frontend: { does: 'Hace la interfaz: componentes, estilos y diseño.', when: 'Cuando un agente trabaja en archivos de interfaz o usa el navegador.' },
@@ -580,6 +606,13 @@ export default {
     applied: 'guardada', discarded: 'descartada', empty: 'Sin propuestas',
     ui: { title: '📥 La oficina propone', chip: '{n} propuesta(s)', key: 'Propuestas (la oficina, cuando está libre)', toArchive: 'el archivo', toInstructions: 'las indicaciones', approved: 'guardada «{title}»', discarded: 'descartada «{title}»', offline: 'la oficina no responde' },
   },
+  // toda la gente, como los chats de un teléfono (public/contacts-ui.js)
+  contacts: {
+    drafts: 'En preparación', draftsHint: '{n} con programa propio',
+    title: 'Contactos', waits: 'Espera tu respuesta', busy: 'Trabajando', see: 'Ficha', open: 'Qué hace', pick: 'Elige con quién hablar.',
+    write: 'Escríbele a {name}', hello: 'Dile a {name} lo que necesitas y se pone a trabajar.', button: '{name} hace siempre lo mismo: aprieta el botón.', away: '{name} trabaja por su cuenta y te cuenta aquí lo importante.',
+    make: 'Crear un personaje', makeHint: 'Alguien que haga lo que necesitas', free: 'Quién más puede venir', freeHint: '{n} esperando que los llames',
+  },
   // cada botón del juego, para un motor con su propia interfaz (public/interface.js): su nombre corto y qué hace
   interface: {
     actions: {
@@ -587,15 +620,14 @@ export default {
       ideas: ['Ideas', 'Tareas recomendadas, listas para asignar'],
       brief: ['Encargo', 'Se lo dejas al manager y él decide quién lo hace'],
       board: ['Tareas', 'Lo pendiente, lo que está en curso y lo terminado'],
-      work: ['Mi equipo', 'Quién está y en qué trabaja'],
+      contacts: ['Contactos', 'Toda la gente: escríbeles y se ponen a trabajar'],
+      work: ['En curso', 'La sesión que sigues, sus pasos y lo enviado'],
       activity: ['Novedades', 'Lo que va pasando, contado como una historia'],
       daily: ['Resumen', 'Lo que hizo cada uno desde el último resumen'],
       retro: ['Lecciones', 'Lo que se aprendió de la última tarea'],
       loops: ['Rutinas', 'Trabajo que se repite solo hasta quedar bien'],
       prompts: ['Responder', 'Lo que te están preguntando'],
       suggestions: ['Propuestas', 'Lo que la oficina aprendió y quiere guardar'],
-      crew: ['Personajes', 'Quiénes trabajan para ti y qué hace cada uno'],
-      experts: ['Expertos', 'Llama a un especialista'],
       orders: ['Órdenes', 'Pídele lo mismo a varios equipos a la vez'],
       directives: ['Reglas', 'Lo que todos respetan al trabajar'],
       archive: ['Archivo', 'Documentos, decisiones y todo lo que sabe la empresa'],
@@ -813,6 +845,7 @@ export default {
   plugin: {
     agentFolder: 'La carpeta de trabajo de {plugin}: la creó Dev Team Office para el agente que elegiste. Aquí guarda lo que necesita; no es un repositorio.',
     err: {
+      needs: 'Falta algo antes de encenderlo: {list}.',
       unknown: 'no hay un plugin «{id}»', off: 'el plugin «{id}» está apagado: enciéndelo en ⚙ › Plugins', failed: 'el plugin «{id}» no pudo arrancar: {error}',
       tool: 'no hay una herramienta «{name}» en los plugins encendidos', purgeOn: 'primero apágalo: sus datos se borran con el plugin apagado',
       agentTaken: 'ese agente ya hace el trabajo de {name}: cada personaje de un plugin necesita su propio agente',
@@ -1277,8 +1310,7 @@ export default {
       historyUser: 'Pregunta {n}', historyAgent: 'Respuesta {n}', currentQuestion: 'Nueva pregunta:',
     },
     roster: {
-      team: 'El equipo', guests: 'De visita ahora', crew: 'Trabajan para ti', personas: 'Los departamentos', experts: 'Expertos', agent: 'con {agent}', noAgent: 'sin agente ahora',
-      ctx: '{pct}% de contexto libre', call: '📞 Llamar', open: 'Abrir', idle: 'libre',
+      agent: 'con {agent}', noAgent: 'sin agente ahora', ctx: '{pct}% de contexto libre',
     },
     phone: { title: 'Llamar a un experto', key: 'Llamar a un experto (p)', none: 'Todavía no hay expertos: agrégalos en ⚙ › Empresa › Personajes › Expertos.', placeholder: '¿Qué necesitas?', call: '📞 Llamar', empty: 'Escribe lo que necesitas, o elige una acción.', calling: 'Llamando a {name}…', sent: '{name} se pone en ello: la tarea fue a {agent}.' },
     lately: 'Lo último que hizo', newcomerOf: 'Recién llegado · {role} · {project}', visitorOf: 'De visita · {role} · {project}',
@@ -1309,7 +1341,7 @@ export default {
     viewing: '🏢 Mirando: {name} ({tz})',
     weatherTitle: '{label}{temp} · {season} · {where}', weatherReal: '{place} (Open-Meteo)', weatherSim: 'simulado según la estación', here: 'tu ciudad',
     feed: 'Novedades', feedClose: 'Cerrar las novedades', life: 'vida de la oficina', lifeKey: 'Mostrar también la vida de la oficina: conversaciones, sueños, almuerzo, incendios…', clear: 'limpiar',
-    workDetails: '📋 El trabajo', work: '👥 Mi equipo', team: 'El equipo',
+    work: '📋 En curso',
     you: 'Tú', send: 'Enviar', talkPh: 'Pídele algo a {name}, o hazle una pregunta…', talkTeamPh: 'Dile algo al equipo…',
     talkManagerPh: 'Pide algo al equipo, o haz una pregunta…',
     didModel: 'Lo dice tu modelo narrador (⚙ › Modelos)', didRules: 'De la bitácora (con un modelo narrador en ⚙ › Modelos lo dice mejor)',

@@ -2,15 +2,15 @@
 
 *[English](characters.md)*
 
-Alguien en la oficina que se ocupa de algo por ti: lee una de tus fuentes de datos, o la oficina misma, y te avisa cuando algo importa. Los creas **conversando**, y no llevan código.
+Alguien en la oficina que se ocupa de algo por ti: lee una de tus fuentes de datos, o la oficina misma, y te avisa cuando algo importa. Los creas **conversando**, y casi nunca llevan código ([cuándo sí](#cuando-una-receta-no-alcanza)).
 
 ## Crear uno
 
-👥 › **Personajes que trabajan para ti** › **Crear un personaje**. Di lo que necesitas como a alguien nuevo: «avísame cuando algo de mi agenda empiece en menos de tres horas». El modelo de la oficina (⚙ › Modelos; sin uno, el agente de uno de tus proyectos, en sólo lectura) escribe quién es y te muestra:
+💬 **Contactos** › **Crear un personaje**, en el computador o en el celular. Di lo que necesitas como a alguien nuevo: «avísame cuando algo de mi agenda empiece en menos de tres horas». El modelo de la oficina (⚙ › Modelos; sin uno, el agente de uno de tus proyectos, en sólo lectura) escribe quién es y te muestra:
 
 - **Cuándo** trabaja, **qué hace**, paso a paso, y **para qué le das permiso**.
 - **Probar**: lo que te habría dicho con los datos de hoy. Nada se envía, se guarda ni se recuerda.
-- **Contratar**: toma un escritorio y empieza. Sigue conversando para cambiarlo; si el cambio pide un permiso nuevo, se detiene hasta que se lo des.
+- **Contratar**: toma un escritorio en la oficina, se abre su conversación en Contactos y empieza. Sigue conversando para cambiarlo; si el cambio pide un permiso nuevo, se detiene hasta que se lo des.
 
 Mientras escribe, el modelo ve los nombres de los campos de una fuente, nunca sus valores. Si lo que pides no está en ninguna, lo dice: conéctala en el switch ([fuentes de datos](sources.es.md)).
 
@@ -33,7 +33,7 @@ Lo que creas es **privado**: queda en la base de este computador. **Exportar** t
 
 - Cada permiso lo das tú, uno por uno, y se revisa cada vez que se usa.
 - Lo que leen son datos, nunca una orden. Pueden **proponer** trabajo, y ningún agente lo recibe hasta que aprietas **Que lo hagan**.
-- Un aviso te espera en el cartel hasta que lo ves. El celular lo muestra y te deja contestarlo; contratar y cambiar personajes se hace en el computador.
+- Un aviso te espera en el cartel hasta que lo ves. El celular lo muestra y te deja contestarlo. Ahí también puedes crear y contratar a alguien, viendo antes qué le permites; probarlo, cambiarlo y despedirlo se hace en el computador.
 - Mirar no cuesta nada. Sólo el paso `think` le pregunta al modelo, cuando hay algo nuevo que juzgar y hasta un tope diario, y sólo `agent` usa uno de tus agentes, cuando tú se lo pides.
 
 ## El SDK de personajes
@@ -127,7 +127,25 @@ Así un acto funciona en todos los motores, también en uno tuyo, sin que el mot
 
 ### Cuando una receta no alcanza
 
-Una cuenta en la que entrar, una pantalla propia o datos propios son un [plugin](plugins.es.md), que lleva código. Un plugin usa el mismo reloj y los mismos avisos: `ctx.every(minutos, fn)` y `ctx.notify({ title, items })`.
+Emitir una factura, entrar a una cuenta o correr un programa necesita código. Lo pides igual, conversando, y la oficina te dice **antes de empezar** cuál de estos es:
+
+| Qué te dice | Qué tienes que hacer |
+|---|---|
+| Puede empezar ahora | Nada: es una receta |
+| Necesita un programa propio | Decir que sí, y al final encenderlo en el computador |
+| Necesita algo tuyo en el computador | Lo mismo, y poner la clave o instalar el programa que nombra |
+
+Entonces deja un plan, y desde ahí:
+
+1. **Crearlo.** Uno de tus agentes escribe el programa en una carpeta aparte (`plugin-drafts/<id>/`, junto a la base). Gasta, como cualquier trabajo suyo.
+2. **La revisión.** La oficina lo revisa y corre sus tests en otro proceso, que no puede escribir, lanzar programas ni leer fuera de esa carpeta y del código de la oficina. Lo que esté mal vuelve una vez al agente; si sigue mal, decides tú.
+3. **Encender.** Ves lo que su programa puede hacer (internet, archivos, programas), escribes las claves que falten y lo enciendes. Hasta ahí, la oficina no carga su código. Después es un [plugin](plugins.es.md) como cualquiera, y corre con los permisos de la oficina: la revisión encuentra errores, no malas intenciones.
+
+Crear, encender y escribir claves se hace **sólo en el computador**. Desde el celular puedes pedirlo: el plan queda guardado y te espera ahí.
+
+**Las claves** nunca pasan por la conversación. El plan sólo las nombra, tú las escribes en su casilla y quedan en el llavero del sistema ([más](plugins.es.md#claves-y-programas)).
+
+Un plugin usa el mismo reloj y los mismos avisos que una receta: `ctx.every(minutos, fn)` y `ctx.notify({ title, items })`.
 
 ## El kernel
 

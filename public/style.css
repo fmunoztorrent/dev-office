@@ -67,7 +67,18 @@ body {
 }
 canvas#office { position: absolute; inset: 0; width: 100%; height: 100%; display: block; image-rendering: auto; }
 /* another renderer of the SDK (public/sdk/index.js) draws on its own canvas, over the game's: the clicks stay the game's */
-.renderer-layer { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+.renderer-layer { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; background: var(--bg); }
+/* while it starts: nothing, until the engine that is on has drawn (starting.js); a dot, if it takes long */
+.screen[data-starting] > * { visibility: hidden !important; }
+.screen[data-starting]::after {
+  content: ''; position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: #8f96b3;
+  opacity: 0; animation: starting 1.2s ease-in-out 0.8s infinite alternate;
+}
+@keyframes starting { from { opacity: 0.15; } to { opacity: 0.8; } }
+/* the game is touched, not read: a finger that moves or stays never selects it. What is there to be read, or written, does */
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+input, textarea, [contenteditable], dialog, #sheet, #feed, #settings { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+:is(dialog, #sheet, #feed, #settings) :is(button, summary, label, [role='button'], [role='tab']) { -webkit-user-select: none; user-select: none; }
 /* an engine's own interface over what it draws, and the parts of the game's it takes over (public/interface.js, OVERRIDES) */
 .renderer-ui { position: absolute; inset: 0; z-index: 9; overflow: hidden; pointer-events: none; }
 .screen[data-own~="controls"] :is(#dock, #open-prompt, #office-pick, #open-settings, #svc-chip, #ask-chip, #loop-chip, #sug-chip),
@@ -318,13 +329,6 @@ canvas#office { position: absolute; inset: 0; width: 100%; height: 100%; display
 .work .runs .r-stage.running { outline: 1px solid var(--c); } .work .runs .r-stage.pending, .work .runs .r-stage.skipped { opacity: .55; }
 .work .runs .r-stage.failed { border-left-color: #c0263e; color: #c0263e; }
 .work .runs .sub, .work .runs .r-detail { color: #6c757d; font-size: 12px; }
-.work .team { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-.work .team li { display: grid; grid-template-columns: 12px 1fr auto; gap: 8px; align-items: baseline; padding: 4px 6px; cursor: pointer; }
-.work .team li:hover, .work .team li.sel { background: #2b2d4214; }
-.work .team .dot { width: 10px; height: 10px; display: inline-block; }
-.work .team .who { font-weight: 600; }
-.work .team .what { display: block; color: #6c757d; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.work .team .pill { font-size: 12px; color: #4a4f6a; }
 
 /* ---------- talking to a character: on the right, as tall as the screen, the chat first ---------- */
 .sheet {
@@ -344,6 +348,9 @@ canvas#office { position: absolute; inset: 0; width: 100%; height: 100%; display
 .sheet-who h2 { margin: 0; font: 26px/1 var(--font-pixel); color: var(--ink); text-transform: none; letter-spacing: 0; }
 .sheet-who p { margin: 2px 0 0; font-size: 12.5px; color: #555b70; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sheet-mood { color: var(--ink) !important; font-weight: 600; white-space: normal !important; }
+/* what it is for: its epic, or what you asked (public/why.js) */
+.sheet-why { white-space: normal !important; }
+.sheet-why:empty { display: none; }
 .sheet-x, .sheet-icon { background: none; border: 0; font: 22px/1 var(--font-pixel); cursor: pointer; color: var(--ink); padding: 2px 4px; }
 .sheet-icon { font-size: 20px; }
 .sheet-icon:hover { transform: rotate(-12deg); }
@@ -732,15 +739,15 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: v
 @media (prefers-reduced-motion: reduce) { .brief[open] { animation: none; } }
 
 /* ---------- form fields: the same in every dialog, the settings and a character's sheet ---------- */
-:is(.brief, .cfg, .sheet, .phone) :is(input[type="text"], input[type="number"], input[type="search"], input[type="url"], input:not([type]), select, textarea) {
+:is(.brief, .cfg, .sheet, .phone) :is(input[type="text"], input[type="number"], input[type="search"], input[type="url"], input[type="password"], input:not([type]), select, textarea) {
   width: 100%; min-width: 0; max-width: none; min-height: 36px; padding: 7px 11px;
   font: 14px/1.4 var(--font-ui); color: var(--text-1); background-color: var(--surface);
   border: 1px solid var(--rule-2); border-radius: 8px; box-shadow: inset 0 1px 1px rgb(23 26 45 / .04);
   transition: border-color .15s, box-shadow .15s;
 }
 :is(.brief, .cfg, .sheet, .phone) :is(input, select, textarea)::placeholder { color: #9a9eb0; }
-:is(.brief, .cfg, .sheet, .phone) :is(input[type="text"], input[type="number"], input[type="search"], input[type="url"], input:not([type]), select, textarea):hover { border-color: #bdb092; }
-:is(.brief, .cfg, .sheet, .phone) :is(input[type="text"], input[type="number"], input[type="search"], input[type="url"], input:not([type]), select, textarea):focus-visible { outline: none; border-color: var(--brand-edge); box-shadow: var(--ring); }
+:is(.brief, .cfg, .sheet, .phone) :is(input[type="text"], input[type="number"], input[type="search"], input[type="url"], input[type="password"], input:not([type]), select, textarea):hover { border-color: #bdb092; }
+:is(.brief, .cfg, .sheet, .phone) :is(input[type="text"], input[type="number"], input[type="search"], input[type="url"], input[type="password"], input:not([type]), select, textarea):focus-visible { outline: none; border-color: var(--brand-edge); box-shadow: var(--ring); }
 :is(.brief, .cfg, .sheet, .phone) select {
   appearance: none; padding-right: 34px; cursor: pointer;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%234a5068' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 12px center var(--surface);
@@ -1140,12 +1147,22 @@ ol.arch-list { list-style: decimal; padding-left: 20px; }
 .crew-talk li { max-width: min(560px, 88%); padding: 10px 14px; font-size: 14.5px; line-height: 1.5; border-radius: var(--r); background: var(--surface-3); color: var(--text-1); justify-self: start; white-space: pre-wrap; overflow-wrap: anywhere; }
 .crew-talk li.you { justify-self: end; background: var(--brand-wash); }
 .crew-talk li.wait { color: var(--text-3); }
+.crew-way { margin: 0; padding: 10px 14px; font-size: 13.5px; line-height: 1.45; border-radius: var(--r); background: var(--brand-wash); color: var(--text-1); }
+.crew-way p { margin: 0 0 6px; }
+.key-form { display: grid; gap: 12px; }
+.key-form p { margin: 0; }
+.key-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13.5px; color: var(--text-2); }
+.key-row span { flex: 1; overflow-wrap: anywhere; }
+.key-help { color: var(--text-3); font-size: 13px; line-height: 1.4; }
+.key-help a, .key-row a { color: var(--text-1); }
+.draft-log { margin: 8px 0 0; max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; color: var(--text-2); }
 .crew-card { display: grid; gap: 14px; padding: 16px; border: 1px solid var(--rule); border-radius: var(--r); background: var(--surface); }
 .crew-dlg.talking .brief-foot { flex-wrap: wrap; padding-left: 16px; }
 .crew-dlg.talking .brief-foot .b-problem { flex-basis: 100%; }
 .crew-dlg .brief-foot .b-problem:empty { display: none; }
 .crew-say[hidden] { display: none; }
-.crew-say { flex: 1 1 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+.crew-say { flex: 1 1 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.crew-say > .btn { width: 100%; min-height: 48px; justify-content: center; text-align: center; }
 .crew-alert { width: min(520px, calc(100vw - 24px)); }
 .crew-alert .lp-card { min-height: 0; }
 .crew-asks { display: grid; gap: 16px; }
@@ -1178,7 +1195,6 @@ button.rq-quiet:disabled { opacity: .45; cursor: not-allowed; }
 .rq-open > h4 { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
 .rq-dlg .brief-foot[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .rq-dot { animation: none; } }
-#open-crew { justify-self: start; }
 @media (max-width: 720px) {
   .crew-dlg.talking .lp-list { display: none; }
   .crew-dlg .btn { min-height: 44px; }
@@ -1186,6 +1202,60 @@ button.rq-quiet:disabled { opacity: .45; cursor: not-allowed; }
   .crew-dlg .crew-do .btn { min-height: 48px; }
   .crew-more > summary { padding: 12px 0; }
   .crew-dlg .brief-foot:not(:has(> :not([hidden], :empty, input))) { display: none; }
+}
+
+/* the contacts (contacts-ui.js): everyone, as the chats of a phone */
+.ct-dlg { width: min(860px, calc(100vw - 32px)); }
+.ct-dlg .lp-card { height: min(720px, calc(100vh - 56px)); }
+.ct-dlg .lp-panes { grid-template-columns: minmax(240px, 5fr) 8fr; gap: 0; padding: 0; }
+.ct-list { list-style: none; margin: 0; padding: 8px; overflow-y: auto; border-right: 1px solid var(--rule); }
+.ct-row { width: 100%; min-height: 64px; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 8px; border: 0; border-radius: var(--r); background: none; box-shadow: none; color: var(--text-1); font: 500 14px/1.35 var(--font-ui); text-align: left; cursor: pointer; }
+.ct-row:hover { background: var(--surface-3); }
+.ct-row[aria-pressed="true"] { background: var(--brand-wash); }
+.ct-row:focus-visible { outline: none; box-shadow: var(--ring); }
+.ct-face, .ct-plus { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; object-position: 50% 12%; image-rendering: pixelated; }
+.ct-plus { display: grid; place-items: center; background: var(--surface-3); color: var(--text-1); font-size: 22px; line-height: 1; }
+.ct-main { display: grid; gap: 2px; min-width: 0; }
+.ct-main b { font-size: 15px; font-weight: 600; }
+.ct-main :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ct-main small { color: var(--text-2); font-size: 13px; }
+.ct-side { display: grid; justify-items: end; gap: 6px; }
+.ct-dlg time { color: var(--text-2); font: 500 12px/1 var(--font-ui); }
+.ct-badge { min-width: 20px; padding: 4px 6px; box-sizing: border-box; border-radius: 99px; background: #1f7a4d; color: #fff; font: 700 12px/1 var(--font-ui); text-align: center; }
+.ct-on { width: 10px; height: 10px; border-radius: 50%; background: #2f9e63; }
+.ct-chat { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.ct-who { flex: none; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--rule); }
+.ct-none :is(.ct-who, .ct-foot) { display: none; }
+.ct-log { flex: 1; min-height: 0; margin: 0; padding: 16px; list-style: none; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; background: var(--surface-3); }
+.ct-log > li { max-width: 84%; box-sizing: border-box; display: grid; gap: 8px; padding: 10px 14px; border-radius: 14px; background: var(--surface); color: var(--text-1); font: 400 14.5px/1.5 var(--font-ui); align-self: flex-start; overflow-wrap: anywhere; }
+.ct-log > li > * { min-width: 0; margin: 0; }
+.ct-log > li > p { white-space: pre-wrap; }
+.ct-log > li.you { align-self: flex-end; background: var(--brand-wash); }
+.ct-log > li.asking > p { color: var(--text-2); }
+.ct-log > li.failed > p { color: var(--danger); }
+.ct-log > li > time { justify-self: end; }
+.ct-log > li > ul { padding-left: 18px; }
+.ct-log > li.ct-empty { margin: auto; background: none; color: var(--text-2); text-align: center; box-shadow: none; }
+.ct-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.ct-chip { min-height: 40px; padding: 8px 14px; border: 1px solid var(--rule); border-radius: 99px; background: var(--surface); color: var(--text-1); font: 600 13.5px/1.3 var(--font-ui); cursor: pointer; }
+.ct-chip:hover { background: var(--surface-3); }
+.ct-chip:focus-visible { outline: none; box-shadow: var(--ring); }
+.ct-chip:disabled { opacity: .45; cursor: not-allowed; }
+.ct-foot { flex: none; display: grid; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--rule); }
+.ct-foot:not(:has(.btn)) { padding: 0; border: 0; }
+.ct-foot .b-problem { margin: 0; }
+.ct-foot .b-problem:empty { display: none; }
+.ct-write { display: grid; grid-template-columns: minmax(0, 1fr) 48px; gap: 8px; align-items: end; }
+.ct-write textarea { width: 100%; box-sizing: border-box; min-height: 48px; max-height: 140px; margin: 0; padding: 12px 14px; resize: none; }
+.ct-send { width: 48px; min-height: 48px; padding: 0; }
+@media (max-width: 720px) {
+  :root:not([data-frame]) .ct-dlg .lp-panes { min-height: 70dvh; }
+  .ct-dlg .lp-panes { display: flex; flex-direction: column; }
+  .ct-list { flex: 1; min-height: 0; border: 0; }
+  .ct-chat { flex: 1; }
+  .ct-write textarea { font-size: 16px; }
+  dialog.ct-dlg .ct-who .s-mini { min-height: 40px; }
+  .ct-foot > .btn { width: 100%; min-height: 48px; }
 }
 
 .lp-card { display: flex; flex-direction: column; max-height: calc(100vh - 56px); min-height: min(520px, calc(100vh - 56px)); }
@@ -1614,6 +1684,7 @@ button.rq-quiet:disabled { opacity: .45; cursor: not-allowed; }
 .desk-tip .tip-role { color: #aab3c8; font-size: 12px; }
 .desk-tip .tip-now { margin: 4px 0 5px; color: #cfd6e6; }
 .desk-tip .tip-now.busy { color: #8ef0c0; }
+.desk-tip .tip-why { margin: -2px 0 5px; color: #ffd166; }
 .desk-tip .tip-plugin { margin: 4px 0 0; padding: 4px 0 0; list-style: none; border-top: 1px dashed #ffffff26; display: grid; gap: 1px; font-size: 12px; color: #e8ecf5; }
 .desk-tip .tip-acts { margin: 0; padding: 4px 0 0; list-style: none; border-top: 1px dashed #ffffff26; display: grid; gap: 1px; font-size: 12px; color: #ffd166; }
 .desk-tip .tip-acts li::before { content: "› "; color: #aab3c8; }
@@ -1699,9 +1770,6 @@ button.rq-quiet:disabled { opacity: .45; cursor: not-allowed; }
 .work .stats dd { margin-top: 4px; font: 700 22px/1 var(--font-ui); font-variant-numeric: tabular-nums; color: var(--text-1); }
 .work .progress { height: 6px; background: var(--surface-3); border-radius: 99px; box-shadow: inset 0 0 0 1px var(--rule); overflow: hidden; }
 .work .progress div { border-radius: 99px; }
-.work .team li { border-radius: 8px; padding: 6px 8px; }
-.work .team li:hover, .work .team li.sel { background: var(--surface-3); }
-.work .team .dot { border-radius: 3px; }
 .w-actions { gap: 8px; }
 .w-k { color: var(--text-3); font-size: 13px; }
 
@@ -2061,11 +2129,11 @@ button.rq-quiet:disabled { opacity: .45; cursor: not-allowed; }
 :where(body:not(.in-settings)) .brief:not(.settings) :is(.e2e-tabs button[aria-pressed="true"], .segmented button[aria-checked="true"]) { color: var(--g-gold); background: var(--g-line); }
 
 /* its fields: white, outlined in ink; the brief's prompt is a post-it */
-:where(body:not(.in-settings)) .brief:not(.settings) :is(input[type="text"], input[type="number"], input[type="search"], input[type="url"], input:not([type]), select, textarea) {
+:where(body:not(.in-settings)) .brief:not(.settings) :is(input[type="text"], input[type="number"], input[type="search"], input[type="url"], input[type="password"], input:not([type]), select, textarea) {
   border: 0; border-radius: 0; background-color: #fff; box-shadow: 0 0 0 2px var(--g-line);
 }
-:where(body:not(.in-settings)) .brief:not(.settings) :is(input[type="text"], input[type="number"], input[type="search"], input[type="url"], input:not([type]), select, textarea):hover { border: 0; box-shadow: 0 0 0 2px var(--g-ink), 2px 2px 0 1px rgb(0 0 0 / .12); }
-:where(body:not(.in-settings)) .brief:not(.settings) :is(input[type="text"], input[type="number"], input[type="search"], input[type="url"], input:not([type]), select, textarea):focus-visible { outline: 3px solid #f4a261; outline-offset: 2px; box-shadow: 0 0 0 2px var(--g-ink); }
+:where(body:not(.in-settings)) .brief:not(.settings) :is(input[type="text"], input[type="number"], input[type="search"], input[type="url"], input[type="password"], input:not([type]), select, textarea):hover { border: 0; box-shadow: 0 0 0 2px var(--g-ink), 2px 2px 0 1px rgb(0 0 0 / .12); }
+:where(body:not(.in-settings)) .brief:not(.settings) :is(input[type="text"], input[type="number"], input[type="search"], input[type="url"], input[type="password"], input:not([type]), select, textarea):focus-visible { outline: 3px solid #f4a261; outline-offset: 2px; box-shadow: 0 0 0 2px var(--g-ink); }
 :where(body:not(.in-settings)) .brief:not(.settings) select {
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 6 4' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h6v1H5v1H4v1H3v1H2V3H1V2H0z' fill='%232b2d42'/%3E%3C/svg%3E") no-repeat right 12px center #fff;
 }
@@ -2158,8 +2226,6 @@ button.rq-quiet:disabled { opacity: .45; cursor: not-allowed; }
 :where(body:not(.in-settings)) .brief:not(.settings).work .progress { height: 14px; border-radius: 0; background: #e6e2d6; box-shadow: 0 0 0 2px var(--g-line); position: relative; overflow: hidden; }
 :where(body:not(.in-settings)) .brief:not(.settings).work .progress div { border-radius: 0; background: linear-gradient(#8ef0c0 0 30%, #06d6a0 30%); }
 :where(body:not(.in-settings)) .brief:not(.settings).work .progress::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(to right, transparent 0 calc(5% - 2px), rgb(0 0 0 / .18) calc(5% - 2px) 5%); pointer-events: none; }
-:where(body:not(.in-settings)) .brief:not(.settings).work .team li { border-radius: 0; box-shadow: inset 0 0 0 1px rgb(43 45 66 / .18); }
-:where(body:not(.in-settings)) .brief:not(.settings).work .team li:hover, :where(body:not(.in-settings)) .brief:not(.settings).work .team li.sel { background: #fff3c4; box-shadow: inset 3px 0 0 var(--g-gold-edge), 0 0 0 2px var(--g-line); }
 :where(body:not(.in-settings)) .brief:not(.settings).work .flow li { font: 17px/1.1 var(--font-pixel); }
 :where(body:not(.in-settings)) .brief:not(.settings) .fl-label { font-size: 22px; color: var(--g-line); }
 :where(body:not(.in-settings)) .brief:not(.settings) .brief-foot { flex-wrap: wrap; row-gap: 10px; }
@@ -2267,10 +2333,7 @@ span.purpose-off { display: inline; }
 .ctx-mini i { display: block; height: 100%; background: #57cc99; }
 .ctx-mini.mid i { background: #ffd166; }
 .ctx-mini.low i { background: #ef476f; }
-.team .r-agent { display: block; font-size: 12px; color: #6c757d; margin-top: 2px; }
-.work .team li.r-head { display: block; cursor: default; padding: 10px 0 2px; font: 18px/1 var(--font-pixel); color: #6c757d; background: none; border: 0; box-shadow: none; }
-.work .team li.r-head:hover { background: none; }
-.team li > .s-mini { flex: none; }
+.r-agent { display: block; font-size: 12px; color: #6c757d; margin-top: 2px; }
 .desk-tip .r-agent { display: block; margin-top: 3px; font-size: 12px; color: #aab3c8; }
 #ctx-who:not(:empty)::after { content: " · "; }
 .prompt-dlg .s-row > label { min-width: 0; max-width: 100%; }
@@ -2422,6 +2485,7 @@ span.purpose-off { display: inline; }
 .work-details { display: contents; }
 @media (max-width: 720px) {
   .page-off { display: none !important; }
+  [data-pages] .crew-leave { display: none; } /* ← is right above */
   .page-back:not([hidden]) { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin: 0 2px 0 -8px; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; font: 700 22px/1 var(--font-ui); cursor: pointer; }
   .page-back:not([hidden]):active { background: rgb(43 45 66 / .1); }
   .page-back:not([hidden]):focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
@@ -2432,7 +2496,7 @@ span.purpose-off { display: inline; }
   .page-tabs button:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
   /* (the page has the whole height: its list does not keep to a third of it, and its name is on its tab) */
   .ar-list, .lp-list, .e2e-tests, .svc-list { max-height: none; }
-  .bv-col h3, .work-details > .w-h, .work .team li.r-head:first-child { display: none !important; }
+  .bv-col h3 { display: none !important; }
   /* (nothing to press nor to say in this page: no empty strip at the bottom) */
   [data-pages] .brief-foot:not(:has(> :not(.page-off, [hidden], :empty, input))) { display: none !important; }
 }

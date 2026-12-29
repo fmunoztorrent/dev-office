@@ -210,6 +210,7 @@ export function createPlugins({ getOffices = () => [], hhmm = (ts) => new Date(t
         shown?.refresh();
       } catch (err) { msg.textContent = netError(err); } finally { send.disabled = false; }
     };
+    dlg.dataset.app = 'brief';
     document.body.append(dlg);
     dlg.showModal();
     text.focus();

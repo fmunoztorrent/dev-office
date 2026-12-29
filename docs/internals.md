@@ -116,7 +116,7 @@ The command line and the installation
   server/team.js           the team packs: their skills (what `join` gives), or their subagents in each harness's format
   install.sh               the one-line installer (curl … | sh)
   scripts/                 the project's tools: a demo and a sample event (demo.js, send.js), the zone table (gen-zones.mjs), the
-                           docs' route table (routes.mjs), the checks of plugins and engines (check-plugin.mjs,
+                           docs' route table (routes.mjs), what to read and which tests to run for some files (guide.mjs), the checks of plugins and engines (check-plugin.mjs,
                            check-renderer.mjs), a commit as whoever clones it gets it
                            (clean-check.mjs), the isolated real flow (dev-session.sh) and a new user's install
                            (install-check.mjs)
@@ -200,6 +200,8 @@ The people who bring something, and their data
   server/connections.js    the MCP connections an agent already has (only their names)
   server/departments.js    the departments that are not software: research and marketing
   server/kernel.js · casting.js  what runs the characters made of data, and making one by talking
+  server/workshop.js · preflight.js  a character with code, from the plan until it is turned on, and what the computer lacks
+  server/keys.js           the plugins' keys, in the system's keychain
   server/hands.js           the agent that does the work of one of them when you ask
   server/bodies.js         the 3D bodies someone brings for their characters
   server/sources.js        the data sources (the network switch): databases, APIs, commands, MCP servers, files
@@ -215,7 +217,9 @@ The browser (public/)
                            conformance kit; kit.js, what the game lends to an add-on; manifest.js, the check of its manifest
   public/game.js · pan.js · tour.js  the game's host: the simulation, the loop, the pointer and the engine that draws; moving over the
                            office on a phone; following an order to the office that took it
+  public/starting.js            the screen, covered until the engine that is on has drawn
   public/addons.js · themes.js  loads the engine and the theme that are on (or the base ones), and the themes there are
+  public/dialogs.js        what the game opens, described for an engine (host.ui.dialogs): what it is, its parts and its forms
   public/interface.js · frame.js  the base interface as data: which parts an engine may replace (OVERRIDES) and every button (ACTIONS);
                            and where what opens goes when an engine has a place for it
   public/more-ui.js · ideas-ui.js · connect-ui.js  everything that is not in sight, explained; the recommended tasks; connecting
@@ -224,6 +228,8 @@ The browser (public/)
   public/pixel-icons.js    the interface's icons, in pixel art
   public/sprite.js · bodies-ui.js  a character's portrait (sheet and settings), and choosing their 3D body
   public/status.js · goal.js · story.js  someone's state, what they are after and what went on, said as a person would
+  public/why.js            what their work is for: its epic or what you asked for, in 32 letters
+  public/cast.js           the characters, lent to an engine (host.cast): what each one can do, asking them and how it goes
   public/sheet.js · answers.js  what someone's card offers, and what the office answers by itself
   public/sky.js · clock.js · zones.js  what is seen through the glass, the office's time, each zone's country and city
   public/maproom.js · floors-ui.js  the map room: its tabs, and its dialogs (orders, directives, the archive)
@@ -239,6 +245,8 @@ The browser (public/)
   public/curation-ui.js    the knowledge loop's proposals
   public/request-ui.js     what you asked a character, while it goes on: the same card for all of them
   public/plugins.js · works-ui.js · phone-ui.js · skill-ui.js  the plugins' browser part, their works, calling an expert, a skill's text
+  public/contacts-ui.js              everyone as the chats of a phone: who there is comes from main.js
+  public/drafts-ui.js · keys-ui.js  a character with code while it is made, and what to fill in on the computer
   public/crew-ui.js · sources-ui.js  the characters that work for you, and the network switch
   public/tool-kit.js · tool-picker.js  the tool of a plugin: checking it, telling its agent, choosing it
   public/activity.js       what you use of the office, for its activity log

@@ -408,6 +408,21 @@ export const MIGRATIONS = [
   (db) => {
     if (!db.prepare('PRAGMA table_info(works)').all().some((c) => c.name === 'talk')) db.exec('ALTER TABLE works ADD COLUMN talk TEXT');
   },
+  // 27 → 28: the characters with code that are still being made (server/workshop.js), and which keys each plugin has
+  // (server/keys.js: only their names and where they are kept, never a value)
+  `CREATE TABLE IF NOT EXISTS drafts (
+     id         TEXT PRIMARY KEY,
+     data       TEXT NOT NULL,                 -- JSON: the plan, how it goes, its task, what was wrong
+     created_at INTEGER NOT NULL,
+     updated_at INTEGER NOT NULL
+   );
+   CREATE TABLE IF NOT EXISTS plugin_keys (
+     plugin     TEXT NOT NULL,
+     key        TEXT NOT NULL,
+     place      TEXT NOT NULL,                 -- keychain | file | memory
+     updated_at INTEGER NOT NULL,
+     PRIMARY KEY (plugin, key)
+   );`,
 ];
 /** Runs one migration: its SQL, or what its function does. */
 const migrate = (db, m) => (typeof m === 'function' ? m(db) : db.exec(m));

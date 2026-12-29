@@ -21,10 +21,11 @@ import { sourceRoutes } from './sources.js';
 import { systemRoutes } from './system.js';
 import { taskRoutes } from './tasks.js';
 import { waitingRoutes } from './waiting.js';
+import { workshopRoutes } from './workshop.js';
 
 export const FEATURES = [
   systemRoutes, eventRoutes, settingsRoutes, officeRoutes, agentRoutes, taskRoutes, waitingRoutes, ideasRoutes, directiveRoutes, mapRoutes,
-  archiveRoutes, expertRoutes, loopRoutes, pluginRoutes, crewRoutes, sourceRoutes, modelRoutes, activityRoutes, e2eRoutes, addonRoutes,
+  archiveRoutes, expertRoutes, loopRoutes, pluginRoutes, crewRoutes, workshopRoutes, sourceRoutes, modelRoutes, activityRoutes, e2eRoutes, addonRoutes,
 ];
 
 /** The router of an office: `lent` is what it lends its features. */

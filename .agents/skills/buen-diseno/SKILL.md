@@ -17,7 +17,7 @@ La regla para la gente está en [docs/contracts.es.md](../../../docs/contracts.e
    - ¿casi todos contestarían lo mismo? → ése es su valor, y va plegado;
    - ¿se cambia una vez en la vida? → va en ⚙, no aquí;
    - ¿sólo la persona lo sabe? → se pregunta, a la vista. A lo más tres.
-3. **Dibuja primero el celular.** Ahí se mira y se actúa: el botón principal a todo el ancho, pocos más, y el resto tras uno solo. Nada de configurar, dar permisos ni conectar cuentas: eso no se muestra ni se menciona.
+3. **Dibuja primero el celular.** Ahí se mira y se actúa: el botón principal a todo el ancho, pocos más, y el resto tras uno solo. Nada de configurar, dar permisos ni conectar cuentas: eso no se muestra ni se menciona (la excepción: contratar un personaje, con lo que le permites a la vista).
 4. **Ordénala así:** qué es · qué recibes · el botón · qué pasó la última vez · «Cómo trabaja», plegado.
 5. **Después de apretar, di qué pasó** en una línea, aunque no haya pasado nada. Lo que autorizas nunca va plegado cuando estás por autorizarlo.
 6. **Léela como alguien que no programa.** Un id, un campo, un `$algo`, «loop» o «brief» a la vista es un error.

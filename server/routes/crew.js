@@ -8,7 +8,7 @@ import { SDK_VERSION, sdkText } from '../../character-sdk/index.js';
 import { t } from '../../public/i18n.js';
 
 /** @param castModel  () => the model that makes one by talking: the one of ⚙ › Models, or the agent of one of your projects */
-export function crewRoutes(route, { kernel, bodies, sources, valid, castModel }) {
+export function crewRoutes(route, { kernel, bodies, sources, valid, castModel, workshop }) {
   const one = '/v1/crew/:id([a-z][a-z0-9-]{1,39})';
   const unknown = (id) => refuse(404, t('crew.err.unknown', { id }));
   const nothing = () => refuse(404, t('err.notFound'));
@@ -17,8 +17,15 @@ export function crewRoutes(route, { kernel, bodies, sources, valid, castModel })
   route('POST', '/v1/crew', async ({ body }) => result(kernel.save(await body()), 201));
   route('GET', '/v1/crew/sdk', () => ({ sdk: SDK_VERSION, text: sdkText() }));
   route('POST', '/v1/crew/cast', async ({ body }) => {
-    const out = await cast(await body(), { ask: (o) => castModel().ask(o), sources, taken: kernel.list().map((x) => x.id) });
-    return result(out.ok && out.recipe ? { ...out, about: kernel.describe(out.recipe) } : out);
+    const b = await body();
+    const out = await cast(b, { ask: (o) => castModel().ask(o), sources, taken: workshop.taken(b.plan?.id) });
+    if (out.ok && out.recipe) return result({ ...out, way: 'now', about: kernel.describe(out.recipe) });
+    if (!out.ok || !out.plan) return result(out);
+    // what takes code is only planned here: nobody writes it until you say so on the computer
+    const kept = workshop.keep(out.plan, { was: b.plan?.id, words: (b.messages || []).filter((m) => m?.who !== 'model').map((m) => String(m?.text ?? '')) });
+    if (!kept.ok) return result(kept);
+    const { way, missing } = workshop.lacks(out.plan.id, out.plan.needs);
+    return result({ ...out, way, lacks: missing });
   });
   route('POST', '/v1/crew/try', async ({ body }) => {
     const b = await body(), recipe = b.recipe || kernel.get(b.id)?.recipe;

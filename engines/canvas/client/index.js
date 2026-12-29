@@ -1165,10 +1165,12 @@ export function createCanvasRenderer(host) {
         ctx.font = `${fs}px ${FONT}, ${EMOJI}`;
         // its icon in pixel art (public/pixel-icons.js), then its word or two
         const { icon, text } = leadingIcon(a.badge), is = icon ? Math.max(12, Math.round(fs / 12) * 12) : 0;
-        const w = Math.ceil(ctx.measureText(text).width) + 10 + (icon ? is + 4 : 0), h = Math.max(fs, is) + 4;
+        // and, under it, what it is for (scene.js, `why`)
+        const why = a.why ? `→ ${a.why}` : '', top = Math.max(fs, is) + 4;
+        const w = Math.max(Math.ceil(ctx.measureText(text).width) + 10 + (icon ? is + 4 : 0), why ? Math.ceil(ctx.measureText(why).width) + 10 : 0), h = top + (why ? fs + 3 : 0);
         const [ax, ay] = apply(m, a.x, feetY(a) - tall() - (sitting(a) ? 0 : fpx(14)) - 2);
         items.push({ id: a.id, x: ax, y: ay - 7, w, h, priority: 1 });
-        what.set(a.id, { a, tag: true, fs, ax, ay, icon, text, is });
+        what.set(a.id, { a, tag: true, fs, ax, ay, icon, text, is, why, top });
       }
     }
     const dt = Math.min(0.1, Math.max(0, (now - labelsAt) / 1000));
@@ -1221,16 +1223,17 @@ export function createCanvasRenderer(host) {
     lines.forEach((l, i) => ctx.fillText(l, bx + 7, by + 4 + i * lh));
     ctx.globalAlpha = 1;
   }
-  function drawTagAt({ a, fs, ax, ay, icon, text, is }, bx, by, w, h) {
+  function drawTagAt({ a, fs, ax, ay, icon, text, is, why, top }, bx, by, w, h) {
     const edge = a.cfg.shirt || '#8d99ae';
     R(bx - 1, by - 1, w + 2, h + 2, edge);
     R(bx, by, w, h, '#161a2bee');
     tail(bx, by, w, h, ax, ay, edge);
     let x = bx + 5;
-    if (icon) { drawIcon(ctx, icon, x, by + Math.round((h - is) / 2), is, '#f1f3fa'); x += is + 4; }
+    if (icon) { drawIcon(ctx, icon, x, by + Math.round((top - is) / 2), is, '#f1f3fa'); x += is + 4; }
     ctx.font = `${fs}px ${FONT}, ${EMOJI}`;
     ctx.fillStyle = '#f1f3fa'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    ctx.fillText(text, x, by + h / 2 + 1);
+    ctx.fillText(text, x, by + top / 2 + 1);
+    if (why) { ctx.fillStyle = '#ffd166'; ctx.fillText(why, bx + 5, by + top + fs / 2); }
   }
 
   function drawBubble(a, now) {

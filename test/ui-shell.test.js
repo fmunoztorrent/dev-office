@@ -16,7 +16,7 @@ test('lo que está a la vista: el selector y los ajustes arriba; abajo, pocos bo
   assert.match(top, /id="open-settings"/);
   const dock = between('<div class="hud dock" id="dock"', '<!-- the prompt goes alone');
   const ids = [...dock.matchAll(/<button id="([\w-]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(ids, ['open-log', 'open-work', 'open-ideas', 'open-more'], 'lo demás va en «Más», explicado');
+  assert.deepEqual(ids, ['open-log', 'open-contacts', 'open-ideas', 'open-more'], 'lo demás va en «Más», explicado');
   for (const id of [...ids, 'open-prompt']) assert.match(tag(id), /class="hud-label" data-i18n="[\w.]+"/, `${id} dice su nombre`);
   assert.match(tag('open-prompt'), /prompt-float/, 'el prompt va flotante y aparte');
   assert.ok(html.includes('id="models-hud"'), 'el contador de modelos');

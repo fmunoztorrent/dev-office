@@ -41,7 +41,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { t, addLocales, getLanguage } from '../public/i18n.js';
+import { t, addLocales } from '../public/i18n.js';
+import { localized, preflight } from './preflight.js';
 import { SKILL_DIR, installConnector, connectorEntry, MCP_FILE } from './archive.js';
 import { toolConnector, toolAllows, agyAllows, cleanTool, toolOf, howTo } from '../public/tool-kit.js';
 import { Works, WORK_KIND } from './works.js';
@@ -82,7 +83,8 @@ export function markSkill(text, id) {
   return m ? `${m[0]}\n${skillMark(id)}\n${src.slice(m[0].length)}` : `${skillMark(id)}\n\n${src}`;
 }
 
-const localized = (v) => (v && typeof v === 'object' ? v[getLanguage()] ?? v.en ?? Object.values(v)[0] ?? '' : String(v ?? ''));
+/** A module's address. One of yours may have been written again since (the workshop fixes it): the time it was, so it is read again. */
+const fresh = (p, file) => `${pathToFileURL(file).href}${p.builtin ? '' : `?t=${Math.round(fs.statSync(file).mtimeMs)}`}`;
 const ls = (dir) => { try { return fs.readdirSync(dir, { withFileTypes: true }); } catch { return []; } };
 
 /** Reads a plugin's folder: { ok, manifest } or { ok: false, error }. */
@@ -115,6 +117,8 @@ export class PluginHost extends EventEmitter {
     this.services = services;
     this.options = options;
     this.log = log;
+    this.keys = services.keys || null; // server/keys.js
+    this.given = new Map();   // id → the values of its keys that it asked for (they never go out: #hide)
     this.found = new Map();   // id → { id, dir, manifest, builtin, error, module, locales }
     this.live = new Map();    // id → what its setup returned (it is on)
     // its persona's work, and how it passes to the next one
@@ -129,25 +133,40 @@ export class PluginHost extends EventEmitter {
     this.found.clear();
     for (const [i, root] of this.dirs.entries()) {
       for (const d of ls(root).filter((x) => x.isDirectory()).sort((a, b) => a.name.localeCompare(b.name))) {
-        const dir = path.join(root, d.name);
-        if (!fs.existsSync(path.join(dir, 'plugin.json'))) continue;
-        const r = readManifest(dir);
-        const id = r.ok ? r.manifest.id : d.name;
-        if (this.found.has(id)) continue;
-        const p = { id, dir, manifest: r.manifest || { id }, builtin: i === 0 && root === this.dirs[0] && path.resolve(root) === path.resolve(BUILTIN_DIR), error: r.ok ? null : r.error, module: null };
-        if (r.ok) await this.#loadLocales(p);
-        this.found.set(id, p);
+        await this.#meet(path.join(root, d.name), i === 0 && path.resolve(root) === path.resolve(BUILTIN_DIR));
       }
     }
     return [...this.found.keys()];
   }
+
+  async #meet(dir, builtin) {
+    if (!fs.existsSync(path.join(dir, 'plugin.json'))) return;
+    const r = readManifest(dir);
+    const id = r.ok ? r.manifest.id : path.basename(dir);
+    if (this.found.has(id)) return;
+    const p = { id, dir, manifest: r.manifest || { id }, builtin, error: r.ok ? null : r.error, module: null };
+    if (r.ok) await this.#loadLocales(p);
+    this.found.set(id, p);
+  }
+
+  /** Where yours are (null, with a database in memory). */
+  get home() { return this.dirs.find((d) => path.resolve(d) !== path.resolve(BUILTIN_DIR)) || null; }
+  /** One that has just arrived in your folder (server/workshop.js): known from now on, and off. */
+  async adopt(dir) { await this.#meet(dir, false); this.emit('change', path.basename(dir)); }
+  /** …and one that goes back: it was never on. */
+  forget(id) { if (this.live.has(id)) return; this.found.delete(id); this.emit('change', id); }
+  /** One of its keys was given or taken away. */
+  keysChanged(id) { this.given.delete(id); this.emit('change', id); }
+
+  /** What it needs of the computer, and what is missing (server/preflight.js). */
+  needs(id) { return preflight(this.found.get(id)?.manifest?.needs, { has: (k) => !!this.keys?.has(id, k), find: this.services.find }); }
 
   async #loadLocales(p) {
     const dicts = {};
     for (const lang of ['en', 'es']) {
       const file = path.join(p.dir, 'locales', `${lang}.js`);
       if (!fs.existsSync(file)) continue;
-      try { dicts[lang] = (await import(pathToFileURL(file).href)).default; } catch (err) { p.error = `locales/${lang}.js: ${err.message}`; }
+      try { dicts[lang] = (await import(fresh(p, file))).default; } catch (err) { p.error = `locales/${lang}.js: ${err.message}`; }
     }
     addLocales(`plugins.${p.id}`, dicts);
   }
@@ -155,7 +174,7 @@ export class PluginHost extends EventEmitter {
   async #module(p) {
     if (p.module) return p.module;
     const file = path.join(p.dir, 'server', 'index.js');
-    p.module = fs.existsSync(file) ? (await import(pathToFileURL(file).href)).default || {} : {};
+    p.module = fs.existsSync(file) ? (await import(fresh(p, file))).default || {} : {};
     return p.module;
   }
 
@@ -450,7 +469,7 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
         persona: this.persona(p.id), personas: p.error ? [] : this.personasOf(p.id),
         // the other personas as the game draws them, each with the departments she works in (her desk is there)
         others: p.error ? [] : this.store.listPluginPersonas(p.id).map((x) => ({ ...this.persona(p.id, x.slug), offices: this.departmentsOf(p.id, x.slug).map((o) => o.id), worker: this.workerOf(p.id, null, x.slug).agent?.id || null })).filter((x) => x.id),
-        client: fs.existsSync(path.join(p.dir, 'client', 'index.js')),
+        client: fs.existsSync(path.join(p.dir, 'client', 'index.js')), needs: m.needs && !p.error ? this.needs(p.id) : null,
         skills: this.#skills(p).map((s) => s.name), tables: this.tables(p.id),
         state: on ? this.#safe(p.id, () => this.live.get(p.id).snapshot?.()) ?? null : null,
       };
@@ -500,6 +519,8 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
     const p = this.found.get(id);
     if (!p) return { ok: false, status: 404, error: t('plugin.err.unknown', { id }) };
     if (on && p.error) return { ok: false, status: 400, error: p.error };
+    const { missing } = on && !this.live.has(id) ? this.needs(id) : { missing: [] };
+    if (missing.length) return { ok: false, status: 409, error: t('plugin.err.needs', { list: missing.map((x) => x.label).join(', ') }), missing };
     this.store.savePlugin(id, { enabled: !!on });
     if (on && !this.live.has(id)) { const r = await this.#activate(p, { first: false }); if (!r.ok) { this.store.savePlugin(id, { enabled: false }); return r; } }
     if (!on) await this.#deactivate(id);
@@ -561,6 +582,7 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
     const dir = this.dataDir && path.join(this.dataDir, id);
     if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
     this.store.savePlugin(id, { enabled: false, departments: null, persona: null });
+    this.keys?.drop(id); // (it says nothing back: what is not there is already gone)
     for (const x of this.store.listPluginPersonas(id)) this.store.deletePluginPersona(id, x.slug);
     this.emit('change', id);
     return { ok: true, dropped: tables };
@@ -574,7 +596,7 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
       const live = (typeof mod.setup === 'function' ? await mod.setup(ctx) : null) || {};
       const hooks = checkHooks(live);
       if (!hooks.ok) throw new Error(hooks.errors.join('; '));
-      this.live.set(p.id, live);
+      this.live.set(p.id, p.manifest.needs?.keys?.length ? this.#discreet(p.id, live) : live);
       p.error = null;
       this.syncSkills(p.id);
       return { ok: true };
@@ -583,6 +605,29 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
       this.log(`plugin ${p.id}: ${err.message}`);
       return { ok: false, status: 500, error: t('plugin.err.failed', { id: p.id, error: err.message }) };
     }
+  }
+
+  /** What a plugin says, without the values of its keys: it may put one in a text by mistake, or a service in its error. */
+  #hide(id, v) {
+    const values = [...(this.given.get(id) || [])];
+    if (!values.length || v === undefined || v === null) return v;
+    const text = JSON.stringify(v);
+    const clean = values.reduce((s, x) => s?.split(JSON.stringify(x).slice(1, -1)).join('•••'), text);
+    return clean === text || clean === undefined ? v : JSON.parse(clean);
+  }
+
+  /** The hooks of one that has keys, with everything that comes out of them looked at (#hide). */
+  #discreet(id, live) {
+    const hide = (v) => this.#hide(id, v);
+    const over = (fn) => async (...a) => { try { return hide(await fn(...a)); } catch (err) { throw Object.assign(new Error(hide(String(err?.message ?? err))), { status: err?.status }); } };
+    return {
+      ...live,
+      ...(live.route ? { route: over((q) => live.route(q)) } : {}),
+      ...(live.request ? { request: over((q, line) => live.request(q, { ...line, progress: (x) => line.progress(hide(x)) })) } : {}),
+      ...(live.snapshot ? { snapshot: () => hide(live.snapshot()) } : {}),
+      ...(live.stop ? { stop: () => live.stop() } : {}),
+      ...(live.tools ? { tools: live.tools.map((x) => ({ ...x, run: over((...a) => x.run(...a)) })) } : {}),
+    };
   }
 
   async #deactivate(id) {
@@ -617,11 +662,23 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
       const k = (key) => (slug ? `${key}@${slug}` : String(key));
       return {
         get(key, fallback = null) { kv(); const r = host.store.db.prepare(`SELECT value FROM "${table}" WHERE key = ?`).get(k(key)); if (!r) return fallback; try { return JSON.parse(r.value); } catch { return fallback; } },
-        set(key, value) { kv(); host.store.db.prepare(`INSERT INTO "${table}" (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`).run(k(key), JSON.stringify(value)); return value; },
+        set(key, value) { kv(); host.store.db.prepare(`INSERT INTO "${table}" (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`).run(k(key), JSON.stringify(host.#hide(id, value))); return value; },
       };
     };
+    const mine = (key) => !!p.manifest.needs?.keys?.some((x) => x.id === key);
+    const out = (fn) => (...a) => fn(...a.map((x) => this.#hide(id, x)));
     return {
-      id, dir: p.dir, manifest: p.manifest, options: { ...(p.manifest.options || {}), ...(this.options[id] || {}) },
+      id, dir: p.dir, manifest: p.manifest,
+      /** The keys it named in `needs.keys`: what you typed on the computer (server/keys.js), or null. */
+      keys: {
+        has: (key) => mine(key) && !!this.keys?.has(id, key),
+        get: async (key) => {
+          const v = mine(key) ? await this.keys?.get(id, key) ?? null : null;
+          if (v && v.length >= 6) this.given.set(id, (this.given.get(id) || new Set()).add(v));
+          return v;
+        },
+      },
+      options: { ...(p.manifest.options || {}), ...(this.options[id] || {}) },
       /** Its texts (plugins.<id>.…) and the office's. */
       t: (key, vars) => t(`plugins.${id}.${key}`, vars), tr: t,
       /** The database: its own tables are plugin_<id>_… (purge drops them). */
@@ -650,7 +707,7 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
       // ---- the SDK's ports (plugin-sdk/index.d.ts, PluginContext): what a plugin uses of the office, and nothing else
       /** The archive: what the company knows. */
       knowledge: {
-        save: (entry, opts) => S.archive.save(entry, opts),
+        save: out((entry, opts) => S.archive.save(entry, opts)),
         get: (eid) => this.store.getKnowledge(eid),
         list: (q = {}) => this.store.listKnowledge(q),
         byOrigin: (origin) => this.store.findKnowledgeByOrigin(origin),
@@ -667,17 +724,17 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
       agents: {
         list: () => S.registry.targets().filter((x) => x.registered).map(({ id, name, path: dir, harness, office, exists, available, sessions }) => ({ id, name, path: dir, harness, office, exists, available, live: sessions.some((s) => s.live) })),
         register: (o = {}) => (S.register ? S.register({ name: o.name, path: o.path, harness: o.harness, office: o.office }) : { ok: false, error: 'no registry' }),
-        run: (o) => S.registry.run(o),
+        run: out((o) => S.registry.run(o)),
         intent: async (text) => {
           const out = await S.triage?.classify({ text, attached: false }).catch(() => null);
           return out?.ok ? { intent: out.intent, certain: out.confidence > 0 } : { intent: 'ask', certain: false };
         },
-        answer: async ({ target, text, title, from, timeout } = {}) => {
+        answer: out(async ({ target, text, title, from, timeout } = {}) => {
           const a = this.store.listAgents().find((x) => x.id === target);
           if (!a || !S.launchers) return { ok: false, error: t('err.targetUnknown') };
           const out = await S.launchers.answer({ text, agent: a.harness, cwd: a.path, title, from, timeout }, { bin: a.bin || undefined });
           return out.ok ? { ok: true, answer: out.answer } : { ok: false, error: out.error };
-        },
+        }),
         tasks: () => S.hub?.snapshot?.()?.tasks || [],
       },
       /** The data sources you plugged in (server/sources.js): read one as raw input for an action. */
@@ -694,7 +751,7 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
       agentOf: (office) => this.workerOf(id, office?.id || office || null).agent || null,
       /** Its personas' work (server/works.js): a brief of its own as a work (`persona`: whose), and the ones it has. */
       works: {
-        create: (o = {}) => this.works.create({ ...o, character: '', plugin: id, by: o.by ? String(o.by) : { kind: 'character', id: `plugin:${id}`, name: this.persona(id)?.look?.name || id } }),
+        create: (o = {}) => this.works.create({ ...this.#hide(id, o), character: '', plugin: id, by: o.by ? String(o.by) : { kind: 'character', id: `plugin:${id}`, name: this.persona(id)?.look?.name || id } }),
         // any work (a post's images are the designer's): the works pass from one persona to the next
         get: (wid) => this.works.get(wid),
         list: (o = {}) => this.works.list({ plugin: id, ...o }),
@@ -707,14 +764,14 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
       /** Its clock: fn every so many minutes while the plugin is on (the kernel's). Returns what stops it. */
       every: (minutes, fn) => S.kernel?.every(id, minutes, fn) || (() => {}),
       /** Tells you something: it waits for you in the office until you see it ({ title, items: [{ text, link }], urgent }). */
-      notify: ({ title, items = [], urgent = false, office = null } = {}) => { const who = this.persona(id)?.look?.name || p.manifest.id; return !!S.kernel?.notify({ crew: `plugin:${id}`, who, icon: p.manifest.icon || '🧩', title, items, urgent, office }); },
+      notify: out(({ title, items = [], urgent = false, office = null } = {}) => { const who = this.persona(id)?.look?.name || p.manifest.id; return !!S.kernel?.notify({ crew: `plugin:${id}`, who, icon: p.manifest.icon || '🧩', title, items, urgent, office }); }),
       /** Its persona says something on its floors (and it goes to the log with `log`). */
-      say: (text, extra = {}) => S.broadcast?.({ type: 'plugin', id, event: { kind: 'say', text, ts: Date.now(), ...extra } }),
+      say: out((text, extra = {}) => S.broadcast?.({ type: 'plugin', id, event: { kind: 'say', text, ts: Date.now(), ...extra } })),
       /** Anything for its browser part. */
-      send: (event) => S.broadcast?.({ type: 'plugin', id, event }),
+      send: out((event) => S.broadcast?.({ type: 'plugin', id, event })),
       /** Its state changed: the browsers get its snapshot again. */
       changed: () => S.broadcast?.({ type: 'plugin', id, event: { kind: 'state', state: this.#safe(id, () => this.live.get(id)?.snapshot?.()) ?? null } }),
-      log: (text) => S.say?.(text),
+      log: out((text) => S.say?.(text)),
       floor: (where, kind, extra) => S.floor?.(where, kind, extra),
       /** An address of its own on this office (its routes: /v1/plugins/<id>/api…). */
       url: (sub = '') => `${S.base?.() || 'http://127.0.0.1'}/v1/plugins/${id}/api${sub}`,

@@ -494,6 +494,9 @@ export class Kernel extends EventEmitter {
     return true;
   }
 
+  /** What somebody told you no longer matters: whoever is looking sees it go. */
+  hush(crew) { this.store.closeAlerts(crew); this.emit('alerts', this.alerts()); }
+
   /** You saw it (`done`), or accept the work it proposes (`accept`): only then does it go to the office. */
   settle(id, what = 'done') {
     const a = this.store.listAlerts().find((x) => x.id === id);

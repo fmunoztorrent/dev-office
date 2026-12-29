@@ -758,3 +758,28 @@ test('lo que un personaje hace en la escena: cada acto del SDK lo mueve el juego
   sim.raise(['crew:ana']);
   assert.equal(sim.resident('crew:ana').raised, true);
 });
+
+test('la mesa de reuniones ocupa su lugar: en la daily, la retro y una celebración nadie queda ni camina sobre ella, ni en una de sus sillas', () => {
+  const table = buildScene(office().sim, { now: 0 }).world.props.find((p) => p.id === 'meeting-table');
+  // (its top is an oval; a body is some 9 px wide)
+  const over = (a) => ((a.x - table.x) / (table.w / 2 + 4)) ** 2 + ((a.y - table.y) / (table.d / 2 + 4)) ** 2 < 1;
+  const chairs = [[-75, -40], [-25, -42], [25, -42], [75, -40], [-108, 0], [108, 0], [-100, 42], [100, 42]].map(([x, y]) => ({ x: table.x + x, y: table.y + y }));
+  const roles = Object.keys(TEAM), lines = roles.filter((r) => r !== 'manager').map((role) => ({ role, text: 'Dejó listo el carrito' }));
+  for (const seed of [3, 7, 21]) for (const ev of [{ kind: 'standup', text: 'La daily', lines }, { kind: 'retro', text: 'La retro', lines: ['Una cosa', 'Otra'] }, { kind: 'commit', text: 'feat: x' }]) {
+    const { sim, run } = office(seed);
+    run(4);
+    sim.handle(ev);
+    let gathered = 0;
+    run(60, () => {
+      const team = Object.values(sim.agents).filter((a) => !a.hidden);
+      for (const a of team) assert.ok(!over(a), `${ev.kind}: ${a.id} está en la mesa (${Math.round(a.x)}, ${Math.round(a.y)})`);
+      const here = team.filter((a) => !a.seated && !a.walking && Math.abs(a.x - table.x) < 130 && Math.abs(a.y - table.y) < 70);
+      gathered = Math.max(gathered, here.length);
+      for (const a of here) {
+        for (const c of chairs) assert.ok(Math.hypot(a.x - c.x, a.y - c.y) > 18, `${ev.kind}: ${a.id} está en una silla`);
+        for (const b of here) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > 30, `${a.id} y ${b.id}, uno encima del otro`);
+      }
+    });
+    if (ev.kind !== 'commit') assert.equal(gathered, roles.length, `${ev.kind}: están todos`);
+  }
+});

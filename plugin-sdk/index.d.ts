@@ -58,8 +58,22 @@ export interface Manifest {
   /** Words of the orders that are its work (the executive floor sends them to its department). */
   duties?: string[];
   actions?: Action[];
+  /**
+   * What it needs of the computer before it can be turned on. A key is only named: the user types its value on the computer,
+   * the system's keychain keeps it, and `ctx.keys.get(id)` gives it. At most 3 keys, 3 programs and 5 sites.
+   */
+  needs?: Needs;
   /** Its own defaults, merged with the office's options for it (ctx.options). */
   options?: Record<string, unknown>;
+}
+
+export interface Needs {
+  /** `help`: where the user finds it, in a sentence; `url`: the page where they get it. */
+  keys?: { id: string; label: Localized; help?: Localized; url?: string; optional?: boolean }[];
+  /** Programs that must be installed, by the name you would type in a terminal. */
+  programs?: { id: string; label?: Localized; help?: Localized; url?: string; optional?: boolean }[];
+  /** Where it connects to, for the user to know. */
+  sites?: string[];
 }
 
 // ------------------------------------------------------------------------------------------------- the server part
@@ -157,6 +171,11 @@ export interface PluginContext {
   tr(key: string, vars?: Record<string, unknown>): string;
   /** Its own key → JSON table (its own persona's settings). */
   state: State;
+  /**
+   * The keys of `needs.keys`: the value the user typed on the computer, or null. Ask for it each time you use it; never keep it,
+   * write it or put it in a text. (What the plugin says or gives an agent goes out without it: the office takes it off.)
+   */
+  keys: { get(id: string): Promise<string | null>; has(id: string): boolean };
   /** Its own folder for files (null with a database in memory). */
   dataDir: string | null;
   /** SQLite: its own tables are plugin_<id>_… (purge drops them). */

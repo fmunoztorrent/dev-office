@@ -13,7 +13,7 @@
 <body>
   <!-- Texts are in English by default; main.js switches them to the game's language (data-i18n*). -->
   <main class="stage">
-    <div class="screen" id="screen">
+    <div class="screen" id="screen" data-starting>
       <canvas id="office" width="1216" height="760" data-i18n-aria="ui.canvas"></canvas>
       <!-- hovering someone (or their desk): what they are on and what you can do (main.js, deskTip) -->
       <div id="desk-tip" class="desk-tip" role="tooltip" hidden></div>
@@ -85,6 +85,7 @@
             <h2 id="sheet-name"></h2>
             <p id="sheet-role"></p>
             <p id="sheet-mood" class="sheet-mood"></p>
+            <p id="sheet-why" class="sheet-why"></p>
             <!-- what they did lately, in one sentence (the narrator: a fast model of yours, or the rules) -->
             <p id="sheet-did" class="sheet-did" hidden></p>
           </div>
@@ -115,9 +116,9 @@
           <span class="hud-label" data-i18n="interface.actions.activity.0"></span>
           <span id="feed-badge" class="badge" hidden></span>
         </button>
-        <button id="open-work" class="hud-btn" type="button" data-i18n-title="interface.actions.work.1" aria-controls="work">
-          <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><g fill="currentColor"><rect x="3" y="1" width="4" height="4"/><rect x="1" y="6" width="8" height="5"/><rect x="10" y="3" width="3" height="3"/><rect x="9" y="7" width="6" height="4"/><rect x="2" y="12" width="2" height="3"/><rect x="6" y="12" width="2" height="3"/><rect x="10" y="12" width="2" height="3"/><rect x="13" y="12" width="2" height="3"/></g></svg>
-          <span class="hud-label" data-i18n="interface.actions.work.0"></span>
+        <button id="open-contacts" class="hud-btn" type="button" data-i18n-title="interface.actions.contacts.1" aria-controls="contacts">
+          <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><g fill="currentColor"><path fill-rule="evenodd" d="M2 1h12v1h1v9h-1v1H7v1H6v1H5v1H3v-3H2v-1H1V2h1zM3 3v7h2v1h1v-1h7V3z"/><rect x="4" y="6" width="2" height="2"/><rect x="7" y="6" width="2" height="2"/><rect x="10" y="6" width="2" height="2"/></g></svg>
+          <span class="hud-label" data-i18n="interface.actions.contacts.0"></span>
         </button>
         <button id="open-ideas" class="hud-btn" type="button" data-i18n-title="interface.actions.ideas.1" >
           <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><g fill="currentColor"><path fill-rule="evenodd" d="M5 1h6v1h1v1h1v5h-1v1h-1v2H5V9H4V8H3V3h1V2h1zM5 3v5h1v1h1v1h2V9h1V8h1V3h-1V2H6v1z"/><rect x="5" y="12" width="6" height="1"/><rect x="6" y="14" width="4" height="1"/></g></svg>
@@ -162,7 +163,7 @@
 
   <!-- The services an agent left running in the background: the list and a terminal with what the
        chosen one prints (services-ui.js). -->
-  <dialog id="services" class="brief services" aria-labelledby="svc-title">
+  <dialog id="services" data-app="services" data-who="backend" class="brief services" aria-labelledby="svc-title">
     <div class="svc-card">
       <header class="brief-head">
         <span class="pin" aria-hidden="true"></span>
@@ -188,7 +189,7 @@
   </dialog>
 
   <!-- The network switch (the data sources as cables you plug in and out: sources-ui.js, server/sources.js). -->
-  <dialog id="sources" class="brief sources" aria-labelledby="src-title">
+  <dialog id="sources" data-app="sources" data-who="backend" class="brief sources" aria-labelledby="src-title">
     <div class="src-sheet">
       <header class="brief-head">
         <span class="pin" aria-hidden="true"></span>
@@ -200,7 +201,7 @@
         <div id="src-ports" class="src-ports" role="group" data-i18n-aria="sourcesUi.ports"></div>
         <p id="src-empty" class="src-empty" data-i18n="sourcesUi.empty" hidden></p>
         <ul id="src-list" class="src-list"></ul>
-        <div id="src-form" class="src-form" hidden></div>
+        <div id="src-form" data-form class="src-form" hidden></div>
         <p id="src-status" class="src-status" role="status"></p>
         <div class="src-foot"><button id="src-new" type="button" class="primary" data-i18n="sourcesUi.new">+ New cable</button></div>
       </div>
@@ -209,7 +210,7 @@
 
   <!-- What the agents ask you on their screens (a permission, a choice) and your answer, pressed in
        the agent's herdr pane (prompts-ui.js). -->
-  <dialog id="agent-ask" class="brief prompt" aria-labelledby="pr-title">
+  <dialog id="agent-ask" data-app="prompts" data-who="manager" class="brief prompt" aria-labelledby="pr-title">
     <div class="pr-sheet">
       <header class="brief-head">
         <span class="pin" aria-hidden="true"></span>
@@ -225,7 +226,7 @@
   </dialog>
 
   <!-- The whiteboard, expanded: the agent's tasks as post-its in three columns (board-ui.js). -->
-  <dialog id="board-view" class="board-view" aria-labelledby="bv-title">
+  <dialog id="board-view" data-app="board" data-who="manager" class="board-view" aria-labelledby="bv-title">
     <div class="bv-board">
       <header class="bv-head">
         <h2 id="bv-title"></h2>
@@ -250,7 +251,7 @@
   <!-- The executive floor: a directive (one order for several offices or projects) and the latest
        ones, with how each project is doing (floors-ui.js). -->
   <!-- The company's directives (the executive floor's board): its standards, to read. Nothing is sent from here. -->
-  <dialog id="directives" class="brief floors-dlg" aria-labelledby="dv-title">
+  <dialog id="directives" data-app="directives" data-who="manager" class="brief floors-dlg" aria-labelledby="dv-title">
     <div class="dv-wrap">
       <header class="brief-head">
         <span class="pin" aria-hidden="true"></span>
@@ -270,7 +271,7 @@
 
   <!-- Your order, as the CEO (click yourself on the executive floor): only words; the planning routes it.
        Under it, how your latest orders and each department are going. -->
-  <dialog id="order" class="brief floors-dlg" aria-labelledby="or-title">
+  <dialog id="order" data-app="orders" data-who="manager" class="brief floors-dlg" aria-labelledby="or-title">
     <form id="or-form" method="dialog">
       <header class="brief-head">
         <span class="pin" aria-hidden="true"></span>
@@ -299,7 +300,7 @@
 
   <!-- The impact of an order in detail: every repo, component and piece of infrastructure it touches or
        depends on, as a graph (impact-ui.js). It opens over the directives or the brief dialog. -->
-  <dialog id="impact-graph" class="brief impact-dlg" aria-labelledby="ig-title">
+  <dialog id="impact-graph" data-app="map" data-who="backend" class="brief impact-dlg" aria-labelledby="ig-title">
     <div class="ig-card">
       <header class="brief-head">
         <span class="pin" aria-hidden="true"></span>
@@ -317,7 +318,7 @@
   </dialog>
 
   <!-- The e2e tests, expanded: the run's tests and the chosen one's movie, actions, video and error (e2e-ui.js). -->
-  <dialog id="e2e" class="brief e2e-dlg" aria-labelledby="e2e-title">
+  <dialog id="e2e" data-app="e2e" data-who="qa" class="brief e2e-dlg" aria-labelledby="e2e-title">
     <div class="e2e-card">
       <header class="brief-head">
         <span class="pin" aria-hidden="true"></span>
@@ -334,7 +335,7 @@
   </dialog>
 
   <!-- A project's loops: steps with success criteria, worked through on their own (loops-ui.js). -->
-  <dialog id="loops" class="brief floors-dlg loops-dlg" aria-labelledby="lp-title">
+  <dialog id="loops" data-app="loops" data-who="qa" class="brief floors-dlg loops-dlg" aria-labelledby="lp-title">
     <div class="lp-card">
       <header class="brief-head">
         <span class="pin" aria-hidden="true"></span>
@@ -352,7 +353,7 @@
     </div>
   </dialog>
 
-  <dialog id="suggestions" class="brief floors-dlg sug-dlg" aria-labelledby="sg-title">
+  <dialog id="suggestions" data-app="suggestions" data-who="manager" class="brief floors-dlg sug-dlg" aria-labelledby="sg-title">
     <div class="lp-card">
       <header class="brief-head">
         <span class="pin" aria-hidden="true"></span>
@@ -369,7 +370,7 @@
   </dialog>
 
   <!-- The archive: the company's knowledge, its skills and its connectors (floors-ui.js). -->
-  <dialog id="archive" class="brief floors-dlg archive-dlg" aria-labelledby="ar-title">
+  <dialog id="archive" data-app="archive" data-who="frontend" class="brief floors-dlg archive-dlg" aria-labelledby="ar-title">
     <div class="ar-card">
       <header class="brief-head">
         <span class="pin" aria-hidden="true"></span>
@@ -391,9 +392,9 @@
     </div>
   </dialog>
 
-  <!-- The work: the session's task and flow, the pipelines and tasks sent, the demos, and the team
-       (what each one is doing). -->
-  <dialog id="work" class="brief work" aria-labelledby="work-title">
+  <!-- The work: the session's task and flow, the pipelines and tasks sent and the demos. Who is
+       there is in the contacts (contacts-ui.js). -->
+  <dialog id="work" data-app="work" data-who="manager" class="brief work" aria-labelledby="work-title">
     <div class="work-card">
       <header class="brief-head">
         <span class="pin" aria-hidden="true"></span>
@@ -401,10 +402,7 @@
         <button type="button" class="brief-x" id="work-close" data-i18n-aria="settings.close">✕</button>
       </header>
       <div class="brief-body">
-        <ul id="team" class="team roster"></ul>
-        <button id="open-crew" class="btn ghost" type="button" data-i18n="crew.ui.button">🎭 Characters that work for you</button>
         <section id="work-details" class="work-details">
-        <h3 class="w-h" data-i18n="ui.workDetails">The work</h3>
         <div class="w-row"><span class="w-k" data-i18n="ui.session">session</span><select id="session" data-i18n-aria="ui.sessionLabel"></select><span id="agents-count" class="muted"></span></div>
         <p id="task-title" class="task-title" data-i18n="ui.waitingAgent">Waiting for events from an agent…</p>
         <div class="progress"><div id="progress-bar"></div></div>
@@ -430,7 +428,7 @@
   </dialog>
 
   <!-- The analyst's questions about your brief: answer them (or let the team decide) and it goes to work. -->
-  <dialog id="clarify" class="brief clarify" aria-labelledby="cl-title">
+  <dialog id="clarify" data-app="brief" data-who="manager" class="brief clarify" aria-labelledby="cl-title">
     <form id="cl-form" method="dialog">
       <header class="brief-head">
         <span class="pin" aria-hidden="true"></span>
@@ -439,7 +437,7 @@
       </header>
       <div class="brief-body">
         <blockquote id="cl-brief" class="cl-brief"></blockquote>
-        <ol id="cl-questions" class="cl-questions"></ol>
+        <ol id="cl-questions" data-form="each keep" class="cl-questions"></ol>
         <p class="muted" data-i18n="clarify.ui.hint">Answer what you can.</p>
       </div>
       <footer class="brief-foot">
@@ -451,7 +449,7 @@
   </dialog>
 
   <!-- The expert phone: call one of the company's experts (their quick actions, or a free request). -->
-  <dialog id="phone" class="brief phone" aria-labelledby="phone-title">
+  <dialog id="phone" data-app="experts" data-who="manager" class="brief phone" aria-labelledby="phone-title">
     <header class="brief-head">
       <span class="pin" aria-hidden="true"></span>
       <h2 id="phone-title" data-i18n="ui.phone.title">Call an expert</h2>
@@ -466,14 +464,14 @@
   <!-- A prompt straight to an agent (⌨ in the dock): to the one you pick, in a project's folder; the office
        continues that agent's session there (open, or recent) unless you ask for a new one, and a question
        opens the answer thread while work goes to the agent (prompt-ui.js). -->
-  <dialog id="prompt" class="brief prompt-dlg" aria-labelledby="dp-title">
+  <dialog id="prompt" data-app="prompt" data-who="manager" class="brief prompt-dlg" aria-labelledby="dp-title">
     <form id="dp-form" method="dialog" class="work-card">
       <header class="brief-head">
         <span class="pin" aria-hidden="true"></span>
         <h2 id="dp-title" data-i18n="ui.prompt.title">Prompt to an agent</h2>
         <button type="button" class="brief-x" id="dp-close" data-i18n-aria="settings.close">✕</button>
       </header>
-      <div class="brief-body">
+      <div class="brief-body" data-form>
         <div id="dp-input" class="dp-input" hidden></div>
         <label class="note"><textarea id="dp-text" rows="6" data-i18n-ph="ui.prompt.placeholder"></textarea></label>
         <!-- who does it: the last one you used, said in a line; choosing another is one click away -->
@@ -497,7 +495,7 @@
 
   <!-- Questions (about an attached input like the YouTube article, or straight from the dock): the agent's
        answer shows in the thread here, and you can keep asking; a request to do work goes as a task (ask-ui.js). -->
-  <dialog id="ask" class="brief prompt-dlg ask-dlg" aria-labelledby="ask-title">
+  <dialog id="ask" data-app="prompt" data-who="manager" class="brief prompt-dlg ask-dlg" aria-labelledby="ask-title">
     <form id="ask-form" class="work-card">
       <header class="brief-head">
         <span class="pin" aria-hidden="true"></span>
@@ -519,7 +517,7 @@
   </dialog>
 
   <!-- The daily on demand: what each one did since the last daily and what they are on (the company's: every department). -->
-  <dialog id="daily" class="brief daily" aria-labelledby="daily-title">
+  <dialog id="daily" data-app="daily" data-who="manager" class="brief daily" aria-labelledby="daily-title">
     <header class="brief-head">
       <span class="pin" aria-hidden="true"></span>
       <h2 id="daily-title" data-i18n="ui.daily">Daily</h2>
@@ -535,7 +533,7 @@
   </dialog>
 
   <!-- Everything waiting for you, in one place (the banner's "See all"): oldest first, each with its button. -->
-  <dialog id="inbox" class="brief inbox" aria-labelledby="inbox-title">
+  <dialog id="inbox" data-app="prompts" data-who="manager" class="brief inbox" aria-labelledby="inbox-title">
     <header class="brief-head">
       <span class="pin" aria-hidden="true"></span>
       <h2 id="inbox-title" data-i18n="attention.inbox">Waiting for you</h2>
@@ -548,7 +546,7 @@
   </dialog>
 
   <!-- The elevator: its panel of buttons, one per floor (the executive floor, each office, the archive). -->
-  <dialog id="lift" class="lift" aria-labelledby="lift-title">
+  <dialog id="lift" data-app="departments" data-who="manager" class="lift" aria-labelledby="lift-title">
     <div class="lift-panel">
       <header class="lift-head">
         <h2 id="lift-title" data-i18n="floors.lift.title">Elevator</h2>
@@ -558,7 +556,7 @@
     </div>
   </dialog>
 
-  <dialog id="brief" class="brief" aria-labelledby="brief-title">
+  <dialog id="brief" data-app="brief" data-who="manager" class="brief" aria-labelledby="brief-title">
     <!-- «New brief»: only what you need, for the department you are in; the manager decides where it goes
          (the repo it names, the one its words reach, several in order) and whether to ask you first -->
     <form id="brief-form" method="dialog">
@@ -567,7 +565,7 @@
         <h2 id="brief-title" data-i18n="brief.title">New request</h2>
         <button type="button" class="brief-x" id="brief-close" data-i18n-aria="settings.close">✕</button>
       </header>
-      <div class="brief-body">
+      <div class="brief-body" data-form>
         <label class="note"><textarea id="b-text" data-i18n-aria="brief.prompt" rows="5" maxlength="4000" data-i18n-ph="brief.placeholder"></textarea></label>
         <!-- who runs it: each project's own agent (automatic), or the agent and model you pick (public/who.js) -->
         <div class="s-row b-who">

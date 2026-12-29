@@ -21,7 +21,7 @@ The game and what draws it are separate, and they only talk through the **render
 |---|---|---|
 | `canvas` | The game's own pixel art (`engines/canvas`), in two views: front (`flat`) and isometric top-down (`iso`). **The base**: it is always there, and draws when no other engine is on or the one that is on fails | Its own `pick` (people by their sprite, desks, the whiteboard, the rack, the rug, the door, the archive, the switch), plus `project` and `toWorld` |
 
-Each one is a folder you install, turn on and off like a plugin: [Engines and themes](engines.md). `public/addons.js` loads the one that is on and registers it.
+Each one is a folder you install, turn on and off like a plugin: [Engines and themes](engines.md). `public/addons.js` loads the one that is on and registers it. When the game starts, the screen stays covered until that engine has drawn (`public/starting.js`): nobody sees another one first. If it fails, or nothing answers in 15 seconds, the base one shows.
 
 The terminal (`tui/view.js`) draws the same scene into a screen of characters; it is not a canvas renderer, but it follows the same rule: only the scene.
 
@@ -54,6 +54,7 @@ What `create(host)` gets:
 | `sdk` | The SDK's version |
 | `kit` | What the game lends, so an engine imports nothing: the SDK's helpers (`peopleOf`, `layoutLabels`, `pickAt`, `themeArt`…), the map of the office, how people walk, what the screens and the TV show, the sky, `t(key)` and the pixel-art icons (`public/sdk/kit.js`) |
 | `ui` | The game's interface, for an engine that brings its own ([below](#the-engines-interface)) |
+| `cast` | The characters: what each one can do, asking them for it and how it goes, for the apps an engine makes ([capabilities](capabilities.md#from-an-engine-hostcast)) |
 
 ### The engine's interface
 
@@ -68,8 +69,28 @@ An engine that brings its interface (`overrides` in its `engine.json`: [the part
 | `opened()` | What is open over the office now, the last one on top: the dialogs' ids, `'sheet'` (someone's card), `'feed'` (the activity) and `'settings'` |
 | `close(all?)` | Closes what is on top, as its ✕ would (with `all`, everything). Answers whether there was something |
 | `frame(place)` | Everything the game opens goes in a place of the engine's, with its layout for a phone: `{ width, height, radius?, transform? }` in pixels of the canvas (at least 240 × 240), `transform` being a CSS one from its top left corner. Call it again to move it, and with `null` to give it back to the page. The game takes it back when the engine leaves |
+| `dialogs` | What the game opens, described, to dress it as something of the engine's world ([below](#dressing-a-dialog)) |
 
 `state().actions` are **all** the game's buttons (`ACTIONS`), each with its `id`, `icon`, `key`, `group`, `place`, `label`, `hint`, `count`, `hidden` and `on`. `place` says where it goes when there is little room: `main` (one, the button that matters), `sight` (three, next to it) or `more` (the rest, behind a single «More» with its `hint`); [why](contracts.md#make-it-simple-to-use). A new button of the game shows up there by itself, so an engine that goes through the list never falls short. `test/interface.test.js` checks that none is missing.
+
+#### Dressing a dialog
+
+`dialogs.on(fn)` tells `fn('open' | 'change' | 'close', dialog)`, and `dialogs.open()` gives the ones that are open. Each dialog brings:
+
+| Field | What it is |
+|---|---|
+| `id`, `el`, `title` | Which one, its element and its title |
+| `app`, `group` | The action it belongs to (the one of `state().actions`), for its icon and its color. `''`: none |
+| `who`, `about` | Who of the team receives you, and what it is for, in a line |
+| `parts` | `head`, `title`, `close`, `body` and `foot`: their elements, or `null` |
+| `forms` | What can be asked a little at a time: its fields in order (`parts`), the button that sends (`send`) and the one that leaves without sending (`leave`) |
+| `close()` | Closes it as its own ✕ |
+
+- **In its stylesheet**, the parts are `[data-part="head"]`, `title`, `close`, `body` and `foot`. The page's classes are the game's and may change: whoever uses one for a detail checks it with a test.
+- **An engine may add elements of its own** (each with `data-engine`) and attributes. It never moves or removes what is there, and leaves everything as it was when it goes.
+- **`dialogs.words`** are two selectors: where the interface's words are (`where`) and what somebody wrote (`raw`), which is not redrawn.
+
+**A new dialog, a plugin's too,** is described where it is made: `data-app` and `data-who` on the `<dialog>`, `data-form` on what holds the fields and `data-form-foot` on the row of its buttons when it is not the dialog's foot ([`public/dialogs.js`](../public/dialogs.js)). What somebody wrote says `data-raw`.
 
 ### An instance
 
@@ -199,6 +220,7 @@ The types (`Scene`, `Actor`, `World`, `Prop`, `Host`, `RendererInstance`, `Rende
 | `jumpUntil`, `shakeUntil`, `handUp` | A jump, shaking, a hand up (they have a question for you) |
 | `carry`, `food`, `cafeSeat` | What they carry (`true`: a card; `'ext'`: the extinguisher), what they eat, where they have lunch |
 | `bubble`, `tag`, `badge` | What they say (`{ text, until, … }`), what their agent is doing (`{ text, until }`) and that badge if it is current (`🎓 pci-dss`, `✏️ cart.js`) |
+| `why` | What that work is for: its epic or the task you asked for, 32 letters at most (`''`: nobody said, or they are free). It goes under the badge |
 | `dream`, `subagents` | What they imagine (`{ kind, start, until }`), how many subagents they have assigned |
 | `ghost`, `specialist`, `expert`, `fade`, `leaving`, `gone`, `desk`, `project`, `session` | For the ones who come and go: how visible (`fade` 0–1), whether they are a person (`specialist`), which expert (`expert`: their id), their hot desk (`-1`: the meeting table), the project and session they came for |
 

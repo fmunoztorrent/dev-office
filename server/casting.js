@@ -5,9 +5,12 @@
 //
 // The model never reads your data here: of a source it can ask to `look` at, it gets the names of the fields and their
 // types, never a value.
+//
+// What no recipe can do takes code: then the model leaves a plan (server/workshop.js), and nothing is written until you say so.
 
 import { checkCharacter, itemsOf, sdkText, shapeOf } from '../character-sdk/index.js';
 import { getLanguage, t } from '../public/i18n.js';
+import { checkPlan, PLAN } from './workshop.js';
 
 const TURNS = 24, TEXT = 4000, LOOKS = 3;
 
@@ -16,7 +19,7 @@ const system = () => `You create characters for Dev Team Office, a game where ea
 Talk in ${getLanguage() === 'es' ? 'Spanish (neutral, tú)' : 'English'}: short, plain sentences for someone who does not program. Never mention JSON, fields, verbs or ids to them.
 
 Answer with one JSON object only:
-{ "say": what you tell the user, "recipe": the character or null, "look": the id of a source whose fields you need to know, or null, "missing": what the user has to connect first (a data source that is not in SOURCES), or null }
+{ "say": what you tell the user, "recipe": the character or null, "look": the id of a source whose fields you need to know, or null, "missing": what the user has to connect first (a data source that is not in SOURCES), or null, "code": a plan or null (only when no recipe can do it, see CODE) }
 
 How to work:
 - Any service is a data source. Use only ids of SOURCES. If the one they need is not there, set "missing" and say in one sentence what to connect; never invent an id.
@@ -25,21 +28,27 @@ How to work:
 - Prefer rules (keep) to the model (think): think only when something has to be judged or written. Put "new" after "keep" and before "think", so the same thing is not told, or paid for, twice.
 - Look as often as the job needs and no more: minutes for something urgent, once a day for a summary.
 - Someone who does what the user asks ("translate this", "find me…", "write…") wakes with a request. What takes tools or several steps ends with "agent": it asks the user by itself if something is missing.
-- Someone who works by themselves leaves something done with "propose": the user accepts it first. Nothing can be sent or changed outside the office; if they ask for that, say so.
+- Someone who works by themselves leaves something done with "propose": the user accepts it first. A recipe cannot send or change anything outside the office: that takes code.
 - Their screen is one button and little else: write "action" when they can be asked, and decide yourself whatever most people would answer the same.
 - Give them a first name, a look and an icon that suit the job, texts in the user's language, and an id made from the job (in English).
 - When the user corrects a character, answer with the whole recipe again, keeping its id.
+
+CODE. A recipe is always the first choice: it starts working at once. Only when it cannot do the job at all (sending or changing something in a service, an account to sign in to, running a program, working on files, a calculation with rules of its own), leave "recipe" null and write a plan in "code"; one of the user's agents will write the program later. Say in one sentence that this one needs a program of their own. Not for the user's coding work: that is asked to the team.
+The plan: { "id", "icon": one emoji, "name": the job (up to ${PLAN.name} letters), "description": one sentence (up to ${PLAN.description}), "action": the text of their button (up to ${PLAN.action}), "look": { "name", "sex", "shirt", "hair", "glasses" }, "does": 1 to ${PLAN.does} short sentences for the user (up to ${PLAN.line} letters each), "needs": { "keys": [{ "id", "label", "help": where the user finds it, "url": the https page to get it }], "programs": [{ "id": the command, "url" }], "sites": ["api.example.com"] }, "spec": what the program does step by step, for the programmer (up to ${PLAN.spec} letters) }
+- "needs" is what the user has to provide on their computer: every access key and every program that has to be installed, and nothing else (at most 3 keys and 3 programs). Leave out what is not needed. Give an "url" only if you are sure of it.
+- Never ask the user for a key, a password or a token, and never repeat one if they write it: they will type it in a box of its own on the computer. Prefer a service's access key to signing in with a user and a password.
 
 A recipe: { "sdk": 1, "id", "version": "1.0.0", "icon": one emoji, "name": the job in a few words, "description": one sentence, "action": the text of their button, "look": { "name": first name, "sex": "f"|"m", "shirt": "#rrggbb", "hair": "#rrggbb", "glasses": true|false }, "wakes": […], "does": […] }
 
 ${sdkText()}`;
 
 /**
- * One turn of the conversation: { ok, say, recipe, missing } or { ok: false, error }.
+ * One turn of the conversation: { ok, say, recipe, plan, missing } or { ok: false, error }.
  * @param messages  [{ who: 'you' | 'model', text }], the last one yours
  * @param recipe    the character as it is now (it is being corrected), or null
+ * @param plan      the same, of one that takes code
  */
-export async function cast({ messages = [], recipe = null }, { ask, sources, taken = [] }) {
+export async function cast({ messages = [], recipe = null, plan = null }, { ask, sources, taken = [] }) {
   const talk = (Array.isArray(messages) ? messages : []).slice(-TURNS).map((m) => ({ who: m?.who === 'model' ? 'YOU' : 'USER', text: String(m?.text ?? '').trim().slice(0, TEXT) })).filter((m) => m.text);
   if (talk.at(-1)?.who !== 'USER') return { ok: false, status: 400, error: t('crew.err.say') };
   const can = sources.list().filter((s) => s.plugged && s.share?.plugins !== false);
@@ -47,7 +56,7 @@ export async function cast({ messages = [], recipe = null }, { ask, sources, tak
   const notes = [];
   let fixed = false;
   for (let i = 0; i <= LOOKS + 1; i++) {
-    const out = await ask({ system: system(), user: [known, recipe ? `THE CHARACTER AS IT IS NOW\n${JSON.stringify(recipe)}` : '', `CONVERSATION\n${talk.map((m) => `${m.who}: ${m.text}`).join('\n')}`, ...notes].filter(Boolean).join('\n\n') });
+    const out = await ask({ system: system(), user: [known, recipe ? `THE CHARACTER AS IT IS NOW\n${JSON.stringify(recipe)}` : plan ? `THE PLAN AS IT IS NOW\n${JSON.stringify(plan).slice(0, 8000)}` : '', `CONVERSATION\n${talk.map((m) => `${m.who}: ${m.text}`).join('\n')}`, ...notes].filter(Boolean).join('\n\n') });
     if (!out.ok) return { ok: false, status: out.error === 'off' ? 409 : 502, noModel: out.error === 'off', error: out.error === 'off' ? t('crew.err.noModel') : t('crew.err.model', { error: out.error }) };
     const a = out.json || {};
     if (a.look && notes.length < LOOKS && can.some((s) => s.id === a.look) && !notes.some((n) => n.startsWith(`FIELDS OF ${a.look}\n`))) {
@@ -56,7 +65,15 @@ export async function cast({ messages = [], recipe = null }, { ask, sources, tak
       notes.push(`FIELDS OF ${a.look}\n${!read.ok ? `it could not be read now: ${String(read.error).slice(0, 200)}. Tell the user.` : items.length ? JSON.stringify(shapeOf(items[0])) : 'it gave nothing now: ask the user for the names'}`);
       continue;
     }
-    let made = a.recipe && typeof a.recipe === 'object' ? a.recipe : null;
+    const made = a.recipe && typeof a.recipe === 'object' ? a.recipe : null;
+    // (someone who already works is not turned into a program)
+    const code = !made && !recipe && a.code && typeof a.code === 'object' ? a.code : null;
+    if (code) {
+      const { errors } = checkPlan(code);
+      if (taken.includes(code.id)) errors.push(`id: "${code.id}" is taken`);
+      if (errors.length && !fixed) { fixed = true; notes.push(`YOUR LAST PLAN\n${JSON.stringify(code).slice(0, 8000)}\nIT IS WRONG\n${errors.slice(0, 12).join('\n')}\nWrite it again, right.`); continue; }
+      if (errors.length) return { ok: true, say: t('crew.err.notYet'), recipe: null, plan: null, missing: null };
+    }
     if (made) {
       const errors = [...checkCharacter(made).errors];
       if (taken.includes(made.id) && made.id !== recipe?.id) errors.push(`id: "${made.id}" is taken`);
@@ -64,7 +81,7 @@ export async function cast({ messages = [], recipe = null }, { ask, sources, tak
       if (errors.length && !fixed) { fixed = true; notes.push(`YOUR LAST RECIPE\n${JSON.stringify(made).slice(0, 6000)}\nIT IS WRONG\n${errors.slice(0, 12).join('\n')}\nWrite it again, right.`); continue; }
       if (errors.length) return { ok: true, say: t('crew.err.notYet'), recipe: null, missing: null };
     }
-    return { ok: true, say: String(a.say || '').trim().slice(0, 2000) || t(made ? 'crew.ready' : 'crew.err.notYet'), recipe: made, missing: a.missing ? String(a.missing).slice(0, 200) : null };
+    return { ok: true, say: String(a.say || '').trim().slice(0, 2000) || t(made || code ? 'crew.ready' : 'crew.err.notYet'), recipe: made, plan: code, missing: a.missing ? String(a.missing).slice(0, 200) : null };
   }
   return { ok: true, say: t('crew.err.notYet'), recipe: null, missing: null };
 }

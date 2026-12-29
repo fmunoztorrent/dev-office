@@ -26,17 +26,21 @@ export function createPhone({ getExperts, personOf }) {
   const list = $('phone-list');
   const note = $('phone-note');
 
-  /** Sends a call: the task goes to the agent of the project that knows the skill. */
+  /** Sends a call: the task goes to the agent of the project that knows the skill. { ok, text: what to say of it } */
+  async function dispatch(x, text) {
+    let out;
+    try { out = await (await fetch(`/v1/experts/${encodeURIComponent(x.id)}/run`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt: text }) })).json(); } catch (err) { out = { ok: false, error: netError(err) }; }
+    return { ok: !!out?.ok, text: out?.ok ? P('sent', { name: x.look?.name || x.skill, agent: out.agent || '' }) : out?.error || '✖' };
+  }
   async function call(x, prompt, button) {
     const text = String(prompt || '').trim();
     if (!text) { note.textContent = P('empty'); return; }
     button.disabled = true;
     note.textContent = P('calling', { name: x.look?.name || x.skill });
-    let out;
-    try { out = await (await fetch(`/v1/experts/${encodeURIComponent(x.id)}/run`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt: text }) })).json(); } catch (err) { out = { ok: false, error: netError(err) }; }
+    const out = await dispatch(x, text);
     button.disabled = false;
-    note.textContent = out?.ok ? P('sent', { name: x.look?.name || x.skill, agent: out.agent || '' }) : out?.error || '✖';
-    note.classList.toggle('bad', !out?.ok);
+    note.textContent = out.text;
+    note.classList.toggle('bad', !out.ok);
   }
 
   function card(x) {
@@ -93,5 +97,5 @@ export function createPhone({ getExperts, personOf }) {
   }
 
   $('phone-close').onclick = () => dlg.close();
-  return { open, refresh };
+  return { open, refresh, /** Calls one without the dialog: { ok, text }. */ call: dispatch };
 }

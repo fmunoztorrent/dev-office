@@ -11,7 +11,7 @@ export const fixOf = (list) => (list.length === 1 ? list[0].fix : `dev-team-offi
 
 /** @param note  the line's element. @param look  () => asks again which ones are missing (a promise of the list) */
 export function createConnect({ note, look }) {
-  const box = sheetDialog({ id: 'connect', className: 'connect-dlg', title: () => t('connect.title'), closeLabel: () => t('settings.close') });
+  const box = sheetDialog({ id: 'connect', app: 'sources', who: 'manager', className: 'connect-dlg', title: () => t('connect.title'), closeLabel: () => t('settings.close') });
   let gaps = [], timer = null;
   const text = h('span', { class: 'setup-note-text' });
   const how = h('button', { type: 'button', class: 'attention-go', onclick: () => open() });

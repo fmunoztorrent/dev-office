@@ -7,6 +7,7 @@
 //   SDK_VERSION                       the contract's version; a plugin says which one it was written for (plugin.json `sdk`)
 //   definePlugin / defineClient /     identity helpers: they only give an editor the types (index.d.ts)
 //   defineSource
+//   checkNeeds(needs)                 what it needs of the computer: keys (only their names), programs, sites
 //   checkManifest(manifest, { dir })  is plugin.json a valid one? { ok, errors, warnings }
 //   checkServer(module) /             does a server part, a browser part, a data source driver keep the contract?
 //   checkClient(module) /             { ok, errors } (the host refuses one that does not, and says why)
@@ -27,6 +28,8 @@ export const CLIENT_HOOKS = ['settings', 'open', 'work', 'tip', 'onState', 'onWo
 /** What a data source driver must have, and what it may. */
 export const SOURCE_REQUIRED = ['kind', 'read'];
 export const SOURCE_OPTIONAL = ['label', 'fields', 'check', 'describe', 'probe'];
+/** What a plugin says it needs of the computer before it can work (plugin.json `needs`): it ends on screen, so it is short. */
+export const NEEDS = { keys: 3, programs: 3, sites: 5, label: 40, help: 160 };
 const LANGS = ['en', 'es'];
 
 export const definePlugin = (server) => server;
@@ -38,6 +41,39 @@ const isText = (v) => typeof v === 'string' && v.trim().length > 0;
 const like = (v, re) => typeof v === 'string' && re.test(v);
 const as = (v) => (typeof v === 'string' ? v : JSON.stringify(v));
 const localized = (v) => isText(v) || (v && typeof v === 'object' && Object.values(v).some(isText));
+
+/**
+ * Checks what a plugin needs: { keys: [{ id, label, help?, url?, optional? }], programs: [{ id, url? }], sites: ['api.x.com'] }.
+ * A key is only named here: its value is typed on the computer and never written in a file of the plugin.
+ */
+export function checkNeeds(needs, at = 'needs') {
+  const errors = [];
+  if (needs === undefined) return errors;
+  if (!needs || typeof needs !== 'object' || Array.isArray(needs)) return [`${at}: an object { keys, programs, sites }`];
+  for (const k of Object.keys(needs)) if (!['keys', 'programs', 'sites'].includes(k)) errors.push(`${at}.${k}: only keys, programs and sites`);
+  const words = (v) => (v && typeof v === 'object' ? Object.values(v) : [v]);
+  for (const [k, id] of [['keys', /^[a-z][a-z0-9-]{0,39}$/], ['programs', /^[a-zA-Z0-9][\w.+-]{0,39}$/]]) {
+    const list = needs[k];
+    if (list === undefined) continue;
+    if (!Array.isArray(list)) { errors.push(`${at}.${k}: a list`); continue; }
+    if (list.length > NEEDS[k]) errors.push(`${at}.${k}: ${NEEDS[k]} at most`);
+    const ids = new Set();
+    for (const [i, x] of list.entries()) {
+      const here = `${at}.${k}[${i}]`;
+      if (!x || typeof x !== 'object' || Array.isArray(x)) { errors.push(`${here}: an object`); continue; }
+      if (!like(x.id, id)) errors.push(`${here}.id "${as(x.id)}"`);
+      else if (ids.has(x.id)) errors.push(`${here}.id "${x.id}" twice`);
+      ids.add(x.id);
+      if (k === 'keys' && !localized(x.label)) errors.push(`${here}.label: what it is called, for the user`);
+      for (const w of ['label', 'help']) if (x[w] !== undefined && (!localized(x[w]) || words(x[w]).some((v) => typeof v !== 'string' || v.length > NEEDS[w]))) errors.push(`${here}.${w}: a text of ${NEEDS[w]} letters at most`);
+      if (x.url !== undefined && !like(x.url, /^https:\/\/[^\s"'<>]{3,300}$/)) errors.push(`${here}.url: an https address`);
+      if (x.optional !== undefined && typeof x.optional !== 'boolean') errors.push(`${here}.optional: true or false`);
+      for (const w of ['value', 'secret', 'key', 'token']) if (w in x) errors.push(`${here}.${w}: a key's value is never written here`);
+    }
+  }
+  if (needs.sites !== undefined && (!Array.isArray(needs.sites) || needs.sites.length > NEEDS.sites || !needs.sites.every((x) => like(x, /^[a-z0-9.-]{3,100}$/)))) errors.push(`${at}.sites: up to ${NEEDS.sites} names like api.example.com`);
+  return errors;
+}
 
 /**
  * Checks a plugin.json. `dir`: its folder, whose name must be its id.
@@ -66,6 +102,7 @@ export function checkManifest(m, { dir = null } = {}) {
     }
   }
   if (m.departments !== undefined && (!m.departments || !Array.isArray(m.departments.kinds))) errors.push('departments: { kinds: [...] }');
+  errors.push(...checkNeeds(m.needs));
   if (m.duties !== undefined && (!Array.isArray(m.duties) || !m.duties.every(isText))) errors.push('duties: a list of words');
   if (m.actions !== undefined) {
     if (!Array.isArray(m.actions)) errors.push('actions: a list');

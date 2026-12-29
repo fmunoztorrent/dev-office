@@ -34,17 +34,20 @@ export function createHands({ hub, installed, root }) {
   return {
     /** Hands a request to an agent: { ok, task: its id } or { ok: false, status, error }. */
     hand({ id, name, office, title, ask, request, items }) {
-      if (!root) return { ok: false, status: 400, error: t('plugin.err.noFolder') };
       const brief = briefFor({ ask, request, items });
       if (!brief.ok) return brief;
-      const dir = path.join(root, id);
+      return this.start({ dir: root && path.join(root, id), text: brief.text, title: `${name} · ${title}`, office, from: request.by.name, tried: request.tried });
+    },
+    /** One of your agents works in a folder of the office's: the first that can. { ok, task, agent } or { ok: false, status, error }. */
+    start({ dir, text, title, office, from, reads, raw, tried = [] }) {
+      if (!dir) return { ok: false, status: 400, error: t('plugin.err.noFolder') };
       fs.mkdirSync(dir, { recursive: true });
       let out = null;
       // one that is signed out or without credit says so before it starts: the next one may
-      const tried = request.tried || [], sick = (a) => (hub.health?.warning?.(a) ? 1 : 0);
+      const sick = (a) => (hub.health?.warning?.(a) ? 1 : 0);
       for (const agent of installed().filter((a) => !tried.includes(a)).sort((a, b) => sick(a) - sick(b))) {
-        out = hub.submit({ text: brief.text, title: `${name} · ${title}`, agent, mode: 'launch', cwd: dir, office, from: request.by.name, background: true });
-        if (out.ok) return { ok: true, task: out.task.id };
+        out = hub.submit({ text, title, agent, mode: 'launch', cwd: dir, office, from, reads, raw, background: true });
+        if (out.ok) return { ok: true, task: out.task.id, agent };
       }
       return out || { ok: false, status: 409, error: t('err.noAgentInstalled') };
     },

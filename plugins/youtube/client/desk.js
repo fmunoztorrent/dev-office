@@ -63,7 +63,7 @@ export function conclusionsMarkdown(article) {
 /** Her desk's dialog, made once (with the office's dialog classes: it looks like the others). */
 function makeDialog() {
   if ($('ytdesk')) return $('ytdesk');
-  const d = el('dialog', { id: 'ytdesk', class: 'brief floors-dlg archive-dlg yt-dlg', 'aria-labelledby': 'yt-title' },
+  const d = el('dialog', { id: 'ytdesk', 'data-app': 'e2e', class: 'brief floors-dlg archive-dlg yt-dlg', 'aria-labelledby': 'yt-title' },
     el('div', { class: 'ar-card' },
       el('header', { class: 'brief-head' }, el('span', { class: 'pin', 'aria-hidden': 'true' }), el('h2', { id: 'yt-title' }, '🎬 YouTube'), el('button', { type: 'button', class: 'brief-x', id: 'yt-close', 'aria-label': t('settings.close') }, '✕')),
       el('nav', { id: 'yt-tabs', class: 'tabs ar-tabs', role: 'tablist' }),

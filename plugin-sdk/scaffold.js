@@ -90,16 +90,62 @@ test('says hello', async () => {
   };
 }
 
+/** What the server part says until somebody writes it (the office does not take it for finished). */
+export const UNWRITTEN = 'NOT WRITTEN YET';
+
+/** The files of a character with code planned by talking (server/workshop.js): its own code does the work, with one button. */
+export function plannedFiles(plan) {
+  const { id, name, description, action, icon, look, needs } = plan;
+  const manifest = {
+    id, sdk: SDK_VERSION, version: '0.1.0', icon, name, description, persona: { look }, departments: { kinds: ['dev'] },
+    actions: [{ id: 'do', own: true, makes: 'report', label: action }], ...(needs ? { needs } : {}),
+  };
+  return {
+    'plugin.json': `${JSON.stringify(manifest, null, 2)}\n`,
+    'server/index.js': `// The server part of a Dev Team Office plugin (plugin-sdk/index.d.ts, ServerPart). It uses only ctx.
+
+/** @type {import('SDK_TYPES').ServerPart} */
+export default {
+  setup(ctx) {
+    return {
+      // what the user asks: tell how it goes with office.progress('…') and end with an outcome
+      async request(req, office) {
+        throw new Error('${UNWRITTEN}');
+      },
+    };
+  },
+};
+`,
+    'locales/en.js': 'export default {};\n',
+    'locales/es.js': 'export default {};\n',
+    'test/plugin.test.js': `// Its own tests, with the SDK's test kit: no office and no network.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { setupWith, askWith } from 'SDK_TESTING';
+import server from '../server/index.js';
+
+const manifest = JSON.parse(fs.readFileSync(new URL('../plugin.json', import.meta.url), 'utf8'));
+
+test('does what it is asked', async () => {
+  const { live } = await setupWith(server, manifest);
+  const { out } = await askWith(live, { text: 'hello' });
+  assert.equal(out.say, 'deliver');
+});
+`,
+  };
+}
+
 /**
  * Writes a new plugin in `root/<id>` (never over a folder that exists). `sdk`: where the SDK is, so its modules
  * import it by a path that works from there.
  * @returns {{ ok: boolean, dir?: string, files?: string[], error?: string }}
  */
-export function scaffold(root, id, { name, sdk = path.dirname(new URL(import.meta.url).pathname) } = {}) {
+export function scaffold(root, id, { name, files = scaffoldFiles(id, { name }), sdk = path.dirname(new URL(import.meta.url).pathname) } = {}) {
   if (!PLUGIN_ID.test(String(id || ''))) return { ok: false, error: `"${id}": a-z, 0-9 and -, starting with a letter` };
   const dir = path.join(root, id);
   if (fs.existsSync(dir)) return { ok: false, error: `${dir} already exists` };
-  const files = scaffoldFiles(id, { name });
   for (const [rel, text] of Object.entries(files)) {
     const file = path.join(dir, rel);
     const from = path.dirname(file);

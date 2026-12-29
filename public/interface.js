@@ -40,15 +40,14 @@ export const ACTIONS = Object.freeze([
   { id: 'ideas', icon: '💡', group: 'work', place: 'sight', button: 'open-ideas' },
   { id: 'brief', icon: '✉️', key: 't', group: 'work' },
   { id: 'board', icon: '📌', group: 'work' },
-  { id: 'work', icon: '👥', key: 'w', group: 'work', place: 'sight', button: 'open-work' },
+  { id: 'contacts', icon: '💬', key: 'w', group: 'work', place: 'sight', button: 'open-contacts' },
+  { id: 'work', icon: '📋', key: 'p', group: 'work' },
   { id: 'activity', icon: '📰', key: 'a', group: 'work', place: 'sight', button: 'open-log' },
   { id: 'daily', icon: '🗣️', key: 'd', group: 'work' },
   { id: 'retro', icon: '🎯', group: 'work' },
   { id: 'loops', icon: '🔁', key: 'i', group: 'work', chip: 'loop-chip' },
   { id: 'prompts', icon: '✋', key: 'r', group: 'work', chip: 'ask-chip' },
   { id: 'suggestions', icon: '📥', group: 'work', chip: 'sug-chip' },
-  { id: 'experts', icon: '🎓', group: 'work' },
-  { id: 'crew', icon: '🎭', group: 'work', button: 'open-crew' },
   { id: 'orders', icon: '📣', group: 'company' },
   { id: 'directives', icon: '🏛️', group: 'company' },
   { id: 'archive', icon: '🗂️', group: 'company' },
@@ -73,7 +72,7 @@ export const MORE_BUTTON = 'open-more';
 /** What the state says when there is no page behind it (Node, the conformance kit). */
 export const EMPTY_STATE = Object.freeze({ lang: 'en', actions: [], offices: [], office: null, time: '', connected: true, context: null, models: [], attention: [] });
 /** A host.ui with nothing behind it. */
-export const NO_UI = Object.freeze({ root: null, state: () => EMPTY_STATE, on: () => () => {}, run: () => false, opened: () => [], close: () => false, frame: () => false });
+export const NO_UI = Object.freeze({ root: null, state: () => EMPTY_STATE, on: () => () => {}, run: () => false, opened: () => [], close: () => false, frame: () => false, dialogs: Object.freeze({ open: () => [], on: () => () => {}, words: Object.freeze({ where: 'dialog', raw: '[data-raw]' }) }) });
 
 /**
  * The interface's side for the engines, and who has each part now.
@@ -82,11 +81,12 @@ export const NO_UI = Object.freeze({ root: null, state: () => EMPTY_STATE, on: (
  * @param t        (key) => a text of the game
  * @param person   (id) => what a click on someone does
  * @param panels   { [id]: { open(), close() } }: what the game opens over the office without being a dialog (someone's card, the activity, the settings)
+ * @param dialogs  dialogs.js: what each one that opens is, as data
  * @param frame    frame.js: where an engine can have everything that opens
  */
-export function createInterface({ actions, read, t, person = null, panels = {}, frame = null }) {
+export function createInterface({ actions, read, t, person = null, panels = {}, frame = null, dialogs = NO_UI.dialogs }) {
   const heard = new Set();
-  let queued = false, owner = null, sheet = null;
+  let queued = false, owner = null, sheet = null, dressed = Promise.resolve();
   const value = (v) => (typeof v === 'function' ? v() : v);
 
   const state = () => {
@@ -102,15 +102,15 @@ export function createInterface({ actions, read, t, person = null, panels = {}, 
     };
   };
 
-  const dialogs = () => (typeof document === 'undefined' || !document.querySelectorAll ? [] : [...document.querySelectorAll('dialog[open]')]);
+  const opens = () => (typeof document === 'undefined' || !document.querySelectorAll ? [] : [...document.querySelectorAll('dialog[open]')]);
 
   return {
-    state,
+    state, dialogs,
     /** What is open over the office now, the last one on top: the dialogs' ids, 'sheet' (someone's card), 'feed' (the activity), 'settings'. */
-    opened: () => [...Object.keys(panels).filter((id) => panels[id].open()), ...dialogs().map((d) => d.id || 'dialog')],
+    opened: () => [...Object.keys(panels).filter((id) => panels[id].open()), ...opens().map((d) => d.id || 'dialog')],
     /** Closes what is on top, as its own ✕ would (or, with `all`, everything). true: there was something. */
     close(all = false) {
-      const over = dialogs().reverse(), under = Object.keys(panels).filter((id) => panels[id].open()).reverse();
+      const over = opens().reverse(), under = Object.keys(panels).filter((id) => panels[id].open()).reverse();
       if (!over.length && !under.length) return false;
       if (all) { for (const d of over) d.close(); for (const id of under) panels[id].close(); } else if (over.length) over[0].close(); else panels[under[0]].close();
       return true;
@@ -149,11 +149,15 @@ export function createInterface({ actions, read, t, person = null, panels = {}, 
       if (look && !sheet) {
         sheet = Object.assign(document.createElement('link'), { rel: 'stylesheet' });
         sheet.setAttribute('href', look);
+        const link = sheet;
+        dressed = new Promise((done) => { link.onload = link.onerror = () => done(); });
         document.head.append(sheet);
       }
       this.changed();
       return { look: !!look };
     },
     get owner() { return owner; },
+    /** Its stylesheet is on (or did not come): what it draws looks like itself. */
+    get dressed() { return dressed; },
   };
 }

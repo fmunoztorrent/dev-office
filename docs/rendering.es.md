@@ -21,7 +21,7 @@ El juego y lo que lo dibuja están separados, y sólo se hablan a través del **
 |---|---|---|
 | `canvas` | El pixel art del juego (`engines/canvas`), en dos vistas: frontal (`flat`) y cenital isométrica (`iso`). **El base**: siempre está, y dibuja cuando no hay otro motor encendido o el que está encendido falla | Su propio `pick` (la gente por su sprite, los escritorios, la pizarra, el rack, la alfombra, la puerta, el archivo, el switch), y además `project` y `toWorld` |
 
-Cada uno es una carpeta que se instala, se enciende y se apaga como un plugin: [Motores y temas](engines.es.md). `public/addons.js` carga el que está encendido y lo registra.
+Cada uno es una carpeta que se instala, se enciende y se apaga como un plugin: [Motores y temas](engines.es.md). `public/addons.js` carga el que está encendido y lo registra. Al abrir el juego, la pantalla queda cubierta hasta que ese motor dibujó (`public/starting.js`): nadie ve otro antes. Si falla, o nada contesta en 15 segundos, se ve el base.
 
 La terminal (`tui/view.js`) dibuja la misma escena en una pantalla de caracteres; no es un renderer de canvas, pero sigue la misma regla: sólo la escena.
 
@@ -54,6 +54,7 @@ Lo que recibe `create(host)`:
 | `sdk` | La versión del SDK |
 | `kit` | Lo que presta el juego, para que un motor no importe nada: los ayudantes del SDK (`peopleOf`, `layoutLabels`, `pickAt`, `themeArt`…), el mapa de la oficina, cómo camina la gente, lo que muestran las pantallas y la tele, el cielo, `t(clave)` y los íconos en pixel art (`public/sdk/kit.js`) |
 | `ui` | La interfaz del juego, para un motor que trae la suya ([abajo](#la-interfaz-del-motor)) |
+| `cast` | Los personajes: qué puede hacer cada uno, pedírselo y cómo va, para las apps que arme un motor ([capacidades](capabilities.es.md#desde-un-motor-hostcast)) |
 
 ### La interfaz del motor
 
@@ -68,8 +69,28 @@ Un motor que trae su interfaz (`overrides` en su `engine.json`: [las partes](eng
 | `opened()` | Qué hay abierto sobre la oficina, lo último arriba: los ids de los diálogos, `'sheet'` (la ficha de alguien), `'feed'` (la actividad) y `'settings'` |
 | `close(all?)` | Cierra lo de más arriba, como su ✕ (con `all`, todo). Contesta si había algo |
 | `frame(place)` | Todo lo que abre el juego va en un lugar del motor, con su forma de celular: `{ width, height, radius?, transform? }` en píxeles del canvas (al menos 240 × 240), donde `transform` es una de CSS desde su esquina de arriba a la izquierda. Se llama otra vez para moverlo, y con `null` vuelve a la página. El juego lo recupera cuando el motor se va |
+| `dialogs` | Lo que abre el juego, descrito, para vestirlo como algo del mundo del motor ([abajo](#vestir-un-diálogo)) |
 
 `state().actions` son **todos** los botones del juego (`ACTIONS`), cada uno con su `id`, `icon`, `key`, `group`, `place`, `label`, `hint`, `count`, `hidden` y `on`. `place` dice dónde va cuando hay poco lugar: `main` (uno, el que importa), `sight` (tres, a su lado) o `more` (el resto, tras un solo «Más» con su `hint`); [por qué](contracts.es.md#que-sea-simple-de-usar). Un botón nuevo del juego aparece ahí solo, así que un motor que recorre la lista nunca queda corto. `test/interface.test.js` revisa que no falte ninguno.
+
+#### Vestir un diálogo
+
+`dialogs.on(fn)` avisa con `fn('open' | 'change' | 'close', diálogo)`, y `dialogs.open()` da los que están abiertos. Cada diálogo trae:
+
+| Campo | Qué es |
+|---|---|
+| `id`, `el`, `title` | Cuál es, su elemento y su título |
+| `app`, `group` | La acción a la que pertenece (la de `state().actions`), para su ícono y su color. `''`: ninguna |
+| `who`, `about` | Quién del equipo te recibe, y para qué es, en una línea |
+| `parts` | `head`, `title`, `close`, `body` y `foot`: sus elementos, o `null` |
+| `forms` | Lo que se puede preguntar de a poco: sus campos en orden (`parts`), el botón que envía (`send`) y el que sale sin enviar (`leave`) |
+| `close()` | Lo cierra como su propia ✕ |
+
+- **En su hoja de estilos**, las partes son `[data-part="head"]`, `title`, `close`, `body` y `foot`. Las clases de la página son del juego y pueden cambiar: quien use alguna para un detalle la revisa con un test.
+- **Un motor puede agregar elementos suyos** (cada uno con `data-engine`) y atributos. Nunca mueve ni quita lo que hay, y al irse deja todo como estaba.
+- **`dialogs.words`** son dos selectores: dónde están las palabras de la interfaz (`where`) y lo que escribió alguien (`raw`), que no se redibuja.
+
+**Un diálogo nuevo, también el de un plugin,** se describe donde se crea: `data-app` y `data-who` en el `<dialog>`, `data-form` en lo que lleva los campos y `data-form-foot` en la fila de sus botones si no es el pie del diálogo ([`public/dialogs.js`](../public/dialogs.js)). Lo que alguien escribió lleva `data-raw`.
 
 ### Una instancia
 
@@ -199,6 +220,7 @@ Los tipos (`Scene`, `Actor`, `World`, `Prop`, `Host`, `RendererInstance`, `Rende
 | `jumpUntil`, `shakeUntil`, `handUp` | Un salto, un temblor, una mano arriba (tiene una pregunta para ti) |
 | `carry`, `food`, `cafeSeat` | Qué lleva (`true`: una tarjeta; `'ext'`: el extintor), qué come, dónde almuerza |
 | `bubble`, `tag`, `badge` | Lo que dice (`{ text, until, … }`), lo que está haciendo su agente (`{ text, until }`) y ese badge si está vigente (`🎓 pci-dss`, `✏️ cart.js`) |
+| `why` | Para qué es ese trabajo: su épica o la tarea que pediste, 32 letras como máximo (`''`: nadie lo dijo, o está libre). Va bajo el badge |
 | `dream`, `subagents` | Lo que imagina (`{ kind, start, until }`), cuántos subagentes tiene asignados |
 | `ghost`, `specialist`, `expert`, `fade`, `leaving`, `gone`, `desk`, `project`, `session` | Para los que van y vienen: qué tan visibles (`fade` 0–1), si son una persona (`specialist`), qué experto (`expert`: su id), su escritorio libre (`-1`: la mesa de reuniones), el proyecto y la sesión por los que vinieron |
 

@@ -10,9 +10,12 @@ The office grows with parts other people make: characters, plugins, engines, the
 |---|---|---|
 | A character | `character-sdk/` ([guide](characters.md)) | `checkCharacter` |
 | Asking any of them something, and how they answer | `character-sdk/talk.js` ([guide](characters.md#asking-them-something-and-how-they-answer)) | `checkRequest` · `checkMessage` |
+| What each one can do, and putting them one after another | `public/sdk/abilities.js` ([guide](capabilities.md)) | `checkCard` · `checkFlow` |
 | A plugin | `plugin-sdk/` ([guide](plugins.md)) | `dev-team-office plugins check` |
+| A character with code, before it is written | `PLAN` and `needs` ([guide](characters.md#when-a-recipe-is-not-enough)) | `checkPlan` · `checkNeeds` |
 | An engine or a theme | `public/sdk/` ([guide](engines.md)) | `dev-team-office engines check` · `themes check` |
 | A 3D body | `public/sdk/body.js` ([guide](bodies.md)) | `checkBody` |
+| Whoever draws, talking with the game | `host` and the scene, in `public/sdk/` ([guide](rendering.md)) | `test/addons.test.js` · `scripts/check-renderer.mjs` |
 | A kind of data source | `checkSource`, in `plugin-sdk/` ([guide](sources.md)) | the same |
 
 They all have the same things: a version number, their types (`index.d.ts`), a check that answers in words, their guide in both languages and their tests.
@@ -39,7 +42,7 @@ A part someone else brings has to feel like the game's own. So **the interface i
 
 1. **One screen, one action.** Say which one in a sentence. It is the only button with color, and its text starts with a verb.
 2. **Decide yourself what almost everyone would answer the same.** Ask only what nobody else can know. The rest brings its value and stays folded.
-3. **On a phone you look and act.** Large buttons instead of forms. Settings, permissions and accounts are for the computer.
+3. **On a phone you look and act.** Large buttons instead of forms. Settings and accounts are for the computer; so are permissions, except those of someone you hire, shown whole before you say yes.
 4. **What you get first, how it works later.** The detail goes folded, at the end.
 5. **No programmer's words** in sight: no field, no id, no format.
 6. **What you allow is never hidden** when you are about to allow it.
@@ -51,8 +54,10 @@ What each contract asks for:
 | A character | `action`: its button. `inputs`: its questions; the ones with a `value` stay folded | 28 letters; 3 questions in sight and 6 in all (`INTERFACE`) |
 | | What you get from it is not written: it comes from its steps (`givesOf`), so it never promises something else | |
 | Any character, while they work | How it goes, one question, what they deliver or why they could not: the same card for all | 1 question at a time, 2 to 4 answers (`TALK`) |
+| What someone works for | Their epic or the task you asked for, under what they do; if nobody said, nothing | 32 letters (`WHY_MAX`) |
 | An engine with its own interface | Where each button goes: `place` in `host.ui.state().actions` | 1 main one (`main`), 3 in sight (`sight`) and the rest behind a single «More» (`more`) |
 | A plugin | `actions` in `plugin.json`: what it can be asked, in words | The game draws them as options, over a single button: send |
+| | `needs`: what you have to provide on the computer | 3 keys, 3 programs and 5 sites (`NEEDS`) |
 
 ## Before you push
 

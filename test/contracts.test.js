@@ -8,6 +8,7 @@ import path from 'node:path';
 import { damaged } from './fixtures/damage.mjs';
 import { checkCharacter, fillInputs } from '../character-sdk/index.js';
 import { checkMessage, checkRequest } from '../character-sdk/talk.js';
+import { cardOf, checkCard, checkFlow } from '../public/sdk/abilities.js';
 import { checkManifest, checkSource, checkHooks, checkServer, checkClient } from '../plugin-sdk/index.js';
 import { checkEngineManifest, checkThemeManifest } from '../public/sdk/manifest.js';
 import { exportCharacter, parseCharacter } from '../public/character.js';
@@ -16,6 +17,7 @@ import { itemsOf } from '../server/archive-items.js';
 import { exportSettings, parseSettings } from '../server/settings-io.js';
 import { Sources } from '../server/sources.js';
 import { openStore } from '../server/store.js';
+import { checkPlan } from '../server/workshop.js';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const read = (...file) => JSON.parse(fs.readFileSync(path.join(ROOT, ...file), 'utf8'));
@@ -24,11 +26,15 @@ const store = openStore(':memory:');
 const RECIPE = { id: 'sana', version: '1.0.0', name: 'Sana', look: { name: 'Ana', shirt: '#112233' }, inputs: [{ id: 'q', type: 'text', label: 'l' }],
   wakes: [{ every: 5 }, { at: '09:00', days: [1] }], does: [{ do: 'read', source: 'x' }, { do: 'keep', where: [{ field: 'a', is: 1 }] }, { do: 'notify', title: '{a}' }] };
 
+const CARD = cardOf({ id: 'crew:lupe', name: 'Lupe', kind: 'crew', icon: '🔎', does: 'Busca', asks: 'Buscar algo', words: true, available: true, why: '' });
+
 const CONTRACTS = [
   ['un personaje', RECIPE, (d) => { fillInputs(d ?? {}, { q: 'z' }); return checkCharacter(d); }],
   ...each('plugins', 'plugin.json', checkManifest, 'el plugin'),
   ...each('engines', 'engine.json', checkEngineManifest, 'el motor'),
   ...each('themes', 'theme.json', checkThemeManifest, 'el tema'),
+  ['un personaje con código, antes de escribirse', { id: 'fac', icon: '🧾', name: 'a', description: 'b', action: 'c', look: { name: 'Nora', shirt: '#112233' }, does: ['d'], spec: 'e',
+    needs: { keys: [{ id: 'k', label: { en: 'K', es: 'K' }, help: 'h', url: 'https://x.test/k', optional: true }], programs: [{ id: 'ffmpeg' }], sites: ['x.test'] } }, checkPlan],
   ['lo que da un plugin', { route: 1, tools: [] }, checkHooks],
   ['la parte de la oficina de un plugin', { default: { setup: 1 } }, checkServer],
   ['la parte del navegador de un plugin', { default: { activate: 1 } }, checkClient],
@@ -38,6 +44,8 @@ const CONTRACTS = [
   ['un personaje compartido', exportCharacter('qa', { name: 'Ana', sex: 'f', shirt: '#112233', personality: 'calm' }), (d) => parseCharacter(JSON.stringify(d))],
   ['lo que se le pide a un personaje', { character: 'crew:lupe', action: 'x', text: 'y', source: { work: 'w-1' }, count: 2, office: 'main' }, checkRequest],
   ...[{ say: 'progress', text: 'x' }, { say: 'ask', text: '¿x?', options: ['a', 'b'] }, { say: 'deliver', title: 't', text: 'x', files: ['a.png'], data: { a: 1 } }, { say: 'fail', text: 'x' }].map((m) => [`lo que un personaje le dice a la oficina (${m.say})`, m, checkMessage]),
+  ['lo que puede hacer un personaje', CARD, checkCard],
+  ['varios personajes, uno tras otro', [{ character: 'crew:lupe', can: '', text: 'x', count: 1 }, { character: 'crew:lupe', can: '', text: 'y' }], (d) => checkFlow(d, [CARD])],
   ['lo que entra al archivo', { items: [{ kind: 'note', title: 'x', body: 'y', tags: ['a'], origin: 'o', config: { a: 1 } }] }, itemsOf],
   ['los ajustes', exportSettings(store), (d) => parseSettings(JSON.stringify(d))],
 ];

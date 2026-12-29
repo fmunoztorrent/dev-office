@@ -131,12 +131,15 @@ The characters made of data (`server/kernel.js`). [More](characters.md)
 | `GET /v1/crew` | `{ ok, crew, alerts }`: who there is, with their steps in words, and what they have to tell you |
 | `GET /v1/crew/sdk` | The contract, in words |
 | `POST /v1/crew` | A recipe to keep, as available |
-| `POST /v1/crew/cast` `{ messages: [{ who: "you" \| "model", text }], recipe? }` | One turn of the conversation: `{ ok, say, recipe, missing, about }` |
+| `POST /v1/crew/cast` `{ messages: [{ who: "you" \| "model", text }], recipe?, plan? }` | One turn of the conversation: `{ ok, say, recipe, missing, about }`, or `{ ok, say, plan, way, lacks }` when it takes code (`way`: `turnOn` or `computer`, with what is missing) |
 | `POST /v1/crew/try` `{ recipe \| id, inputs?, office? }` | What they would do; nothing is sent, saved or remembered |
 | `POST /v1/crew/<id>/hire` `{ needs, inputs?, office? }` | `409` with the current `needs` if they are not the ones you allow |
 | `POST /v1/crew/<id>/rest` · `/work` · `/run` | Pause them, back to work, or once now |
 | `GET` · `DELETE /v1/crew/<id>` | One of them · let them go |
 | `PUT /v1/crew/<id>/body` `{ body }` | The 3D body they wear (an id of `GET /v1/bodies`), or `null` |
+| `GET /v1/drafts` | The characters with code being made: `{ drafts: [{ id, status, name, look, does, missing, keys, programs, sites, uses, error, details }] }` (`status`: `planned`, `building`, `checking`, `ready` or `failed`) |
+| `POST /v1/drafts/<id>/build` · `/on` · `DELETE /v1/drafts/<id>` | Have an agent write it (or fix it) · turn it on, or `409` with what is missing (`missing`) · discard it |
+| `PUT` · `DELETE /v1/keys/<plugin>/<key>` `{ value }` | Keep or remove a key that plugin asks for: `{ ok, place }`. No route gives it back |
 | `POST /v1/alerts/<id>/done` · `/accept` | Seen · accept the work they propose |
 
 Viewers get `{ type: "crew" }`, `{ type: "alerts" }` and `{ type: "crew-act", id, what, to, text }` (what they say or do on the scene).
@@ -307,7 +310,7 @@ Format and protocol with the agents: [pipelines.md](pipelines.md).
 |---|---|---|
 | `GET` | `/v1/settings?office=<id>` | Answers `{ office: { id, file, appearance, prefs }, offices, systemZone, herdr }` (`file`: the SQLite database; `appearance`: that office's) |
 | `PUT` | `/v1/settings` | `{ prefs?: { … }, appearance?: { role: { name?, title?, sex?, personality?, style?, shirt?, pants?, hair?, skin?, long?, beard?, glasses? } \| null }, office? }` |
-| `GET` | `/v1/characters?office=<id>` | Who is who (all the company, or one department): `{ ok, characters: [{ id, name, title, kind: "team" \| "visitor" \| "persona" \| "crew" \| "expert", does, when, … }], others }`; a persona also has `plugin`, `persona`, `agent`, `available`, `why` and `actions` |
+| `GET` | `/v1/characters?office=<id>` | Who is who (all the company, or one department): `{ ok, characters: [{ id, name, title, kind: "team" \| "visitor" \| "persona" \| "crew" \| "expert", does, when, … }], others }`; a persona also has `plugin`, `persona`, `agent`, `available`, `why` and `actions` `cards`: the same ones in one shape, with what each one can do ([capabilities](capabilities.md)) |
 | `GET` | `/v1/characters/<role>?office=<id>` | Answers the character as JSON, to share it: `{ kind: "dev-team-office/character", version: 1, role, name, sex, personality, style, shirt, … }` |
 | `PUT` | `/v1/characters/<role>?office=<id>` | That JSON: it becomes that office's `<role>` (unknown or invalid keys are ignored; `400` if it is not a character) |
 | `GET` | `/v1/bodies` | The 3D bodies of this office: `{ ok, bodies: [{ id, name, author, license, use, share, kind, weight, faces, at }] }`. [More](bodies.md) |
@@ -691,6 +694,7 @@ Straight from the code: each feature is one file in [`server/routes`](../server/
 | [`loops.js`](../server/routes/loops.js) | `GET POST /v1/loops`<br>`POST /v1/loops/draft`<br>`POST /v1/loops/report`<br>`GET PUT DELETE /v1/loops/<id>`<br>`POST /v1/loops/<id>/pause`<br>`POST /v1/loops/<id>/resume`<br>`POST /v1/loops/<id>/skip`<br>`POST /v1/loops/<id>/tick`<br>`POST /v1/loops/<id>/criteria`<br>`POST /v1/loops/<id>/steps`<br>`POST /v1/loops/<id>/mark` |
 | [`plugins.js`](../server/routes/plugins.js) | `GET /v1/plugins`<br>`GET /v1/plugins/tools`<br>`GET POST /v1/works`<br>`GET /v1/works/next`<br>`PUT /v1/plugins/<id>`<br>`DELETE /v1/plugins/<id>/data`<br>`POST /v1/plugins/tools/<name>`<br>`GET POST /v1/plugins/<id>/personas`<br>`PUT DELETE /v1/plugins/<id>/personas/<slug>`<br>`POST /v1/plugins/<id>/brief`<br>`GET POST PUT PATCH DELETE /v1/plugins/<id>/api`<br>`GET POST PUT PATCH DELETE /v1/plugins/<id>/api/<rest>`<br>`GET /plugins/<id>/<file>`<br>`GET PATCH DELETE /v1/works/<id>`<br>`POST /v1/works/<id>/tell`<br>`POST /v1/works/<id>/deliver`<br>`POST /v1/works/<id>/answer`<br>`POST /v1/works/<id>/cancel`<br>`POST /v1/works/<id>/seen`<br>`GET /v1/works/<id>/files/<n>` |
 | [`crew.js`](../server/routes/crew.js) | `GET POST /v1/crew`<br>`GET /v1/crew/sdk`<br>`POST /v1/crew/cast`<br>`POST /v1/crew/try`<br>`GET POST /v1/bodies`<br>`GET DELETE /v1/crew/<id>`<br>`POST /v1/crew/<id>/hire`<br>`POST /v1/crew/<id>/rest`<br>`POST /v1/crew/<id>/work`<br>`POST /v1/crew/<id>/run`<br>`PUT /v1/crew/<id>/body`<br>`POST /v1/alerts/<id>/done`<br>`POST /v1/alerts/<id>/accept`<br>`DELETE /v1/bodies/<id>`<br>`GET /bodies/<id>.glb` |
+| [`workshop.js`](../server/routes/workshop.js) | `GET /v1/drafts`<br>`POST /v1/drafts/<id>/build`<br>`POST /v1/drafts/<id>/on`<br>`DELETE /v1/drafts/<id>`<br>`PUT DELETE /v1/keys/<plugin>/<key>` |
 | [`sources.js`](../server/routes/sources.js) | `GET POST /v1/sources`<br>`GET /v1/antenna`<br>`GET PUT DELETE /v1/sources/<id>`<br>`POST /v1/sources/<id>/plug`<br>`POST /v1/sources/<id>/unplug`<br>`GET POST /v1/sources/<id>/read`<br>`POST /v1/antenna/requests/<id>/accept`<br>`POST /v1/antenna/requests/<id>/discard` |
 | [`models.js`](../server/routes/models.js) | `GET /v1/intelligence`<br>`POST /v1/intelligence/test`<br>`GET /v1/narrator`<br>`POST /v1/narrator/test`<br>`POST /v1/triage` |
 | [`activity.js`](../server/routes/activity.js) | `GET POST /v1/activity` |

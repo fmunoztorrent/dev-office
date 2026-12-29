@@ -116,7 +116,7 @@ La línea de comandos y la instalación
   server/team.js           los packs de equipo: sus skills (lo que da `join`), o sus subagentes en el formato de cada harness
   install.sh               el instalador de una línea (curl … | sh)
   scripts/                 las herramientas del proyecto: una demo y un evento de ejemplo (demo.js, send.js), la tabla de zonas
-                           (gen-zones.mjs), la tabla de rutas de la documentación (routes.mjs), las revisiones de plugins y
+                           (gen-zones.mjs), la tabla de rutas de la documentación (routes.mjs), qué leer y qué tests correr para unos archivos (guide.mjs), las revisiones de plugins y
                            motores (check-plugin.mjs, check-renderer.mjs), un commit como lo recibe quien lo clona
                            (clean-check.mjs), el flujo real aislado (dev-session.sh) y la
                            instalación de un usuario nuevo (install-check.mjs)
@@ -200,6 +200,8 @@ La gente que trae algo, y sus datos
   server/connections.js    las conexiones MCP que un agente ya tiene (sólo sus nombres)
   server/departments.js    los departamentos que no son de software: I+D y marketing
   server/kernel.js · casting.js  lo que corre a los personajes hechos de datos, y crear uno conversando
+  server/workshop.js · preflight.js  un personaje con código, desde el plan hasta encenderlo, y lo que falta en el computador
+  server/keys.js           las claves de los plugins, en el llavero del sistema
   server/hands.js           el agente que hace el trabajo de uno de ellos cuando se lo pides
   server/bodies.js         los cuerpos 3D que alguien trae para sus personajes
   server/sources.js        las fuentes de datos (el switch de red): bases, APIs, comandos, servidores MCP, archivos
@@ -215,7 +217,9 @@ El navegador (public/)
                            kit de conformidad; kit.js, lo que el juego le presta a un agregado; manifest.js, la revisión de su manifiesto
   public/game.js · pan.js · tour.js  el anfitrión del juego: la simulación, el bucle, el puntero y el motor que dibuja; moverse por la
                            oficina en el celular; seguir una orden hasta la oficina que la tomó
+  public/starting.js            la pantalla, cubierta hasta que el motor encendido dibujó
   public/addons.js · themes.js  carga el motor y el tema encendidos (o los base), y los temas que hay
+  public/dialogs.js        lo que abre el juego, descrito para un motor (host.ui.dialogs): qué es, sus partes y sus formularios
   public/interface.js · frame.js  la interfaz base como datos: qué partes puede reemplazar un motor (OVERRIDES) y todos los botones
                            (ACTIONS); y dónde va lo que se abre cuando un motor le da un lugar
   public/more-ui.js · ideas-ui.js · connect-ui.js  todo lo que no está a la vista, explicado; las tareas recomendadas; conectar
@@ -224,6 +228,8 @@ El navegador (public/)
   public/pixel-icons.js    los íconos de la interfaz, en pixel art
   public/sprite.js · bodies-ui.js  el retrato de un personaje (ficha y ajustes), y elegir su cuerpo 3D
   public/status.js · goal.js · story.js  el estado de alguien, qué busca y qué pasó, dicho como lo diría una persona
+  public/why.js            para qué es su trabajo: su épica o lo que pediste, en 32 letras
+  public/cast.js           los personajes, prestados a un motor (host.cast): qué puede cada uno, pedírselo y cómo va
   public/sheet.js · answers.js  lo que ofrece la ficha de alguien, y lo que la oficina contesta sola
   public/sky.js · clock.js · zones.js  lo que se ve por el ventanal, la hora de la oficina, el país y la ciudad de cada zona
   public/maproom.js · floors-ui.js  la sala de mapas: sus pestañas, y sus diálogos (órdenes, directivas, el archivo)
@@ -240,6 +246,8 @@ El navegador (public/)
   public/request-ui.js     lo que le pediste a un personaje mientras sigue: la misma tarjeta para todos
   public/plugins.js · works-ui.js · phone-ui.js · skill-ui.js  la parte del navegador de los plugins, sus trabajos, llamar a un experto,
                            el texto de una skill
+  public/contacts-ui.js              toda la gente, como los chats de un teléfono: quién hay lo dice main.js
+  public/drafts-ui.js · keys-ui.js  un personaje con código mientras se hace, y lo que hay que llenar en el computador
   public/crew-ui.js · sources-ui.js  los personajes que trabajan para ti, y el switch de red
   public/tool-kit.js · tool-picker.js  la herramienta de un plugin: revisarla, contársela a su agente, elegirla
   public/activity.js       lo que usas de la oficina, para su bitácora de actividad

@@ -135,6 +135,8 @@ export function createRequests({ onChange = () => {} } = {}) {
     hear, open, seen,
     /** Whoever draws them elsewhere (a character's own dialog) hears each change. */
     listen(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    /** All of them. */
+    list: () => [...live.values()],
     /** What someone is on now. */
     of: (character) => [...live.values()].filter((w) => w.character === character && w.open),
     /** Who has a question for you, as the game knows them (its residents' ids). */

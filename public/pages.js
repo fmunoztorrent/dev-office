@@ -16,17 +16,18 @@ export const pageFor = (id, ids, back, empty) => (!ids.includes(id) ? ids[0] : b
  * @param back   the page ← goes to (the list); `items` is what it lists (by default, its first element)
  * @param label  (id) => what its tab says
  * @param word   () => how ← is read aloud
+ * @param onBack () => you came back with ← or Esc: what was half done in the other page is let go
  */
-export function createPages({ dialog, pages, back = '', items = pages[back]?.[0], label = null, word = () => '' }) {
+export function createPages({ dialog, pages, back = '', items = pages[back]?.[0], label = null, word = () => '', onBack = () => {} }) {
   const ids = Object.keys(pages), doc = dialog.ownerDocument, head = dialog.querySelector('header');
   let at = ids[0], arrow = null, nav = null, from = null;
   dialog.setAttribute('data-pages', '');
   if (back) {
     arrow = doc.createElement('button');
-    arrow.type = 'button'; arrow.className = 'page-back'; arrow.textContent = '←'; arrow.onclick = () => go(back);
+    arrow.type = 'button'; arrow.className = 'page-back'; arrow.textContent = '←'; arrow.onclick = () => { onBack(); go(back); };
     head.prepend(arrow);
     // (Esc goes one step back, as ← does; where both pages are in sight it closes, as always)
-    dialog.addEventListener('cancel', (e) => { if (e.target === dialog && arrow.getClientRects().length) { e.preventDefault(); go(back); } });
+    dialog.addEventListener('cancel', (e) => { if (e.target === dialog && arrow.getClientRects().length) { e.preventDefault(); onBack(); go(back); } });
   }
   if (label) {
     nav = doc.createElement('nav');

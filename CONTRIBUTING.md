@@ -60,6 +60,8 @@ And open `http://127.0.0.1:4320`. `dev-team-office demo --pi --port 4320` runs t
 
 **Before you push it,** try the commit as whoever clones it: `node scripts/clean-check.mjs`. The four steps, and what is asked of a contract, in [Contracts](docs/contracts.md#before-you-push).
 
+**Where do I start?** `node scripts/guide.mjs <file>` says what to read and which tests cover what you are about to touch; with `--run`, it runs them (it answers in Spanish, like [AGENTS.md](AGENTS.md), which has the table of what to touch for each kind of change).
+
 **If you work with an agent,** those steps are already there as skills in [`.agents/skills/`](.agents/skills) (in Spanish, like [AGENTS.md](AGENTS.md), which tells it when to read each one).
 
 ## Where a change goes
