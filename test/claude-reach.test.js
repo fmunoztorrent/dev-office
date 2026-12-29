@@ -20,9 +20,11 @@ async function office() {
   fs.mkdirSync(dir);
   const server = await startServer({ port: 0, socket: null, db: ':memory:', weather: false, health: new AgentHealth({ probe: (agent) => (agent === 'claude-code' ? false : null) }) });
   const call = (method, p, body) => fetch(server.url + p, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) }).then((r) => r.json());
+  const children = [];
   const hook = (event, extra = {}, env = {}) => {
     const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(DEV_TEAM_OFFICE_|CLAUDE)/.test(k)));
     const child = spawn(process.execPath, [HOOK], { env: { ...clean, HOME: home, DEV_TEAM_OFFICE_URL: server.url, ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
+    children.push(child);
     let out = '', err = '';
     child.stdout.on('data', (d) => { out += d; });
     child.stderr.on('data', (d) => { err += d; });
@@ -32,7 +34,8 @@ async function office() {
   };
   const free = () => hook('Stop', {}, { DEV_TEAM_OFFICE_WAIT: '1' });
   const waiting = () => until(async () => (await call('GET', '/v1/state')).targets.some((x) => x.sessions.some((s) => s.session === 'c1' && s.live)));
-  return { server, dir, call, hook, free, waiting, close: async () => { await server.close(); fs.rmSync(home, { recursive: true, force: true }); } };
+  return { server, dir, call, hook, free, waiting, // (a session still waiting would keep a failed test open for ever)
+    close: async () => { for (const c of children) c.kill(); await server.close(); fs.rmSync(home, { recursive: true, force: true }); } };
 }
 
 test('an order wakes the free Claude session its character works in, and its answer comes back', async () => {
@@ -74,7 +77,9 @@ test('a session in the middle of a turn takes it when the turn ends', async () =
   } finally { await o.close(); }
 });
 
-test('a question goes to the open session when the terminal\'s Claude is signed out', async () => {
+for (const [how, bin] of [['is signed out', process.execPath], ['is not installed', '/no/claude']]) test(`a question goes to the open session when the terminal's Claude ${how}`, async () => {
+  const was = process.env.DEV_TEAM_OFFICE_CLAUDE_BIN;
+  process.env.DEV_TEAM_OFFICE_CLAUDE_BIN = bin;
   const o = await office();
   try {
     await o.hook('UserPromptSubmit', { prompt: 'hola' }).ended;
@@ -82,12 +87,13 @@ test('a question goes to the open session when the terminal\'s Claude is signed 
     const w = o.free();
     await o.waiting();
     const asked = o.call('POST', '/v1/ask', { text: '¿Cómo está armado el proyecto?', role: 'manager', wait: true });
-    const woke = await w.ended;
+    // (an answer before the session wakes is a no: said here, instead of waiting for ever)
+    const woke = await Promise.race([w.ended, asked.then((a) => assert.fail(a.error || 'answered without the session'))]);
     assert.equal(woke.code, 2);
     assert.match(woke.err, /Cómo está armado el proyecto/);
     await o.hook('Stop', { last_assistant_message: 'En tres carpetas.' }).ended;
     assert.equal((await asked).ask.answer, 'En tres carpetas.');
-  } finally { await o.close(); }
+  } finally { await o.close(); if (was === undefined) delete process.env.DEV_TEAM_OFFICE_CLAUDE_BIN; else process.env.DEV_TEAM_OFFICE_CLAUDE_BIN = was; }
 });
 
 test('a brief to a project whose Claude cannot start a new session goes to the one open there; with none, it says why', async () => {

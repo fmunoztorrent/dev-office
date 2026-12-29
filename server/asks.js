@@ -185,7 +185,9 @@ export class AskDesk extends EventEmitter {
     const prompt = (forked) => this.#prompt(clip(question, 600), officeId, duty, asked, forked);
     let cmd = askCommand(duty.harness, { question: prompt(true), session: duty.session, bin: duty.bin });
     if (!cmd.error && !cmd.forked) cmd = askCommand(duty.harness, { question: prompt(false), session: duty.session, bin: duty.bin });
-    if (cmd.error) return { ok: false, error: cmd.code === 'missing' ? t('err.notInstalled', { bin: cmd.bin }) : cmd.error };
+    // its CLI cannot answer here (signed out, or it is not even installed: only the desktop app), but the session you have open can
+    const open = this.live(duty);
+    if (cmd.error && !open) return { ok: false, error: cmd.code === 'missing' ? t('err.notInstalled', { bin: cmd.bin }) : cmd.error };
 
     role = asked || duty.turn || 'manager'; // who answers you (you are the one asking)
     const ask = {
@@ -214,9 +216,7 @@ export class AskDesk extends EventEmitter {
         this.emit('change', ask);
         resolve(ask);
       };
-      // its CLI cannot answer here, but the session you have open can: it is asked there
-      const open = this.live(duty);
-      if (open) {
+      if (open) { // it is asked there
         this.running.delete(officeId); // it may take a while: it does not keep others from asking
         open(prompt(true), ask.question, officeId).then((r) => (r.answer ? finish('answered', r.answer) : finish('failed', null, r.error || t('btw.noAnswer', { code: 0 }))));
       }

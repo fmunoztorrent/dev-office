@@ -61,6 +61,7 @@ All notable changes to Dev Team Office. The format follows [Keep a Changelog](ht
 
 ### Fixed
 
+- **A question reaches the Claude Code session you have open even when `claude` is not installed in the terminal** (only the desktop app). It answered that the agent was not installed.
 - What you, or its agent for you, change in a character is no longer lost: the office wrote the plugin's skill over it every time a department or an agent changed.
 - **The game opens with the engine you have on, and only that one.** The pixel art no longer shows for an instant before it.
 - **A finger over the office no longer selects the whole screen.** What is there to be read, or written, can still be selected.
