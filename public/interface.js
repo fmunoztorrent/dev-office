@@ -53,6 +53,8 @@ export const ACTIONS = Object.freeze([
   { id: 'archive', icon: '🗂️', group: 'company' },
   { id: 'map', icon: '🗺️', group: 'company' },
   { id: 'maproom', icon: '🧭', key: 'm', group: 'company' },
+  { id: 'orgs', icon: '👥', group: 'company' },
+  { id: 'invite', icon: '🤝', group: 'company' },
   { id: 'departments', icon: '🏢', key: 'o', group: 'company', button: 'office-select' },
   { id: 'services', icon: '▶️', key: 'l', group: 'machine', chip: 'svc-chip' },
   { id: 'sources', icon: '🔌', key: 'n', group: 'machine' },

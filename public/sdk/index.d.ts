@@ -312,6 +312,7 @@ export interface Dialog {
   who: string | null;
   about: string;
   title: string;
+  /** In a stylesheet, `[data-part="…"]`: these, and what there can be several of (`action`, with its `data-tone` main, quiet or danger; `tabs`; `choices`). */
   parts: Record<'head' | 'title' | 'close' | 'body' | 'foot', HTMLElement | null>;
   forms: DialogForm[];
   /** As its own ✕. */
@@ -430,6 +431,26 @@ export interface ThemeArt {
 }
 /** What the game lends to an add-on (host.kit). */
 export const KIT: Readonly<Record<string, any>>;
+
+/** A point of the floor, in the world's units. */
+export interface Point { x: number; y: number }
+export interface Box { x0: number; x1: number; y0: number; y1: number }
+/** Where one can walk (kit.groundOf(host.world)): the floor, what is in the way and how wide whoever walks is (a radius). */
+export interface Ground { floor: Box; blocks: Box[]; body: number }
+/** Walking and drawing at a good pace, for an engine that wants them (public/sdk/ways.js and pace.js): all of them in host.kit. */
+export interface MovingKit {
+  groundOf(world: World, options?: { body?: number }): Ground;
+  /** Whether somebody fits there. */
+  fits(point: Point, ground: Ground): boolean;
+  /** A step, sliding along what is in the way. */
+  stepOn(from: Point, dx: number, dy: number, ground: Ground): Point;
+  /** The points one goes by; null, there is no way. `others`: people nobody walks through. */
+  wayTo(from: Point, to: Point, ground: Ground, options?: { others?: Point[] }): Point[] | null;
+  /** Goes a distance along a way, taking out of it what was passed. `heading` in radians, 0 to the right; null, still. */
+  along(from: Point, way: Point[], distance: number): Point & { heading: number | null };
+  /** `quality` (1, every pixel) multiplies the engine's pixel ratio; `tick(ms)`, once a frame, says whether it changed. */
+  createPace(options?: { qualities?: readonly number[] }): { readonly quality: number; tick(ms: number): boolean };
+}
 export function registerThemeArt(id: string, art: ThemeArt): ThemeArt;
 export function themeArt(id: string): ThemeArt | null;
 export function dropThemeArt(id: string): boolean;

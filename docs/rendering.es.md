@@ -52,7 +52,7 @@ Lo que recibe `create(host)`:
 | `theme` | El id del tema encendido (`pixel`, `anime`…): cómo se ve la gente ([abajo](#los-temas)) |
 | `world` | `WORLD`: el mundo que no se mueve (abajo) |
 | `sdk` | La versión del SDK |
-| `kit` | Lo que presta el juego, para que un motor no importe nada: los ayudantes del SDK (`peopleOf`, `layoutLabels`, `pickAt`, `themeArt`…), el mapa de la oficina, cómo camina la gente, lo que muestran las pantallas y la tele, el cielo, `t(clave)` y los íconos en pixel art (`public/sdk/kit.js`) |
+| `kit` | Lo que presta el juego, para que un motor no importe nada: los ayudantes del SDK (`peopleOf`, `layoutLabels`, `pickAt`, `themeArt`…), el mapa de la oficina, cómo camina la gente, lo que muestran las pantallas y la tele, el cielo, [caminar y el ritmo](#caminar-y-dibujar-a-buen-ritmo), `t(clave)` y los íconos en pixel art (`public/sdk/kit.js`) |
 | `ui` | La interfaz del juego, para un motor que trae la suya ([abajo](#la-interfaz-del-motor)) |
 | `cast` | Los personajes: qué puede hacer cada uno, pedírselo y cómo va, para las apps que arme un motor ([capacidades](capabilities.es.md#desde-un-motor-hostcast)) |
 
@@ -86,11 +86,24 @@ Un motor que trae su interfaz (`overrides` en su `engine.json`: [las partes](eng
 | `forms` | Lo que se puede preguntar de a poco: sus campos en orden (`parts`), el botón que envía (`send`) y el que sale sin enviar (`leave`) |
 | `close()` | Lo cierra como su propia ✕ |
 
-- **En su hoja de estilos**, las partes son `[data-part="head"]`, `title`, `close`, `body` y `foot`. Las clases de la página son del juego y pueden cambiar: quien use alguna para un detalle la revisa con un test.
+- **En su hoja de estilos**, las partes son `[data-part="head"]`, `title`, `close`, `body` y `foot`. Lo que puede haber varias veces también tiene nombre: `action` (un botón, con `data-tone`: `main`, `quiet` o `danger`), `tabs` y `choices`. Las clases de la página son del juego y pueden cambiar: quien use alguna para un detalle la revisa con un test.
 - **Un motor puede agregar elementos suyos** (cada uno con `data-engine`) y atributos. Nunca mueve ni quita lo que hay, y al irse deja todo como estaba.
 - **`dialogs.words`** son dos selectores: dónde están las palabras de la interfaz (`where`) y lo que escribió alguien (`raw`), que no se redibuja.
 
 **Un diálogo nuevo, también el de un plugin,** se describe donde se crea: `data-app` y `data-who` en el `<dialog>`, `data-form` en lo que lleva los campos y `data-form-foot` en la fila de sus botones si no es el pie del diálogo ([`public/dialogs.js`](../public/dialogs.js)). Lo que alguien escribió lleva `data-raw`.
+
+### Caminar, y dibujar a buen ritmo
+
+Un motor donde alguien camina, o que dibuja demasiado para un celular, tiene esto en `host.kit`. Son cuentas simples en las unidades del mundo, sin nada de 2D ni de 3D ([`ways.js`](../public/sdk/ways.js), [`pace.js`](../public/sdk/pace.js); los tipos, `MovingKit`).
+
+| Nombre | Qué hace |
+|---|---|
+| `groundOf(host.world)` | Por dónde se puede caminar: el piso y lo que estorba |
+| `fits(punto, ground)` | Si alguien cabe ahí |
+| `stepOn(desde, dx, dy, ground)` | Un paso, resbalando por los muebles y rodeando una esquina que está cerca |
+| `wayTo(desde, hasta, ground, { others })` | Los puntos por donde ir, sin atravesar muebles ni personas; `null`, no hay camino |
+| `along(desde, camino, distancia)` | Dónde quedas después de avanzar eso por el camino, y hacia dónde vas |
+| `createPace()` | `tick(ms)` una vez por cuadro, y `quality` (de 1 a 0.6) multiplica la densidad de píxeles: baja cuando los cuadros llegan tarde, y vuelve a subir cuando hay holgura |
 
 ### Una instancia
 

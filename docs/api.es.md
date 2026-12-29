@@ -701,6 +701,8 @@ Directo del código: cada función es un archivo en [`server/routes`](../server/
 | [`activity.js`](../server/routes/activity.js) | `GET POST /v1/activity` |
 | [`e2e.js`](../server/routes/e2e.js) | `GET POST /v1/e2e`<br>`GET DELETE /v1/e2e/<id>`<br>`GET /v1/e2e/<id>/<test>/frame\|video\|shot`<br>`GET /v1/e2e/<id>/<test>/frame\|video\|shot/<n>` |
 | [`addons.js`](../server/routes/addons.js) | `GET /v1/engines`<br>`POST /v1/engines/scan`<br>`GET /v1/themes`<br>`POST /v1/themes/scan`<br>`GET POST /v1/marketplaces`<br>`PUT /v1/engines/<id>`<br>`GET /engines/<id>/<file>`<br>`PUT /v1/themes/<id>`<br>`GET /themes/<id>/<file>`<br>`DELETE /v1/marketplaces/<id>`<br>`POST /v1/marketplaces/<id>/update`<br>`POST /v1/marketplaces/<id>/install` |
+| [`orgs.js`](../server/routes/orgs.js) | `GET POST /v1/organizations`<br>`GET PATCH DELETE /v1/organizations/<id>`<br>`POST /v1/organizations/<id>/members`<br>`PATCH DELETE /v1/organizations/<id>/members/<character>` |
+| [`guests.js`](../server/routes/guests.js) | `GET POST /v1/invitations`<br>`PATCH DELETE /v1/invitations/<id>`<br>`POST /v1/invitations/<id>/link`<br>`POST /v1/invitations/<id>/close`<br>`POST /v1/invitations/asks/<id>/accept\|decline`<br>`GET POST /g/<path>` |
 
 **Mensajes del WebSocket (`type`):** `event`, `register`, `task_update`, `pipeline_update`, `task`, `task_cancel`, `order`, `brief`, `run`, `clarify_answer`, `clarify_cancel`, `directive`, `directive_cancel`, `pipeline_start`, `pipeline_cancel`, `standup`, `ask`, `chat`, `poke`, `command`, `view`, `prefs`, `client`.
 <!-- /routes -->

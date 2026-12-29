@@ -12,6 +12,8 @@ Léela entera antes de tocar: `public/scene.js`, `public/sdk/`, `public/game.js`
   - Un renderer nuevo es una carpeta en `engines/`, y se revisa con `node scripts/check-renderer.mjs <carpeta>` (el kit de conformidad). `scene.floor` es siempre `'office'`.
 - **Los agregados gráficos** (`server/addons.js`, `public/addons.js`, `engines/`, `themes/`): se instalan y encienden como los plugins, uno de cada tipo a la vez (`prefs.engine`, `prefs.theme`).
   - **El base (`canvas`, `pixel`) no se desinstala y es el respaldo:** sin otro encendido, o si el encendido no carga o falla al dibujar. Nada del juego puede depender de otro motor o tema: `getPrefs` devuelve el base si el guardado ya no se puede usar.
+  - **Caminar y el ritmo** (`public/sdk/ways.js`, `pace.js`) van en unidades del mundo y no saben de 2D ni de 3D: nada de cámaras ni de metros ahí. Una línea recta se calcula, no se revisa a saltos: a saltos, un camino cortaba la esquina de un mueble.
+  - **Los nombres de las partes de un diálogo** (`PARTS`, `NAMED`, `data-tone`) son contrato: se agregan, no se cambian.
   - **Un agregado no importa nada del juego** (`test/addons.test.js`): lo que necesita le llega en `host.kit`. Algo nuevo que prestar va a `public/sdk/kit.js`. Tampoco se nombra uno en el núcleo: nada de `theme === 'anime'`.
   - **La oficina nunca ejecuta su código:** lee su manifiesto y sirve `client/` y `assets/`. Por eso el elenco de un tema son datos (`cast`).
   - **Desinstalar sólo borra las copias que hizo la oficina** (la marca `.dev-team-office.json`); uno que viene con ella, o una carpeta del usuario, queda aparte (`addonsRemoved` en `settings`).

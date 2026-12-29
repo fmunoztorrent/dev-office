@@ -423,6 +423,16 @@ export const MIGRATIONS = [
      updated_at INTEGER NOT NULL,
      PRIMARY KEY (plugin, key)
    );`,
+  // 28 → 29: what the domain keeps (server/domain, by its repositories: Store.records): the organizations, the guests'
+  // invitations (their key's hash, never the key) and what they ask for. A new kind of thing needs no new table
+  `CREATE TABLE IF NOT EXISTS records (
+     kind       TEXT NOT NULL,                 -- 'org' | 'invite' | 'guest-ask' | …
+     id         TEXT NOT NULL,
+     seq        INTEGER NOT NULL,              -- the order they came in
+     data       TEXT NOT NULL,                 -- JSON: the whole record
+     updated_at INTEGER NOT NULL,
+     PRIMARY KEY (kind, id)
+   );`,
 ];
 /** Runs one migration: its SQL, or what its function does. */
 const migrate = (db, m) => (typeof m === 'function' ? m(db) : db.exec(m));

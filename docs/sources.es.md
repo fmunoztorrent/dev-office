@@ -52,6 +52,7 @@ Una **antena** (📡, tipo `relay`) es un cable a un pequeño **relevo en intern
   - `office_request`: Duet le pide a la oficina un trabajo. **Nada corre solo**: el pedido espera en el switch, su puerto parpadea en ámbar, y tú lo **aceptas** (el manager lo envía adonde corresponde, como el «Nuevo encargo» de la pizarra) o lo **descartas**;
   - `office_request_status`: si lo aceptaste o lo descartaste.
 - **Las sesiones remotas de Claude Code** (en la nube) le mandan al relevo los eventos de sus hooks, y la oficina las muestra como a cualquier sesión local.
+- **Las personas que invites** entran por aquí a la página de los personajes que elegiste ([invitar](guests.es.md)). Sin nadie invitado, el relevo no tiene esa puerta.
 
 **Para armarla:**
 

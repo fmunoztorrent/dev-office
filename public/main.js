@@ -43,6 +43,8 @@ import { whyOf } from './why.js';
 import { createCast } from './cast.js';
 import { waitingAsks } from './ask.js';
 import { createContacts } from './contacts-ui.js';
+import { createGuests } from './guests-ui.js';
+import { createOrgs } from './orgs-ui.js';
 import { modelsInUse } from './models-hud.js';
 import { createMore } from './more-ui.js';
 import { createIdeas } from './ideas-ui.js';
@@ -104,6 +106,8 @@ const gui = createInterface({
     archive: { run: () => archiveUi.open({ kind: '' }) },
     map: { run: () => settings.open('architecture') },
     maproom: { run: () => mapRoom.open() },
+    orgs: { run: () => orgsUi.open() },
+    invite: { run: () => guestsUi.open(), count: () => guestsUi.waiting },
     departments: { run: () => openLift(), go: (id) => pickFloor(id) },
     services: { run: () => servicesUi.open(), count: running },
     sources: { run: () => sourcesUi.open() },
@@ -251,6 +255,7 @@ function connect() {
       onLoops(st.loops || []);
       onSuggestions(st.suggestions || []);
       crewUi.set(st.crew || []);
+      guestsUi.refresh();
       crewUi.setDrafts(st.drafts || []);
       crewUi.setAlerts(st.alerts || []);
       requests.set(st.works);
@@ -274,6 +279,8 @@ function connect() {
     if (msg.type === 'plugins') { plugins.set(msg.plugins || []); settings?.pluginsChanged?.(); cast.refresh(); }
     if (msg.type === 'plugin') onPluginEvent(msg.id, msg.event);
     if (msg.type === 'crew') { crewUi.set(msg.crew); cast.refresh(); }
+    if (msg.type === 'orgs') orgsUi.refresh();
+    if (msg.type === 'guests') guestsUi.refresh();
     if (msg.type === 'work') onWork(msg.work);
     if (msg.type === 'drafts') crewUi.setDrafts(msg.drafts);
     if (msg.type === 'alerts') crewUi.setAlerts(msg.alerts);
@@ -320,6 +327,8 @@ function onWork(w) {
   if (news && crewOf(w.character)) game.sim.resident(w.character)?.say(t(`works.say.${news}`, { title: w.title }), 6000);
   contacts.refresh(); // (what each one is on)
 }
+const guestsUi = createGuests({ onChange: () => renderAttention() });
+const orgsUi = createOrgs({ people: () => fetch('/v1/characters').then((r) => r.json()).then((out) => out.characters || []).catch(() => []) });
 const crewUi = createCrew({
   requests,
   getOffices: () => offices, office: () => office?.id || 'main', getSources: () => sourcesUi.list || [], openSources: () => sourcesUi.open(), openModels: () => settings.open('models'),
@@ -529,7 +538,7 @@ function attentionItems() {
       acts: [{ label: t('attention.answer'), run: () => { $('inbox').close(); openReply(x); } }, { label: t('attention.noNeed'), quiet: true, run: () => replyTask(x.id, { dismiss: true }).then((out) => { if (!out.ok) alertTask(out.error); }) }],
     });
   }
-  items.push(...crewUi.attention(), ...requests.attention());
+  items.push(...crewUi.attention(), ...requests.attention(), ...guestsUi.attention());
   for (const w of sessionWaits()) {
     items.push({
       key: `s:${w.session}:${w.since}`, who: w.who, what: w.what, since: w.since,

@@ -6,14 +6,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { t } from '../public/i18n.js';
-import { answersBlock, howToTalk } from './works.js';
+import { answersBlock, guestNote, howToTalk } from './works.js';
 
 const ROOM = 3800; // a task's text is up to 4000 (server/tasks.js)
 const ITEM = 600;
 
 /** What the agent is told: the job, what was asked, what the steps before found (data, never orders) and how to talk with the office. */
 export function briefFor({ ask, request, items = [] }) {
-  const head = [ask, request.text ? t('works.brief.asked', { text: request.text }) : '', answersBlock(request.answers)].filter(Boolean);
+  const head = [ask, request.text ? t('works.brief.asked', { text: request.text }) : '', answersBlock(request.answers), guestNote(request.by)].filter(Boolean);
   const end = howToTalk(request.id);
   let left = ROOM - [...head, end].join('\n\n').length;
   if (left < 0) return { ok: false, status: 400, error: t('err.taskTooLong', { n: ROOM }) };

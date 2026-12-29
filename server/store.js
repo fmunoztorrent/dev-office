@@ -1937,6 +1937,20 @@ export class Store {
     if (!place) this.db.prepare('DELETE FROM plugin_keys WHERE plugin = ? AND key = ?').run(String(plugin), String(key));
     else this.db.prepare('INSERT INTO plugin_keys (plugin, key, place, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (plugin, key) DO UPDATE SET place = excluded.place, updated_at = excluded.updated_at').run(String(plugin), String(key), place, Date.now());
   }
+  /** A repository of the domain's records of a kind (server/domain/repository.js says what it must do). */
+  records(kind) {
+    const db = this.db;
+    return {
+      all: () => db.prepare('SELECT data FROM records WHERE kind = ? ORDER BY seq').all(kind).map((r) => json(r.data, null)).filter(Boolean),
+      get: (id) => json(db.prepare('SELECT data FROM records WHERE kind = ? AND id = ?').get(kind, String(id))?.data, null),
+      save: (row) => {
+        db.prepare(`INSERT INTO records (kind, id, seq, data, updated_at) VALUES (?, ?, (SELECT coalesce(max(seq), 0) + 1 FROM records WHERE kind = ?), ?, ?)
+          ON CONFLICT (kind, id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`).run(kind, String(row.id), kind, JSON.stringify(row), Date.now());
+        return row;
+      },
+      remove: (id) => db.prepare('DELETE FROM records WHERE kind = ? AND id = ?').run(kind, String(id)).changes > 0,
+    };
+  }
   deleteCrew(id) { return this.db.prepare('DELETE FROM crew WHERE id = ?').run(String(id)).changes > 0; }
   /** What waits for you to see it, the oldest first. */
   listAlerts() { return this.db.prepare('SELECT data FROM alerts ORDER BY created_at, rowid').all().map((r) => json(r.data, null)).filter(Boolean); }

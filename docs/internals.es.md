@@ -49,6 +49,7 @@ Cada carpeta puede usar sólo lo que dice esta tabla. Así una parte cambia, o s
 | Capa | Qué es | Qué puede usar |
 |---|---|---|
 | `server/` | La oficina: su estado, sus reglas y su API | `public/` (lo que comparten la oficina y el navegador: los textos, el elenco, los contratos), `integrations/common`, los dos SDK |
+| `server/domain/` | Reglas sin máquina: las organizaciones y los invitados. Lo que necesitan les llega (un repositorio, las tarjetas, quien lleva los pedidos), así que se cambia dónde se guarda o por dónde se entra sin tocarlas | Sólo lo suyo, los contratos y los textos |
 | `public/` | El juego en el navegador | Sólo lo suyo, y el motor base (`engines/canvas`), que es el respaldo de todos los demás |
 | `tui/` | La terminal: un cliente más. Lo que sabe de la oficina le llega por sus feeds | `public/`, `server/lifecycle.js` |
 | `bin/`, `scripts/` | Los comandos, y las herramientas del proyecto | La oficina, la terminal y los SDK |
@@ -77,6 +78,8 @@ Qué se escribe para cada cosa y dónde se enchufa, sin tocar nada más:
 | Un botón | Una línea de `ACTIONS` (`public/interface.js`) y sus textos, `interface.actions.<id>` | Lo que hace, en `actions` de `public/main.js`. «Más» y los motores con interfaz propia lo muestran solos |
 | Un diálogo | `public/<nombre>-ui.js`, con `sheetDialog` y `h` (`public/dom.js`) | Desde donde se abre |
 | Una tabla o una columna | Un paso más al final de `MIGRATIONS` (`server/migrations.js`) | Sus funciones en `server/store.js` |
+| Una regla de la oficina con sus propios datos | `server/domain/<nombre>.js`: una clase que recibe un repositorio (`all · get · save · remove`) y lo que necesita | `store.records('<tipo>')`, sin tabla nueva, y préstala en `server/server.js` |
+| Otra forma de entrar para un invitado | Un adaptador que le pasa cada llamada a `guestDoor` ([la puerta](guests.es.md#la-puerta-para-otra-forma-de-entrar)) | Donde llegan esas llamadas |
 | Un personaje con una funcionalidad entera | `dev-team-office plugins new <id>` ([plugins](plugins.es.md#escribir-el-tuyo)) | Se enciende en ⚙ › Plugins |
 | Un personaje que te vigila algo | Una receta, conversando o a mano ([personajes](characters.es.md)) | Se contrata en la oficina |
 | Otra forma de dibujar la oficina, o a su gente | `dev-team-office engines new` · `themes new` ([motores](engines.es.md)) | Se enciende en ⚙ › Plugins |
@@ -148,6 +151,10 @@ Los eventos entran: de un agente a un personaje
   server/humanize.js       lo que hacen, dicho en palabras, y el badge sobre su cabeza
   server/experts.js        los expertos: qué skill usa una herramienta del agente
   server/cast.js           quién es quién: qué hace cada personaje, cuándo aparece y qué se le puede pedir
+  server/domain/orgs.js    las organizaciones: quién está y quién le responde a quién
+  server/domain/guests.js  las personas de afuera: a quién le pueden pedir qué, sus topes y tu sí
+  server/domain/repository.js  dónde guarda sus cosas el dominio: el puerto, uno en memoria y su examen
+  server/guest-door.js     la puerta de un invitado: una llamada entra, una respuesta sale, venga por donde venga
   server/compact.js        la autocompactación: pasado tu tope, se le pide al agente que compacte (a su manera)
   server/services.js       los servicios que un agente deja corriendo (un dev server, un watcher): si siguen vivos, y sus logs
   server/prompts.js        lo que un agente te pregunta en su pantalla (dentro de herdr), y las teclas que lo contestan
@@ -214,7 +221,7 @@ El navegador (public/)
   public/sim.js            la simulación (personajes, rutas, reacciones, vida de la oficina); la comparte con la terminal
   public/scene.js          lo que hay en pantalla cada cuadro, como datos planos: la capa entre el juego y sus renderers
   public/sdk/              el SDK de renderers: las interfaces con cualquier motor gráfico (index.js, index.d.ts) y su
-                           kit de conformidad; kit.js, lo que el juego le presta a un agregado; manifest.js, la revisión de su manifiesto
+                           kit de conformidad; kit.js, lo que el juego le presta a un agregado (ways.js, caminar; pace.js, con cuánta nitidez dibujar); manifest.js, la revisión de su manifiesto
   public/game.js · pan.js · tour.js  el anfitrión del juego: la simulación, el bucle, el puntero y el motor que dibuja; moverse por la
                            oficina en el celular; seguir una orden hasta la oficina que la tomó
   public/starting.js            la pantalla, cubierta hasta que el motor encendido dibujó
@@ -249,6 +256,8 @@ El navegador (public/)
   public/contacts-ui.js              toda la gente, como los chats de un teléfono: quién hay lo dice main.js
   public/drafts-ui.js · keys-ui.js  un personaje con código mientras se hace, y lo que hay que llenar en el computador
   public/crew-ui.js · sources-ui.js  los personajes que trabajan para ti, y el switch de red
+  public/orgs-ui.js · guests-ui.js  las organizaciones, y a quién invitas
+  public/guest/guest.js    la página de quien invitaste, aparte del juego
   public/tool-kit.js · tool-picker.js  la herramienta de un plugin: revisarla, contársela a su agente, elegirla
   public/activity.js       lo que usas de la oficina, para su bitácora de actividad
   public/character.js · models.js · compact.js  un personaje como JSON, los perfiles de modelos, el tope de la compactación

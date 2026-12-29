@@ -52,7 +52,7 @@ What `create(host)` gets:
 | `theme` | The id of the theme that is on (`pixel`, `anime`…): how the people look ([below](#themes)) |
 | `world` | `WORLD`: the world that does not move (below) |
 | `sdk` | The SDK's version |
-| `kit` | What the game lends, so an engine imports nothing: the SDK's helpers (`peopleOf`, `layoutLabels`, `pickAt`, `themeArt`…), the map of the office, how people walk, what the screens and the TV show, the sky, `t(key)` and the pixel-art icons (`public/sdk/kit.js`) |
+| `kit` | What the game lends, so an engine imports nothing: the SDK's helpers (`peopleOf`, `layoutLabels`, `pickAt`, `themeArt`…), the map of the office, how people walk, what the screens and the TV show, the sky, [walking and pace](#walking-and-drawing-at-a-good-pace), `t(key)` and the pixel-art icons (`public/sdk/kit.js`) |
 | `ui` | The game's interface, for an engine that brings its own ([below](#the-engines-interface)) |
 | `cast` | The characters: what each one can do, asking them for it and how it goes, for the apps an engine makes ([capabilities](capabilities.md#from-an-engine-hostcast)) |
 
@@ -86,11 +86,24 @@ An engine that brings its interface (`overrides` in its `engine.json`: [the part
 | `forms` | What can be asked a little at a time: its fields in order (`parts`), the button that sends (`send`) and the one that leaves without sending (`leave`) |
 | `close()` | Closes it as its own ✕ |
 
-- **In its stylesheet**, the parts are `[data-part="head"]`, `title`, `close`, `body` and `foot`. The page's classes are the game's and may change: whoever uses one for a detail checks it with a test.
+- **In its stylesheet**, the parts are `[data-part="head"]`, `title`, `close`, `body` and `foot`. What there can be several of has a name too: `action` (a button, with `data-tone`: `main`, `quiet` or `danger`), `tabs` and `choices`. The page's classes are the game's and may change: whoever uses one for a detail checks it with a test.
 - **An engine may add elements of its own** (each with `data-engine`) and attributes. It never moves or removes what is there, and leaves everything as it was when it goes.
 - **`dialogs.words`** are two selectors: where the interface's words are (`where`) and what somebody wrote (`raw`), which is not redrawn.
 
 **A new dialog, a plugin's too,** is described where it is made: `data-app` and `data-who` on the `<dialog>`, `data-form` on what holds the fields and `data-form-foot` on the row of its buttons when it is not the dialog's foot ([`public/dialogs.js`](../public/dialogs.js)). What somebody wrote says `data-raw`.
+
+### Walking, and drawing at a good pace
+
+An engine where somebody walks, or whose drawing is too much for a phone, has this in `host.kit`. It is plain arithmetic in the world's units, with nothing of 2D or 3D in it ([`ways.js`](../public/sdk/ways.js), [`pace.js`](../public/sdk/pace.js); the types, `MovingKit`).
+
+| Name | What it does |
+|---|---|
+| `groundOf(host.world)` | Where one can walk: the floor and what is in the way |
+| `fits(point, ground)` | Whether somebody fits there |
+| `stepOn(from, dx, dy, ground)` | A step, sliding along the furniture and going around a corner that is near |
+| `wayTo(from, to, ground, { others })` | The points to go by, without crossing furniture or people; `null`, there is no way |
+| `along(from, way, distance)` | Where you are after going that far along the way, and where you are heading |
+| `createPace()` | `tick(ms)` once a frame, and `quality` (1 to 0.6) multiplies the pixel ratio: it goes down when the frames are late, and back up when there is room |
 
 ### An instance
 

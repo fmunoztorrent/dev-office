@@ -45,3 +45,9 @@ Léela entera antes de tocar: `plugins/`, `server/plugins.js`, `server/works.js`
   - Un tipo nuevo de personaje se suma en `abilitiesOf`, y nada más cambia: ni la API, ni `host.cast`, ni los motores.
   - `host.cast.ask` hace trabajar a un agente de verdad: el primer pedido exige que acabes de apretar algo (`navigator.userActivation`), y una cadena tiene 8 pasos como máximo. No le quites esos topes.
   - Un puerto nuevo de `host.cast` va también en `NO_CAST`, en `index.d.ts` y en `docs/capabilities` (los dos idiomas).
+- **Los invitados y las organizaciones** (`server/domain/`): reglas puras; no importan la base, ni rutas, ni la red (`test/structure.test.js`).
+  - La clave de un invitado se muestra una vez y se guarda su huella. No va en una dirección, en un registro ni en un aviso; por eso el WebSocket dice sólo `{ type: 'guests' }`, sin datos.
+  - Lo que ve un invitado se arma campo por campo en `Guest`: nunca le pases un trabajo entero, su error ni una ruta.
+  - Todo lo que no calza en la puerta contesta el mismo 404. Un caso nuevo con otro mensaje le dice a un extraño que acertó.
+  - `by` lo escribe la oficina (`guest`), nunca quien llama. `auto` nace apagado: nada de afuera parte sin un sí.
+  - Un campo nuevo de la puerta llega solo por el relevo; un camino nuevo del relevo hay que desplegarlo.

@@ -22,6 +22,8 @@ Dev Team Office shows your coding agents at work as a pixel-art development team
 | [Characters that work for you](characters.md) | Creating someone by talking who watches something and tells you; what they may do, sharing them, and the character SDK |
 | [3D bodies](bodies.md) | Bringing your own 3D model for a character: what the file must have, how to check it and how an engine draws it |
 | [What each character can do](capabilities.md) | Everyone's card (what they can do, with which agent, what it starts from and what it leaves), putting them to work one after another from an app, and what each one works for |
+| [Inviting people from outside](guests.md) | Letting someone without your office ask the characters you pick for things, with a link: what they may ask for, your yes, their limits and how it is reached from the internet |
+| [Organizations](organizations.md) | Who reports to whom among your characters, who are still yours |
 | [Plugins](plugins.md) | Characters who bring a whole feature (the YouTube researcher): turning them on and off, where they work, and writing your own with the plugin SDK |
 | [Engines and themes](engines.md) | What draws the office and how its people look, as add-ons: turning them on and off, installing and uninstalling them, and writing your own |
 | [Data sources](sources.md) | The switch's cables: databases, REST APIs, commands, MCP servers and files, plugged in for the agents and the plugins; and the antenna, through which Claude Duet and remote sessions reach the office |

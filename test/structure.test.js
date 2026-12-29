@@ -40,6 +40,14 @@ test('cada capa importa sólo lo que le toca', () => {
   assert.deepEqual(out, []);
 });
 
+test('las reglas del dominio no conocen a quién les guarda ni a quién las llama', () => {
+  // (lo que necesitan les llega: un repositorio, las tarjetas, quien lleva un pedido. Lo demás son contratos y textos)
+  const domain = files.filter((f) => f.startsWith('server/domain/')), may = /^(server\/domain\/|character-sdk\/|public\/sdk\/|public\/i18n\.js$)/;
+  assert.ok(domain.length >= 3);
+  assert.deepEqual(domain.flatMap((f) => [...statics(f), ...lazy(f)].filter((to) => !may.test(to)).map((to) => `${f} → ${to}`)), []);
+  for (const f of domain) assert.doesNotMatch(source[f], /node:(fs|sqlite|http|net|child_process)|\bfetch\(/, f);
+});
+
 test('ningún import apunta a un archivo que no existe, ni hay círculos', () => {
   assert.deepEqual(files.filter((f) => !isTest(f)).flatMap((f) => [...statics(f), ...lazy(f)].filter((to) => !fs.existsSync(path.join(ROOT, to))).map((to) => `${f} → ${to}`)), []);
   const state = {}, circles = [];

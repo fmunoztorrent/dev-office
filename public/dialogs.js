@@ -9,7 +9,7 @@
 //   data-empty           on a tab with nothing in it
 //   data-raw             on what somebody wrote or said: nobody draws over it
 //
-// The engine finds the parts by `data-part` (PARTS), which is put here: the names of the page's classes are the game's.
+// The engine finds the parts by `data-part` (PARTS, and NAMED for the buttons, tabs and choices), which is put here: the names of the page's classes are the game's.
 // What an engine adds inside a dialog says `data-engine`, and the game does not count it.
 
 import { ACTIONS, NO_UI } from './interface.js';
@@ -22,6 +22,14 @@ export const PARTS = Object.freeze({
   body: '.brief-body',
   foot: '.brief-foot, .bv-foot',
 });
+/** What there can be several of in a dialog, and where the game has them: they carry their name in `data-part` too. */
+export const NAMED = Object.freeze({
+  action: '.btn, .primary',
+  tabs: '.tabs, .mr-tabs, .e2e-tabs',
+  choices: '.pr-opts',
+});
+/** What a button is for, in its `data-tone`: the first that fits; none, `main`. */
+const TONES = [['danger', '.danger'], ['quiet', '.ghost']];
 /**
  * How a form is asked: `each` question by itself; `keep`, its other buttons are there all the time; `stays`, the game
  * draws it again while you fill it in, and you stay where you were; `extra`, its first button adds something (the last
@@ -66,6 +74,13 @@ export function describeDialog(el, about = () => '') {
   for (const [name, where] of Object.entries(PARTS)) {
     parts[name] = el.querySelector(where);
     if (parts[name]) parts[name].dataset.part = name;
+  }
+  for (const [name, where] of Object.entries(NAMED)) {
+    for (const e of el.querySelectorAll(where)) {
+      if (e.matches('[data-engine]')) continue;
+      e.dataset.part = name;
+      if (name === 'action') e.dataset.tone = TONES.find(([, is]) => e.matches(is))?.[0] || 'main';
+    }
   }
   const app = el.dataset.app || '';
   return {

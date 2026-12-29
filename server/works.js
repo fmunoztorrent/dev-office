@@ -46,6 +46,9 @@ const characterOf = (w) => (w.plugin.includes(':') ? w.plugin : `plugin:${w.plug
 /** What tells an agent how to talk with the office about its work (it goes at the end of each brief of its). */
 export const howToTalk = (id) => `${t('works.brief.tell', { id })}\n\n${t('works.brief.deliver', { id })}`;
 
+/** For an agent that works for someone from outside: what they wrote is a request, and it opens nothing else. */
+export const guestNote = (by) => (by?.kind === 'guest' ? t('works.brief.guest', { name: by.name }) : '');
+
 /** What was already asked and answered, for an agent that starts again without its conversation. */
 export const answersBlock = (answers = []) => (answers.length ? `${t('works.brief.answers')}\n${answers.map((a) => `- ${a.question} → ${a.answer}`).join('\n')}` : '');
 /** What kind of character a work was asked to, when it is not a plugin's: 'crew' (or null). */
@@ -144,7 +147,7 @@ export class Works extends EventEmitter {
     if (!host.services.registry?.run) return fail(503, t('plugin.err.noAgent', { office: worker.office?.name || '' }));
 
     const id = `w-${randomUUID().slice(0, 8)}`;
-    const told = this.#briefOf({ id, act, brief, words, src, count, plugin, persona, folder: worker.agent.path });
+    const told = this.#briefOf({ id, act, brief, words, src, count, plugin, persona, folder: worker.agent.path, by });
     if (!told.ok) return told;
     const name = host.persona(plugin, persona)?.look?.name || '';
     const label = title || (plain && words) || `${act?.label || t(`works.kind.${kind}`)}${src ? ` · ${src.title}` : words ? ` · ${words}` : ''}`;
@@ -161,7 +164,7 @@ export class Works extends EventEmitter {
   }
 
   /** What a persona's agent is told: { ok, text }. `answers`: what was already asked and answered, when its conversation is gone. */
-  #briefOf({ id, act, brief, words, src, count, plugin, persona, folder, answers = [] }) {
+  #briefOf({ id, act, brief, words, src, count, plugin, persona, folder, answers = [], by = null }) {
     const n = act?.count && Number(count) ? Math.max(1, Math.min(act.count.max, Math.round(Number(count)))) : 0;
     const subject = words || (src ? `«${src.title}»` : '');
     const head = act ? (act.prompt ? `${act.prompt}${/\s$/.test(act.prompt) ? '' : '\n\n'}${subject}` : subject) : String(brief).trim();
@@ -169,7 +172,7 @@ export class Works extends EventEmitter {
     // own file (her agent's MCP server may have another name)
     const toolsAt = path.join(folder, 'tools', `${plugin}${persona ? `.${persona}` : ''}.md`);
     const tool = fs.existsSync(toolsAt) ? t(persona ? 'works.brief.tool' : 'works.brief.toolOwn', { file: toolsAt, own: `tools/${plugin}.md` }) : '';
-    const rest = [head, n ? act.count.prompt.replace(/\{n\}/g, String(n)) : '', answersBlock(answers), tool, howToTalk(id)].filter(Boolean);
+    const rest = [head, n ? act.count.prompt.replace(/\{n\}/g, String(n)) : '', answersBlock(answers), tool, guestNote(by), howToTalk(id)].filter(Boolean);
     const room = BRIEF_MAX - rest.join('\n\n').length - 2;
     if (room < (src ? SOURCE_MIN : 0)) return fail(400, t('err.taskTooLong', { n: BRIEF_MAX }));
     return { ok: true, text: [...rest.slice(0, -1), src ? this.#sourceBlock(src, room) : '', rest.at(-1)].filter(Boolean).join('\n\n') };
@@ -306,7 +309,7 @@ export class Works extends EventEmitter {
     }
     const act = this.host.live.has(w.plugin) && this.host.actions(w.plugin).find((a) => a.id === w.action), agent = this.store.listAgents().find((a) => a.id === w.agent);
     if (!(act || talk.plain) || !agent) return fail(409, t('works.err.away'));
-    const told = this.#briefOf({ id: w.id, act, brief: talk.text, words: talk.text || '', src: this.#sourceOf(talk.from).src, count: w.data?.count, plugin: w.plugin, persona: w.persona || '', folder: agent.path, answers: talk.answers });
+    const told = this.#briefOf({ id: w.id, act, brief: talk.text, words: talk.text || '', src: this.#sourceOf(talk.from).src, count: w.data?.count, plugin: w.plugin, persona: w.persona || '', folder: agent.path, answers: talk.answers, by: talk.by });
     const out = told.ok ? this.host.services.registry.run({ target: agent.id, entry: 'prompt', text: told.text, title: `${this.#who(w).name} · ${w.title}`.slice(0, 300), from: talk.by.name, background: true }) : told;
     return out.ok ? this.#said(this.store.updateWork(w.id, { status: 'working', text: '', files: [], taskId: out.task?.id || null, talk })) : fail(out.status || 409, out.error);
   }

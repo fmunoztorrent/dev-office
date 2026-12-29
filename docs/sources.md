@@ -52,6 +52,7 @@ An **antenna** (📡, kind `relay`) is a cable to a small **relay on the interne
   - `office_request`: Duet asks the office for a piece of work. **Nothing runs by itself**: the request waits in the switch, its port blinks amber, and you **accept** it (the manager sends it where it goes, like the whiteboard's «New request») or **discard** it;
   - `office_request_status`: whether you accepted or discarded it.
 - **Remote Claude Code sessions** (in the cloud) send their hooks' events to the relay, and the office shows them like any local session.
+- **The people you invite** come in here to the page of the characters you picked ([inviting](guests.md)). With nobody invited, the relay has no such door.
 
 **Set it up:**
 

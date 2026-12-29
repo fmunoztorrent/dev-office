@@ -13,6 +13,8 @@ import { checkManifest, checkSource, checkHooks, checkServer, checkClient } from
 import { checkEngineManifest, checkThemeManifest } from '../public/sdk/manifest.js';
 import { exportCharacter, parseCharacter } from '../public/character.js';
 import { cleanTool } from '../public/tool-kit.js';
+import { checkInvite } from '../server/domain/guests.js';
+import { checkOrg } from '../server/domain/orgs.js';
 import { itemsOf } from '../server/archive-items.js';
 import { exportSettings, parseSettings } from '../server/settings-io.js';
 import { Sources } from '../server/sources.js';
@@ -47,6 +49,8 @@ const CONTRACTS = [
   ['lo que puede hacer un personaje', CARD, checkCard],
   ['varios personajes, uno tras otro', [{ character: 'crew:lupe', can: '', text: 'x', count: 1 }, { character: 'crew:lupe', can: '', text: 'y' }], (d) => checkFlow(d, [CARD])],
   ['lo que entra al archivo', { items: [{ kind: 'note', title: 'x', body: 'y', tags: ['a'], origin: 'o', config: { a: 1 } }] }, itemsOf],
+  ['una organización', { v: 1, id: 'o-1', name: 'x', members: [{ character: 'manager', title: 'Dirección', reportsTo: null, owner: { kind: 'you', id: 'you' } }, { character: 'crew:lupe', title: '', reportsTo: 'manager', owner: { kind: 'you', id: 'you' } }], at: 1 }, checkOrg],
+  ['una invitación', { name: 'Rosa', grants: [{ character: 'crew:lupe', can: [''] }], auto: false, perDay: 5, until: 1 }, checkInvite],
   ['los ajustes', exportSettings(store), (d) => parseSettings(JSON.stringify(d))],
 ];
 

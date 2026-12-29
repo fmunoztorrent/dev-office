@@ -7,7 +7,7 @@ export const STATES: readonly RequestState[];
 export const OPEN_STATES: readonly RequestState[];
 
 /** Who asks. Only the office writes it, never the one who asks. */
-export interface Asker { kind: 'you' | 'character'; id: string; name: string }
+export interface Asker { kind: 'you' | 'character' | 'guest'; id: string; name: string }
 export const ASKERS: readonly Asker['kind'][];
 
 /** What someone sends to the office to ask a character for something (POST /v1/works). */

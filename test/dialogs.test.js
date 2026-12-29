@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ACTIONS, NO_UI } from '../public/interface.js';
-import { FORM_WORDS, PARTS, WORDS, createDialogs, describeDialog, formOf } from '../public/dialogs.js';
+import { FORM_WORDS, NAMED, PARTS, WORDS, createDialogs, describeDialog, formOf } from '../public/dialogs.js';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
@@ -56,7 +56,7 @@ test('cada diálogo dice qué es: uno nuevo no llega sin nombre a un motor', () 
 });
 
 test('las partes de un diálogo existen en la página, y un formulario usa sólo palabras del contrato', () => {
-  for (const [part, where] of Object.entries(PARTS)) for (const c of where.matchAll(/\.([\w-]+)/g)) assert.ok(new RegExp(`class="[^"]*\\b${c[1]}\\b|class: '[^']*\\b${c[1]}\\b`).test(html + code), `${part}: .${c[1]}`);
+  for (const [part, where] of Object.entries({ ...PARTS, ...NAMED })) for (const c of where.matchAll(/\.([\w-]+)/g)) assert.ok(new RegExp(`class="[^"]*\\b${c[1]}\\b|class(?:Name =|:) '[^']*\\b${c[1]}\\b`).test(html + code), `${part}: .${c[1]}`);
   for (const c of WORDS.where.matchAll(/\.([\w-]+)/g)) assert.ok(css.includes(`.${c[1]}`) || code.includes(c[1]), `.${c[1]}`);
   const forms = [...html.matchAll(/data-form(?:="([^"]*)")?[ >]/g), ...code.matchAll(/'data-form': '([^']*)'/g)];
   assert.ok(forms.length >= 9, String(forms.length));
@@ -85,6 +85,15 @@ test('lo que recibe un motor: el diálogo, sus partes y su formulario, sin conta
   // a dialog of a plugin that says nothing: it has no app, and nothing breaks
   const bare = describeDialog(el('dialog'));
   assert.deepEqual([bare.id, bare.app, bare.who, bare.about, bare.title, bare.forms], ['dialog', '', null, '', '', []]);
+});
+
+test('los botones, las pestañas y las opciones también tienen un nombre que no cambia', () => {
+  const [go, back, drop, own] = ['btn', 'btn ghost', 'btn ghost danger', 'btn'].map((c, i) => el('button', { class: c, ...(i === 3 ? { 'data-engine': '' } : {}) }));
+  const tabs = el('nav', { class: 'mr-tabs' }), pick = el('div', { class: 'pr-opts' });
+  describeDialog(el('dialog', {}, tabs, pick, el('footer', { class: 'brief-foot' }, back, drop, own, go)));
+  assert.deepEqual([go, back, drop].map((b) => [b.attrs['data-part'], b.attrs['data-tone']]), [['action', 'main'], ['action', 'quiet'], ['action', 'danger']]);
+  assert.deepEqual([tabs, pick].map((e) => e.attrs['data-part']), ['tabs', 'choices']);
+  assert.equal(own.attrs['data-part'], undefined, 'lo que agregó el motor es suyo');
 });
 
 test('sin página no hay diálogos, y quien pregunta no se cae', () => {

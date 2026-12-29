@@ -22,8 +22,8 @@ export const TALK_VERSION = 1;
 export const STATES = Object.freeze(['working', 'asking', 'done', 'failed', 'cancelled']);
 /** The ones that are not over. */
 export const OPEN_STATES = Object.freeze(['working', 'asking']);
-/** Who may ask: you (also through one of your agents), or another character of the office. */
-export const ASKERS = Object.freeze(['you', 'character']);
+/** Who may ask: you (also through one of your agents), another character of the office, or someone from outside you invited. */
+export const ASKERS = Object.freeze(['you', 'character', 'guest']);
 
 /**
  * What fits. `asks`: questions in one request (past it, they decide or fail). `progress`: what is shown of each one; `said`: how many
