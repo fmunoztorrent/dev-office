@@ -831,7 +831,7 @@ export function createCanvasRenderer(host) {
 
   const atDesk = (i) => scene.visitors.find((g) => g.desk === i);
   /** The desks in use: each one is there while its newcomer is (it fades in and out with them). */
-  const desksInUse = () => scene.visitors.filter((g) => g.desk >= 0 && g.fade > 0).map((g) => ({ i: g.desk, s: HOT_DESKS[g.desk], alpha: Math.min(1, g.fade * 1.4) }));
+  const desksInUse = () => scene.visitors.filter((g) => g.desk >= 0 && (g.fade > 0 || g.respawn)).map((g) => ({ i: g.desk, s: HOT_DESKS[g.desk], alpha: g.respawn ? 1 : Math.min(1, g.fade * 1.4) }));
   const faded = (alpha, fn) => () => { ctx.save(); ctx.globalAlpha *= alpha; fn(); ctx.restore(); };
   function drawHotChair(i) {
     const s = HOT_DESKS[i];
@@ -870,9 +870,32 @@ export function createCanvasRenderer(host) {
     R(s.x - 2, s.y - 15, 36, 3, '#adb5bd');
     if (g?.subagents) { R(s.x - 30, s.y - 24, 16, 11, '#ffb703'); R(s.x - 30, s.y - 26, 7, 3, '#fb8500'); }
   }
+  /** Someone who was updated: a column of light where they were, whose bricks go up as they leave and come down with them. */
+  function drawRespawn(g, now) {
+    const r = g.respawn, going = now < r.at;
+    const p = going ? (now - r.start) / (r.at - r.start) : (now - r.at) / (r.until - r.at);
+    if (p < 0 || p > 1) return;
+    const x = g.x, foot = feetY(g), high = tall() + 16, on = going ? Math.min(1, p * 2) : Math.min(1, (1 - p) * 2);
+    ctx.save();
+    ctx.globalAlpha *= 0.3 * on;
+    R(x - 17, foot - high, 34, high + 2, '#8be9ff');
+    ctx.globalAlpha *= 1.6;
+    R(x - 9, foot - high, 18, high + 2, '#e8fbff');
+    ctx.restore();
+    ctx.save();
+    ctx.globalAlpha *= on;
+    for (let i = 0; i < 18; i++) {
+      const way = ((i * 37) % 100) / 100 + (going ? p : 1 - p) * 1.2, up = (way % 1) * high;
+      const w = 2 + (i % 3) * 2;
+      R(x - 16 + ((i * 53) % 30), foot - up - 3, w, 3, i % 4 ? '#8be9ff' : '#ffffff');
+    }
+    R(x - 20, foot, 40, 2, '#e8fbff');
+    ctx.restore();
+  }
   /** A newcomer: their role's look, translucent and with a soft glow, like a ghost. A visiting
    *  specialist (DevOps, security) is a person: solid, only fading in and out by the elevator. */
   function drawGhost(g, now) {
+    if (g.respawn) drawRespawn(g, now);
     if (!g.fade) return;
     ctx.save();
     if (g.specialist) { ctx.globalAlpha = g.fade; drawPerson(g, now); ctx.restore(); return; }

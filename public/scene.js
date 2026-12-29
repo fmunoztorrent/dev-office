@@ -50,6 +50,7 @@ function actorIn(a, kind) {
     dream: a.dream ? { ...a.dream } : null, subagents: a.badges?.size || 0,
     // the ones who come and go (newcomers, visiting specialists, experts): how visible, their desk, why they came
     ghost: !!a.ghost, specialist: !!a.specialist, expert: a.expert || null, fade: a.ghost ? a.fade : 1,
+    respawn: a.respawn ? { ...a.respawn } : null,
     leaving: !!a.leaving, gone: !!a.gone, desk: a.ghost ? a.desk : -1, project: a.project || '', session: a.session || null,
   };
 }

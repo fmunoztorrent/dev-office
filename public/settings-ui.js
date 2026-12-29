@@ -875,6 +875,20 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
       msg(said ? said(r.plugin) : t('settings.saved'), true);
       renderPlugins();
     };
+    // what is yours of a persona: it goes over what she brings, and no update touches it
+    const mineForm = (x, slug, mine) => {
+      const send = async (b, said) => {
+        const r = await api('PUT', `/v1/plugins/${encodeURIComponent(x.id)}/personas/${slug || '-'}/mine`, b);
+        msg(r.ok ? said : r.error, !!r.ok);
+        if (r.ok) renderPlugins();
+      };
+      const text = el('textarea', { rows: 3, maxlength: 2000, placeholder: P('minePh'), 'aria-label': P('mine') }, mine.instructions);
+      return [el('p', { class: 'hint' }, P('mineHint')), text,
+        mine.skills.length ? el('p', { class: 'hint' }, P(mine.skills.some((s) => s.news) ? 'mineSkillsNews' : 'mineSkills', { date: new Date(mine.at).toLocaleString() })) : null,
+        el('div', { class: 's-row' }, el('button', { type: 'button', class: 'btn ghost', onclick: () => send({ instructions: text.value }, t('settings.saved')) }, t('settings.save')),
+          mine.undo ? el('button', { type: 'button', class: 's-mini', onclick: () => send({ undo: true }, P('mineUndone')) }, P('mineUndo')) : null,
+          mine.instructions || mine.skills.length ? el('button', { type: 'button', class: 's-mini', onclick: () => send({ original: true }, P('mineOriginalNow')) }, P('mineOriginal')) : null)];
+    };
     const cardOf = (x) => {
       const on = el('input', { type: 'checkbox', checked: x.enabled, disabled: !!x.error && !x.enabled, 'aria-label': x.name, onchange: (e) => save(x.id, { enabled: e.target.checked }, (p) => P(p.enabled ? 'enabledNow' : 'disabledNow', { name: p.name })) });
       // where it works: automatic (the existing departments of its kinds), or the ones you tick
@@ -922,7 +936,8 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
               msg(r.ok ? P('personaRemoved', { name: y.name }) : r.error, !!r.ok);
               renderPlugins();
             } }, P('personaRemove'))),
-          connections(y.agent));
+          connections(y.agent),
+          el('details', {}, el('summary', {}, P('mine')), mineForm(x, y.slug, y.mine)));
       };
       const needs = x.needs && needsForm({ el, plugin: x.id, needs: x.needs, send: api, changed: renderPlugins, say: (text) => msg(text) });
       return card(`${x.icon} ${x.name}`,
@@ -939,6 +954,7 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
           x.running ? el('p', { class: `hint${x.workers.length ? '' : ' bad'}` }, x.workers.length ? P('workerNow', { list: x.workers.map(agentName).join(', ') }) : P('workerNone')) : null,
           x.running && x.workers.length === 1 ? connections(x.workers[0]) : null] : null,
         persona ? [el('h4', {}, P('persona')), el('div', { class: 's-row' }, persona, el('button', { type: 'button', class: 'btn ghost', onclick: () => save(x.id, { persona: { ...(x.persona.look || {}), name: persona.value.trim() || undefined } }) }, t('settings.save')))] : null,
+        x.persona && x.personas?.length ? [el('h4', {}, P('mine')), mineForm(x, '', x.personas[0].mine)] : null,
         x.persona && x.running ? [el('h4', {}, P('personas')), el('p', { class: 'hint' }, P('personasHint')),
           others.map(personaRow),
           el('div', { class: 's-row' }, addName, addAgent, el('button', { type: 'button', class: 'btn ghost', onclick: addPersona }, P('personaAdd')))] : null,
@@ -999,7 +1015,7 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
   }
   /** The plugins changed (turned on or off somewhere else): ⚙ › Plugins is drawn again, unless you are typing in it. */
   function pluginsChanged() {
-    const typing = document.activeElement?.closest?.('[data-panel="plugins"] :is(input[type="text"], input[type="password"])');
+    const typing = document.activeElement?.closest?.('[data-panel="plugins"] :is(input[type="text"], input[type="password"], textarea)');
     if (showing('plugins') && !typing) renderPlugins();
     // its own page, drawn before its browser part loaded (a link opened as the page loads): drawn again
     else if (showing('plugin') && document.querySelector('.s-plugin-own[data-empty]')) renderPluginPage(st.sub);

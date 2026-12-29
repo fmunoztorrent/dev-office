@@ -36,6 +36,7 @@ export default {
       nightmare: '{who} tiene una pesadilla con {dream} {emoji}{cause}',
       consult: '{who} va a consultar a {manager} 🏛️',
       arrive: '{who} llega a trabajar 🛗',
+      respawn: '{name} vuelve a aparecer, con lo nuevo ✨',
       leave: '{who} ya no tiene nada que hacer y se va a casa 👋',
       rounds: '{manager} hace una ronda por los escritorios 👀',
       coffee: '{who} va por un café ☕',
@@ -85,6 +86,7 @@ export default {
     cheers: ['¡Bien! 🎉', '¡Al fin!', '¡Deploy! 🚀', '¡Qué equipo!'],
     // the chit-chat about what is going on (sim.js liveTopics)
     newcomer: { welcome: '¡{g:Bienvenida|Bienvenido}, {name}! 👋', bye: '¡Listo, me voy! 👋' },
+    respawn: '¡Volví, con lo nuevo! ✨',
     expert: { arrive: 'Sube {name}, que sabe de {skill} 🎓', hello: 'Vengo a dar una mano con {skill} 🎓' },
     visitor: { arrive: 'Sube {name}, de {role} {icon}', hello: { devops: 'Vengo a ver la infraestructura 🛠️', security: 'Vengo a revisar la seguridad 🛡️' } },
     live: {
@@ -621,6 +623,7 @@ export default {
       brief: ['Encargo', 'Se lo dejas al manager y él decide quién lo hace'],
       board: ['Tareas', 'Lo pendiente, lo que está en curso y lo terminado'],
       contacts: ['Contactos', 'Toda la gente: escríbeles y se ponen a trabajar'],
+      apps: ['Apps', 'Contesta, aprieta un botón y tus personajes te lo traen hecho'],
       work: ['En curso', 'La sesión que sigues, sus pasos y lo enviado'],
       activity: ['Novedades', 'Lo que va pasando, contado como una historia'],
       daily: ['Resumen', 'Lo que hizo cada uno desde el último resumen'],
@@ -845,6 +848,8 @@ export default {
     },
   },
   plugin: {
+    mine: { heading: 'Lo que quiere el usuario (va por encima de todo lo anterior)', taken: 'Lo que se le cambió a «{name}» ya es parte de tu versión', noBefore: 'no hay un cambio anterior', nothing: 'di qué quieres cambiar' },
+    renewed: '«{name}» se actualizó', notRenewed: '«{name}» cambió, pero no se pudo actualizar y sigue como estaba: {error}', codeWaits: '«{name}» tiene código nuevo: apágalo y enciéndelo en ⚙ › Plugins para usarlo',
     agentFolder: 'La carpeta de trabajo de {plugin}: la creó Dev Team Office para el agente que elegiste. Aquí guarda lo que necesita; no es un repositorio.',
     err: {
       needs: 'Falta algo antes de encenderlo: {list}.',
@@ -894,6 +899,34 @@ export default {
     kind: 'Tipo', preset: 'preset', name: 'Nombre', department: 'Para', shareWith: 'La pueden leer:', note: 'Nota para los agentes',
     notePlaceholder: 'qué hay y para qué sirve', secretsHint: 'Una clave o un token va como ${…}, con el nombre de una variable de entorno adentro: la oficina la toma de su entorno al leer.',
     cancel: 'Cancelar', save: 'Guardar', plugIn: 'Enchufar',
+  },
+  // las apps: lo que abres y no es alguien (server/domain/apps.js, public/apps-ui.js)
+  apps: {
+    does: {
+      ask: 'Le pide a {who}: «{text}»', write: 'La oficina lo escribe: «{text}»', read: 'Lee {source}', office: 'Mira {what}', search: 'Busca en el archivo: «{text}»', keep: 'Se queda con lo que cumple', first: 'Toma hasta {count}',
+      check: 'Te lo muestra y espera tu sí: «{text}»', save: 'Lo guarda en el archivo: «{text}»', team: 'Se lo da al equipo, después de que lo leas',
+    },
+    need: { ask: 'Pedirle trabajo a {name} (gasta)', office: 'Ver el estado de la oficina', archive_read: 'Buscar en el archivo', archive_write: 'Guardar en el archivo', think: 'Usar el modelo de la oficina (gasta)', team: 'Dar trabajo al equipo, si tú lo apruebas (gasta)' },
+    gives: { text: 'Te entrega un texto.', list: 'Te entrega una lista.', table: 'Te entrega una tabla.' },
+    type: { number: 'un número', date: 'una fecha, AAAA-MM-DD', link: 'una dirección https' },
+    format: {
+      fields: 'Entrega el resultado como datos, para mostrarlo en una lista: en data, { "items": [ … ] }, cada uno con {fields}. Si no puedes entregar data, termina con un bloque ```json con esa lista. No inventes lo que no encuentres: déjalo en null.',
+      like: 'El resultado tiene que ser así: {like}', put: 'Ordena estos datos en el formato pedido, sin agregar nada que no esté.',
+    },
+    found: 'encontró {n}', note: 'Quien lo pide lo revisó y agrega: {text}', toTeam: 'Quedó en manos de {target}. Cómo va, en la pizarra.', theTeam: 'el equipo',
+    err: {
+      recipe: 'A la app le falta algo: {error}', unknown: 'No hay una app «{id}».', many: 'Ya hay {n} apps: borra alguna.', needs: 'La app pide permisos que no le has dado. Revísalos y vuelve a intentarlo.', off: 'Esta app está apagada: enciéndela primero.',
+      who: 'Le pide algo a alguien que no está en la oficina ({id}).', cannot: '{name} no puede ahora: {why}', can: '{name} ya no hace lo que esta app le pide.', missing: 'Falta responder: {what}', wrong: 'Revisa esta respuesta: {what}',
+      running: 'Ya hay {n} en marcha en esta app. Espera a que termine una.', cut: 'Se cortó al cerrarse la oficina.', gone: 'Borraron el pedido que estaba esperando.', noRun: 'Eso ya no está.', notWaiting: 'Ya no está esperando tu respuesta.', over: 'Ya terminó.', notFailed: 'No hay nada que retomar.', stopFirst: 'Todavía está en marcha: detenla primero.', empty: 'El modelo no escribió nada. Prueba otra vez.',
+    },
+    ui: {
+      title: 'Apps', make: 'Crear una app', hint: 'Una app junta a tus personajes para algo que haces seguido: contestas, aprietas un botón y recibes el resultado.', empty: 'Todavía no hay ninguna.', going: 'en marcha', waits: 'te espera', back: 'Volver',
+      does: 'Qué hace', needs: 'Le das permiso para', on: 'Usar esta app', allow: 'Dar permiso', details: 'Más detalles', before: 'Antes', how: 'Cómo funciona', change: 'Cambiarla conversando', off: 'Apagar', remove: 'Borrar', removeAsk: '¿Borrar «{name}» y sus resultados? No se puede deshacer.', undo: 'Dejarla como venía', undoAsk: '¿Quitar tus cambios de «{name}»? También se borran sus resultados.', pick: 'Elige una',
+      status: { working: 'en marcha', waiting: 'te espera', done: 'listo', failed: 'no se pudo', cancelled: 'detenida' },
+      work: 'Esto recibirá el equipo', changes: '¿Algo que cambiar? (opcional)', stop: 'Detener', give: 'Dárselo al equipo', yes: 'Sí, sigue', now: 'En eso…', close: 'Puedes cerrar esto: sigue sola y te aviso.', nothing: 'No hay nada que mostrar.', loose: 'No se pudo ordenar en el formato de la app: va como lo entregaron.', steps: 'Qué hizo', copy: 'Copiar', copied: 'Copiado', noCopy: 'No se pudo copiar aquí. Selecciona el texto.', again: 'Seguir desde ahí',
+      hello: '¿Qué quieres que haga tu app? Dime qué le vas a pedir, quiénes trabajan y cómo quieres recibir el resultado.', helloChange: '¿Qué le cambiamos a «{name}»?', placeholder: 'Por ejemplo: le doy un tema, alguien lo investiga, otro escribe el texto y me lo muestras antes de guardarlo', ready: 'Encenderla y usarla',
+      first: { character: 'Crear ese personaje', source: 'Conectar una fuente' }, reads: 'lee el trabajo antes de dárselo al equipo', isReady: 'está listo', couldNot: 'no se pudo terminar',
+    },
   },
   orgs: {
     err: {
@@ -1172,6 +1205,7 @@ export default {
       error: 'No pudo cargar: {error}', none: 'No hay plugins.', settings: 'Sus ajustes', folder: 'Los tuyos van en {dir} (una carpeta por plugin, con su plugin.json).',
       configure: 'Configurar', noSettings: 'Este plugin no tiene nada que configurar.',
       enabledNow: '«{name}» encendido.', disabledNow: '«{name}» apagado.', open: 'Abrir',
+      mine: 'A mi manera', mineHint: 'Dile cómo quieres que trabaje siempre. Es tuyo: queda guardado aparte y ninguna actualización lo cambia.', minePh: 'Antes de escribir, muéstrame 5 videos y espera a que elija…', mineSkills: 'Trabaja con tu versión de sus instrucciones ({date}).', mineSkillsNews: 'Trabaja con tu versión de sus instrucciones ({date}). La original trae novedades: para usarla, vuelve a la original.', mineUndo: '↶ Deshacer el último cambio', mineUndone: 'Está como antes del último cambio.', mineOriginal: 'Volver a la original', mineOriginalNow: 'Trabaja como viene. Lo tuyo se puede recuperar con «Deshacer».',
       personas: 'Sus personajes', personasHint: 'Más personas que hacen lo mismo, cada una con su agente: su trabajo va a ese agente, que usa las conexiones MCP que ya tiene (sus cuentas). La oficina no guarda credenciales. Cada una tiene su escritorio.',
       personaAdd: '+ Agregar personaje', personaNamePh: 'Su nombre (Clara)', personaPickAgent: 'Elige su agente…', personaRemove: 'Quitar', personaRemoveAsk: '¿Quitar a «{name}»? Se van su configuración y sus archivos; sus trabajos quedan.',
       personaAdded: '«{name}» trabaja con {agent}.', personaRemoved: '«{name}» ya no está.', personaSettings: '⚙ Lo suyo',

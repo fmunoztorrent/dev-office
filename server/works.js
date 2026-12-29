@@ -93,17 +93,18 @@ export class Works extends EventEmitter {
    * and how many (`count`, for an action that takes one). It goes to the agent that does her work.
    * `character` (plugin:<id>[:<persona>], crew:<id>) says who instead of `plugin` and `persona`, and then the words are
    * enough: any character can be asked without knowing its actions. `by`: who asks (a name:
-   * you; or an Asker of talk.d.ts, that only the office makes).
+   * you; or an Asker of talk.d.ts, that only the office makes). `app`: the run of an app it is a step of (domain/apps.js), which
+   * is who tells you how it ended.
    * { ok, work, task, agent, office } or { ok: false, status, error }.
    */
-  create({ character = '', plugin, persona = '', action = '', text = '', from = null, count = null, office = null, by, kind = null, title = null, brief = null, parent = null, data = null } = {}) {
+  create({ character = '', plugin, persona = '', action = '', text = '', from = null, count = null, office = null, by, kind = null, title = null, brief = null, parent = null, data = null, app = null } = {}) {
     const host = this.host;
     by = by && typeof by === 'object' ? { kind: by.kind, id: String(by.id || ''), name: clip(by.name, 60) } : { kind: 'you', id: 'you', name: clip(by, 60) || t('events.you') };
     // the one place that says who may ask whom
     if (!ASKERS.includes(by.kind)) return fail(403, t('works.err.mayNot'));
     if (character) {
       const [sort, id, slug = ''] = String(character).split(':');
-      if (sort !== 'plugin') return this.#askOther(sort, id, { text, from, office, by, action });
+      if (sort !== 'plugin') return this.#askOther(sort, id, { text, from, office, by, action, app });
       [plugin, persona] = [id, slug];
     }
     if (!host.live.has(plugin)) return fail(host.found.has(plugin) ? 409 : 404, t(host.found.has(plugin) ? 'plugin.err.off' : 'plugin.err.unknown', { id: plugin }));
@@ -130,7 +131,7 @@ export class Works extends EventEmitter {
 
     const waiting = this.#openOf(plugin, persona);
     if (waiting >= TALK.open) return fail(429, t('works.err.many', { n: waiting }));
-    const talk = { ...newTalk(by), text: words, from: src ? (src.work ? { work: src.id } : { knowledge: src.id }) : null, ...(plain ? { plain } : {}) };
+    const talk = { ...newTalk(by), text: words, from: src ? (src.work ? { work: src.id } : { knowledge: src.id }) : null, ...(plain ? { plain } : {}), ...(app ? { app } : {}) };
     const routine = typeof host.live.get(plugin).request === 'function';
     if (act?.own || (plain && routine)) {
       if (!routine) return fail(409, t('works.err.noRoutine', { action: act.label }));
@@ -172,7 +173,7 @@ export class Works extends EventEmitter {
     // own file (her agent's MCP server may have another name)
     const toolsAt = path.join(folder, 'tools', `${plugin}${persona ? `.${persona}` : ''}.md`);
     const tool = fs.existsSync(toolsAt) ? t(persona ? 'works.brief.tool' : 'works.brief.toolOwn', { file: toolsAt, own: `tools/${plugin}.md` }) : '';
-    const rest = [head, n ? act.count.prompt.replace(/\{n\}/g, String(n)) : '', answersBlock(answers), tool, guestNote(by), howToTalk(id)].filter(Boolean);
+    const rest = [head, n ? act.count.prompt.replace(/\{n\}/g, String(n)) : '', answersBlock(answers), tool, this.host.wants?.(plugin, persona) || '', guestNote(by), howToTalk(id)].filter(Boolean);
     const room = BRIEF_MAX - rest.join('\n\n').length - 2;
     if (room < (src ? SOURCE_MIN : 0)) return fail(400, t('err.taskTooLong', { n: BRIEF_MAX }));
     return { ok: true, text: [...rest.slice(0, -1), src ? this.#sourceBlock(src, room) : '', rest.at(-1)].filter(Boolean).join('\n\n') };
@@ -199,7 +200,7 @@ export class Works extends EventEmitter {
 
   // ---------------------------------------------------------------- whoever is not a plugin's persona
 
-  #askOther(sort, id, { text, from, office, by, action }) {
+  #askOther(sort, id, { text, from, office, by, action, app }) {
     const other = this.others.get(sort), who = other?.find(id) || fail(404, t('works.err.nobody', { id: `${sort}:${id}` }));
     if (!who.ok) return who;
     if (action) return fail(400, t('plugin.err.action', { action }));
@@ -212,7 +213,7 @@ export class Works extends EventEmitter {
     return this.#begin(this.store.createWork({
       id: `w-${randomUUID().slice(0, 8)}`, plugin, kind: 'report', title: clip(line(words || who.action), TALK.title), status: 'working', office: who.office || office || null,
       parent: made.src?.work ? made.src.id : null, source: made.src?.knowledge ? { knowledge: made.src.id } : null,
-      talk: { ...newTalk(by), text: clip(words, TALK.request), from: made.src ? from : null, inside: sort },
+      talk: { ...newTalk(by), text: clip(words, TALK.request), from: made.src ? from : null, inside: sort, ...(app ? { app } : {}) },
     }));
   }
 
@@ -328,7 +329,7 @@ export class Works extends EventEmitter {
     return { ok: true, work: this.view(this.store.getWork(id)) };
   }
   /** What ended and you have not seen: what a plugin asks for itself is not yours to see. */
-  #news() { return ['done', 'failed'].flatMap((status) => this.store.listWorks({ status, limit: 60 })).filter((w) => w.talk && !w.talk.seen && (w.action || w.talk.plain || sortOf(w))); }
+  #news() { return ['done', 'failed'].flatMap((status) => this.store.listWorks({ status, limit: 60 })).filter((w) => w.talk && !w.talk.seen && !w.talk.app && (w.action || w.talk.plain || sortOf(w))); }
 
   /** You do not want it any more: whoever has it stops, and what they say later is refused. */
   cancel(id) {
@@ -452,7 +453,7 @@ export class Works extends EventEmitter {
       who: who.name, icon: who.icon, character: characterOf(w),
       // the conversation (talk.js): who asked, how it is going, what it asks and what you answered
       by: talk?.by || null, progress: isOpen(w) ? talk?.said.at(-1)?.text || '' : '', said: talk?.said || [], question: talk?.question || null,
-      answers: talk?.answers || [], open: isOpen(w), asked: talk?.text || '', from: talk?.from || null, seen: isOpen(w) ? false : !talk || !!talk.seen || !(w.action || sortOf(w)),
+      answers: talk?.answers || [], open: isOpen(w), asked: talk?.text || '', from: talk?.from || null, seen: isOpen(w) ? false : !talk || !!talk.seen || !!talk.app || !(w.action || sortOf(w)),
       files: w.files.map((f, i) => ({ path: f, name: path.basename(f), image: IMAGE_FILE.test(f), url: `/v1/works/${encodeURIComponent(w.id)}/files/${i}` })),
       children: children ? this.store.listWorks({ parent: w.id, limit: 50 }).reverse().map((c) => this.view(c, { children: false })) : undefined,
       // it failed with its task still known: it can be taken up again (POST /v1/tasks/<id>/resume)

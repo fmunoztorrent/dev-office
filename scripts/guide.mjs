@@ -65,6 +65,6 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import
   if (missing.length) console.log(`No existe todavía: ${missing.join(', ')}. Si no lo vas a crear, revisa el nombre.\n`);
   if (g.notes.length) console.log(`Lee antes:\n${g.notes.map((n) => `  ${n.file}   (${n.of.slice(0, 4).join(', ')}${n.of.length > 4 ? '…' : ''})`).join('\n')}\n`);
   if (g.says.length) console.log(`Recuerda:\n${g.says.map((s) => `  - ${s}`).join('\n')}\n`);
-  console.log(`Sus tests (${g.tests.length}):\n  node --test ${g.tests.join(' ')}`);
+  console.log(`Sus tests (${g.tests.length}):\n  node --import ./test/fixtures/isolate.mjs --test ${g.tests.join(' ')}`);
   if (run) process.exit(spawnSync(process.execPath, ['--import', './test/fixtures/isolate.mjs', '--test', ...g.tests], { cwd: ROOT, stdio: 'inherit' }).status ?? 1);
 }

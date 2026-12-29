@@ -152,6 +152,13 @@ function when(v) {
 const HEX = /^#[0-9a-f]{6}$/i;
 const ruleOf = (op) => (Object.hasOwn(RULES, op) ? RULES[op] : null);
 
+/** What is wrong with a rule of `keep`, or null. `pending(value)`: its value comes later (an input). */
+export function checkRule(r, pending = () => false) {
+  const op = isObj(r) ? Object.keys(r).filter((k) => k !== 'field') : [];
+  if (!isObj(r) || (!field(r.field) && !pending(r.field)) || op.length !== 1 || !ruleOf(op[0])) return { at: '', what: `{ field, and one of ${Object.keys(RULES).join(', ')} }` };
+  return pending(r[op[0]]) || ruleOf(op[0])[0](r[op[0]]) ? null : { at: `.${op[0]}`, what: 'not a value for this rule' };
+}
+
 const GETS = ['read', 'office', 'search']; // the verbs that bring something by themselves
 const wakesWith = (c, on) => (Array.isArray(c?.wakes) ? c.wakes : []).filter((w) => w?.on === on).length;
 /** Whether they are asked in words ("translate this"): the game gives them a place to write. */
@@ -228,9 +235,8 @@ export function checkCharacter(c) {
         if (s[k] === undefined) { if (required) bad(`${at}.${k}`, `missing: ${what}`); } else if (!pending(s[k]) && !ok(s[k])) bad(`${at}.${k}`, what);
       }
       if (s.do === 'keep' && Array.isArray(s.where)) s.where.forEach((r, j) => {
-        const op = isObj(r) ? Object.keys(r).filter((k) => k !== 'field') : [];
-        if (!isObj(r) || (!field(r.field) && !pending(r.field)) || op.length !== 1 || !ruleOf(op[0])) bad(`${at}.where[${j}]`, `{ field, and one of ${Object.keys(RULES).join(', ')} }`);
-        else if (!pending(r[op[0]]) && !ruleOf(op[0])[0](r[op[0]])) bad(`${at}.where[${j}].${op[0]}`, 'not a value for this rule');
+        const wrong = checkRule(r, pending);
+        if (wrong) bad(`${at}.where[${j}]${wrong.at}`, wrong.what);
       });
     });
     if (!c.does.some((s) => typeof s?.do === 'string' && Object.hasOwn(VERBS, s.do) && VERBS[s.do].writes)) bad('does', `nobody would notice: end with one of ${Object.keys(VERBS).filter((k) => VERBS[k].writes).join(', ')}`);

@@ -43,45 +43,53 @@ A recipe: { "sdk": 1, "id", "version": "1.0.0", "icon": one emoji, "name": the j
 ${sdkText()}`;
 
 /**
+ * One turn of a conversation that ends in a recipe, of whatever is being made: the model answers with JSON, may `look` at a
+ * source's fields first, and what is wrong with what it wrote goes back to it, once.
+ * @param read  (answer) => { errors, wrote, what } (what it wrote is wrong), or { out }: how the turn ends
+ */
+export async function converse({ messages = [], now = '' }, { ask, sources, system, known, read }) {
+  const talk = (Array.isArray(messages) ? messages : []).slice(-TURNS).map((m) => ({ who: m?.who === 'model' ? 'YOU' : 'USER', text: String(m?.text ?? '').trim().slice(0, TEXT) })).filter((m) => m.text);
+  if (talk.at(-1)?.who !== 'USER') return { ok: false, status: 400, error: t('crew.err.say') };
+  const can = pluggedIn(sources), notes = [];
+  let fixed = false;
+  for (let i = 0; i <= LOOKS + 1; i++) {
+    const out = await ask({ system, user: [`SOURCES\n${can.map((s) => `- ${s.id}: ${s.name} (${s.kind})${s.note ? `, ${s.note}` : ''}`).join('\n') || '(none connected)'}\n\n${known}`, now, `CONVERSATION\n${talk.map((m) => `${m.who}: ${m.text}`).join('\n')}`, ...notes].filter(Boolean).join('\n\n') });
+    if (!out.ok) return { ok: false, status: out.error === 'off' ? 409 : 502, noModel: out.error === 'off', error: out.error === 'off' ? t('crew.err.noModel') : t('crew.err.model', { error: out.error }) };
+    const a = out.json && typeof out.json === 'object' ? out.json : {};
+    if (a.look && notes.length < LOOKS && can.some((s) => s.id === a.look) && !notes.some((n) => n.startsWith(`FIELDS OF ${a.look}\n`))) {
+      const got = await sources.read(a.look, {}, { as: 'plugins' });
+      const items = got.ok ? itemsOf(got) : [];
+      notes.push(`FIELDS OF ${a.look}\n${!got.ok ? `it could not be read now: ${String(got.error).slice(0, 200)}. Tell the user.` : items.length ? JSON.stringify(shapeOf(items[0])) : 'it gave nothing now: ask the user for the names'}`);
+      continue;
+    }
+    const got = read(a, can);
+    if (got.out) return { ok: true, ...got.out };
+    if (fixed) break;
+    fixed = true;
+    notes.push(`YOUR LAST ${got.what}\n${JSON.stringify(got.wrote).slice(0, 8000)}\nIT IS WRONG\n${got.errors.slice(0, 12).join('\n')}\nWrite it again, right.`);
+  }
+  return { ok: true, say: t('crew.err.notYet'), recipe: null, plan: null, missing: null };
+}
+const pluggedIn = (sources) => sources.list().filter((s) => s.plugged && s.share?.plugins !== false);
+
+/**
  * One turn of the conversation: { ok, say, recipe, plan, missing } or { ok: false, error }.
  * @param messages  [{ who: 'you' | 'model', text }], the last one yours
  * @param recipe    the character as it is now (it is being corrected), or null
  * @param plan      the same, of one that takes code
  */
-export async function cast({ messages = [], recipe = null, plan = null }, { ask, sources, taken = [] }) {
-  const talk = (Array.isArray(messages) ? messages : []).slice(-TURNS).map((m) => ({ who: m?.who === 'model' ? 'YOU' : 'USER', text: String(m?.text ?? '').trim().slice(0, TEXT) })).filter((m) => m.text);
-  if (talk.at(-1)?.who !== 'USER') return { ok: false, status: 400, error: t('crew.err.say') };
-  const can = sources.list().filter((s) => s.plugged && s.share?.plugins !== false);
-  const known = `SOURCES\n${can.map((s) => `- ${s.id}: ${s.name} (${s.kind})${s.note ? `, ${s.note}` : ''}`).join('\n') || '(none connected)'}\n\nIDS ALREADY TAKEN: ${taken.filter((id) => id !== recipe?.id).join(', ') || '(none)'}`;
-  const notes = [];
-  let fixed = false;
-  for (let i = 0; i <= LOOKS + 1; i++) {
-    const out = await ask({ system: system(), user: [known, recipe ? `THE CHARACTER AS IT IS NOW\n${JSON.stringify(recipe)}` : plan ? `THE PLAN AS IT IS NOW\n${JSON.stringify(plan).slice(0, 8000)}` : '', `CONVERSATION\n${talk.map((m) => `${m.who}: ${m.text}`).join('\n')}`, ...notes].filter(Boolean).join('\n\n') });
-    if (!out.ok) return { ok: false, status: out.error === 'off' ? 409 : 502, noModel: out.error === 'off', error: out.error === 'off' ? t('crew.err.noModel') : t('crew.err.model', { error: out.error }) };
-    const a = out.json || {};
-    if (a.look && notes.length < LOOKS && can.some((s) => s.id === a.look) && !notes.some((n) => n.startsWith(`FIELDS OF ${a.look}\n`))) {
-      const read = await sources.read(a.look, {}, { as: 'plugins' });
-      const items = read.ok ? itemsOf(read) : [];
-      notes.push(`FIELDS OF ${a.look}\n${!read.ok ? `it could not be read now: ${String(read.error).slice(0, 200)}. Tell the user.` : items.length ? JSON.stringify(shapeOf(items[0])) : 'it gave nothing now: ask the user for the names'}`);
-      continue;
-    }
-    const made = a.recipe && typeof a.recipe === 'object' ? a.recipe : null;
-    // (someone who already works is not turned into a program)
-    const code = !made && !recipe && a.code && typeof a.code === 'object' ? a.code : null;
-    if (code) {
-      const { errors } = checkPlan(code);
-      if (taken.includes(code.id)) errors.push(`id: "${code.id}" is taken`);
-      if (errors.length && !fixed) { fixed = true; notes.push(`YOUR LAST PLAN\n${JSON.stringify(code).slice(0, 8000)}\nIT IS WRONG\n${errors.slice(0, 12).join('\n')}\nWrite it again, right.`); continue; }
-      if (errors.length) return { ok: true, say: t('crew.err.notYet'), recipe: null, plan: null, missing: null };
-    }
-    if (made) {
-      const errors = [...checkCharacter(made).errors];
-      if (taken.includes(made.id) && made.id !== recipe?.id) errors.push(`id: "${made.id}" is taken`);
-      for (const s of Array.isArray(made.does) ? made.does : []) if (s?.do === 'read' && s.source && !can.some((x) => x.id === s.source)) errors.push(`does: there is no source "${s.source}"`);
-      if (errors.length && !fixed) { fixed = true; notes.push(`YOUR LAST RECIPE\n${JSON.stringify(made).slice(0, 6000)}\nIT IS WRONG\n${errors.slice(0, 12).join('\n')}\nWrite it again, right.`); continue; }
-      if (errors.length) return { ok: true, say: t('crew.err.notYet'), recipe: null, missing: null };
-    }
-    return { ok: true, say: String(a.say || '').trim().slice(0, 2000) || t(made || code ? 'crew.ready' : 'crew.err.notYet'), recipe: made, plan: code, missing: a.missing ? String(a.missing).slice(0, 200) : null };
-  }
-  return { ok: true, say: t('crew.err.notYet'), recipe: null, missing: null };
+export function cast({ messages = [], recipe = null, plan = null }, { ask, sources, taken = [] }) {
+  return converse({ messages, now: recipe ? `THE CHARACTER AS IT IS NOW\n${JSON.stringify(recipe)}` : plan ? `THE PLAN AS IT IS NOW\n${JSON.stringify(plan).slice(0, 8000)}` : '' }, {
+    ask, sources, system: system(), known: `IDS ALREADY TAKEN: ${taken.filter((id) => id !== recipe?.id).join(', ') || '(none)'}`,
+    read(a, can) {
+      const made = a.recipe && typeof a.recipe === 'object' ? a.recipe : null;
+      // (someone who already works is not turned into a program)
+      const code = !made && !recipe && a.code && typeof a.code === 'object' ? a.code : null;
+      const errors = made ? [...checkCharacter(made).errors] : code ? checkPlan(code).errors : [];
+      if (made ? taken.includes(made.id) && made.id !== recipe?.id : code && taken.includes(code.id)) errors.push(`id: "${(made || code).id}" is taken`);
+      for (const s of made && Array.isArray(made.does) ? made.does : []) if (s?.do === 'read' && s.source && !can.some((x) => x.id === s.source)) errors.push(`does: there is no source "${s.source}"`);
+      if (errors.length) return { errors, wrote: made || code, what: made ? 'RECIPE' : 'PLAN' };
+      return { out: { say: String(a.say || '').trim().slice(0, 2000) || t(made || code ? 'crew.ready' : 'crew.err.notYet'), recipe: made, plan: code, missing: a.missing ? String(a.missing).slice(0, 200) : null } };
+    },
+  });
 }

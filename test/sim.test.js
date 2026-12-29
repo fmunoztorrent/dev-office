@@ -783,3 +783,32 @@ test('la mesa de reuniones ocupa su lugar: en la daily, la retro y una celebraci
     if (ev.kind !== 'commit') assert.equal(gathered, roles.length, `${ev.kind}: están todos`);
   }
 });
+
+test('un residente que se actualizó reaparece: se desvanece donde está y vuelve a su escritorio como es ahora; el idioma o su cuerpo no lo hacen reaparecer', async () => {
+  const { buildScene } = await import('../public/scene.js');
+  let t = 0;
+  const sim = createSim({ clock: () => t, random: () => 0.5, wall: () => t });
+  const run = (ms) => { for (let i = 0; i < ms / 50; i++) { t += 50; sim.step(0.05, t); } };
+  const ana = (rev, look = {}) => [{ id: 'crew:ana', rev, look: { name: 'Ana', shirt: '#111111', ...look } }];
+  const seen = () => buildScene(sim, { now: t }).visitors.find((v) => v.expert === 'crew:ana');
+  sim.setResidents(ana('a'));
+  run(500);
+  assert.equal(seen().respawn, null, 'llegar no es reaparecer');
+  sim.setResidents(ana('a', { title: 'Researcher', body: 'x' }));
+  assert.equal(seen().respawn, null);
+  sim.setResidents(ana('b', { shirt: '#222222' }));
+  run(400);
+  const going = seen();
+  assert.ok(going.fade < 1 && going.fade > 0 && going.respawn.at > t);
+  assert.equal(going.cfg.shirt, '#111111', 'se va la de antes');
+  sim.setResidents(ana('c', { shirt: '#333333' })); // changed again on the way
+  run(700);
+  assert.equal(seen().cfg.shirt, '#333333', 'y vuelve la última');
+  assert.deepEqual([seen().x, seen().y], [seen().cfg.seat.x, seen().cfg.seat.y]);
+  run(1500);
+  assert.deepEqual([seen().fade, seen().respawn], [1, null]);
+  assert.match(seen().bubble.text, /Volví/);
+  assert.equal(sim.journal.filter((j) => j.kind === 'respawn').length, 1);
+  sim.setResidents([]);
+  assert.equal(seen(), undefined);
+});

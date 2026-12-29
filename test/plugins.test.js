@@ -238,3 +238,160 @@ test('Desarrollo viene con la empresa: no se elimina y su tipo no cambia; los de
     assert.ok(store.deleteOffice('marketing').ok);
   } finally { store.close(); }
 });
+
+// ------------------------------------------------------------------------------------- one that changes with the office open
+
+/** A host with one plugin turned on, whose persona's agent has a folder of her own. */
+async function living({ builtin = false } = {}) {
+  const root = tmp(), home = tmp(), dir = makePlugin(root), said = [];
+  const store = openStore(':memory:');
+  store.createAgent({ name: 'ada', path: home, harness: 'claude-code', office: 'main' });
+  const host = new PluginHost({ store, dirs: [root], services: { say: (x) => said.push(x) }, log: () => {} });
+  await host.start();
+  const p = host.found.get('hello');
+  p.builtin = builtin;
+  await host.setEnabled('hello', true);
+  host.setAgent('hello', store.listAgents()[0].id);
+  const write = (rel, text) => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), text); };
+  const look = async () => [...await host.look(), ...await host.look()]; // (it has to be still for two looks)
+  const says = async () => (await host.callTool('hello_say', { who: 'Ana' })).text;
+  return { host, dir, said, write, look, says, skill: path.join(home, '.claude/skills/hello-skill'), rev: () => host.persona('hello').rev, close: async () => { await host.stop(); store.close(); } };
+}
+const TOOL = (text) => `import { say } from './say.js';\nexport default { setup: () => ({ tools: [{ name: 'hello_say', run: () => ({ text: say() }) }] }) };\n// ${text}\n`;
+
+test('un personaje que cambia se actualiza solo: su código (también lo que importa) se lee otra vez, y es otro para el juego', async () => {
+  const x = await living({ builtin: true });
+  try {
+    assert.equal(await x.says(), 'hola Ana');
+    const first = x.rev();
+    assert.deepEqual(await x.look(), [], 'nada cambió');
+    x.write('server/say.js', "export const say = () => 'uno';\n");
+    x.write('server/index.js', TOOL('a'));
+    assert.deepEqual(await x.host.look(), [], 'puede que todavía lo estén escribiendo');
+    assert.deepEqual(await x.host.look(), ['hello']);
+    assert.equal(await x.says(), 'uno');
+    const second = x.rev();
+    assert.notEqual(second, first);
+    x.write('server/say.js', "export const say = () => 'dos';\n");
+    await x.look();
+    assert.equal(await x.says(), 'dos', 'un módulo importado por otro también es el nuevo');
+    // broken: the one there was goes on
+    x.write('server/index.js', 'esto no es código (');
+    assert.deepEqual(await x.look(), []);
+    assert.equal(await x.says(), 'dos');
+    x.write('server/index.js', "export default { setup() { throw new Error('no arranca'); } };\n");
+    assert.deepEqual(await x.look(), []);
+    assert.equal(await x.says(), 'dos');
+    assert.match(x.said.at(-1), /no arranca/);
+    x.write('plugin.json', '{ a medias');
+    assert.deepEqual(await x.look(), []);
+    assert.equal(x.host.persona('hello').look.name, 'Ada');
+    // the browser's files, at an address of each revision; and never its server code
+    assert.ok(x.host.file('hello', `@${x.host.list()[0].rev}/client/index.js`));
+    assert.equal(x.host.file('hello', '@x/server/index.js'), null);
+    assert.equal(x.host.file('hello', '@x/client/../server/index.js'), null);
+  } finally { await x.close(); }
+});
+
+test('el código nuevo de un plugin tuyo espera a que lo apagues y lo enciendas; lo que es sólo datos, no', async () => {
+  const x = await living();
+  try {
+    x.write('server/say.js', "export const say = () => 'nuevo';\n");
+    x.write('server/index.js', TOOL('a'));
+    assert.deepEqual(await x.look(), []);
+    assert.equal(await x.says(), 'hola Ana', 'la oficina no corre código que nadie aceptó');
+    assert.match(x.said.at(-1), /apágalo y enciéndelo/);
+    await x.host.setEnabled('hello', false);
+    assert.equal((await x.host.setEnabled('hello', true)).ok, true);
+    assert.equal(await x.says(), 'nuevo');
+    const m = JSON.parse(fs.readFileSync(path.join(x.dir, 'plugin.json'), 'utf8'));
+    x.write('plugin.json', JSON.stringify({ ...m, persona: { ...m.persona, look: { name: 'Eva', sex: 'f' } } }));
+    assert.deepEqual(await x.look(), ['hello']);
+    assert.equal(x.host.persona('hello').look.name, 'Eva');
+  } finally { await x.close(); }
+});
+
+test('lo que le cambian a un personaje es del usuario: pasa a su versión, aunque se borre la carpeta del agente, se apague o se actualice el plugin', async () => {
+  const x = await living({ builtin: true });
+  const file = path.join(x.skill, 'SKILL.md'), read = () => fs.readFileSync(file, 'utf8');
+  try {
+    const first = x.rev(), original = read();
+    fs.appendFileSync(file, '\n## Search\nBusca videos.\n');
+    fs.mkdirSync(path.join(x.skill, 'test'));
+    fs.writeFileSync(path.join(x.skill, 'test/icon.png'), Buffer.from([0x89, 0x50, 0xff, 0x00]));
+    assert.deepEqual(await x.host.look(), [], 'puede que todavía lo estén escribiendo');
+    assert.deepEqual(await x.host.look(), ['hello']);
+    assert.notEqual(x.rev(), first, 'el juego se entera');
+    assert.deepEqual(x.host.mineOf('hello').skills, [{ name: 'hello-skill', news: false }]);
+    // the plugin brings another version: yours stays, and you are told
+    x.write('skills/hello-skill/SKILL.md', '---\nname: hello-skill\ndescription: Say hello.\n---\n\n# Hello 2\n');
+    await x.look();
+    assert.match(read(), /## Search/);
+    assert.deepEqual(x.host.mineOf('hello').skills, [{ name: 'hello-skill', news: true }]);
+    // what is in the agent's folder is only a result
+    await x.host.setEnabled('hello', false);
+    assert.ok(!fs.existsSync(x.skill));
+    await x.host.setEnabled('hello', true);
+    assert.match(read(), /## Search/);
+    assert.deepEqual([...fs.readFileSync(path.join(x.skill, 'test/icon.png'))], [0x89, 0x50, 0xff, 0x00], 'con todos sus archivos');
+    assert.equal(read().split('dev-team-office plugin: hello').length, 2, 'con su marca, una vez');
+    // back to the original, and yours again
+    assert.equal(x.host.setMine('hello', '', { original: true }).ok, true);
+    assert.match(read(), /# Hello 2/);
+    assert.doesNotMatch(read(), /## Search/);
+    x.host.setMine('hello', '', { undo: true });
+    assert.match(read(), /## Search/);
+    assert.ok(original);
+  } finally { await x.close(); }
+});
+
+test('«a mi manera»: lo que quieres de un personaje va sobre lo que trae, sigue ahí cuando se actualiza, y se deshace', async () => {
+  const x = await living({ builtin: true });
+  const file = path.join(x.skill, 'SKILL.md'), read = () => fs.readFileSync(file, 'utf8');
+  try {
+    const original = read();
+    assert.equal(x.host.setMine('hello', '', { instructions: 'Trátame de tú.' }).ok, true);
+    assert.match(read(), /Trátame de tú\./);
+    x.write('skills/hello-skill/SKILL.md', '---\nname: hello-skill\ndescription: Say hello.\n---\n\n# Hello 2\n');
+    await x.look();
+    assert.match(read(), /# Hello 2[\s\S]*Trátame de tú\./, 'lo nuevo del plugin y lo tuyo, juntos');
+    assert.deepEqual(x.host.mineOf('hello').skills, []);
+    // her agent changes it there: it is the same thing
+    fs.writeFileSync(file, read().replace('Trátame de tú.', 'Trátame de usted.'));
+    await x.look();
+    assert.deepEqual([x.host.mineOf('hello').instructions, x.host.mineOf('hello').skills], ['Trátame de usted.', []]);
+    x.host.setMine('hello', '', { undo: true });
+    assert.equal(x.host.mineOf('hello').instructions, 'Trátame de tú.');
+    x.host.setMine('hello', '', { undo: true });
+    assert.doesNotMatch(read(), /Trátame/);
+    assert.equal(x.host.setMine('hello', '', { undo: true }).status, 409);
+    assert.equal(x.host.setMine('hello', '', {}).status, 400);
+    assert.equal(x.host.setMine('hello', '', { instructions: 'x'.repeat(2001) }).status, 400);
+    assert.equal(x.host.setMine('hello', 'nadie', { instructions: 'x' }).status, 404);
+    assert.ok(original);
+  } finally { await x.close(); }
+});
+
+test('un cambio que no cabe en tu versión se queda donde está: no se pierde ni se pisa', async () => {
+  const x = await living({ builtin: true });
+  try {
+    fs.writeFileSync(path.join(x.skill, 'grande.txt'), 'x'.repeat(600 * 1024));
+    await x.look();
+    assert.equal(x.host.syncSkills('hello').find((s) => s.skill)?.action, 'kept');
+    await x.host.setEnabled('hello', false);
+    assert.ok(fs.existsSync(path.join(x.skill, 'grande.txt')));
+  } finally { await x.close(); }
+});
+
+test('lo tuyo se guarda en cualquier almacén que cumpla el puerto, no en uno en particular', async () => {
+  const { memoryRepository } = await import('../server/domain/repository.js');
+  const root = tmp(), store = openStore(':memory:'), own = memoryRepository();
+  makePlugin(root);
+  const host = new PluginHost({ store, dirs: [root], services: { own }, log: () => {} });
+  try {
+    await host.start();
+    assert.equal(host.setMine('hello', '', { instructions: 'Breve.' }).ok, true);
+    assert.equal(own.get('hello').instructions, 'Breve.');
+    assert.deepEqual(store.records('own').all(), []);
+  } finally { await host.stop(); store.close(); }
+});

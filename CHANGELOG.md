@@ -6,6 +6,10 @@ All notable changes to Dev Team Office. The format follows [Keep a Changelog](ht
 
 ### Added
 
+- **Apps** (More › Apps): what you open on your phone that is not a character. Answer a few questions, press one button, and one or several characters work one after another until you get a text, a list or a table. Make one by talking; it shows you what it does and what you allow before you turn it on. Two come with the office, and another program can ask an app for its result ([guide](docs/apps.md)).
+- **Ask Sofía for videos about a topic.** 🔎 Search, on the YouTube researcher's desk: write a topic, pick among the related videos and make any of the contents she offers with them. No account needed. Also in Contacts, and for any agent with the MCP tool `youtube_search` ([guide](docs/plugins.md#the-youtube-researcher)).
+- **My way: your own version of a character you installed.** Say how you always want them to work; it is kept apart from what they bring, no update touches it, and it can be undone. What you ask them to change in themselves goes there too ([guide](docs/plugins.md#turning-them-on-and-off)).
+- **A character that changes is updated in the game by itself,** without restarting the office: they dissolve and appear again at their desk, up to date. Engines get it in the scene (`respawn`), and through `fade` without doing anything.
 - **Invite people from outside** (More › Invite): someone without your office asks the characters you pick for things, from a link in their browser, on this computer or through your relay. Each request waits for your yes, unless you say otherwise ([guide](docs/guests.md)).
 - **Organizations** (More › Organization): put your characters together, with a title and who reports to whom. They are still yours: joining or leaving changes nothing in them ([guide](docs/organizations.md)).
 - **An engine can walk around the office and keep its pace.** `host.kit` lends what any engine with somebody walking needs: the furniture in the way, a step that slides along it, the way from one place to another, and how sharp to draw so a phone keeps up. A dialog's buttons, tabs and choices have names that do not change (`data-part`, `data-tone`), so an engine dresses them without the page's classes ([guide](docs/rendering.md#walking-and-drawing-at-a-good-pace)).
@@ -56,6 +60,7 @@ All notable changes to Dev Team Office. The format follows [Keep a Changelog](ht
 
 ### Fixed
 
+- What you, or its agent for you, change in a character is no longer lost: the office wrote the plugin's skill over it every time a department or an agent changed.
 - **The game opens with the engine you have on, and only that one.** The pixel art no longer shows for an instant before it.
 - **A finger over the office no longer selects the whole screen.** What is there to be read, or written, can still be selected.
 - **The team stands around the meeting table, not in it,** in the daily, the retro and when they celebrate; and whoever goes to its front walks around it.

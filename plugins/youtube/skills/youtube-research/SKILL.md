@@ -1,6 +1,6 @@
 ---
 name: youtube-research
-description: "YouTube researcher: ONE article from the transcripts of a YouTube playlist's videos, for readers or to improve the company (its skills, its instructions, its standards), with its key conclusions. For any article, summary or lesson from YouTube videos."
+description: "YouTube researcher: ONE article from the transcripts of a YouTube playlist's videos, for readers or to improve the company (its skills, its instructions, its standards), with its key conclusions. Also finds videos about a topic and lets the user pick. For any article, summary or lesson from YouTube videos, or to look for videos."
 ---
 
 # YouTube research
@@ -12,8 +12,19 @@ become a skill, a department's or project's instructions, or the company's stand
 
 | Action | What it does |
 |---|---|
+| Search | Videos about a topic, for the user to pick, and then what they choose to make |
 | Article | One article from the videos the brief lists |
 | Skill | A skill from an article of this floor (its key conclusions) |
+
+## Search
+1. Call `youtube_search` with the topic, in the words someone would search with. If what comes is off topic, try once more
+   with other words. Never invent a video, a channel or a URL: only what the tool gave. If it fails, say why and stop.
+2. Propose the best ones, 8 at most, numbered: title, channel, duration and, in a few words, why it fits. Leave out the
+   repeated and the off topic.
+3. **The user picks.** Ask which ones (their numbers) and what to make with them: an article, an executive summary, a
+   tutorial, a post for social media or a skill. Ask as the brief says questions are asked, and wait: do not pick for them.
+4. Load only the ones they picked with `import_youtube` (`videos`), and go on with **Article** (its direction: what they chose
+   to make) or, for a skill, first the article and then **Skill**. One without captions: as **Transcribe** says.
 
 ## Article
 1. The sources. The brief lists them: `[id] title (url)` are transcripts already in the archive: read each one

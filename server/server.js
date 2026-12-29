@@ -24,9 +24,12 @@ import { ClarifyDesk } from './clarify.js';
 import { Kernel } from './kernel.js';
 import { Guests } from './domain/guests.js';
 import { Orgs } from './domain/orgs.js';
+import { Apps } from './domain/apps.js';
+import { officeApps, writer } from './app-maker.js';
 import { guestDoor } from './guest-door.js';
 import { characters } from './cast.js';
 import { cardOf } from '../public/sdk/abilities.js';
+import { itemsOf } from '../character-sdk/index.js';
 import { createHands } from './hands.js';
 import { createKeys } from './keys.js';
 import { Workshop } from './workshop.js';
@@ -212,6 +215,7 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
   // the kernel (server/kernel.js): the characters made of data (character-sdk), with their clock, memory and permissions
   const { autostart: kernelStart = true, ...kernelRest } = kernelOpt;
   const hands = createHands({ hub, installed: () => launchers.installed(), root: store.file && store.file !== ':memory:' ? path.join(path.dirname(store.file), 'crew-agents') : null });
+  const search = async (query, office, limit) => (await ragSearch(store, query, { office, k: limit, embedder, gap: false })).results.map((x) => ({ id: String(x.entryId), title: x.title, text: x.text || '', kind: x.kind || '' }));
   const kernel = new Kernel({
     store, log, ...kernelRest,
     services: {
@@ -219,7 +223,7 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
       save: (entry, opts) => archive.save(entry, opts),
       ask: (o) => intel.ask(o),
       propose: ({ text, office, from }) => briefToDepartment({ text, from }, valid(office)),
-      search: async (query, office, limit) => (await ragSearch(store, query, { office, k: limit, embedder, gap: false })).results.map((x) => ({ id: String(x.entryId), title: x.title, text: x.text || '', kind: x.kind || '' })),
+      search,
       view: (what, office) => officeItems(what, office), hand: (x) => hands.hand(x),
     },
   });
@@ -244,11 +248,20 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
   // the characters made of data are asked like any other, and tell how they go at their desk
   plugins.works.use('crew', { find: (id) => kernel.asked(id), who: (id) => kernel.who(id), start: (id, request, line) => kernel.answer(id, request, line), instead: (tried) => launchers.installed().some((a) => !tried.includes(a)) });
   plugins.works.on('change', (w, x) => { if (x?.said && w.plugin.startsWith('crew:')) kernel.emit('say', { id: w.plugin.slice(5), office: w.office, text: x.said }); });
-  await plugins.start();
+  await plugins.start().then(() => pluginsOpt.watch !== false && plugins.watch(pluginsOpt.watch));
   // who is in which organization, and who from outside may ask whom: rules over a repository (server/domain)
   const everyone = () => characters({ store, plugins, kernel });
   const orgs = new Orgs({ repo: store.records('org'), known: (id) => everyone().find((c) => c.id === id) || null });
   const guests = new Guests({ invites: store.records('invite'), asks: store.records('guest-ask'), cards: () => everyone().map(cardOf), works: plugins.works });
+  // the apps: what you open that is not someone. Each port is what the characters already use
+  const apps = new Apps({
+    repo: store.records('app'), runs: store.records('app-run'), own: officeApps(log), log,
+    ports: {
+      cards: () => everyone().map(cardOf), works: plugins.works, search, source: (id) => sources.get(id), look: (what, office) => officeItems(what, office), write: writer((q) => madeWith().ask(q)),
+      read: async (id, query, at) => { const out = await sources.read(id, query, { as: 'plugins' }); if (!out.ok) throw new Error(out.error || '?'); return itemsOf(out, at); },
+      save: async ({ app, ...entry }) => archive.save(entry, { source: `app:${app}` }), team: async (text, office) => briefToDepartment({ text }, valid(office)),
+    },
+  });
   // the characters with code that are being made: written by an agent of yours, checked apart, turned on by you
   const workshop = new Workshop({
     store, hub, hands, plugins, keys, root: plugins.home && path.join(path.dirname(plugins.home), 'plugin-drafts'),
@@ -334,6 +347,8 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
   const projectsOf = (office) => store.listAgents().filter((a) => (a.office || MAIN_OFFICE) === office && !a.path.split(path.sep).includes('plugin-agents')).map(({ id, name, path: dir, harness }) => ({ id, name, path: dir, harness }));
   /** The model of ⚙ › Models or, without one, an agent of yours answering a question (read-only). */
   const modelOr = (harness, timeout = 90) => (intel.enabled ? intel : new Intelligence({ ...intelOpt, getPrefs: () => ({ intelligence: { provider: 'agent', harness: harness || intel.config.harness || 'pi', model: '', timeout } }) }));
+  // what makes something by talking (a character, an app), and writes for an app: the office's model, or an agent of a project
+  const madeWith = () => { const own = store.listAgents()[0]?.harness; return own ? modelOr(own, 120) : intel; };
   const askModel = (q, harness) => modelOr(harness).ask(q);
   const readmeOf = (p) => { try { const f = fs.readdirSync(p.path).find((n) => /^readme(\.|$)/i.test(n)); return f ? fs.readFileSync(path.join(p.path, f), 'utf8') : ''; } catch { return ''; } };
   const memoOf = (name) => ({ get: (office) => store.getMemo(`${name}:${office}`), set: (office, v) => store.setMemo(`${name}:${office}`, v) });
@@ -394,7 +409,7 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
       appearance: store.getAppearance(id), weather: weatherOf(id)?.current || null,
       office: company.info(id), offices: company.list(), prefs: prefs(), herdr: herdr ? herdr.status() : { available: false, panes: [] },
       asks: asks.list(id, 10), clarifications: clarify.list(id), services: services.list(id), prompts: promptsOf(id),
-      directives: directives.list(), archive: archive.snapshot(), plugins: plugins.list(), crew: kernel.list(), drafts: workshop.list(), alerts: kernel.alerts(), works: plugins.works.current(), engines: engines(), themes: themes(), overview: overview(), systems: systemsPublic(), loops: loops.list(), experts: store.listExperts(), e2e: e2e.list(),
+      directives: directives.list(), archive: archive.snapshot(), plugins: plugins.list(), crew: kernel.list(), drafts: workshop.list(), alerts: kernel.alerts(), works: plugins.works.current(), appRuns: apps.current(), engines: engines(), themes: themes(), overview: overview(), systems: systemsPublic(), loops: loops.list(), experts: store.listExperts(), e2e: e2e.list(),
       suggestions: curation.list({ office: id }), workLog: store.listWorkLog({ office: id, limit: 20 }),
     };
   };
@@ -720,7 +735,7 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
     promptsOf, answerPrompt, serviceTerminal, trackPane, launchStartAgent, bindPaneSessions, forClaude, handleMessage, briefToDepartment, askTarget, askModel, publicAsk, publicTask,
     setupDept, officesChanged, areasPublic, systemsPublic, systemsChanged, expertsChanged, settingsImported, engines, themes, addonsChanged, changeAddon,
     // without a model in ⚙ › Models, the agent of one of your projects answers (read-only); with no project, nobody
-    castModel: () => { const own = store.listAgents()[0]?.harness; return own ? modelOr(own, 120) : intel; },
+    castModel: () => madeWith(), apps,
     // the recommended tasks: asking an agent for more, and whether there is somewhere to work and someone to do it
     more: (office) => found.look(office), ready: (office) => ({ projects: projectsOf(office).length, agents: launchers.installed().length }),
   });
@@ -826,6 +841,10 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
   });
   // (only that something changed: whoever may see it asks for it)
   orgs.on('change', () => broadcast({ type: 'orgs' }));
+  apps.on('change', () => broadcast({ type: 'apps' }));
+  apps.on('run', (run) => broadcast({ type: 'app-run', run }));
+  plugins.on('change', () => broadcast({ type: 'apps' })); // (who they ask may be another)
+  apps.resume();
   guests.on('change', () => { broadcast({ type: 'guests' }); antenna.guestsChanged(); });
   antenna.on('change', (requests) => broadcast({ type: 'antenna', requests }));
   sources.on('read', (r) => broadcast({ type: 'source-read', ...r }));
@@ -972,6 +991,7 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
       antenna.stop();
       standup.stop();
       loops.stop();
+      apps.close();
       await kernel.stop();
       workshop.close();
       await plugins.stop();

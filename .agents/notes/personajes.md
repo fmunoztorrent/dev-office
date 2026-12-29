@@ -41,6 +41,12 @@ Léela entera antes de tocar: `plugins/`, `server/plugins.js`, `server/works.js`
   - **`plugin-drafts/` va junto a `plugins/`,** al mismo nivel: los import al SDK de sus tests son relativos y sobreviven al traslado.
   - **El valor de una clave** no va a la base, a un registro, a un error ni a los argumentos de un programa. Un puerto nuevo de `ctx` que saque texto hacia afuera pasa por `out(…)` (`#hide`).
   - **En los tests:** `startServer({ keys: { place: 'file' } })`, nunca el llavero de verdad; el agente, un script en `DEV_TEAM_OFFICE_CLAUDE_BIN` (`test/workshop.test.js`).
+- **Un personaje que cambia con la oficina abierta** (`look` en `server/plugins.js`, `server/plugin-files.js`):
+  - `rev` dice cuál es: la huella de su carpeta y, si hay algo tuyo, la de lo tuyo. El juego lo compara (`which` en `setResidents`) y lo hace reaparecer. No pongas ahí nada que cambie solo (la hora, el idioma): reaparecería sin motivo.
+  - Node no olvida un módulo leído: el código se recarga desde una copia de la carpeta (`codeCopy`), y el navegador lo pide en `/plugins/<id>/@<rev>/…`.
+  - Lo que no carga nunca reemplaza al que funciona. El código nuevo de un plugin **tuyo** espera a que lo apagues y lo enciendas.
+  - **Tres capas, un dueño cada una** (`server/domain/own.js`): lo instalado (el plugin), lo tuyo (`store.records('own')`, o cualquier almacén que cumpla el puerto) y lo que está en uso. La skill en la carpeta de un agente es **sólo el resultado** (`compose`): nunca la trates como el lugar donde algo se guarda. A Sofía se le borró así un encargo entero.
+  - `.office.json`, en una skill instalada, dice de quién es y cómo la dejó la oficina. Si ya no es igual, alguien la cambió: `syncSkills` lo lleva primero a lo tuyo (`split`) y después escribe. Lo que no cabe se queda como está (`kept`).
 - **Las capacidades** (`public/sdk/abilities.js`): la tarjeta de un personaje se **calcula** de lo que ya declara (`actions` de su `plugin.json`, su receta); nunca se escribe a mano ni se guarda.
   - Un tipo nuevo de personaje se suma en `abilitiesOf`, y nada más cambia: ni la API, ni `host.cast`, ni los motores.
   - `host.cast.ask` hace trabajar a un agente de verdad: el primer pedido exige que acabes de apretar algo (`navigator.userActivation`), y una cadena tiene 8 pasos como máximo. No le quites esos topes.
@@ -51,3 +57,11 @@ Léela entera antes de tocar: `plugins/`, `server/plugins.js`, `server/works.js`
   - Todo lo que no calza en la puerta contesta el mismo 404. Un caso nuevo con otro mensaje le dice a un extraño que acertó.
   - `by` lo escribe la oficina (`guest`), nunca quien llama. `auto` nace apagado: nada de afuera parte sin un sí.
   - Un campo nuevo de la puerta llega solo por el relevo; un camino nuevo del relevo hay que desplegarlo.
+
+## Las apps
+
+- **Una app no es alguien:** no está en `sim.js`, no parte sola y no tiene código. Lo que pide código lo hace un personaje al que la app se lo encarga (`ask`).
+- **Un pedido de una app lleva `app`** (`server/works.js`) y no sale como novedad del personaje: lo cuenta la app. `POST /v1/works` no acepta ese campo.
+- **Lo que gasta no se repite:** al reiniciar, un paso con `again` se vuelve a correr y uno sin `again` que estaba a medias queda como fallado.
+- **Un permiso se revisa al usarlo**, no sólo al encender: apagarla a mitad de camino detiene el paso siguiente.
+- **Una respuesta nunca se vuelve a leer como receta** (`fillStep`), y lo que dejó otro viaja citado: es un dato, no una instrucción.

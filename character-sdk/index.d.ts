@@ -97,6 +97,8 @@ export function inWords(c: Character): boolean;
 export function fillInputs(c: Character, answers?: Record<string, unknown>): { recipe: Character; missing: string[] };
 export function fieldOf(item: unknown, name: string): unknown;
 export function fill(text: string, data: Item): string;
+/** What is wrong with one rule of `where`, or null. */
+export function checkRule(rule: unknown): { at: string; what: string } | null;
 export function passes(item: Item, rules: { where: Rule[]; any?: boolean }, now?: number): boolean;
 export function itemsOf(read: { data?: unknown; rows?: Item[] }, path?: string): Item[];
 export function shapeOf(item: Item, max?: number): Record<string, string>;

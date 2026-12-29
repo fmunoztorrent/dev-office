@@ -236,6 +236,7 @@ Los tipos (`Scene`, `Actor`, `World`, `Prop`, `Host`, `RendererInstance`, `Rende
 | `why` | Para qué es ese trabajo: su épica o la tarea que pediste, 32 letras como máximo (`''`: nadie lo dijo, o está libre). Va bajo el badge |
 | `dream`, `subagents` | Lo que imagina (`{ kind, start, until }`), cuántos subagentes tiene asignados |
 | `ghost`, `specialist`, `expert`, `fade`, `leaving`, `gone`, `desk`, `project`, `session` | Para los que van y vienen: qué tan visibles (`fade` 0–1), si son una persona (`specialist`), qué experto (`expert`: su id), su escritorio libre (`-1`: la mesa de reuniones), el proyecto y la sesión por los que vinieron |
+| `respawn` | Se actualizó y vuelve a aparecer (`{ start, at, until }`, o `null`): se desvanece hasta `at`, y de ahí a `until` está de vuelta, ya con su `cfg` nuevo. `fade` lo acompaña, así que un motor que respeta `fade` lo muestra sin hacer nada más; dibuja encima tu propio efecto si quieres |
 
 ## El mundo
 

@@ -36,6 +36,7 @@ export default {
       nightmare: '{who} has a nightmare about {dream} {emoji}{cause}',
       consult: '{who} goes to ask {manager} 🏛️',
       arrive: '{who} comes in to work 🛗',
+      respawn: '{name} appears again, up to date ✨',
       leave: '{who} has nothing left to do and goes home 👋',
       rounds: '{manager} does a round of the desks 👀',
       coffee: '{who} goes for a coffee ☕',
@@ -85,6 +86,7 @@ export default {
     cheers: ['Nice! 🎉', 'Finally!', 'Deploy! 🚀', 'What a team!'],
     // the chit-chat about what is going on (sim.js liveTopics)
     newcomer: { welcome: 'Welcome, {name}! 👋', bye: 'Done, heading out! 👋' },
+    respawn: 'I am back, up to date! ✨',
     expert: { arrive: '{name} comes up, who knows about {skill} 🎓', hello: 'I came to help with {skill} 🎓' },
     visitor: { arrive: '{name} from {role} is coming up {icon}', hello: { devops: 'Here to look at the infrastructure 🛠️', security: 'Here to review the security 🛡️' } },
     live: {
@@ -621,6 +623,7 @@ export default {
       brief: ['Request', 'Leave it with the manager, who decides who does it'],
       board: ['Tasks', 'What is pending, under way and finished'],
       contacts: ['Contacts', 'Everyone there is: write to them and they get to work'],
+      apps: ['Apps', 'Answer, press a button, and your characters bring it done'],
       work: ['Under way', 'The session you follow, its steps and what was sent'],
       activity: ['News', 'What is going on, told as a story'],
       daily: ['Recap', 'What everyone did since the last recap'],
@@ -845,6 +848,8 @@ export default {
     },
   },
   plugin: {
+    mine: { heading: 'What the user wants (it goes over everything above)', taken: 'What was changed in “{name}” is now part of your version', noBefore: 'there is no earlier change', nothing: 'say what you want to change' },
+    renewed: '“{name}” was updated', notRenewed: '“{name}” changed, but it could not be updated and stays as it was: {error}', codeWaits: '“{name}” has new code: turn it off and on in ⚙ › Plugins to use it',
     agentFolder: 'The working folder of {plugin}: Dev Team Office made it for the agent you picked. It keeps what it needs here; it is not a repository.',
     err: {
       needs: 'Something is missing before it can be turned on: {list}.',
@@ -894,6 +899,34 @@ export default {
     kind: 'Kind', preset: 'preset', name: 'Name', department: 'For', shareWith: 'Who can read it:', note: 'A note for the agents',
     notePlaceholder: 'what is in it and what it is for', secretsHint: "A key or a token goes as ${…} with an environment variable's name inside: the office takes it from its environment when reading.",
     cancel: 'Cancel', save: 'Save', plugIn: 'Plug in',
+  },
+  // the apps: what you open that is not someone (server/domain/apps.js, public/apps-ui.js)
+  apps: {
+    does: {
+      ask: 'Asks {who}: "{text}"', write: 'The office writes it: "{text}"', read: 'Reads {source}', office: 'Looks at {what}', search: 'Searches the archive: "{text}"', keep: 'Keeps what fits', first: 'Takes up to {count}',
+      check: 'Shows it to you and waits for your yes: "{text}"', save: 'Keeps it in the archive: "{text}"', team: 'Gives it to the team, after you read it',
+    },
+    need: { ask: 'Ask {name} for work (it spends)', office: 'See how the office is', archive_read: 'Search the archive', archive_write: 'Save in the archive', think: 'Use the office\'s model (it spends)', team: 'Give work to the team, if you approve it (it spends)' },
+    gives: { text: 'You get a text.', list: 'You get a list.', table: 'You get a table.' },
+    type: { number: 'a number', date: 'a date, YYYY-MM-DD', link: 'an https address' },
+    format: {
+      fields: 'Deliver the result as data, to show it in a list: in data, { "items": [ … ] }, each one with {fields}. If you cannot deliver data, end with a ```json block with that list. Do not make up what you do not find: leave it as null.',
+      like: 'The result has to be like this: {like}', put: 'Put this data in the format asked for, adding nothing that is not there.',
+    },
+    found: 'found {n}', note: 'Whoever asks for it looked at it and adds: {text}', toTeam: '{target} has it. How it goes is on the whiteboard.', theTeam: 'the team',
+    err: {
+      recipe: 'The app is missing something: {error}', unknown: 'There is no app "{id}".', many: 'There are {n} apps already: delete one.', needs: 'The app asks for permissions you have not given. Look at them and try again.', off: 'This app is off: turn it on first.',
+      who: 'It asks somebody who is not in the office ({id}).', cannot: '{name} cannot now: {why}', can: '{name} no longer does what this app asks.', missing: 'Still to answer: {what}', wrong: 'Check this answer: {what}',
+      running: 'This app has {n} going already. Wait for one to end.', cut: 'It was cut when the office closed.', gone: 'The request it was waiting for was deleted.', noRun: 'That is no longer there.', notWaiting: 'It is no longer waiting for your answer.', over: 'It is over.', notFailed: 'There is nothing to take up again.', stopFirst: 'It is still going: stop it first.', empty: 'The model wrote nothing. Try again.',
+    },
+    ui: {
+      title: 'Apps', make: 'Create an app', hint: 'An app puts your characters together for something you do often: you answer, press a button and get the result.', empty: 'There are none yet.', going: 'going', waits: 'waits for you', back: 'Back',
+      does: 'What it does', needs: 'You allow it to', on: 'Use this app', allow: 'Allow it', details: 'More details', before: 'Before', how: 'How it works', change: 'Change it by talking', off: 'Turn off', remove: 'Delete', removeAsk: 'Delete "{name}" and its results? This cannot be undone.', undo: 'Leave it as it came', undoAsk: 'Take your changes off "{name}"? Its results are deleted too.', pick: 'Pick one',
+      status: { working: 'going', waiting: 'waits for you', done: 'ready', failed: 'could not', cancelled: 'stopped' },
+      work: 'This is what the team will get', changes: 'Anything to change? (optional)', stop: 'Stop', give: 'Give it to the team', yes: 'Yes, go on', now: 'On it…', close: 'You can close this: it goes on by itself and I will tell you.', nothing: 'There is nothing to show.', loose: 'It could not be put in the format of the app: here it is as it was delivered.', steps: 'What it did', copy: 'Copy', copied: 'Copied', noCopy: 'It could not be copied here. Select the text.', again: 'Go on from there',
+      hello: 'What do you want your app to do? Tell me what you will give it, who works on it and how you want the result.', helloChange: 'What do we change in "{name}"?', placeholder: 'For example: I give it a topic, somebody looks into it, another one writes the text, and you show it to me before keeping it', ready: 'Turn it on and use it',
+      first: { character: 'Create that character', source: 'Connect a source' }, reads: 'read the work before the team gets it', isReady: 'is ready', couldNot: 'could not finish',
+    },
   },
   orgs: {
     err: {
@@ -1172,6 +1205,7 @@ export default {
       error: 'It could not load: {error}', none: 'No plugins.', settings: 'Its settings', folder: 'Yours go in {dir} (one folder per plugin, with its plugin.json).',
       configure: 'Configure', noSettings: 'This plugin has nothing to configure.',
       enabledNow: '"{name}" on.', disabledNow: '"{name}" off.', open: 'Open',
+      mine: 'My way', mineHint: 'Say how you always want them to work. It is yours: kept apart, and no update changes it.', minePh: 'Before writing, show me 5 videos and wait for me to pick…', mineSkills: 'They work with your version of their instructions ({date}).', mineSkillsNews: 'They work with your version of their instructions ({date}). The original has news: to use it, go back to the original.', mineUndo: '↶ Undo the last change', mineUndone: 'It is as it was before the last change.', mineOriginal: 'Back to the original', mineOriginalNow: 'They work as they come. Yours can be brought back with “Undo”.',
       personas: 'Its personas', personasHint: "More people who do the same, each one with her agent: her work goes to that agent, which uses the MCP connections it already has (its accounts). The office keeps no credentials. Each one has her desk.",
       personaAdd: '+ Add a persona', personaNamePh: 'Her name (Clara)', personaPickAgent: 'Pick her agent…', personaRemove: 'Remove', personaRemoveAsk: 'Remove "{name}"? Her settings and files go; her works stay.',
       personaAdded: '"{name}" works with {agent}.', personaRemoved: '"{name}" is gone.', personaSettings: '⚙ Hers',

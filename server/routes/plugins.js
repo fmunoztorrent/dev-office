@@ -28,6 +28,9 @@ export function pluginRoutes(route, { plugins }) {
   route('GET', `${at}/personas`, ({ params: { id } }) => (plugins.found.has(id) ? { personas: plugins.personasOf(id) } : refuse(404, t('plugin.err.unknown', { id }))));
   route('POST', `${at}/personas`, async ({ params, body }) => result(plugins.addPersona(params.id, await body()), 201));
   route('PUT', persona, async ({ params, body }) => result(plugins.updatePersona(params.id, slug(params), await body())));
+  // what is yours of her: what you want, back to before, or as she comes
+  route('GET', `${persona}/mine`, ({ params }) => (plugins.found.has(params.id) ? { mine: plugins.mineOf(params.id, slug(params)) } : refuse(404, t('plugin.err.unknown', { id: params.id }))));
+  route('PUT', `${persona}/mine`, async ({ params, body }) => result(plugins.setMine(params.id, slug(params), await body())));
   route('DELETE', persona, ({ params }) => result(plugins.removePersona(params.id, slug(params))));
   // a brief to a plugin's persona, from her floor (one of her actions and what you wrote)
   route('POST', `${at}/brief`, async ({ params, body }) => {

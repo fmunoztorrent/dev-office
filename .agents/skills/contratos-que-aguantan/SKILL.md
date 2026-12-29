@@ -25,7 +25,7 @@ El juego sabe qué pasa; el motor sabe cómo se ve. Se hablan sólo por `public/
 4. **El juego no pregunta qué motor hay.** Nada de `if (motor === …)`: pregunta qué sabe hacer (`overrides`, `views`, `fluid`).
 5. **Cada lado aguanta que el otro sea de otra versión.** Un campo nuevo es opcional; el motor pregunta si está y sin él hace lo de siempre. Un botón que no conoce se muestra con su ícono y su nombre. Algo que cambia de significado sube `SCENE_VERSION`.
 6. **Un personaje, un plugin o una pantalla nuevos no tocan ningún motor.** Si lo obligan, el contrato está mal: vuelve al paso 3.
-7. **Compruébalo:** `node --test test/addons.test.js test/sdk.test.js test/scene.test.js test/interface.test.js`, `node scripts/check-renderer.mjs <carpeta del motor>`, y mira lo nuevo también con el motor base.
+7. **Compruébalo:** `node --import ./test/fixtures/isolate.mjs --test test/addons.test.js test/sdk.test.js test/scene.test.js test/interface.test.js`, `node scripts/check-renderer.mjs <carpeta del motor>`, y mira lo nuevo también con el motor base.
 
 ## Al revisar si algo es sólido
 

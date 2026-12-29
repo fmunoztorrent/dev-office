@@ -1,0 +1,8 @@
+{
+  "sdk": 1, "id": "what-waits", "version": "1.0.0", "icon": "✋",
+  "name": { "en": "What waits for me", "es": "Qué me espera" },
+  "description": { "en": "Everything in the office that needs an answer from you, in one list.", "es": "Todo lo de la oficina que necesita una respuesta tuya, en una lista." },
+  "action": { "en": "See the list", "es": "Ver la lista" },
+  "does": [{ "do": "office", "what": "waiting" }, { "do": "first", "count": 50, "by": "at" }],
+  "gives": { "as": "list", "fields": [{ "id": "title", "label": { "en": "What", "es": "Qué" } }, { "id": "at", "label": { "en": "Since", "es": "Desde" }, "type": "date" }] }
+}

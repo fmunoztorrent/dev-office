@@ -2,7 +2,7 @@
 // (the Google sign-in), your playlists and their videos, each video's transcript into the archive, the gallery of
 // templates and the articles her department's agent writes (./desk.js). The office lends it what it works with
 // (ctx, server/plugins.js); everything of its own is here: its routes (/v1/plugins/youtube/api/…), its MCP tools
-// (youtube_videos, import_youtube), its settings and its state (its table plugin_youtube_state) and your tokens
+// (youtube_search, youtube_videos, import_youtube), its settings and its state (its table plugin_youtube_state) and your tokens
 // (youtube.json in its folder).
 
 import fs from 'node:fs';
@@ -165,6 +165,8 @@ export function setup(ctx) {
     if (method === 'DELETE' && (m = p.match(/^\/articles\/([^/]+)$/))) return ok(desk.discardArticle(decodeURIComponent(m[1])));
     if (method === 'POST' && (m = p.match(/^\/articles\/([^/]+)\/skill$/))) return ok(desk.skillFrom(decodeURIComponent(m[1]), await body()), 202);
     if (method === 'GET' && p === '/playlists') return caught(async () => ok({ ok: true, playlists: await desk.playlists({ hidden: q('hidden') === '1' }) }));
+    // videos about a topic, to pick from (no account needed)
+    if (method === 'GET' && p === '/search') return caught(async () => { const out = await desk.search(q('q'), { lang: ctx.t('lang') }); return ok({ ...out, quote: desk.quote(out.videos.filter((v) => v.state === 'no')) }); });
     if (method === 'GET' && p === '/videos') {
       return caught(async () => {
         // each one with its transcript's entry in the archive and its state (yes, no, likely, unknown)
@@ -178,6 +180,17 @@ export function setup(ctx) {
 
   // its MCP tools (the office's MCP server offers them while the plugin is on)
   const tools = [
+    {
+      name: 'youtube_search',
+      title: 'Search YouTube videos about a topic',
+      description: "Videos about a topic, the most relevant first: title, channel, duration, when, URL and whether its transcript is already in the archive (entry). No account needed. Show them to the user and let them pick before loading any (import_youtube).",
+      inputSchema: { type: 'object', properties: { topic: { type: 'string', description: 'What the videos are about, in the words of a search' } }, required: ['topic'], additionalProperties: false },
+      async run({ topic = '' } = {}) {
+        const out = await desk.search(topic, { lang: ctx.t('lang') });
+        const line = (v, n) => `${n + 1}. "${v.title}" · ${[v.channel, v.duration, v.ago].filter(Boolean).join(' · ')} · ${v.url}${v.entry ? ` · in the archive: ${v.entry}` : ''}`;
+        return { text: out.videos.length ? out.videos.map(line).join('\n') : `No videos about "${out.playlist.topic}".`, data: out };
+      },
+    },
     {
       name: 'youtube_videos',
       title: "A YouTube playlist's videos",

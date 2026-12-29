@@ -41,6 +41,7 @@ export const ACTIONS = Object.freeze([
   { id: 'brief', icon: '✉️', key: 't', group: 'work' },
   { id: 'board', icon: '📌', group: 'work' },
   { id: 'contacts', icon: '💬', key: 'w', group: 'work', place: 'sight', button: 'open-contacts' },
+  { id: 'apps', icon: '📱', group: 'work' },
   { id: 'work', icon: '📋', key: 'p', group: 'work' },
   { id: 'activity', icon: '📰', key: 'a', group: 'work', place: 'sight', button: 'open-log' },
   { id: 'daily', icon: '🗣️', key: 'd', group: 'work' },

@@ -25,7 +25,7 @@
 
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
-import { parseYouTube, importVideos, playlistTag, watchUrl } from './youtube.js';
+import { parseYouTube, importVideos, sourceTag, watchUrl } from './youtube.js';
 
 // its texts (the plugin's) and the office's: server/index.js gives them (`useTexts`)
 let T = (key) => key, C = (key) => key;
@@ -189,14 +189,37 @@ export class YoutubeDesk extends EventEmitter {
     return { ok: true, id, hidden: !!hidden };
   }
 
-  /** A playlist and its videos, each with its transcript's entry and state. */
-  async videos(ref) {
-    const out = await this.youtube.playlist(ref);
+  /** Videos about a topic, each with its transcript's entry and state: the same shape as a playlist's (`playlist.topic`). */
+  async search(topic, o) {
+    const out = await this.youtube.search(topic, o);
+    return this.#withState({ playlist: { id: null, topic: out.topic, title: out.topic, url: out.url }, videos: out.videos });
+  }
+
+  /** Whether each video's transcript is there, or could be. */
+  #withState(out) {
     const no = this.#state().noCaptions;
     for (const v of out.videos) {
       v.entry = this.ctx.knowledge.byOrigin(v.url)?.id || null;
       v.state = transcriptState(v, no);
     }
+    return { ok: true, ...out };
+  }
+
+  /**
+   * The videos picked of a topic. What was found is kept for a while; one that is not there any more (the office was
+   * restarted, another search) is still a video: its title comes with its captions.
+   */
+  async #ofTopic(topic, ids) {
+    const found = await this.search(topic).catch((err) => { if (['noTopic', 'longTopic'].includes(err.code)) throw err; return { playlist: { id: null, topic: String(topic).trim(), title: String(topic).trim(), url: '' }, videos: [] }; });
+    const known = new Map(found.videos.map((v) => [v.id, v]));
+    const videos = [...ids].filter((id) => /^[\w-]{11}$/.test(id)).map((id) => known.get(id) || { id, title: id, channel: '', seconds: 0, duration: '', captions: false, url: watchUrl(id) });
+    return this.#withState({ ...found, videos });
+  }
+
+  /** A playlist and its videos, each with its transcript's entry and state. */
+  async videos(ref) {
+    const out = await this.youtube.playlist(ref);
+    this.#withState(out);
     out.playlist.hidden = this.#state().hidden.includes(out.playlist.id);
     return { ok: true, ...out };
   }
@@ -214,8 +237,8 @@ export class YoutubeDesk extends EventEmitter {
   // ---------------------------------------------------------------- articles
 
   /**
-   * Asks her agent for articles from some videos of a playlist:
-   *   { playlist, videos: [id], template?, prompt?, for?: 'company' | office id | 'skill' | 'none', transcribe?: true, perVideo?: true }
+   * Asks her agent for articles from some videos of a playlist, or of the ones found about a topic:
+   *   { playlist | topic, videos: [id], template?, prompt?, for?: 'company' | office id | 'skill' | 'none', transcribe?: true, perVideo?: true }
    * Without `perVideo` (or with only one video) it is ONE article with all of them; with it, one article per
    * video. Returns { ok, request, task, requests, tasks } or { ok: false, status, error, quote? } (a selection
    * that needs a transcription you did not accept comes back with its quote, so it can be shown and accepted).
@@ -223,8 +246,8 @@ export class YoutubeDesk extends EventEmitter {
   async article(b = {}) {
     const dept = this.department(b.office || null);
     if (!dept.agent) return { ok: false, status: 409, error: tr('err.noDept') };
-    const ref = parseYouTube(b.playlist || '');
-    if (ref?.kind !== 'playlist') return { ok: false, status: 400, error: tr('youtube.err.notPlaylist', { ref: b.playlist || '' }) };
+    const topic = String(b.topic ?? '').trim(), ref = topic ? null : parseYouTube(b.playlist || '');
+    if (!topic && ref?.kind !== 'playlist') return { ok: false, status: 400, error: tr('youtube.err.notPlaylist', { ref: b.playlist || '' }) };
     const want = new Set((Array.isArray(b.videos) ? b.videos : []).map(String));
     if (!want.size) return { ok: false, status: 400, error: tr('desk.err.noVideos') };
     if (want.size > MAX_VIDEOS) return { ok: false, status: 400, error: tr('youtube.err.tooMany', { n: MAX_VIDEOS }) };
@@ -242,7 +265,7 @@ export class YoutubeDesk extends EventEmitter {
     }
 
     let pl;
-    try { pl = await this.videos(ref.id); } catch (err) { return { ok: false, status: 400, code: err.code, error: err.message }; }
+    try { pl = topic ? await this.#ofTopic(topic, want) : await this.videos(ref.id); } catch (err) { return { ok: false, status: 400, code: err.code, error: err.message }; }
     const chosen = pl.videos.filter((v) => want.has(v.id));
     if (!chosen.length) return { ok: false, status: 400, error: tr('desk.err.noVideos') };
     // the quote: the videos already known to have no captions. Not accepted → nothing happens.
@@ -251,14 +274,15 @@ export class YoutubeDesk extends EventEmitter {
     const authorized = new Set(quote.videos.map((v) => v.id));
 
     // the captions first (free): the ones not in the archive and not known to lack them
+    const from = topic ? { playlist: null, tags: [sourceTag(pl.playlist)] } : { playlist: pl.playlist };
     const load = chosen.filter((v) => v.state === 'likely' || v.state === 'unknown');
     if (load.length) {
-      const out = await importVideos(this.youtube, this.ctx.knowledge, { videos: load, playlist: pl.playlist, from: tr('desk.from') });
-      for (const s of out.saved) { const v = chosen.find((x) => x.id === s.id); if (v) { v.entry = s.entry; v.state = 'yes'; } }
+      const out = await importVideos(this.youtube, this.ctx.knowledge, { videos: load, ...from, from: tr('desk.from') });
+      for (const s of out.saved) { const v = chosen.find((x) => x.id === s.id); if (v) { v.entry = s.entry; v.state = 'yes'; if (v.title === v.id) v.title = s.title; } }
       if (out.missing.length) {
         // they had none: the next request quotes them (they were not in this one's quote, so they are not transcribed)
         const no = { ...this.#state().noCaptions };
-        for (const m of out.missing) { no[m.id] = Date.now(); const v = chosen.find((x) => x.id === m.id); if (v) v.state = 'no'; }
+        for (const m of out.missing) { no[m.id] = Date.now(); const v = chosen.find((x) => x.id === m.id); if (v) { v.state = 'no'; if (v.title === v.id) v.title = m.title; } }
         this.#save({ noCaptions: no });
       }
       if (out.saved.some((x) => x.action !== 'there')) this.emit('loaded', { playlist: pl.playlist, n: out.saved.filter((x) => x.action !== 'there').length });
@@ -269,7 +293,7 @@ export class YoutubeDesk extends EventEmitter {
     const groups = b.perVideo && chosen.length > 1 ? chosen.map((v) => [v]) : [chosen];
     const direction = [tpl?.body, prompt].filter(Boolean).join('\n\n');
     const social = isSocial(tpl, prompt);
-    const tags = ['youtube', playlistTag(pl.playlist.id)];
+    const tags = ['youtube', sourceTag(pl.playlist)];
     const forLine = target === 'none' ? tr('desk.brief.forNone') : target === 'skill' ? tr('desk.brief.forSkill') : forOffice ? tr('desk.brief.forOffice', { name: forOffice.name, id: forOffice.id }) : tr('desk.brief.forCompany');
     const config = this.agentConfig();
     const requests = [], tasks = [];
@@ -281,7 +305,7 @@ export class YoutubeDesk extends EventEmitter {
         return `- ${tr('desk.brief.titleOnly', { title: v.title, url: v.url })}`;
       });
       const text = [
-        tr('desk.brief.head', { playlist: pl.playlist.title, url: pl.playlist.url, n: group.length }),
+        tr(topic ? 'desk.brief.headTopic' : 'desk.brief.head', { playlist: pl.playlist.title, url: pl.playlist.url, n: group.length }),
         forLine,
         social ? tr('desk.brief.social') : '',
         direction ? `${tr('desk.brief.direction')}\n${direction}` : '',
@@ -296,9 +320,9 @@ export class YoutubeDesk extends EventEmitter {
       });
       if (!out.ok) return { ok: false, status: 400, error: out.error };
       const request = {
-        id: `yt-${randomUUID().slice(0, 8)}`, at: Date.now(), playlist: { id: pl.playlist.id, title: pl.playlist.title, url: pl.playlist.url },
+        id: `yt-${randomUUID().slice(0, 8)}`, at: Date.now(), playlist: { id: pl.playlist.id, title: pl.playlist.title, url: pl.playlist.url, ...(topic ? { topic: pl.playlist.topic } : {}) },
         videos: group.map((v) => v.id), template: tpl ? { id: tpl.id, name: tpl.name } : null, prompt, for: target,
-        transcribe: [...authorized], taskId: out.task?.id || null, tag: playlistTag(pl.playlist.id), social,
+        transcribe: [...authorized], taskId: out.task?.id || null, tag: sourceTag(pl.playlist), social,
         ...(b.perVideo ? { perVideo: true } : {}),
       };
       requests.push(request);
@@ -326,7 +350,7 @@ export class YoutubeDesk extends EventEmitter {
     const tplId = r.template?.id && this.template(r.template.id) ? r.template.id : undefined;
     const out = await this.article({
       office: b.office || null,
-      playlist: r.playlist?.url || r.playlist?.id,
+      ...(r.playlist?.topic ? { topic: r.playlist.topic } : { playlist: r.playlist?.url || r.playlist?.id }),
       videos: r.videos || [],
       template: tplId,
       prompt: r.prompt || undefined,
@@ -368,7 +392,7 @@ export class YoutubeDesk extends EventEmitter {
     const used = new Set();
     for (const r of savedReq) {
       // the tag as the archive keeps it (a request saved before that fix carries the long one)
-      const tag = r.playlist?.id ? playlistTag(r.playlist.id) : r.tag;
+      const tag = r.playlist?.id || r.playlist?.topic ? sourceTag(r.playlist) : r.tag;
       const hit = articles.filter((a) => !used.has(a.id) && a.tags.includes(tag) && (a.createdAt || 0) >= r.at).at(-1) || null;
       if (hit) { used.add(hit.id); matched.set(r.id, hit); }
     }

@@ -12,6 +12,8 @@
 // never in the database. Without a sign-in, an API key (DEV_TEAM_OFFICE_YOUTUBE_KEY or YOUTUBE_API_KEY) reads public
 // playlists; a single video needs neither.
 //
+// Videos about a topic (`search`) come from YouTube's own search, like the captions: no key, no account, no quota.
+//
 // Each video becomes an archive document (kind doc): its transcript with a [mm:ss] mark every minute or so,
 // its URL as its origin, and the tags youtube, transcript and its playlist's (importVideos).
 
@@ -28,6 +30,9 @@ const REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
 const API = 'https://www.googleapis.com/youtube/v3';
 const SCOPE = 'https://www.googleapis.com/auth/youtube.readonly';
 const INNERTUBE_URL = 'https://www.youtube.com/youtubei/v1/player?prettyPrint=false';
+const SEARCH_URL = 'https://www.youtube.com/youtubei/v1/search?prettyPrint=false';
+const SEARCH_CLIENT = { clientName: 'WEB', clientVersion: '2.20241201.00.00' };
+const ONLY_VIDEOS = 'EgIQAQ=='; // YouTube's own filter: no channels, playlists or shorts shelves
 const INNERTUBE_VERSION = '20.10.38';
 const INNERTUBE_UA = `com.google.android.youtube/${INNERTUBE_VERSION} (Linux; U; Android 14)`;
 const BROWSER_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
@@ -36,6 +41,7 @@ const EXPIRY_SKEW = 5 * 60_000;  // refresh this long before the access token ex
 const STATE_TTL = 10 * 60_000;   // a sign-in started and not finished is forgotten
 const MAX_VIDEOS = 500;          // of a playlist (10 pages of the API)
 const PLAYLIST_TTL = 60 * 60_000; // a playlist's video listing stays cached this long
+export const SEARCH = { videos: 20, topic: 120 }; // how many videos a search gives, and how long a topic may be
 const LANGS = ['es', 'en'];      // the captions preferred, in order (then whatever the video has)
 
 const fail = (code, vars) => ({ ok: false, code, error: t(`youtube.err.${code}`, vars) });
@@ -73,6 +79,28 @@ export function clock(seconds) {
   const s = Math.max(0, Math.round(Number(seconds) || 0));
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = String(s % 60).padStart(2, '0');
   return h ? `${h}:${String(m).padStart(2, '0')}:${r}` : `${m}:${r}`;
+}
+
+/** "1:02:05" → 3725; 0 for what is not a duration (a live one). */
+export function clockSeconds(text) {
+  const parts = /^\d+(:\d{1,2}){1,2}$/.test(String(text || '').trim()) ? String(text).trim().split(':').map(Number) : [];
+  return parts.reduce((s, n) => s * 60 + n, 0);
+}
+
+/** The videos in YouTube's answer to a search, in its order and without repeating: it is a deep tree that changes, so they are looked for wherever they are. */
+export function parseSearch(data, max = SEARCH.videos) {
+  const out = new Map(), words = (x) => (x?.simpleText ?? (Array.isArray(x?.runs) ? x.runs.map((r) => r?.text || '').join('') : '')).replace(/\s+/g, ' ').trim();
+  const walk = (x, deep) => {
+    if (!x || typeof x !== 'object' || deep > 40 || out.size >= max) return;
+    const v = x.videoRenderer;
+    if (v && /^[\w-]{11}$/.test(v.videoId || '') && words(v.title) && !out.has(v.videoId)) {
+      const seconds = clockSeconds(words(v.lengthText));
+      out.set(v.videoId, { id: v.videoId, title: words(v.title), channel: words(v.ownerText), ago: words(v.publishedTimeText), views: words(v.shortViewCountText), seconds, duration: seconds ? clock(seconds) : '', captions: false, url: watchUrl(v.videoId) });
+    }
+    for (const y of Array.isArray(x) ? x : Object.values(x)) walk(y, deep + 1);
+  };
+  walk(data, 0);
+  return [...out.values()];
 }
 
 function decode(s) {
@@ -142,11 +170,12 @@ export class YouTube {
     this.memory = null;      // the tokens, when there is no file
     this.pending = new Map(); // state → { verifier, redirect, at }
     this.inFlight = null;     // a refresh under way (several calls at once refresh once)
+    this.searchCache = new Map(); // topic → { at, videos }
     this.playlistCache = new Map(); // playlist id → { at, playlist, videos } (listing cache, see playlist())
   }
 
   /** Forgets the cached playlist listings (sign out, or the tests). */
-  clearCache() { this.playlistCache.clear(); }
+  clearCache() { this.playlistCache.clear(); this.searchCache.clear(); }
 
   // ---------------------------------------------------------------- the app's credentials and your tokens
 
@@ -359,6 +388,28 @@ export class YouTube {
     return out;
   }
 
+  // ---------------------------------------------------------------- videos about a topic (public, no key)
+
+  /** Videos about a topic, the most relevant first: { topic, url, videos }. Kept for an hour, like a playlist's. */
+  async search(topic, { lang = 'es' } = {}) {
+    const q = String(topic ?? '').replace(/\s+/g, ' ').trim();
+    if (!q) throw Object.assign(new Error(t('youtube.err.noTopic')), { code: 'noTopic' });
+    if (q.length > SEARCH.topic) throw Object.assign(new Error(t('youtube.err.longTopic', { n: SEARCH.topic })), { code: 'longTopic' });
+    const key = q.toLowerCase(), had = this.searchCache.get(key);
+    const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`;
+    if (had && this.now() - had.at < PLAYLIST_TTL) return { topic: q, url, videos: had.videos.map((v) => ({ ...v })) };
+    const r = await this.#fetch(SEARCH_URL, { method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': BROWSER_UA }, body: JSON.stringify({ context: { client: { ...SEARCH_CLIENT, hl: lang } }, query: q, params: ONLY_VIDEOS }) });
+    const data = r.ok ? await r.json().catch(() => null) : null;
+    // an answer that is not a search's (a captcha, another format) is not «there are none»
+    if (!data?.contents) throw Object.assign(new Error(t('youtube.err.search', { error: r.ok ? '?' : `HTTP ${r.status}` })), { code: 'search' });
+    const videos = parseSearch(data);
+    if (videos.length) {
+      if (this.searchCache.size >= 50) this.searchCache.delete(this.searchCache.keys().next().value);
+      this.searchCache.set(key, { at: this.now(), videos });
+    }
+    return { topic: q, url, videos: videos.map((v) => ({ ...v })) };
+  }
+
   // ---------------------------------------------------------------- the captions (public, no key)
 
   /** A video's caption tracks and its details, from YouTube's player (the Android client), or its page. */
@@ -434,6 +485,15 @@ export function transcriptDoc(tr, { playlist = null, video = {} } = {}) {
  * compared as it is, a long id or one with "_" never matched what was saved.
  */
 export const playlistTag = (id) => `playlist-${String(id)}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+
+/** The tag of what came from looking for a topic (topic-<words>), as the archive keeps it; one with no letters of ours, by its code points. */
+export const topicTag = (topic) => {
+  const plain = String(topic).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const words = plain.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || [...plain.replace(/\s+/g, '')].map((c) => c.codePointAt(0).toString(36)).join('');
+  return `topic-${words}`.slice(0, 40).replace(/-$/, '');
+};
+/** The tag of where a request's videos came from: a topic or a playlist. */
+export const sourceTag = (from) => (from?.topic ? topicTag(from.topic) : playlistTag(from?.id));
 
 /**
  * Loads videos' transcripts into the archive, one document each. A video already there (same URL) is left

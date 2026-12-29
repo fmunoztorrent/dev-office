@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { YouTube, parseYouTube, isoSeconds, clock, parseCaptions, flatten, pickTrack, importVideos, transcriptDoc, playlistTag, useTexts as ytTexts } from '../server/youtube.js';
+import { YouTube, parseYouTube, isoSeconds, clock, parseCaptions, flatten, pickTrack, importVideos, transcriptDoc, playlistTag, topicTag, useTexts as ytTexts } from '../server/youtube.js';
 import { YoutubeDesk, transcriptState, isSocial, PRESETS, BUILTIN, LIMITS, useTexts as deskTexts } from '../server/desk.js';
 import { openStore } from '../../../server/store.js';
 import { startServer } from '../../../server/server.js';
@@ -669,4 +669,81 @@ test('buscar en una playlist: todas las palabras, sin importar tildes ni mayúsc
   assert.equal(matchVideos(list, 'IA').length, 2);
   assert.equal(matchVideos(list, '  ').length, 3);
   assert.equal(matchVideos(list, 'nada').length, 0);
+});
+
+// ------------------------------------------------------------------------------------------------ videos about a topic
+
+const found = (id, title, more = {}) => ({ videoRenderer: { videoId: id, title: { runs: [{ text: title }] }, ownerText: { runs: [{ text: 'Canal' }] }, lengthText: { simpleText: '10:00' }, publishedTimeText: { simpleText: 'hace 2 meses' }, ...more } });
+/** A YouTube that also answers a search, with whatever `answer(query)` gives. */
+function searching(answer, videos = VIDEOS) {
+  const g = fakeGoogle({ videos }), asked = [];
+  const fetch = async (url, o = {}) => {
+    if (!String(url).startsWith('https://www.youtube.com/youtubei/v1/search')) return g.fetch(url, o);
+    const body = JSON.parse(o.body);
+    asked.push(body);
+    return res(...[answer(body.query)].flat());
+  };
+  return { fetch, asked };
+}
+const RESULTS = { contents: { two: [{ list: [found('aaaaaaaaaaa', 'Prompts que funcionan'), { adSlot: {} }, found('bbbbbbbbbbb', 'Agentes y skills', { lengthText: undefined })] }, found('aaaaaaaaaaa', 'Repetido'), found('malo', 'Sin id'), found('ccccccccccc', 'Un video sin subtítulos', { lengthText: { simpleText: '1:02:10' } })] } };
+
+test('buscar videos de un tema: sin cuenta ni clave, en su orden y sin repetir; lo que no contesta se dice y no pasa por «no hay»', async () => {
+  const { asked, fetch } = searching((q) => (q === 'nada' ? { contents: {} } : q === 'captcha' ? '<html>' : q === 'caído' ? [{}, { status: 503 }] : RESULTS));
+  const yt = new YouTube({ fetch, env: {}, tokenFile: null });
+  const out = await yt.search('  agentes   de código ');
+  assert.equal(out.topic, 'agentes de código');
+  assert.deepEqual(out.videos.map((v) => [v.id, v.seconds, v.duration]), [['aaaaaaaaaaa', 600, '10:00'], ['bbbbbbbbbbb', 0, ''], ['ccccccccccc', 3730, '1:02:10']]);
+  assert.deepEqual([out.videos[0].channel, out.videos[0].ago], ['Canal', 'hace 2 meses']);
+  out.videos.length = 0;
+  assert.equal((await yt.search('Agentes de código')).videos.length, 3, 'lo encontrado se guarda, y nadie lo cambia desde fuera');
+  assert.equal(asked.length, 1);
+  assert.deepEqual((await yt.search('nada')).videos, []);
+  await assert.rejects(yt.search('captcha'), { code: 'search' });
+  await assert.rejects(yt.search('caído'), { code: 'search' });
+  await assert.rejects(yt.search('  '), { code: 'noTopic' });
+  await assert.rejects(yt.search('x'.repeat(121)), { code: 'longTopic' });
+});
+
+test('la etiqueta de un tema: con tildes, largo o en otro alfabeto, es una que el archivo guarda tal cual', () => {
+  assert.equal(topicTag('Agentes de Código'), 'topic-agentes-de-codigo');
+  for (const x of ['机器学习', 'a'.repeat(90), 'uno dos tres cuatro cinco seis siete ocho nueve']) assert.match(topicTag(x), /^topic-[a-z0-9][a-z0-9-]{0,33}$/, x);
+  assert.notEqual(topicTag('机器学习'), topicTag('日本語'));
+});
+
+test('de un tema al contenido: por la API se eligen videos y se pide cualquiera de los de la galería; el artículo vuelve a su pedido, y se puede reintentar', async () => {
+  const dir = tmp(), { fetch } = searching(() => RESULTS);
+  const s = await startServer({ port: 0, socket: null, db: ':memory:', weather: false, places: false, standup: { every: 0 }, loops: { autostart: false }, departments: { dir }, ...opts({ fetch, env: {}, tokenFile: null }) });
+  const bin = path.join(dir, 'claude'); // an agent that does nothing
+  fs.writeFileSync(bin, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  const call = (method, p, body) => globalThis.fetch(`${s.url}${p}`, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) }).then(async (r) => ({ status: r.status, body: await r.json() }));
+  const API = '/v1/plugins/youtube/api';
+  try {
+    await call('POST', '/v1/offices', { name: 'I+D', kind: 'research', harness: 'claude-code', bin });
+    const got = await call('GET', `${API}/search?q=${encodeURIComponent('agentes de código')}`);
+    assert.equal(got.status, 200, got.body.error);
+    assert.deepEqual(got.body.videos.map((v) => v.state), ['unknown', 'unknown', 'unknown']);
+    assert.equal((await call('GET', `${API}/search?q=`)).status, 400);
+    const ask = await call('POST', `${API}/articles`, { topic: 'agentes de código', videos: ['aaaaaaaaaaa', 'bbbbbbbbbbb'], template: 'builtin:executive' });
+    assert.equal(ask.status, 202, ask.body.error);
+    assert.deepEqual(ask.body.request.playlist.topic, 'agentes de código');
+    assert.equal(ask.body.request.tag, 'topic-agentes-de-codigo');
+    const task = s.hub.tasks.get(ask.body.task.id);
+    assert.match(task.text, /elegí sobre «agentes de código»/);
+    assert.match(task.text, /Prompts que funcionan/);
+    assert.match(task.text, /topic-agentes-de-codigo/);
+    // the transcripts carry the topic, and no playlist
+    const doc = s.store.listKnowledge({ kind: 'doc' }).find((e) => e.title === 'Prompts que funcionan');
+    assert.ok(doc.tags.includes('topic-agentes-de-codigo') && !doc.tags.some((x) => x.startsWith('playlist')), doc.tags.join());
+    await call('POST', '/v1/knowledge', { kind: 'article', title: 'Agentes', body: 'x', tags: ['youtube', 'topic-agentes-de-codigo'] });
+    const mine = (await call('GET', `${API}/articles`)).body.requests.find((r) => r.id === ask.body.request.id);
+    assert.equal(mine.article?.title, 'Agentes');
+    const again = await call('POST', `${API}/articles/${ask.body.request.id}/retry`, {});
+    assert.equal(again.status, 202, again.body.error);
+    assert.equal(again.body.request.playlist.topic, 'agentes de código');
+    // any agent, through the MCP tool
+    const tool = await call('POST', '/v1/plugins/tools/youtube_search', { args: { topic: 'agentes de código' } });
+    assert.match(tool.body.text, /^1\. "Prompts que funcionan" · Canal · 10:00 · hace 2 meses · https:/);
+    // and she can be asked for it like anyone else
+    assert.ok((await call('GET', '/v1/plugins')).body.plugins.find((p) => p.id === 'youtube').persona.actions.some((a) => a.id === 'search'));
+  } finally { await s.close(); }
 });

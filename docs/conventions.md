@@ -100,7 +100,7 @@ Whoever opens the office may not program. What they read says what happens and w
 npm test
 ```
 
-- **`node --test`** and nothing else. Each file is `test/<topic>.test.js`, and test names are Spanish sentences that say what is expected.
+- **`node --test`** and nothing else, always with an empty home folder: `npm test`, or `node --import ./test/fixtures/isolate.mjs --test <file>` for one. Each file is `test/<topic>.test.js`, and test names are Spanish sentences that say what is expected.
 - Tests that check texts import [`test/es.js`](../test/es.js) first, which sets Spanish.
 - **The real installation is never touched:**
   - The database is `:memory:`, or a file in a temporary directory (`DEV_TEAM_OFFICE_DB`, a temporary `HOME`).

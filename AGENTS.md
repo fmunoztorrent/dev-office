@@ -47,6 +47,7 @@ Y nunca, aunque parezca más rápido: inventar un nombre de función, de ruta o 
 | Una ruta de la API | `server/routes/<tema>.js`; si el tema es nuevo, una línea en `FEATURES`. Después, `node scripts/routes.mjs --write` | `server/server.js`, salvo para prestarle una pieza nueva | `test/structure.test.js` |
 | Guardar un dato nuevo | Un paso **al final** de `MIGRATIONS` (`server/migrations.js`) y su función en `server/store.js` | Un paso que ya existe | `test/store.test.js` |
 | Un personaje que vigila algo o hace un encargo | Una receta en `characters/` ([guía](docs/characters.es.md)) | `server/kernel.js` | `test/kernel.test.js` |
+| Una app (se abre, no es un personaje) | Una receta en `apps/` ([guía](docs/apps.es.md)) | `server/domain/apps.js` | `test/apps.test.js` |
 | Un personaje con su propia función | `dev-team-office plugins new <id>` ([guía](docs/plugins.es.md)) | El núcleo: `server/`, `public/` | `dev-team-office plugins check` |
 | Que un personaje pueda hacer algo más | Sus `actions` en `plugin.json`, o su receta | El juego y los motores: les llega solo ([capacidades](docs/capabilities.es.md)) | `test/abilities.test.js` |
 | Hacer trabajar a varios, uno tras otro | `host.cast`, o `POST /v1/works` con `source` ([capacidades](docs/capabilities.es.md)) | Un personaje por su nombre | `test/abilities.test.js` |
@@ -110,7 +111,7 @@ Algo nuevo que no sea obvio va en su nota, no aquí: este archivo se mantiene co
 ```bash
 node scripts/guide.mjs                     # qué leer y qué tests corren para lo que cambiaste (--run: los corre)
 npm test                                   # todos los tests (deben pasar siempre)
-node --test test/office.test.js            # un archivo
+node --import ./test/fixtures/isolate.mjs --test test/office.test.js   # un archivo (nunca sin isolate: usaría tu carpeta personal)
 node bin/dev-team-office.js --help         # la CLI desde el código
 PORT=4320 DEV_TEAM_OFFICE_DB=/tmp/dto-demo.db DEV_TEAM_OFFICE_WEATHER=off node server/index.js   # oficina de prueba
 node test/fixtures/fake-agent.mjs --url http://127.0.0.1:4320 --delay 450                         # un agente de mentira

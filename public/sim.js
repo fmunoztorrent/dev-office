@@ -261,6 +261,7 @@ const NEWCOMER_NAMES = ['Nico', 'Sam', 'Alex', 'Robin', 'Fran', 'Dani', 'Cami', 
 /** The newcomers' names: the theme's, or the usual ones. */
 const newcomerNames = () => theme.cast.newcomers || NEWCOMER_NAMES;
 const FADE_MS = 900;
+const RESPAWN = { out: 900, in: 1300 }; // a resident who was updated: ms going, ms coming back
 /**
  * The building's people (extras): when the office is quiet or nearly empty, people of other areas come up
  * by the office's door to give it life (TV, a coffee, a chat) and leave when the team comes or
@@ -464,7 +465,7 @@ function describe(kind, who, extra) {
     case 'arrive': case 'leave':
     case 'lunch': case 'lunchend': case 'fire': case 'repaired': case 'tv': case 'pane': case 'paneDone':
       return t(`sim.journal.${kind}`, vars);
-    case 'newcomer': case 'farewell': case 'visitor': return t(`sim.journal.${kind}`, { ...vars, name: extra.name || '', role: extra.role || personOf(who)?.title || who });
+    case 'newcomer': case 'farewell': case 'visitor': case 'respawn': return t(`sim.journal.${kind}`, { ...vars, name: extra.name || '', role: extra.role || personOf(who)?.title || who });
     default: return t('sim.journal.other', { ...vars, kind });
   }
 }
@@ -1588,20 +1589,62 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
   /**
    * The experts who work in this office every day (R&D's YouTube researcher): always at their own desk, never
    * leaving with a turn or a task, and the way in to what they do (a click on them: public/main.js). The
-   * viewer says who they are for the office it watches; [] sends them home.
+   * viewer says who they are for the office it watches; [] sends them home. One who is not the same as before
+   * (another `rev`, which says which one of themselves they are, or another look) appears again (`respawn`).
    */
   const residentKey = (id) => `resident:sme:${id}`;
   function setResidents(list = []) {
     const want = new Map((Array.isArray(list) ? list : []).filter((x) => x?.id).map((x) => [residentKey(x.id), x]));
     for (const [k, g] of ghosts) if (g.resident && !want.has(k)) ghosts.delete(k);
     for (const [k, x] of want) {
-      if (ghosts.has(k)) { ghosts.get(k).cfg.body = x.look?.body || false; continue; } // (another body, and they stay where they were)
+      const old = ghosts.get(k), key = whichOf(x);
+      if (old) {
+        if (old.which !== key) { old.which = key; respawn(old, x); }
+        else if (!old.respawn) old.cfg.body = x.look?.body || false; // (another body, and they stay where they were)
+        continue;
+      }
       const door = entrance.doorAt;
       const g = hire({ role: EXPERT_ROLE }, k, { look: expertPerson(x), solid: true });
       entrance.doorAt = door; // they were already here: nobody came up
       if (!g) continue;
-      Object.assign(g, { resident: true, expert: x.id, specialist: true, queue: [], x: g.cfg.seat.x, y: g.cfg.seat.y, seated: true, fade: 1 });
+      Object.assign(g, { resident: true, which: key, expert: x.id, specialist: true, queue: [], x: g.cfg.seat.x, y: g.cfg.seat.y, seated: true, fade: 1 });
     }
+  }
+
+  /** Which one of themselves a resident is (their title goes with the language, and a body arrives when it has loaded). */
+  function whichOf({ rev = '', look = {} }) {
+    const { title, body, ...rest } = look || {};
+    return JSON.stringify([rev, Object.entries(rest).sort(([a], [b]) => (a < b ? -1 : 1))]);
+  }
+
+  /**
+   * A resident was updated: they dissolve where they are and appear again at their desk, already as they are now. The
+   * scene says when (`respawn`: from `start` to `at` they go, from `at` to `until` they are back) and how visible they
+   * are (`fade`), so any engine shows it. Updated again meanwhile, the last one is who comes back.
+   */
+  function respawn(g, x) {
+    const next = expertPerson(x);
+    if (!next) return;
+    g.next = { ...next, body: x.look?.body || false };
+    if (g.respawn && simNow < g.respawn.at) return;
+    interrupt(g);
+    g.respawn = { start: simNow, at: simNow + RESPAWN.out, until: simNow + RESPAWN.out + RESPAWN.in };
+    emit(g.x, g.y - 30, 10, 'sparkle', '#8be9ff');
+    note('respawn', g.role, { name: next.name });
+  }
+  function respawning(g, now) {
+    const r = g.respawn;
+    if (g.next && now >= r.at) {
+      const seat = g.cfg.seat;
+      clearQueue(g);
+      g.cfg = themed({ ...g.next, seat });
+      Object.assign(g, { next: null, queue: [], x: seat.x, y: seat.y, seated: true, back: false, bubble: null });
+      emit(seat.x, seat.y - 30, 14, 'sparkle', '#8be9ff');
+    }
+    g.fade = now < r.at ? Math.max(0, 1 - (now - r.start) / RESPAWN.out) : Math.min(1, (now - r.at) / RESPAWN.in);
+    if (now < r.until) return;
+    Object.assign(g, { respawn: null, fade: 1, jumpUntil: now + 700 });
+    g.say(T('sim.respawn'), 3200);
   }
 
   /** Its subtask is done: says goodbye, walks to the office's door and fades away (its desk goes with it). */
@@ -2328,7 +2371,8 @@ export function createSim({ clock = () => performance.now(), random = Math.rando
       g.update(dt, now);
       if (g.seated && g.state === 'working' && random() < dt * 2.2) emit(g.cfg.seat.x + 20, g.cfg.seat.y - 40, 1, 'code', g.cfg.shirt);
       // they fade in when they arrive and out when they leave (or after 10 minutes without news)
-      g.fade = g.gone ? Math.max(0, g.fade - dt * 1000 / FADE_MS) : Math.min(1, g.fade + dt * 1000 / FADE_MS);
+      if (g.respawn) respawning(g, now);
+      else g.fade = g.gone ? Math.max(0, g.fade - dt * 1000 / FADE_MS) : Math.min(1, g.fade + dt * 1000 / FADE_MS);
       if (!g.leaving && now - g.lastActive > 10 * 60_000) farewell(g);
       if (g.gone && g.fade <= 0) ghosts.delete(id);
     }

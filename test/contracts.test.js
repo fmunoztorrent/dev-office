@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { damaged } from './fixtures/damage.mjs';
 import { checkCharacter, fillInputs } from '../character-sdk/index.js';
+import { answersOf, checkApp } from '../character-sdk/app.js';
 import { checkMessage, checkRequest } from '../character-sdk/talk.js';
 import { cardOf, checkCard, checkFlow } from '../public/sdk/abilities.js';
 import { checkManifest, checkSource, checkHooks, checkServer, checkClient } from '../plugin-sdk/index.js';
@@ -14,6 +15,7 @@ import { checkEngineManifest, checkThemeManifest } from '../public/sdk/manifest.
 import { exportCharacter, parseCharacter } from '../public/character.js';
 import { cleanTool } from '../public/tool-kit.js';
 import { checkInvite } from '../server/domain/guests.js';
+import { checkOwn } from '../server/domain/own.js';
 import { checkOrg } from '../server/domain/orgs.js';
 import { itemsOf } from '../server/archive-items.js';
 import { exportSettings, parseSettings } from '../server/settings-io.js';
@@ -51,6 +53,10 @@ const CONTRACTS = [
   ['lo que entra al archivo', { items: [{ kind: 'note', title: 'x', body: 'y', tags: ['a'], origin: 'o', config: { a: 1 } }] }, itemsOf],
   ['una organización', { v: 1, id: 'o-1', name: 'x', members: [{ character: 'manager', title: 'Dirección', reportsTo: null, owner: { kind: 'you', id: 'you' } }, { character: 'crew:lupe', title: '', reportsTo: 'manager', owner: { kind: 'you', id: 'you' } }], at: 1 }, checkOrg],
   ['una invitación', { name: 'Rosa', grants: [{ character: 'crew:lupe', can: [''] }], auto: false, perDay: 5, until: 1 }, checkInvite],
+  ['una app', { sdk: 1, id: 'app', version: '1.0.0', icon: '📱', name: { es: 'a' }, action: 'b', asks: [{ id: 'q', type: 'choice', label: 'l', options: ['a', 'b'], value: 'a' }, { id: 'n', type: 'number', label: 'm' }],
+    does: [{ do: 'read', source: 's', query: { a: '{q}' } }, { do: 'keep', where: [{ field: 'x', over: '{n}' }] }, { do: 'check', text: '¿{last}?' }, { do: 'ask', to: 'crew:lupe', text: 'z', when: { field: 'q', is: 'a' } }], gives: { as: 'table', fields: [{ id: 't', label: 'T', type: 'link' }], like: 'x' } },
+    (d) => { const out = checkApp(d); if (out.ok) answersOf(d, { n: '3', q: 7 }); return out; }],
+  ['lo tuyo de un personaje instalado', { id: 'x', instructions: 'Breve.', skills: { a: { from: 'f', files: { 'SKILL.md': '# A', 'img/a.png': { b64: 'AA==' } } } }, at: 1, before: [] }, checkOwn],
   ['los ajustes', exportSettings(store), (d) => parseSettings(JSON.stringify(d))],
 ];
 

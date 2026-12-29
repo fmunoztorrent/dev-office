@@ -82,6 +82,7 @@ What to write for each thing, where it plugs in, and nothing else to touch:
 | Another way in for a guest | An adapter that hands each call to `guestDoor` ([the door](guests.md#the-door-for-another-way-in)) | Where those calls arrive |
 | A character with a whole feature | `dev-team-office plugins new <id>` ([plugins](plugins.md#writing-your-own)) | It is turned on in ⚙ › Plugins |
 | A character that watches something for you | A recipe, by talking or by hand ([characters](characters.md)) | It is hired in the office |
+| Something you open that is not someone | An app's recipe, by talking or in `apps/` ([apps](apps.md)) | It is turned on in 📱 Apps |
 | Another way to draw the office, or its people | `dev-team-office engines new` · `themes new` ([engines](engines.md)) | It is turned on in ⚙ › Plugins |
 | Another kind of data source | A driver, `{ kind, fields, check, read }` ([sources](sources.md)) | `DRIVERS` (`server/sources.js`), or a plugin's `sources` hook |
 | Another agent | An adapter and an integration ([connect a harness](connect-a-harness.md)) | `server/adapters.js`, `integrations/` and `bin/setup.js` |
@@ -152,6 +153,7 @@ Events in: from an agent to a character
   server/experts.js        the subject matter experts: which skill an agent's tool uses
   server/cast.js           who is who: what each character does, when they show up and what they can be asked
   server/domain/orgs.js    the organizations: who is in them and who reports to whom
+  server/domain/apps.js    the apps: which there are, what you allow them and running them, step by step
   server/domain/guests.js  the people from outside: whom they may ask for what, their limits and your yes
   server/domain/repository.js  where the domain keeps its things: the port, one in memory and its exam
   server/guest-door.js     a guest's door: a call goes in, an answer comes out, whichever way it came
@@ -207,7 +209,10 @@ The people who bring something, and their data
   server/connections.js    the MCP connections an agent already has (only their names)
   server/departments.js    the departments that are not software: research and marketing
   server/kernel.js · casting.js  what runs the characters made of data, and making one by talking
+  server/app-maker.js      making an app by talking, the ones that come with the office (apps/) and the model that writes for one
   server/workshop.js · preflight.js  a character with code, from the plan until it is turned on, and what the computer lacks
+  server/plugin-files.js       what a plugin is made of on disk: whether it changed, and what somebody changed in a skill
+  server/domain/own.js         what is yours of a character you installed: its layers, how they are put together and undone
   server/keys.js           the plugins' keys, in the system's keychain
   server/hands.js           the agent that does the work of one of them when you ask
   server/bodies.js         the 3D bodies someone brings for their characters
@@ -255,6 +260,7 @@ The browser (public/)
   public/contacts-ui.js              everyone as the chats of a phone: who there is comes from main.js
   public/drafts-ui.js · keys-ui.js  a character with code while it is made, and what to fill in on the computer
   public/crew-ui.js · sources-ui.js  the characters that work for you, and the network switch
+  public/apps-ui.js        the apps: their questions, their button, how they go and the result in its format
   public/orgs-ui.js · guests-ui.js  the organizations, and whom you invite
   public/guest/guest.js    the page of someone you invited, apart from the game
   public/tool-kit.js · tool-picker.js  the tool of a plugin: checking it, telling its agent, choosing it

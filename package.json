@@ -45,6 +45,7 @@
     "plugin-sdk",
     "character-sdk",
     "characters",
+    "apps",
     "!plugins/*/test",
     "docs",
     "teams",

@@ -100,7 +100,7 @@ Quien abre la oficina puede no programar. Lo que lee dice qué pasa y qué puede
 npm test
 ```
 
-- **`node --test`** y nada más. Cada archivo es `test/<tema>.test.js` y los nombres de los tests son frases en español que dicen qué se espera.
+- **`node --test`** y nada más, siempre con una carpeta personal vacía: `npm test`, o `node --import ./test/fixtures/isolate.mjs --test <archivo>` para uno. Cada archivo es `test/<tema>.test.js` y los nombres de los tests son frases en español que dicen qué se espera.
 - Los tests que comprueban textos importan primero [`test/es.js`](../test/es.js), que fija el español.
 - **Nunca se toca la instalación real:**
   - La base es `:memory:`, o un archivo en un directorio temporal (`DEV_TEAM_OFFICE_DB`, `HOME` temporal).

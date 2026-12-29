@@ -111,6 +111,8 @@ export interface Actor {
   ghost: boolean; specialist: boolean; expert: string | null;
   /** How visible (0–1). */
   fade: number;
+  /** They were updated: they dissolve until `at` and are back, as they are now, at `until` (`fade` already goes with it). */
+  respawn: { start: number; at: number; until: number } | null;
   leaving: boolean; gone: boolean;
   /** Their hot desk (-1: the meeting table). */
   desk: number;

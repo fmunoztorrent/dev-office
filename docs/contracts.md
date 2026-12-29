@@ -11,6 +11,7 @@ The office grows with parts other people make: characters, plugins, engines, the
 | A character | `character-sdk/` ([guide](characters.md)) | `checkCharacter` |
 | Asking any of them something, and how they answer | `character-sdk/talk.js` ([guide](characters.md#asking-them-something-and-how-they-answer)) | `checkRequest` · `checkMessage` |
 | An organization | `server/domain/orgs.js` ([guide](organizations.md)) | `checkOrg` |
+| An app | `character-sdk/app.js` ([guide](apps.md)) | `checkApp` |
 | An invitation, and the door it opens | `server/domain/guests.js` · `server/guest-door.js` ([guide](guests.md)) | `checkInvite` · `test/guests.test.js` |
 | Where the domain keeps its things | `server/domain/repository.js` ([the layers](internals.md#the-layers)) | `checkRepository` |
 | What each one can do, and putting them one after another | `public/sdk/abilities.js` ([guide](capabilities.md)) | `checkCard` · `checkFlow` |

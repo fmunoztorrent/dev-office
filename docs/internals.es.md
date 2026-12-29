@@ -82,6 +82,7 @@ Qué se escribe para cada cosa y dónde se enchufa, sin tocar nada más:
 | Otra forma de entrar para un invitado | Un adaptador que le pasa cada llamada a `guestDoor` ([la puerta](guests.es.md#la-puerta-para-otra-forma-de-entrar)) | Donde llegan esas llamadas |
 | Un personaje con una funcionalidad entera | `dev-team-office plugins new <id>` ([plugins](plugins.es.md#escribir-el-tuyo)) | Se enciende en ⚙ › Plugins |
 | Un personaje que te vigila algo | Una receta, conversando o a mano ([personajes](characters.es.md)) | Se contrata en la oficina |
+| Algo que se abre y no es alguien | Una receta de app, conversando o en `apps/` ([apps](apps.es.md)) | Se enciende en 📱 Apps |
 | Otra forma de dibujar la oficina, o a su gente | `dev-team-office engines new` · `themes new` ([motores](engines.es.md)) | Se enciende en ⚙ › Plugins |
 | Otro tipo de fuente de datos | Un driver, `{ kind, fields, check, read }` ([fuentes](sources.es.md)) | `DRIVERS` (`server/sources.js`), o el hook `sources` de un plugin |
 | Otro agente | Un adaptador y una integración ([conectar un harness](connect-a-harness.es.md)) | `server/adapters.js`, `integrations/` y `bin/setup.js` |
@@ -152,6 +153,7 @@ Los eventos entran: de un agente a un personaje
   server/experts.js        los expertos: qué skill usa una herramienta del agente
   server/cast.js           quién es quién: qué hace cada personaje, cuándo aparece y qué se le puede pedir
   server/domain/orgs.js    las organizaciones: quién está y quién le responde a quién
+  server/domain/apps.js    las apps: cuáles hay, qué les permites y hacerlas correr, paso a paso
   server/domain/guests.js  las personas de afuera: a quién le pueden pedir qué, sus topes y tu sí
   server/domain/repository.js  dónde guarda sus cosas el dominio: el puerto, uno en memoria y su examen
   server/guest-door.js     la puerta de un invitado: una llamada entra, una respuesta sale, venga por donde venga
@@ -207,7 +209,10 @@ La gente que trae algo, y sus datos
   server/connections.js    las conexiones MCP que un agente ya tiene (sólo sus nombres)
   server/departments.js    los departamentos que no son de software: I+D y marketing
   server/kernel.js · casting.js  lo que corre a los personajes hechos de datos, y crear uno conversando
+  server/app-maker.js      crear una app conversando, las que vienen con la oficina (apps/) y el modelo que escribe para una
   server/workshop.js · preflight.js  un personaje con código, desde el plan hasta encenderlo, y lo que falta en el computador
+  server/plugin-files.js       lo que es un plugin en el disco: si cambió, y qué le cambiaron a una skill
+  server/domain/own.js         lo que es tuyo de un personaje que instalaste: sus capas, cómo se unen y cómo se deshace
   server/keys.js           las claves de los plugins, en el llavero del sistema
   server/hands.js           el agente que hace el trabajo de uno de ellos cuando se lo pides
   server/bodies.js         los cuerpos 3D que alguien trae para sus personajes
@@ -256,6 +261,7 @@ El navegador (public/)
   public/contacts-ui.js              toda la gente, como los chats de un teléfono: quién hay lo dice main.js
   public/drafts-ui.js · keys-ui.js  un personaje con código mientras se hace, y lo que hay que llenar en el computador
   public/crew-ui.js · sources-ui.js  los personajes que trabajan para ti, y el switch de red
+  public/apps-ui.js        las apps: sus preguntas, su botón, cómo van y el resultado en su formato
   public/orgs-ui.js · guests-ui.js  las organizaciones, y a quién invitas
   public/guest/guest.js    la página de quien invitaste, aparte del juego
   public/tool-kit.js · tool-picker.js  la herramienta de un plugin: revisarla, contársela a su agente, elegirla

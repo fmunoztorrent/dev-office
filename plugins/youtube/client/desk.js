@@ -2,6 +2,7 @@
 // youtube-content-by-playlist did, inside the game. She works every day in the departments the plugin is in (a
 // resident: public/sim.js `setResidents`), and a click on her opens this dialog: she is the way in to all of it.
 //
+//   🔎 Search     a topic: the related videos, to pick from and ask for the same as with a playlist's (no account)
 //   🎞 Playlists  yours (hidden ones only when you ask), newest first or oldest; a playlist's videos with
 //                 their transcript's state (yes · captions · not checked · no captions), the transcript of
 //                 the ones that have it, and the request: the videos you tick, a template of the gallery,
@@ -35,7 +36,7 @@ const api = (path, body, method = body === undefined ? 'GET' : 'POST') =>
   fetch(OWN + path, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
     .then((r) => r.json()).catch((err) => ({ ok: false, error: netError(err) }));
 
-export const TABS = ['playlists', 'gallery', 'articles'];
+export const TABS = ['search', 'playlists', 'gallery', 'articles'];
 const STATE_ICON = { yes: '✔', likely: '◐', unknown: '?', no: '✖' };
 const STORE_KEY = 'ytdesk:'; // what you chose to see, per browser (like the app's localStorage)
 const remember = (k, v) => { try { if (v === undefined) return localStorage.getItem(STORE_KEY + k); localStorage.setItem(STORE_KEY + k, v); } catch { return null; } return v; };
@@ -88,7 +89,7 @@ export function createDesk(ctx) {
   const hhmm = (ts) => ctx.hhmm(ts);
   const dialog = makeDialog();
   const U = (k, v) => T(`desk.ui.${k}`, v);
-  const st = { tab: 'playlists', playlist: null, article: null, desk: null, editing: null, writings: [], writeData: new Map(), writeTimer: null };
+  const st = { tab: 'search', topic: '', found: null, playlist: null, article: null, desk: null, editing: null, writings: [], writeData: new Map(), writeTimer: null };
   const say = (text, good = false) => { $('yt-msg').textContent = text || ''; $('yt-msg').classList.toggle('ok', good); };
   $('yt-close').onclick = () => dialog.close();
   $('yt-done').onclick = () => dialog.close();
@@ -121,7 +122,8 @@ export function createDesk(ctx) {
     box.innerHTML = '';
     add(box, department());
     if (st.writings.length && !(st.tab === 'articles' && st.article)) { paintWritings(); add(box, writingBox); }
-    if (st.tab === 'playlists') await (st.playlist ? playlist(box) : playlists(box));
+    if (st.tab === 'search') await search(box);
+    else if (st.tab === 'playlists') await (st.playlist ? playlist(box) : playlists(box));
     else if (st.tab === 'gallery') await gallery(box);
     else await (st.article ? article(box) : articles(box));
   }
@@ -370,10 +372,59 @@ export function createDesk(ctx) {
 
   async function playlist(box) {
     const out = await api(`/videos?playlist=${encodeURIComponent(st.playlist)}`);
-    add(box, el('div', { class: 'ar-row yt-tools' }, el('button', { type: 'button', class: 'btn ghost', onclick: () => { st.playlist = null; render(); } }, U('back'))));
+    const top = el('div', { class: 'ar-row yt-tools' }, el('button', { type: 'button', class: 'btn ghost', onclick: () => { st.playlist = null; render(); } }, U('back')));
+    add(box, top);
     if (!out.ok) { say(out.error || '?'); return; }
+    top.append(el('h3', {}, el('a', { href: out.playlist.url, target: '_blank', rel: 'noopener' }, out.playlist.title)));
+    await picker(box, out, { playlist: out.playlist.url });
+  }
+
+  // ---------------------------------------------------------------- 🔎 videos about a topic
+
+  /** You write a topic and pick among what she found. What was found stays while you look at the other tabs. */
+  async function search(box) {
+    const topic = el('input', { type: 'search', maxlength: '120', value: st.topic, placeholder: U('topicPh'), 'aria-label': U('topic'), enterkeyhint: 'search' });
+    const go = el('button', { type: 'submit', class: 'btn' }, U('search'));
+    const form = el('form', { class: 'yt-find yt-topic' }, topic, go);
+    const hint = el('p', { class: 'fl-dim', role: 'status' }, U('searchHint'));
+    const found = el('div', { class: 'yt-found' });
+    add(box, form, hint, found);
+    topic.oninput = () => { st.topic = topic.value; };
+    const show = async () => {
+      found.innerHTML = '';
+      hint.hidden = !!st.found?.videos.length;
+      if (!st.found) return;
+      if (!st.found.videos.length) { hint.textContent = U('searchNone', { topic: st.found.playlist.topic }); return; }
+      await picker(found, st.found, { topic: st.found.playlist.topic }, [form]);
+    };
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const words = topic.value.trim();
+      if (!words) { topic.focus(); return; }
+      say('');
+      go.disabled = true;
+      go.textContent = U('searching');
+      const out = await api(`/search?q=${encodeURIComponent(words)}`);
+      go.disabled = false;
+      go.textContent = U('search');
+      if (!out.ok) { say(out.error || '?'); return; } // what was found before stays
+      st.found = out;
+      if (form.isConnected) await show();
+    };
+    await show();
+    if (!st.found && !matchMedia('(pointer: coarse)').matches) topic.focus();
+  }
+
+  // ---------------------------------------------------------------- picking videos, and what to make with them
+
+  /**
+   * The videos to pick from and the request. `source`: what goes with it ({ playlist } or { topic }: those come in
+   * order of relevance and are few, so they need no sorting nor filter). `aside`: what is put away while you ask.
+   */
+  async function picker(box, out, source, aside = []) {
+    const ranked = !!source.topic;
     const sort = remember('sort') || 'newest';
-    const videos = byDate(out.videos, sort);
+    const videos = ranked ? out.videos : byDate(out.videos, sort);
     const count = (s) => videos.filter((v) => v.state === s).length;
     const order = el('select', { 'aria-label': U('newest'), onchange: (e) => { remember('sort', e.target.value); render(); } }, ['newest', 'oldest'].map((k) => el('option', { value: k, selected: k === sort }, U(k))));
     const find = el('input', { type: 'search', placeholder: U('findVideo'), 'aria-label': U('findVideo') });
@@ -386,13 +437,13 @@ export function createDesk(ctx) {
       checks.set(v.id, c);
       const badge = el('span', { class: `yt-state ${v.state}`, title: U(`stateHint.${v.state}`) }, `${STATE_ICON[v.state]} ${U(`states.${v.state}`)}`);
       // a transcript that is there can be read (it never fetches anything: reading must not cost)
-      const state = v.state === 'yes' ? el('button', { type: 'button', class: 'yt-state-btn', onclick: (e) => { e.preventDefault(); transcript(v, reader); } }, badge) : badge;
+      const state = v.state === 'yes' ? el('button', { type: 'button', class: 'yt-state-btn', onclick: (e) => { e.preventDefault(); transcript(v, reader); } }, badge) : ranked && v.state === 'unknown' ? null : badge; // (of what was found nobody knows yet: saying it on every one is noise)
       // touching a video ticks it for the article (never leaves for YouTube)
       return el('li', {}, el('label', { class: 'yt-video' }, c, el('span', { class: 'yt-video-text' }, el('b', {}, v.title),
-        el('span', { class: 'fl-dim' }, [(v.addedAt || v.publishedAt || '').slice(0, 10), v.duration || ''].filter(Boolean).join(' · '), ' ', state))));
+        el('span', { class: 'fl-dim' }, [v.channel && ranked ? v.channel : '', v.ago || (v.addedAt || v.publishedAt || '').slice(0, 10), v.duration || ''].filter(Boolean).join(' · '), ' ', state))));
     });
     // a few at a time: the rest on demand, or by searching
-    let shown = VIDEOS_PAGE;
+    let shown = ranked ? videos.length : VIDEOS_PAGE;
     const more = el('button', { type: 'button', class: 'btn ghost yt-more', onclick: () => { shown += VIDEOS_PAGE; filter(); } });
     const nothing = el('p', { class: 'fl-dim', hidden: true }, U('noMatch'));
     const matching = () => matchVideos(videos, find.value);
@@ -407,11 +458,10 @@ export function createDesk(ctx) {
     find.oninput = () => { shown = VIDEOS_PAGE; filter(); };
     all.onchange = () => { for (const v of matching()) checks.get(v.id).checked = all.checked; update(); };
     const picking = el('div', { class: 'yt-step' },
-      el('div', { class: 'yt-find' }, find, order),
+      ranked ? null : el('div', { class: 'yt-find' }, find, order),
       el('div', { class: 'ar-row yt-tools' }, el('label', { class: 'yt-check yt-all' }, all, U('all')),
-        el('span', { class: 'fl-dim yt-summary' }, U('summary', { yes: count('yes'), likely: count('likely'), unknown: count('unknown'), no: count('no') }))),
+        ranked ? null : el('span', { class: 'fl-dim yt-summary' }, U('summary', { yes: count('yes'), likely: count('likely'), unknown: count('unknown'), no: count('no') }))),
       reader, el('ul', { class: 'yt-videos' }, cards), nothing, more);
-    box.lastChild.append(el('h3', {}, el('a', { href: out.playlist.url, target: '_blank', rel: 'noopener' }, out.playlist.title)));
     add(box, picking);
 
     // the request: a template, your direction, where its conclusions go, and the transcription quote
@@ -440,6 +490,7 @@ export function createDesk(ctx) {
     let writing = false;
     function step(on) {
       writing = on;
+      for (const x of aside) x.hidden = on;
       picking.hidden = clear.hidden = next.hidden = chosenN.hidden = on;
       asking.hidden = back.hidden = go.hidden = !on;
       if (on) $('yt-body').scrollTop = 0;
@@ -486,7 +537,7 @@ export function createDesk(ctx) {
       go.disabled = true;
       go.classList.add('busy');
       go.textContent = U('sending');
-      const res = await api('/articles', { office: st.desk?.department?.office?.id || undefined, playlist: out.playlist.url, videos: sel.map((v) => v.id), template: tpl.value || undefined, prompt: prompt.value.trim() || undefined, for: target.value, transcribe: accept.checked, ...(sel.length > 1 && mode.value === 'each' ? { perVideo: true } : {}) });
+      const res = await api('/articles', { office: st.desk?.department?.office?.id || undefined, ...source, videos: sel.map((v) => v.id), template: tpl.value || undefined, prompt: prompt.value.trim() || undefined, for: target.value, transcribe: accept.checked, ...(sel.length > 1 && mode.value === 'each' ? { perVideo: true } : {}) });
       go.classList.remove('busy');
       update();
       if (!res.ok) { say(res.error || '?'); if (res.quote) update(); return; }
@@ -494,6 +545,7 @@ export function createDesk(ctx) {
       prompt.value = '';
       for (const c of checks.values()) c.checked = false;
       update();
+      step(false);
       startWriting(res.requests || [res.request]);
       $('yt-body').querySelector('.yt-dept')?.after(writingBox);
       writingBox.scrollIntoView({ block: 'nearest' });
@@ -670,7 +722,7 @@ export function createDesk(ctx) {
     refresh() {
       if (!dialog.open) return;
       if (st.writings.length) watchWriting();
-      if (!st.editing && !(st.tab === 'playlists' && st.playlist)) render();
+      if (!st.editing && st.tab !== 'search' && !(st.tab === 'playlists' && st.playlist)) render();
     },
     isOpen: () => dialog.open,
     /** The plugin was turned off: her desk goes away. */

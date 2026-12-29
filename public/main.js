@@ -45,6 +45,7 @@ import { waitingAsks } from './ask.js';
 import { createContacts } from './contacts-ui.js';
 import { createGuests } from './guests-ui.js';
 import { createOrgs } from './orgs-ui.js';
+import { createApps } from './apps-ui.js';
 import { modelsInUse } from './models-hud.js';
 import { createMore } from './more-ui.js';
 import { createIdeas } from './ideas-ui.js';
@@ -94,6 +95,7 @@ const gui = createInterface({
     brief: { run: () => openBrief() },
     board: { run: () => (boardView.hasTickets() ? boardView.open() : openBrief()) },
     contacts: { run: (id) => contacts.open(id), count: () => everyone().filter((p) => p.waits).length },
+    apps: { run: () => appsUi.open(), count: () => appsUi.waiting },
     work: { run: () => openWork() },
     activity: { run: () => toggleFeed(), count: () => feed.unread, on: () => feed.open },
     daily: { run: () => openDaily() },
@@ -259,6 +261,7 @@ function connect() {
       crewUi.setDrafts(st.drafts || []);
       crewUi.setAlerts(st.alerts || []);
       requests.set(st.works);
+      appsUi.set(st.appRuns);
       for (const w of st.works || []) castHears?.(w);
       cast.refresh();
       e2eUi.update(st.e2e || []);
@@ -280,6 +283,8 @@ function connect() {
     if (msg.type === 'plugin') onPluginEvent(msg.id, msg.event);
     if (msg.type === 'crew') { crewUi.set(msg.crew); cast.refresh(); }
     if (msg.type === 'orgs') orgsUi.refresh();
+    if (msg.type === 'apps') appsUi.refresh();
+    if (msg.type === 'app-run') appsUi.hear(msg.run);
     if (msg.type === 'guests') guestsUi.refresh();
     if (msg.type === 'work') onWork(msg.work);
     if (msg.type === 'drafts') crewUi.setDrafts(msg.drafts);
@@ -329,6 +334,10 @@ function onWork(w) {
 }
 const guestsUi = createGuests({ onChange: () => renderAttention() });
 const orgsUi = createOrgs({ people: () => fetch('/v1/characters').then((r) => r.json()).then((out) => out.characters || []).catch(() => []) });
+const appsUi = createApps({
+  office: () => office?.id || 'main', onChange: () => renderAttention(),
+  make: { character: () => crewUi.talk(), source: () => sourcesUi.open(), models: () => settings.open('models') },
+});
 const crewUi = createCrew({
   requests,
   getOffices: () => offices, office: () => office?.id || 'main', getSources: () => sourcesUi.list || [], openSources: () => sourcesUi.open(), openModels: () => settings.open('models'),
@@ -538,7 +547,7 @@ function attentionItems() {
       acts: [{ label: t('attention.answer'), run: () => { $('inbox').close(); openReply(x); } }, { label: t('attention.noNeed'), quiet: true, run: () => replyTask(x.id, { dismiss: true }).then((out) => { if (!out.ok) alertTask(out.error); }) }],
     });
   }
-  items.push(...crewUi.attention(), ...requests.attention(), ...guestsUi.attention());
+  items.push(...crewUi.attention(), ...requests.attention(), ...appsUi.attention(), ...guestsUi.attention());
   for (const w of sessionWaits()) {
     items.push({
       key: `s:${w.session}:${w.since}`, who: w.who, what: w.what, since: w.since,

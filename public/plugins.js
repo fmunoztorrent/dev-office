@@ -42,6 +42,10 @@ export function personasFor(list, officeId) {
   ]);
 }
 
+/** Which one of itself a plugin is (`rev`: its folder's fingerprint), and where its files are for that one: all its modules are read again when it changes. */
+const verOf = (p) => p?.rev || p?.version || '';
+const baseOf = (p) => `/plugins/${p.id}/@${encodeURIComponent(verOf(p))}`;
+
 /** All the personas of the plugins that are on (the game knows their looks). */
 export const allPersonas = (list) => (Array.isArray(list) ? list : []).filter((p) => p.running && p.persona).flatMap((p) => [p.persona, ...(p.others || [])]);
 
@@ -83,7 +87,7 @@ export function createPlugins({ getOffices = () => [], hhmm = (ts) => new Date(t
         warning: (harness) => warningFor(harness),
         /** A stylesheet of its browser part (client/<file>): it goes when the plugin does. */
         css(file) {
-          const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: `/plugins/${p.id}/client/${file}?v=${encodeURIComponent(p.version)}` });
+          const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: `${baseOf(p)}/client/${file}` });
           link.dataset.plugin = p.id;
           document.head.append(link);
           links.push(link);
@@ -96,13 +100,12 @@ export function createPlugins({ getOffices = () => [], hhmm = (ts) => new Date(t
     if (loaded.has(p.id)) return loaded.get(p.id);
     if (loading.has(p.id)) return loading.get(p.id);
     const job = (async () => {
-      const v = encodeURIComponent(p.version);
-      const texts = await Promise.all(['en', 'es'].map((l) => import(`/plugins/${p.id}/locales/${l}.js?v=${v}`).then((m) => [l, m.default]).catch(() => null)));
+      const texts = await Promise.all(['en', 'es'].map((l) => import(`${baseOf(p)}/locales/${l}.js`).then((m) => [l, m.default]).catch(() => null)));
       addLocales(`plugins.${p.id}`, Object.fromEntries(texts.filter(Boolean)));
-      const mod = (await import(`/plugins/${p.id}/client/index.js?v=${v}`)).default || {};
+      const mod = (await import(`${baseOf(p)}/client/index.js`)).default || {};
       const { ctx, links } = context(p);
       const live = (typeof mod.activate === 'function' ? await mod.activate(ctx) : null) || {};
-      const entry = { live, links, version: p.version };
+      const entry = { live, links, version: verOf(p) };
       loaded.set(p.id, entry);
       return entry;
     })();
@@ -122,7 +125,7 @@ export function createPlugins({ getOffices = () => [], hhmm = (ts) => new Date(t
   async function set(next) {
     list = Array.isArray(next) ? next : [];
     const on = new Set(list.filter((p) => p.running && p.client).map((p) => p.id));
-    for (const id of [...loaded.keys()]) if (!on.has(id) || loaded.get(id).version !== list.find((p) => p.id === id)?.version) unload(id);
+    for (const id of [...loaded.keys()]) if (!on.has(id) || loaded.get(id).version !== verOf(list.find((p) => p.id === id))) unload(id);
     onChange();
     await Promise.all(list.filter((p) => on.has(p.id)).map(load));
     for (const p of list) if (on.has(p.id) && p.state) loaded.get(p.id)?.live.onState?.(p.state);
