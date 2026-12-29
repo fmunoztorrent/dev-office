@@ -50,8 +50,8 @@ export function createApps({ office = () => 'main', make = {}, onChange = () => 
   const phone = () => matchMedia(PHONE).matches;
 
   const button = (text, onclick, cls = 'btn') => h('button', { type: 'button', class: cls, text, onclick });
-  /** A button that asks the office for something and says what went wrong. */
-  const act = (text, fn, cls) => { const b = button(text, async () => { b.disabled = true; problem.textContent = ''; const out = await fn(); b.disabled = false; if (out && !out.ok) problem.textContent = out.error || '?'; }, cls); return b; };
+  /** A button that asks the office for something and says what went wrong. `apps-set`: it decides what an app is or may do, not only a run. */
+  const act = (text, fn, cls = 'btn') => { const b = button(text, async () => { b.disabled = true; problem.textContent = ''; const out = await fn(); b.disabled = false; if (out && !out.ok) problem.textContent = out.error || '?'; }, `${cls} apps-act`); return b; };
   const back = (to = { at: 'home' }) => button(A('back'), () => go(to), 'btn ghost');
   const lines = (title, list) => (list?.length ? h('section', { class: 'apps-part' }, h('h4', { text: title }), h('ul', { class: 'crew-lines' }, list.map((x) => h('li', { text: x })))) : null);
   const draw = (body, foot) => { box.body.replaceChildren(...[...body, problem].filter(Boolean)); box.foot.replaceChildren(...foot.filter(Boolean)); };
@@ -78,7 +78,7 @@ export function createApps({ office = () => 'main', make = {}, onChange = () => 
         return h('li', {}, h('button', { type: 'button', class: 'apps-tile', onclick: () => go({ at: 'app', id: a.id }) }, h('span', { class: 'apps-icon', 'aria-hidden': 'true', text: a.icon }), h('b', { text: a.name }), going.length ? h('small', { text: A(waits ? 'waits' : 'going') }) : null));
       })) : h('p', { text: A('empty') }),
       h('p', { class: 'muted apps-note', text: A('hint') }),
-    ], [button(A('make'), () => startTalk())]);
+    ], [button(A('make'), () => startTalk(), 'btn apps-set')]);
   }
 
   function field(x, values) {
@@ -103,12 +103,12 @@ export function createApps({ office = () => 'main', make = {}, onChange = () => 
       on ? seen.map((x) => field(x, values)) : null, on && folded.length ? h('details', { class: 'crew-more' }, h('summary', { text: A('details') }), folded.map((x) => field(x, values))) : null,
       past.length ? h('section', { class: 'apps-part' }, h('h4', { text: A('before') }), h('ul', { class: 'apps-past' }, past.slice(0, 5).map((r) => h('li', {}, h('button', { type: 'button', onclick: () => { runs.set(r.id, r); go({ at: 'run', id: r.id }); } }, h('b', { text: r.answers.map((x) => x.value).join(' · ') || when(r.at) }), h('span', { text: `${A(`status.${r.status}`)} · ${when(r.at)}` })))))) : null,
       on ? h('details', { class: 'crew-more' }, h('summary', { text: A('how') }), lines(A('does'), a.does), lines(A('needs'), a.needs.map((n) => n.text)),
-        phone() ? null : h('div', { class: 'rq-options' }, button(A('change'), change, 'btn ghost'), act(A('off'), () => call('POST', `apps/${a.id}/off`).then((o) => { if (o.ok) go(here); return o; }), 'btn ghost'), leave(a))) : phone() || a.status === 'new' && !a.yours && !a.changed ? null : h('div', { class: 'rq-options' }, button(A('change'), change, 'btn ghost'), leave(a)),
+        phone() ? null : h('div', { class: 'rq-options apps-set' }, button(A('change'), change, 'btn ghost'), act(A('off'), () => call('POST', `apps/${a.id}/off`).then((o) => { if (o.ok) go(here); return o; }), 'btn ghost'), leave(a))) : phone() || a.status === 'new' && !a.yours && !a.changed ? null : h('div', { class: 'rq-options apps-set' }, button(A('change'), change, 'btn ghost'), leave(a)),
     ].flat(), [back(), on ? act(a.action, async () => {
       const out = await call('POST', `apps/${a.id}/run`, { answers: values, office: office() });
       if (out.ok) { filled.delete(a.id); if (!runs.has(out.run.id)) runs.set(out.run.id, out.run); go({ at: 'run', id: out.run.id }); }
       return out;
-    }) : act(A(a.status === 'new' ? 'on' : 'allow'), () => call('POST', `apps/${a.id}/on`, { needs: a.needs.map((n) => n.id) }).then((o) => { if (o.ok || o.needs) go(here); return o; }))]);
+    }) : act(A(a.status === 'new' ? 'on' : 'allow'), () => call('POST', `apps/${a.id}/on`, { needs: a.needs.map((n) => n.id) }).then((o) => { if (o.ok || o.needs) go(here); return o; }), 'btn apps-set')]);
   }
   /** Yours goes; one of the office's with your changes is as it came. */
   const leave = (a) => (a.yours || a.changed ? act(A(a.yours ? 'remove' : 'undo'), async () => { if (!confirm(A(a.yours ? 'removeAsk' : 'undoAsk', { name: a.name }))) return null; const out = await call('DELETE', `apps/${a.id}`); if (out.ok) { for (const r of [...runs.values()]) if (r.app === a.id) runs.delete(r.id); go(a.yours ? { at: 'home' } : here); } return out; }, 'btn ghost') : null);
