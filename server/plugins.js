@@ -368,6 +368,11 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
    * makes, count }. `takes`: the kinds of work it can start from (another persona's: an article, a post…); `makes`:
    * the kind of work it gives; `count`: { max, prompt } when you say how many ("{n}" in its prompt).
    */
+  /** The blocks of the screen it draws itself (plugin.json `screen`, public/sdk/screen.js), in your language; null: the game's own. */
+  screen(id) {
+    const blocks = this.found.get(id)?.manifest?.screen?.blocks;
+    return Array.isArray(blocks) ? blocks.map((b) => ({ ...b, label: localized(b.label) || b.id })) : null;
+  }
   actions(id) {
     const list = this.found.get(id)?.manifest?.actions;
     const kinds = (v) => (Array.isArray(v) ? v : v ? [v] : []).map(String).filter((k) => WORK_KIND.test(k));

@@ -51,6 +51,10 @@ Léela entera antes de tocar: `plugins/`, `server/plugins.js`, `server/works.js`
   - Un tipo nuevo de personaje se suma en `abilitiesOf`, y nada más cambia: ni la API, ni `host.cast`, ni los motores.
   - `host.cast.ask` hace trabajar a un agente de verdad: el primer pedido exige que acabes de apretar algo (`navigator.userActivation`), y una cadena tiene 8 pasos como máximo. No le quites esos topes.
   - Un puerto nuevo de `host.cast` va también en `NO_CAST`, en `index.d.ts` y en `docs/capabilities` (los dos idiomas).
+- **La pantalla de un personaje** (`public/sdk/screen.js`, `public/screen-ui.js`):
+  - Lo tuyo sólo **nombra bloques**, nunca lleva contenido. El id de un bloque no cambia entre versiones: cambiarlo borra lo que el usuario eligió para él.
+  - Donde algo espera un sí, una respuesta o un permiso, el bloque lleva `keep`. En un personaje de datos sólo se ordena si ya trabaja: antes, lo que permites va siempre a la vista.
+  - `dress` va **después** de dibujar y mueve los elementos sin volver a crearlos: lo que se está escribiendo no se pierde. Si nadie cambió el orden, no mueve nada (`moved`): una pantalla puede tener su propio orden en cada momento.
 - **Los invitados y las organizaciones** (`server/domain/`): reglas puras; no importan la base, ni rutas, ni la red (`test/structure.test.js`).
   - La clave de un invitado se muestra una vez y se guarda su huella. No va en una dirección, en un registro ni en un aviso; por eso el WebSocket dice sólo `{ type: 'guests' }`, sin datos.
   - Lo que ve un invitado se arma campo por campo en `Guest`: nunca le pases un trabajo entero, su error ni una ruta.

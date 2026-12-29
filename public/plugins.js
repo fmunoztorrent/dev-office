@@ -34,6 +34,9 @@ export const pluginOf = (expertId) => PERSONA_ID.exec(String(expertId ?? ''))?.[
 /** Which of its personas an expert id is ('' its own, 'clara' another one). */
 export const slugOf = (expertId) => PERSONA_ID.exec(String(expertId ?? ''))?.[2] || '';
 
+/** The way back: the expert id of a persona. */
+const idOf = (plugin, slug = '') => `plugin:${plugin}${slug ? `:${slug}` : ''}`;
+
 /** The personas of the plugins that are on and work in an office (their look, title and skill): its own and its others. */
 export function personasFor(list, officeId) {
   return (Array.isArray(list) ? list : []).filter((p) => p.running && p.persona).flatMap((p) => [
@@ -55,9 +58,10 @@ export const allPersonas = (list) => (Array.isArray(list) ? list : []).filter((p
  * @param onChange   () => the list changed (the game redraws its residents, ⚙ › Plugins its cards)
  * @param onError    (text) => a plugin that did not load, said where you see it
  * @param onSeen     (work) => you opened one of her works
+ * @param screens    how you want each character's screen (screen-ui.js)
  * @param openPrompt (opts) => the office's direct prompt dialog, with an input attached ({ input })
  */
-export function createPlugins({ getOffices = () => [], hhmm = (ts) => new Date(ts).toLocaleString(), onChange = () => {}, onError = () => {}, openPrompt = () => {}, warningFor = () => '', onSeen = () => {} } = {}) {
+export function createPlugins({ getOffices = () => [], hhmm = (ts) => new Date(ts).toLocaleString(), onChange = () => {}, onError = () => {}, openPrompt = () => {}, warningFor = () => '', onSeen = () => {}, screens = null } = {}) {
   let list = [];
   let shown = null; // the persona dialog's works, while it is open ({ refresh })
   const loaded = new Map(); // id → { live, links: [<link>], version }
@@ -83,6 +87,11 @@ export function createPlugins({ getOffices = () => [], hhmm = (ts) => new Date(t
         /** What the office last said of it (its snapshot). */
         state: () => list.find((x) => x.id === p.id)?.state || null,
         hhmm,
+        /** Its screen as you want it (plugin.json `screen`): its elements with data-block, in your order. */
+        screen: {
+          dress: (root, slug = '') => screens?.dress(root, idOf(p.id, slug)),
+          blocks: (slug = '') => screens?.blocksOf(idOf(p.id, slug)) || null,
+        },
         /** Why an agent (claude-code, pi…) cannot take work as it is, in words, or '' (server/health.js). */
         warning: (harness) => warningFor(harness),
         /** A stylesheet of its browser part (client/<file>): it goes when the plugin does. */
@@ -145,20 +154,23 @@ export function createPlugins({ getOffices = () => [], hhmm = (ts) => new Date(t
     const el = (tag, attrs = {}, ...kids) => { const n = Object.assign(document.createElement(tag), attrs); n.append(...kids.flat().filter((k) => k !== null && k !== undefined)); return n; };
     document.getElementById('plugin-brief')?.remove();
     const here = (slug ? who.offices || [] : p.departments).includes(office) ? office : null;
-    let action = '';
-    const text = el('textarea', { rows: 4, maxLength: 8000, placeholder: B('placeholder') });
+    // the action you want first comes first, and picked
+    const first = screens?.mainOf(idOf(p.id, slug)) || '', actions = [...who.actions].sort((a, b) => (b.id === first) - (a.id === first));
+    let action = actions[0]?.id === first ? first : '';
+    const text = el('textarea', { rows: 4, maxLength: 8000, placeholder: action ? `${actions[0].label}…` : B('placeholder') });
     const msg = el('p', { className: 'b-problem', role: 'status' });
-    const acts = who.actions.map((a) => {
+    const acts = actions.map((a) => {
       const b = el('button', { type: 'button', className: 's-mini', textContent: a.label });
       b.onclick = () => { action = action === a.id ? '' : a.id; for (const x of acts) x.setAttribute('aria-pressed', String(x === b && !!action)); text.focus(); };
-      b.setAttribute('aria-pressed', 'false');
+      b.setAttribute('aria-pressed', String(a.id === action));
       return b;
     });
     const send = el('button', { type: 'submit', className: 'btn', textContent: B('send') });
     const close = el('button', { type: 'button', className: 'brief-x', textContent: '✕' });
     close.setAttribute('aria-label', t('settings.close'));
     // what she did, and who goes on from it (a work's plugin may add its own part: the community manager's networks)
-    const works = el('section', { className: 'pw' }), now = el('div', { className: 'rq-opens' });
+    const block = (id, n) => { n.dataset.block = id; return n; };
+    const works = block('works', el('section', { className: 'pw' })), now = block('now', el('div', { className: 'rq-opens' }));
     const sent = (out, step) => onError(t('works.ui.sent', { name: step?.name || name, title: out.work?.title || '' }), true);
     shown = worksList(works, { plugin: p.id, persona: slug, office: here, hhmm, onSent: sent, onSeen, now, extra: (w) => { const e = loaded.get(w.plugin); return e?.live.work ? (box, x) => e.live.work(box, x) : null; } });
     const dlg = el('dialog', { id: 'plugin-brief', className: 'brief floors-dlg' },
@@ -167,8 +179,8 @@ export function createPlugins({ getOffices = () => [], hhmm = (ts) => new Date(t
         el('div', { className: 'brief-body' },
           now,
           here ? null : el('p', { className: 'fl-dim', textContent: B('none') }),
-          el('div', { className: 's-row' }, acts),
-          el('label', { className: 'note' }, text),
+          block('actions', el('div', { className: 's-row' }, acts)),
+          block('words', el('label', { className: 'note' }, text)),
           msg,
           works),
         el('footer', { className: 'brief-foot' }, send)));
@@ -215,6 +227,7 @@ export function createPlugins({ getOffices = () => [], hhmm = (ts) => new Date(t
     };
     dlg.dataset.app = 'brief';
     document.body.append(dlg);
+    screens?.dress(dlg, idOf(p.id, slug));
     dlg.showModal();
     text.focus();
   }

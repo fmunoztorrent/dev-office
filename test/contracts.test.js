@@ -17,6 +17,7 @@ import { cleanTool } from '../public/tool-kit.js';
 import { checkInvite } from '../server/domain/guests.js';
 import { checkOwn } from '../server/domain/own.js';
 import { checkOrg } from '../server/domain/orgs.js';
+import { arrange, checkLayout, checkScreen, fitLayout } from '../public/sdk/screen.js';
 import { itemsOf } from '../server/archive-items.js';
 import { exportSettings, parseSettings } from '../server/settings-io.js';
 import { Sources } from '../server/sources.js';
@@ -57,6 +58,8 @@ const CONTRACTS = [
     does: [{ do: 'read', source: 's', query: { a: '{q}' } }, { do: 'keep', where: [{ field: 'x', over: '{n}' }] }, { do: 'check', text: '¿{last}?' }, { do: 'ask', to: 'crew:lupe', text: 'z', when: { field: 'q', is: 'a' } }], gives: { as: 'table', fields: [{ id: 't', label: 'T', type: 'link' }], like: 'x' } },
     (d) => { const out = checkApp(d); if (out.ok) answersOf(d, { n: '3', q: 7 }); return out; }],
   ['lo tuyo de un personaje instalado', { id: 'x', instructions: 'Breve.', skills: { a: { from: 'f', files: { 'SKILL.md': '# A', 'img/a.png': { b64: 'AA==' } } } }, at: 1, before: [] }, checkOwn],
+  ['la pantalla de un personaje', { blocks: [{ id: 'a', label: { en: 'A', es: 'A' }, keep: true }, { id: 'b', label: 'B', folded: true, folds: true }] }, (d) => { const c = checkScreen(d); if (c.ok) arrange(d.blocks, {}); return c; }],
+  ['cómo quieres la pantalla de un personaje', { order: ['b', 'a'], hidden: ['a'], folded: ['b'], main: 'ir' }, (d) => { const b = [{ id: 'a' }, { id: 'b' }]; arrange(b, d); fitLayout(b, d, ['ir']); return checkLayout(d); }],
   ['los ajustes', exportSettings(store), (d) => parseSettings(JSON.stringify(d))],
 ];
 

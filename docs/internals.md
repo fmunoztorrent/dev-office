@@ -77,6 +77,7 @@ What to write for each thing, where it plugs in, and nothing else to touch:
 | Tasks to recommend | `server/ideas/<source>.js`: a function that gives ideas, without a model and without changing anything | `.use('<id>', …)` of the ideas' desk, in `server/server.js`. A plugin has its `ideas` hook |
 | A button | A line of `ACTIONS` (`public/interface.js`) and its texts, `interface.actions.<id>` | What it does, in `actions` of `public/main.js`. «More» and the engines with an interface of their own show it by themselves |
 | A dialog | `public/<name>-ui.js`, with `sheetDialog` and `h` (`public/dom.js`) | Where it opens from |
+| A block in the screen of a character | `data-block="<id>"` where it is drawn ([the screen of each character](screens.md)) | `SCREENS` (`public/sdk/screen.js`) and its name in `screens.blocks`; in a plugin, `screen` in its `plugin.json` |
 | A table or a column | One more step at the end of `MIGRATIONS` (`server/migrations.js`) | Its functions in `server/store.js` |
 | A rule of the office with its own data | `server/domain/<name>.js`: a class that takes a repository (`all · get · save · remove`) and what it needs | `store.records('<kind>')`, with no new table, and lend it in `server/server.js` |
 | Another way in for a guest | An adapter that hands each call to `guestDoor` ([the door](guests.md#the-door-for-another-way-in)) | Where those calls arrive |
@@ -153,6 +154,8 @@ Events in: from an agent to a character
   server/experts.js        the subject matter experts: which skill an agent's tool uses
   server/cast.js           who is who: what each character does, when they show up and what they can be asked
   server/domain/orgs.js    the organizations: who is in them and who reports to whom
+  server/domain/layouts.js how you want the screen of each character: order, folded, hidden, and going back
+  server/screen-maker.js   the blocks each character's screen has, and a layout proposed from your words
   server/domain/apps.js    the apps: which there are, what you allow them and running them, step by step
   server/domain/guests.js  the people from outside: whom they may ask for what, their limits and your yes
   server/domain/repository.js  where the domain keeps its things: the port, one in memory and its exam
@@ -262,6 +265,7 @@ The browser (public/)
   public/crew-ui.js · sources-ui.js  the characters that work for you, and the network switch
   public/apps-ui.js        the apps: their questions, their button, how they go and the result in its format
   public/orgs-ui.js · guests-ui.js  the organizations, and whom you invite
+  public/screen-ui.js      puts each character's blocks as you want them, and the dialog to arrange them
   public/guest/guest.js    the page of someone you invited, apart from the game
   public/tool-kit.js · tool-picker.js  the tool of a plugin: checking it, telling its agent, choosing it
   public/activity.js       what you use of the office, for its activity log

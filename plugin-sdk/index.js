@@ -17,6 +17,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { checkScreen } from '../public/sdk/screen.js';
 
 /** The contract's version. A plugin.json without `sdk` is taken as written for version 1. */
 export const SDK_VERSION = 1;
@@ -103,6 +104,7 @@ export function checkManifest(m, { dir = null } = {}) {
   }
   if (m.departments !== undefined && (!m.departments || !Array.isArray(m.departments.kinds))) errors.push('departments: { kinds: [...] }');
   errors.push(...checkNeeds(m.needs));
+  if (m.screen !== undefined) errors.push(...checkScreen(m.screen).errors);
   if (m.duties !== undefined && (!Array.isArray(m.duties) || !m.duties.every(isText))) errors.push('duties: a list of words');
   if (m.actions !== undefined) {
     if (!Array.isArray(m.actions)) errors.push('actions: a list');

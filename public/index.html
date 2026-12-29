@@ -93,15 +93,15 @@
           <button id="sheet-close" class="sheet-x" type="button" data-i18n-aria="ui.sheetClose">✕</button>
         </header>
         <!-- what they did lately, told like the log (story.js): newest first -->
-        <section class="sheet-now" aria-labelledby="sheet-now-title">
+        <section class="sheet-now" data-block="lately" aria-labelledby="sheet-now-title">
           <h3 id="sheet-now-title" data-i18n="ui.lately">What they did lately</h3>
           <ul id="sheet-history" class="sheet-history"></ul>
         </section>
         <!-- what you can do with them, by who they are (main.js, actionsFor); someone with nothing to tell has none -->
         <div id="sheet-skill" class="sheet-skill" hidden></div>
-        <div id="sheet-actions" class="sheet-actions"></div>
-        <ol id="sheet-talk" class="talk" aria-live="polite" hidden></ol>
-        <form id="sheet-say" class="say">
+        <div id="sheet-actions" class="sheet-actions" data-block="actions"></div>
+        <ol id="sheet-talk" data-block="talk" class="talk" aria-live="polite" hidden></ol>
+        <form id="sheet-say" class="say" data-block="say">
           <textarea id="say-text" rows="2" maxlength="2000" autocomplete="off"></textarea>
           <button id="say-go" class="say-go" type="submit" data-i18n-aria="ui.send">➤</button>
         </form>

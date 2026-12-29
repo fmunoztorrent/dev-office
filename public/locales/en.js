@@ -928,6 +928,39 @@ export default {
       first: { character: 'Create that character', source: 'Connect a source' }, reads: 'read the work before the team gets it', isReady: 'is ready', couldNot: 'could not finish',
     },
   },
+  // the screen of each character, as you want it (screen-ui.js, server/domain/layouts.js)
+  screens: {
+    blocks: {
+      team: { lately: 'What they did lately', actions: 'What waits for you and suggestions', talk: 'The conversation', say: 'Write to them' },
+      persona: { now: 'What they are doing', actions: 'Their actions', words: 'What you ask', works: 'Their work' },
+      crew: { about: 'What they do', do: 'Ask them something', results: 'What they bring you', how: 'How they work' },
+    },
+    ui: {
+      title: "{name}'s screen",
+      open: 'Arrange this screen',
+      up: 'Move “{block}” up',
+      down: 'Move “{block}” down',
+      how: 'How “{block}” looks',
+      keep: 'Always in sight',
+      main: 'Action that comes first',
+      mainNone: 'None in particular',
+      words: 'Or say it in your words',
+      wordsHint: 'Put “{block}” at the very top',
+      propose: 'Propose',
+      thinking: 'Thinking how it would look…',
+      save: 'Save',
+      undo: 'Undo the last change',
+      original: 'As it came',
+      state: { shown: 'In sight', folded: 'Folded', hidden: 'Hidden' },
+    },
+    err: {
+      none: 'This character has no screen to arrange.',
+      bad: 'That cannot be kept: {errors}',
+      noUndo: 'There is nothing to undo.',
+      say: 'Write how you want the screen.',
+      notUnderstood: 'The proposal could not be understood. Try other words.',
+    },
+  },
   orgs: {
     err: {
       name: 'Give it a name.', unknown: 'That organization is no longer there.', many: 'You already have {n} organizations.', who: 'That character is not in the office.', already: 'They are already in this organization.', full: 'There are already {n} characters in this organization.',

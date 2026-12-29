@@ -24,6 +24,7 @@ Dev Team Office muestra a tus agentes de código trabajando como un equipo de de
 | [Qué puede hacer cada personaje](capabilities.es.md) | La tarjeta de cada uno (qué sabe hacer, con qué agente, de qué parte y qué deja), ponerlos a trabajar uno tras otro desde una app, y para qué trabaja cada uno |
 | [Invitar a personas de afuera](guests.es.md) | Que alguien sin tu oficina les pida cosas a los personajes que elijas, con un enlace: qué puede pedir, tu sí, sus topes y cómo llega desde internet |
 | [Organizaciones](organizations.es.md) | Quién le responde a quién entre tus personajes, que siguen siendo tuyos |
+| [La pantalla de cada personaje, a tu manera](screens.es.md) | Mover, plegar y esconder lo que te muestra un personaje, a mano o con tus palabras, y decir los bloques del tuyo |
 | [Apps](apps.es.md) | Lo que abres en el celular y no es un personaje: unas preguntas, tus personajes trabajando uno después de otro y el resultado en el formato que quieres |
 | [Plugins](plugins.es.md) | Personajes que traen una funcionalidad entera (la investigadora de YouTube): encenderlos y apagarlos, dónde trabajan, y escribir el tuyo con el SDK de plugins |
 | [Motores y temas](engines.es.md) | Lo que dibuja la oficina y cómo se ve su gente, como agregados: encenderlos y apagarlos, instalarlos y desinstalarlos, y escribir el tuyo |

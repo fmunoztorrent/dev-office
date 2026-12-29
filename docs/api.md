@@ -703,6 +703,7 @@ Straight from the code: each feature is one file in [`server/routes`](../server/
 | [`orgs.js`](../server/routes/orgs.js) | `GET POST /v1/organizations`<br>`GET PATCH DELETE /v1/organizations/<id>`<br>`POST /v1/organizations/<id>/members`<br>`PATCH DELETE /v1/organizations/<id>/members/<character>` |
 | [`guests.js`](../server/routes/guests.js) | `GET POST /v1/invitations`<br>`PATCH DELETE /v1/invitations/<id>`<br>`POST /v1/invitations/<id>/link`<br>`POST /v1/invitations/<id>/close`<br>`POST /v1/invitations/asks/<id>/accept\|decline`<br>`GET POST /g/<path>` |
 | [`apps.js`](../server/routes/apps.js) | `GET POST /v1/apps`<br>`GET /v1/apps/sdk`<br>`POST /v1/apps/make`<br>`GET DELETE /v1/apps/<id>`<br>`POST /v1/apps/<id>/on`<br>`POST /v1/apps/<id>/off`<br>`POST /v1/apps/<id>/run`<br>`GET DELETE /v1/app-runs/<id>`<br>`POST /v1/app-runs/<id>/accept`<br>`POST /v1/app-runs/<id>/cancel`<br>`POST /v1/app-runs/<id>/again`<br>`POST /v1/app-runs/<id>/seen` |
+| [`screens.js`](../server/routes/screens.js) | `GET /v1/screens`<br>`GET PUT /v1/screens/<character>`<br>`POST /v1/screens/<character>/propose` |
 
 **WebSocket messages (`type`):** `event`, `register`, `task_update`, `pipeline_update`, `task`, `task_cancel`, `order`, `brief`, `run`, `clarify_answer`, `clarify_cancel`, `directive`, `directive_cancel`, `pipeline_start`, `pipeline_cancel`, `standup`, `ask`, `chat`, `poke`, `command`, `view`, `prefs`, `client`.
 <!-- /routes -->

@@ -45,6 +45,7 @@ import { waitingAsks } from './ask.js';
 import { createContacts } from './contacts-ui.js';
 import { createGuests } from './guests-ui.js';
 import { createOrgs } from './orgs-ui.js';
+import { createScreens } from './screen-ui.js';
 import { createApps } from './apps-ui.js';
 import { modelsInUse } from './models-hud.js';
 import { createMore } from './more-ui.js';
@@ -272,6 +273,7 @@ function connect() {
       clarifications = st.clarifications || [];
       renderAttention();
       onFloors(st);
+      screens.refresh();
       ideas.stale();
       starting.ready.then(greet);
     }
@@ -279,10 +281,11 @@ function connect() {
     if (msg.type === 'overview') onFloors({ overview: msg.overview });
     if (msg.type === 'archive') onFloors({ archive: msg.archive });
     if (msg.type === 'floor') onFloorEvent(msg.event);
-    if (msg.type === 'plugins') { plugins.set(msg.plugins || []); settings?.pluginsChanged?.(); cast.refresh(); }
+    if (msg.type === 'plugins') { plugins.set(msg.plugins || []); settings?.pluginsChanged?.(); cast.refresh(); screens.refresh(); }
     if (msg.type === 'plugin') onPluginEvent(msg.id, msg.event);
     if (msg.type === 'crew') { crewUi.set(msg.crew); cast.refresh(); }
     if (msg.type === 'orgs') orgsUi.refresh();
+    if (msg.type === 'screens') screens.refresh();
     if (msg.type === 'apps') appsUi.refresh();
     if (msg.type === 'app-run') appsUi.hear(msg.run);
     if (msg.type === 'guests') guestsUi.refresh();
@@ -338,8 +341,10 @@ const appsUi = createApps({
   office: () => office?.id || 'main', onChange: () => renderAttention(),
   make: { character: () => crewUi.talk(), source: () => sourcesUi.open(), models: () => settings.open('models') },
 });
+// how you want each character's screen: every screen they open passes through it
+const screens = createScreens();
 const crewUi = createCrew({
-  requests,
+  requests, screens,
   getOffices: () => offices, office: () => office?.id || 'main', getSources: () => sourcesUi.list || [], openSources: () => sourcesUi.open(), openModels: () => settings.open('models'),
   onChange: () => { syncResidents(); renderAttention(); contacts.refresh(); },
   onHired: (id) => contacts.open(id), // (they are in the office, and this is where you talk to them)
@@ -416,6 +421,7 @@ const plugins = createPlugins({
   // ⚙ › Plugins too: its buttons («Configure», a persona's own page) are there once its browser part loaded
   onChange: () => { setExperts([...experts, ...plugins.allPersonas()]); syncResidents(); settings?.pluginsChanged?.(); },
   onSeen: (w) => requests.seen(w),
+  screens,
   onError: (text) => sysLine(text),
   // a plugin may open the direct prompt with one of its things attached (the YouTube article)
   openPrompt: (opts) => promptUi.open(opts),
@@ -1783,6 +1789,8 @@ function select(id) {
   renderSheet(true);
   renderActions();
   renderTalk();
+  // (a newcomer is here for one task: there is nobody to arrange a screen for)
+  if (id) screens.dress($('sheet'), isNewcomer() ? null : id);
   if (id && changed) {
     const p = who(id);
     $('say-text').placeholder = t(`ui.${{ manager: 'talkManagerPh' }[id] || 'talkPh'}`, { name: p.cfg.name });

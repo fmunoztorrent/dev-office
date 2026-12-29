@@ -11,6 +11,7 @@ La oficina crece con piezas que hace otra gente: personajes, plugins, motores, t
 | Un personaje | `character-sdk/` ([guía](characters.es.md)) | `checkCharacter` |
 | Pedirle algo a cualquiera de ellos, y cómo contesta | `character-sdk/talk.js` ([guía](characters.es.md#pedirle-algo-y-cómo-contesta)) | `checkRequest` · `checkMessage` |
 | Una organización | `server/domain/orgs.js` ([guía](organizations.es.md)) | `checkOrg` |
+| La pantalla de un personaje, y cómo la quieres | `public/sdk/screen.js` ([guía](screens.es.md)) | `checkScreen` · `checkLayout` |
 | Una app | `character-sdk/app.js` ([guía](apps.es.md)) | `checkApp` |
 | Una invitación, y la puerta por la que se entra | `server/domain/guests.js` · `server/guest-door.js` ([guía](guests.es.md)) | `checkInvite` · `test/guests.test.js` |
 | Dónde guarda sus cosas el dominio | `server/domain/repository.js` ([las capas](internals.es.md#las-capas)) | `checkRepository` |

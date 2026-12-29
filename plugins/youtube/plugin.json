@@ -16,6 +16,12 @@
     { "id": "search", "makes": "article", "label": { "en": "Find videos about a topic", "es": "Buscar videos de un tema" },
       "prompt": { "en": "Use the youtube-research skill. If this is a topic, do its \"Search\" action: bring me the related videos, let me pick, and make what I choose with them. What I ask you: ", "es": "Usa la skill youtube-research. Si esto es un tema, haz su acción «Search»: tráeme los videos relacionados, déjame elegir y haz con ellos lo que yo escoja. Lo que te pido: " } }
   ],
+  "screen": { "blocks": [
+    { "id": "search", "label": { "en": "Search", "es": "Buscar" }, "folds": false },
+    { "id": "playlists", "label": { "en": "Playlists", "es": "Playlists" }, "folds": false },
+    { "id": "gallery", "label": { "en": "Gallery", "es": "Galería" }, "folds": false },
+    { "id": "articles", "label": { "en": "Articles", "es": "Artículos" }, "folds": false }
+  ] },
   "duties": [
     "youtube", "busca videos", "buscar videos", "find videos", "search videos", "playlist", "playlists", "articulo de la playlist", "articulo con la playlist", "article from the playlist",
     "transcripciones de", "transcripts of", "transcribe la playlist", "transcribe the playlist", "videos de youtube", "youtube videos"

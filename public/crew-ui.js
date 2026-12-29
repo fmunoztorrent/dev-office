@@ -40,10 +40,11 @@ const residentsOf = (crew, office) => (crew || []).filter((c) => ['working', 'as
  * @param openModels   () => ⚙ › Models
  * @param getSources   () => the data sources ([{ id, name, plugged }])
  * @param requests     what you asked them, while it goes on (public/request-ui.js)
+ * @param screens      how you want each one's screen (public/screen-ui.js)
  * @param onHired      (id) => someone starts working for you: 'crew:<id>'
  * @param onChange     () => who works, or what they have to say, changed
  */
-export function createCrew({ getOffices = () => [], office = () => 'main', openSources = () => {}, openModels = () => {}, getSources = () => [], requests = null, onHired = () => {}, onChange = () => {} } = {}) {
+export function createCrew({ getOffices = () => [], office = () => 'main', openSources = () => {}, openModels = () => {}, getSources = () => [], requests = null, onHired = () => {}, onChange = () => {}, screens = null } = {}) {
   let crew = [], alerts = [], drafts = []; // (drafts: the ones with code, while they are made)
   const st = { id: null, talk: null, trial: null, busy: false, drafts: {} };
   let dlg = null, ui = null, pages = null;
@@ -103,6 +104,8 @@ export function createCrew({ getOffices = () => [], office = () => 'main', openS
     // creating is the way in while nobody is picked; with someone picked, their own button is the one that matters
     ui.make.className = c || d ? 'btn ghost' : 'btn';
     ui.detail.replaceChildren(d ? draftView({ el, d, board: board(), api, say, onOn: (id) => { st.id = null; dlg.close(); onHired(id); } }) : c ? view(c) : el('div', { class: 'crew-empty' }, el('p', {}, C('hint')), el('p', { class: 'fl-dim' }, C('pickOne'))));
+    // (only who already works for you: until then, what you allow is what matters)
+    if (c && !d) screens?.dress(ui.detail, c.status === 'working' ? `${PREFIX}${c.id}` : null);
   }
 
   const lines = (title, list) => (list?.length ? el('section', {}, el('h4', {}, title), el('ul', { class: 'crew-lines' }, list.map((x) => el('li', {}, x)))) : null);
@@ -162,7 +165,7 @@ export function createCrew({ getOffices = () => [], office = () => 'main', openS
       say();
       requests?.hear(out.work);
     };
-    const asks = el('div', { class: 'crew-asks' }), going = working && !!requests?.of(PREFIX + c.id).length;
+    const asks = el('div', { class: 'crew-asks', 'data-block': 'results' }), going = working && !!requests?.of(PREFIX + c.id).length;
     if (working) askedOf(c, asks);
     const mine = !board();
     // one thing to do, in sight; how they work and what is changed once in a while, folded
@@ -172,11 +175,11 @@ export function createCrew({ getOffices = () => [], office = () => 'main', openS
     // (someone who waits for your words does nothing meanwhile: pausing them is with the rest, folded)
     const rest = c.status === 'working' ? act(C('rest'), () => api('POST', `/v1/crew/${c.id}/rest`)) : null;
     const other = idle ? mine && act(C('try'), trial) : words ? null : rest;
-    const last = c.runs[0];
+    const last = c.runs[0], part = (id, ...kids) => el('div', { class: 'scr-block', 'data-block': id }, ...kids);
     return el('div', { class: 'lp-view' },
       el('div', { class: 'lp-head' }, el('h3', {}, `${c.look.name} · ${c.name}`), el('span', { class: `lp-status ${{ working: 'running', asks: 'blocked' }[c.status] || 'paused'}` }, C(`status.${c.status}`))),
-      c.description ? el('p', { class: 'crew-about' }, c.description) : null,
-      c.gives?.length && !words ? el('p', { class: 'fl-dim' }, `${C('gives')}: ${c.gives.join(' · ')}`) : null,
+      part('about', c.description ? el('p', { class: 'crew-about' }, c.description) : null,
+        c.gives?.length && !words ? el('p', { class: 'fl-dim' }, `${C('gives')}: ${c.gives.join(' · ')}`) : null),
       c.error ? el('p', { class: 'lp-detail-msg blocked' }, c.error) : null,
       idle ? inputsForm(c, answers) : null,
       idle && offices.length > 1 ? el('label', { class: 'note' }, el('span', {}, C('department')), el('select', { onchange: (e) => { where = e.target.value; } }, el('option', { value: '' }, C('all')), offices.map((o) => el('option', { value: o.id, selected: o.id === where }, o.name)))) : null,
@@ -184,10 +187,11 @@ export function createCrew({ getOffices = () => [], office = () => 'main', openS
       idle || c.status === 'asks' ? lines(C('needs'), c.needs.map((n) => n.text)) : null,
       // what goes on comes first; asking for something else waits below, folded
       going ? asks : null,
-      going && words ? el('details', { class: 'crew-more', open: !!st.drafts[c.id] }, el('summary', {}, t('works.ui.another')), words, main) : null,
-      going ? null : [words, main || other ? el('div', { class: 'lp-btns crew-do' }, main, other) : null, box, asks],
+      part('do', going && words ? el('details', { class: 'crew-more', open: !!st.drafts[c.id] }, el('summary', {}, t('works.ui.another')), words, main) : null,
+        going ? null : [words, main || other ? el('div', { class: 'lp-btns crew-do' }, main, other) : null, box]),
+      going ? null : asks,
       last && !working ? el('section', {}, el('h4', {}, C('last')), el('p', { class: 'fl-dim' }, runText(last))) : null,
-      el('details', { class: 'crew-more' }, el('summary', {}, C('how')),
+      el('details', { class: 'crew-more', 'data-block': 'how' }, el('summary', {}, C('how')),
         lines(C('wakes'), c.wakes), lines(C('does'), c.does), idle || c.status === 'asks' ? null : lines(C('needs'), c.needs.map((n) => n.text)),
         c.runs.length > (working ? 0 : 1) ? lines(C('lately'), c.runs.slice(working ? 0 : 1).map(runText)) : null,
         mine ? el('section', {}, el('h4', {}, t('body.label')), bodyField({ el, value: c.look.body, name: c.look.name, onPick: async (id, said, ok = true) => {

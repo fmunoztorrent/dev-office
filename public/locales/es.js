@@ -928,6 +928,39 @@ export default {
       first: { character: 'Crear ese personaje', source: 'Conectar una fuente' }, reads: 'lee el trabajo antes de dárselo al equipo', isReady: 'está listo', couldNot: 'no se pudo terminar',
     },
   },
+  // the screen of each character, as you want it (screen-ui.js, server/domain/layouts.js)
+  screens: {
+    blocks: {
+      team: { lately: 'Lo último que hizo', actions: 'Lo que espera de ti y sugerencias', talk: 'La conversación', say: 'Escribirle' },
+      persona: { now: 'Lo que está haciendo', actions: 'Sus acciones', words: 'Lo que le pides', works: 'Sus trabajos' },
+      crew: { about: 'Qué hace', do: 'Pedirle algo', results: 'Lo que te entrega', how: 'Cómo trabaja' },
+    },
+    ui: {
+      title: 'La pantalla de {name}',
+      open: 'Personalizar esta pantalla',
+      up: 'Subir «{block}»',
+      down: 'Bajar «{block}»',
+      how: 'Cómo se ve «{block}»',
+      keep: 'Siempre a la vista',
+      main: 'Acción que va primero',
+      mainNone: 'Ninguna en especial',
+      words: 'O dilo con tus palabras',
+      wordsHint: 'Pon «{block}» arriba de todo',
+      propose: 'Proponer',
+      thinking: 'Pensando cómo quedaría…',
+      save: 'Guardar',
+      undo: 'Deshacer lo último',
+      original: 'Como venía',
+      state: { shown: 'A la vista', folded: 'Plegado', hidden: 'Escondido' },
+    },
+    err: {
+      none: 'Este personaje no tiene una pantalla que personalizar.',
+      bad: 'Eso no se puede guardar: {errors}',
+      noUndo: 'No hay nada que deshacer.',
+      say: 'Escribe cómo quieres la pantalla.',
+      notUnderstood: 'No se entendió la propuesta. Prueba con otras palabras.',
+    },
+  },
   orgs: {
     err: {
       name: 'Ponle un nombre.', unknown: 'Esa organización ya no existe.', many: 'Ya tienes {n} organizaciones.', who: 'Ese personaje no está en la oficina.', already: 'Ya está en esta organización.', full: 'Ya hay {n} personajes en esta organización.',

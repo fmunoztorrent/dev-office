@@ -89,7 +89,7 @@ export function createDesk(ctx) {
   const hhmm = (ts) => ctx.hhmm(ts);
   const dialog = makeDialog();
   const U = (k, v) => T(`desk.ui.${k}`, v);
-  const st = { tab: 'search', topic: '', found: null, playlist: null, article: null, desk: null, editing: null, writings: [], writeData: new Map(), writeTimer: null };
+  const st = { tab: null, topic: '', found: null, playlist: null, article: null, desk: null, editing: null, writings: [], writeData: new Map(), writeTimer: null };
   const say = (text, good = false) => { $('yt-msg').textContent = text || ''; $('yt-msg').classList.toggle('ok', good); };
   $('yt-close').onclick = () => dialog.close();
   $('yt-done').onclick = () => dialog.close();
@@ -100,6 +100,8 @@ export function createDesk(ctx) {
     if (office !== undefined) st.office = office || null;
     if (TABS.includes(tab)) { st.tab = tab; st.playlist = null; st.article = null; }
     say('');
+    // the first time, the tab you put first
+    st.tab ||= (ctx.screen?.blocks() || []).find((b) => b.state !== 'hidden' && TABS.includes(b.id))?.id || 'search';
     const name = getExpert()?.look?.name;
     $('yt-title').textContent = name ? U('titleOf', { name }) : U('title');
     if (!dialog.open) dialog.showModal();
@@ -111,8 +113,9 @@ export function createDesk(ctx) {
     const nav = $('yt-tabs');
     nav.innerHTML = '';
     for (const id of TABS) {
-      nav.append(el('button', { type: 'button', role: 'tab', 'aria-selected': String(st.tab === id), onclick: () => { st.tab = id; st.playlist = null; st.article = null; st.editing = null; say(''); render(); } }, U(`tabs.${id}`)));
+      nav.append(el('button', { type: 'button', role: 'tab', 'data-block': id, 'aria-selected': String(st.tab === id), onclick: () => { st.tab = id; st.playlist = null; st.article = null; st.editing = null; say(''); render(); } }, U(`tabs.${id}`)));
     }
+    ctx.screen?.dress(dialog);
   }
 
   async function render() {

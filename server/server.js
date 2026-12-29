@@ -24,6 +24,8 @@ import { ClarifyDesk } from './clarify.js';
 import { Kernel } from './kernel.js';
 import { Guests } from './domain/guests.js';
 import { Orgs } from './domain/orgs.js';
+import { Layouts } from './domain/layouts.js';
+import { screenOfCharacter } from './screen-maker.js';
 import { Apps } from './domain/apps.js';
 import { officeApps, writer } from './app-maker.js';
 import { guestDoor } from './guest-door.js';
@@ -252,6 +254,7 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
   // who is in which organization, and who from outside may ask whom: rules over a repository (server/domain)
   const everyone = () => characters({ store, plugins, kernel });
   const orgs = new Orgs({ repo: store.records('org'), known: (id) => everyone().find((c) => c.id === id) || null });
+  const layouts = new Layouts({ repo: store.records('layout'), screenOf: (id) => { const c = everyone().find((x) => x.id === id); return screenOfCharacter(c, c?.plugin ? plugins.screen(c.plugin) : null); } });
   const guests = new Guests({ invites: store.records('invite'), asks: store.records('guest-ask'), cards: () => everyone().map(cardOf), works: plugins.works });
   // the apps: what you open that is not someone. Each port is what the characters already use
   const apps = new Apps({
@@ -735,7 +738,7 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
     promptsOf, answerPrompt, serviceTerminal, trackPane, launchStartAgent, bindPaneSessions, forClaude, handleMessage, briefToDepartment, askTarget, askModel, publicAsk, publicTask,
     setupDept, officesChanged, areasPublic, systemsPublic, systemsChanged, expertsChanged, settingsImported, engines, themes, addonsChanged, changeAddon,
     // without a model in ⚙ › Models, the agent of one of your projects answers (read-only); with no project, nobody
-    castModel: () => madeWith(), apps,
+    castModel: () => madeWith(), apps, layouts,
     // the recommended tasks: asking an agent for more, and whether there is somewhere to work and someone to do it
     more: (office) => found.look(office), ready: (office) => ({ projects: projectsOf(office).length, agents: launchers.installed().length }),
   });
@@ -841,6 +844,7 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
   });
   // (only that something changed: whoever may see it asks for it)
   orgs.on('change', () => broadcast({ type: 'orgs' }));
+  layouts.on('change', () => broadcast({ type: 'screens' }));
   apps.on('change', () => broadcast({ type: 'apps' }));
   apps.on('run', (run) => broadcast({ type: 'app-run', run }));
   plugins.on('change', () => broadcast({ type: 'apps' })); // (who they ask may be another)

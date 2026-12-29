@@ -19,6 +19,7 @@ import { modelRoutes } from './models.js';
 import { officeRoutes } from './offices.js';
 import { orgRoutes } from './orgs.js';
 import { pluginRoutes } from './plugins.js';
+import { screenRoutes } from './screens.js';
 import { settingsRoutes } from './settings.js';
 import { sourceRoutes } from './sources.js';
 import { systemRoutes } from './system.js';
@@ -28,7 +29,7 @@ import { workshopRoutes } from './workshop.js';
 
 export const FEATURES = [
   systemRoutes, eventRoutes, settingsRoutes, officeRoutes, agentRoutes, taskRoutes, waitingRoutes, ideasRoutes, directiveRoutes, mapRoutes,
-  archiveRoutes, expertRoutes, loopRoutes, pluginRoutes, crewRoutes, workshopRoutes, sourceRoutes, modelRoutes, activityRoutes, e2eRoutes, addonRoutes, orgRoutes, guestRoutes, appRoutes,
+  archiveRoutes, expertRoutes, loopRoutes, pluginRoutes, crewRoutes, workshopRoutes, sourceRoutes, modelRoutes, activityRoutes, e2eRoutes, addonRoutes, orgRoutes, guestRoutes, appRoutes, screenRoutes,
 ];
 
 /** The router of an office: `lent` is what it lends its features. */

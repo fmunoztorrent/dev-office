@@ -59,6 +59,11 @@ export interface Manifest {
   duties?: string[];
   actions?: Action[];
   /**
+   * The blocks of the screen its browser part draws (its `open`), so whoever uses it can move, fold or hide them. Each one is
+   * the element with `data-block="<id>"`, and `ctx.screen.dress(root)` puts them as the user wants them. Up to 12.
+   */
+  screen?: { blocks: { id: string; label: Localized; keep?: boolean; folded?: boolean; folds?: boolean }[] };
+  /**
    * What it needs of the computer before it can be turned on. A key is only named: the user types its value on the computer,
    * the system's keychain keeps it, and `ctx.keys.get(id)` gives it. At most 3 keys, 3 programs and 5 sites.
    */
@@ -281,6 +286,13 @@ export interface ClientContext {
   /** Why an agent (claude-code, pi…) cannot take work as it is (signed out, no credit), in words; '' when it can. */
   warning(harness: string): string;
   css(file: string): void;
+  /** Its screen as its user wants it (plugin.json `screen`). An office before this one does not have it: `ctx.screen?.dress(root)`. */
+  screen?: {
+    /** Puts the elements with `data-block` in their place, and the button to arrange them in its head. Call it after drawing. */
+    dress(root: HTMLElement, slug?: string): void;
+    /** The blocks in the user's order, with their `state`; null: as they came. */
+    blocks(slug?: string): { id: string; label: string; state: 'shown' | 'folded' | 'hidden' }[] | null;
+  };
 }
 
 export interface ClientHooks {
