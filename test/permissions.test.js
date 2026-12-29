@@ -1,6 +1,7 @@
 // What Claude Code asks you, answered from the office (server/permissions.js) through its PermissionRequest hook
 // (integrations/claude-code/hook.mjs): a permission, a question with options and a plan, without herdr.
 import './es.js';
+import './fixtures/awake.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

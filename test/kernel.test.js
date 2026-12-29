@@ -1,6 +1,7 @@
 // The kernel (server/kernel.js) and the character SDK (character-sdk/): characters made of data, as different as they
 // come, each one with its clock, its memory and only the permissions you gave.
 import './es.js';
+import './fixtures/awake.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

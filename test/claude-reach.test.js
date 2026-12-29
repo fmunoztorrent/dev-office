@@ -1,6 +1,7 @@
 // What you send reaches the Claude Code session you have open (server/reach.js), with the real hook of a free
 // session (integrations/claude-code/hook.mjs, DEV_TEAM_OFFICE_WAIT) and a terminal `claude` that is signed out.
 import './es.js';
+import './fixtures/awake.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
