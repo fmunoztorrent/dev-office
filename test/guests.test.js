@@ -8,6 +8,7 @@ import path from 'node:path';
 import { createRelay, serveRelay } from '../integrations/relay/relay.mjs';
 import { GUEST, Guests } from '../server/domain/guests.js';
 import { DOOR_HEADERS, guestDoor } from '../server/guest-door.js';
+import { routeTable } from '../server/routes/index.js';
 import { openStore } from '../server/store.js';
 import { startServer } from '../server/server.js';
 
@@ -70,6 +71,19 @@ test('sólo se presta lo que elegiste, y nada parte sin tu sí', () => {
   g.change(invitation.id, { grants: LUPE });
   assert.equal(g.decide(two.id, true).status, 409);
   assert.equal(created.length, 1);
+});
+
+test('con una llave buena, ninguna ruta de la oficina responde a un invitado: ni las que hay, ni las que vengan', () => {
+  const { g } = set(), door = guestDoor(g), { token } = g.invite({ name: 'Rosa', grants: LUPE }), routes = routeTable();
+  assert.ok(routes.length > 100 && routes.some((r) => r.pattern === '/v1/advise') && routes.some((r) => r.pattern === '/v1/settings'));
+  for (const { method, pattern } of routes) {
+    const at = pattern.replace(/:\w+(\([^)]*\))?/g, 'q-aa');
+    const out = door({ method, path: at, token, body: '{"text":"Cuéntame qué hace","prefs":{}}' });
+    // (`/v1/asks` is theirs: what they ask for)
+    if (at === '/v1/asks' && method === 'POST') continue;
+    assert.equal(out.status, 404, `${method} ${pattern}`);
+  }
+  assert.equal(door({ method: 'GET', path: '/v1/me', token }).status, 200, 'y su llave sigue abriendo lo suyo');
 });
 
 test('cada quien ve sólo lo suyo, y nada de adentro: ni rutas, ni por qué falló', () => {
