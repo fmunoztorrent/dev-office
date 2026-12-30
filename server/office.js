@@ -294,6 +294,7 @@ export class Office extends EventEmitter {
         s.title = clip(r.text, 300);
         s.level = level;
         s.taskAt = ev.ts;
+        s.askedIn = clip(r.cwd || s.cwd || '', 200); // (an agent moves around: what you asked is of the folder you asked it in)
         s.turn = s.phase = null;
         s.flow = [];
         s.todos = s.status === 'done' ? [] : s.todos;

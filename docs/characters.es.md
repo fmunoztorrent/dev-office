@@ -25,9 +25,21 @@ Están disponibles hasta que los contratas.
 | Elena, la secretaria | Antes de que termine el día, lo que sigue esperando tu respuesta |
 | Amaro, el archivista | Lo que el archivo tiene por revisar |
 
+## Quién hace cada parte
+
+Antes de escribir nada, la oficina separa lo que pediste en partes y decide quién hace cada una. Lo ves en la tarjeta, antes de contratar. Gana el primero que pueda:
+
+| Quién | Qué hace |
+|---|---|
+| La oficina | Mirar una fuente, aplicar reglas, avisarte, guardar en el archivo |
+| Uno de tus agentes, con lo que ya tiene | Escribir, trabajar con archivos, usar la web y correr programas; y usar **sus conexiones (MCP) y sus skills**, los de sus plugins también: tu correo, tu calendario, tus documentos |
+| Un programa propio | Sólo lo que los otros no pueden hacer bien, y te dice por qué. O cuando pides un programa con todas sus letras |
+
+Para decidirlo, el modelo recibe **los nombres** de las conexiones y los skills de tus agentes; nunca una dirección, una clave ni lo que dicen. Cada conexión es un permiso aparte («Usar tu conexión Gmail»): sirve para leer y para hacer cambios ahí, sólo mientras ese personaje trabaja para ti. Al agente se le pide preguntarte antes de enviar, publicar, pagar o borrar; es una instrucción, no un candado.
+
 ## Privados y públicos
 
-Lo que creas es **privado**: queda en la base de este computador. **Exportar** te da un archivo para compartirlo, e **Importar** trae uno como disponible, nunca contratado. Un archivo no lleva claves ni datos: sólo la receta.
+Lo que creas es **privado**: queda en [tu espacio](space.es.md), en este computador. También puedes cambiar a los que vienen con la oficina, o crear uno a partir de otro. **Exportar** te da un archivo para compartirlo, e **Importar** trae uno como disponible, nunca contratado. Un archivo no lleva claves ni datos: sólo la receta.
 
 ## Qué pueden y qué no
 
@@ -99,7 +111,7 @@ Tú le contestas (o le dices **Que decida**), lo detienes, o se lo pides de nuev
 
 La oficina sostiene su parte: quien no dice nada en 12 minutos dejó de contestar, nadie pregunta más de cinco veces ni junta más de diez pedidos abiertos, y lo que llega después de terminar se rechaza. Los números son de `TALK`.
 
-**En una receta**, uno que atiende pedidos despierta con `{ "on": "request" }`. Lo que escribiste es `{request}`, y lo que te habría avisado es lo que entrega. Si necesita un agente con sus herramientas, su último paso es `agent`:
+**En una receta**, uno que atiende pedidos despierta con `{ "on": "request" }`. Lo que escribiste es `{request}`, y lo que te habría avisado es lo que entrega. Si necesita un agente con sus herramientas, su último paso es `agent`. Lo que no puede faltarle va en `uses` (`mcp:<conexión>` o `skill:<nombre>`, hasta 6 y del mismo agente): cada uno es un permiso, y lo toma un agente que lo tenga.
 
 ```json
 { "sdk": 1, "id": "trips", "version": "1.0.0", "icon": "🧳", "name": "Busca viajes", "action": "Buscar un viaje",
@@ -107,7 +119,7 @@ La oficina sostiene su parte: quien no dice nada en 12 minutos dejó de contesta
   "does": [{ "do": "agent", "ask": "Busca lo que te piden y entrega tres opciones con su precio." }] }
 ```
 
-Lo toma el primer agente instalado que pueda trabajar, en una carpeta propia del personaje. **En un plugin** es su hook `request` ([plugins](plugins.es.md#cuando-el-plugin-hace-el-trabajo)), y **un agente** usa las herramientas MCP `tell_office` y `deliver_work` ([MCP](mcp.es.md)).
+Lo toma el primer agente instalado que pueda trabajar y tenga lo que pide `uses`, en una carpeta propia del personaje. **En un plugin** es su hook `request` ([plugins](plugins.es.md#cuando-el-plugin-hace-el-trabajo)), y **un agente** usa las herramientas MCP `tell_office` y `deliver_work` ([MCP](mcp.es.md)).
 
 ### Actuar en la escena
 
@@ -127,7 +139,7 @@ Así un acto funciona en todos los motores, también en uno tuyo, sin que el mot
 
 ### Cuando una receta no alcanza
 
-Emitir una factura, entrar a una cuenta o correr un programa necesita código. Lo pides igual, conversando, y la oficina te dice **antes de empezar** cuál de estos es:
+Un cálculo con reglas propias, o un servicio con clave y sin conexión, necesita código ([quién hace cada parte](#quién-hace-cada-parte)). Lo pides igual, conversando, y la oficina te dice **antes de empezar** cuál de estos es:
 
 | Qué te dice | Qué tienes que hacer |
 |---|---|

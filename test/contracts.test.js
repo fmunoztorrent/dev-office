@@ -15,7 +15,10 @@ import { checkEngineManifest, checkThemeManifest } from '../public/sdk/manifest.
 import { exportCharacter, parseCharacter } from '../public/character.js';
 import { cleanTool } from '../public/tool-kit.js';
 import { checkInvite } from '../server/domain/guests.js';
+import { readHow } from '../server/casting.js';
+import { applyLayer } from '../server/domain/layers.js';
 import { checkOwn } from '../server/domain/own.js';
+import { readAsk, readLink, readRoom } from '../server/domain/peers.js';
 import { checkOrg } from '../server/domain/orgs.js';
 import { arrange, checkLayout, checkScreen, fitLayout } from '../public/sdk/screen.js';
 import { itemsOf } from '../server/archive-items.js';
@@ -33,7 +36,12 @@ const RECIPE = { id: 'sana', version: '1.0.0', name: 'Sana', look: { name: 'Ana'
 
 const CARD = cardOf({ id: 'crew:lupe', name: 'Lupe', kind: 'crew', icon: '🔎', does: 'Busca', asks: 'Buscar algo', words: true, available: true, why: '' });
 
+const ROOM = { role: 'mate', auto: false, left: 3, waits: 0, doing: [{ place: 'tienda', what: 'x', at: 1 }], characters: [{ id: 'crew:lupe', name: 'Lupe', icon: '🔎', does: 'Busca', ready: true, can: [{ id: '', label: 'Buscar' }] }] };
+const reads = (read) => (d) => { const x = read(d); return { ok: !!x, errors: x ? [] : ['not that'] }; };
+
 const CONTRACTS = [
+  ['lo que otra oficina dice de sí', ROOM, reads(readRoom)],
+  ['un pedido, como lo cuenta otra oficina', { id: 'q-1', status: 'asking', progress: 'x', question: { text: '¿Cuál?', options: ['a', 'b'] }, result: '', error: '', files: [{ n: 0, name: 'a.png', get: true }] }, reads(readAsk)],
   ['un personaje', RECIPE, (d) => { fillInputs(d ?? {}, { q: 'z' }); return checkCharacter(d); }],
   ...each('plugins', 'plugin.json', checkManifest, 'el plugin'),
   ...each('engines', 'engine.json', checkEngineManifest, 'el motor'),
@@ -53,10 +61,13 @@ const CONTRACTS = [
   ['varios personajes, uno tras otro', [{ character: 'crew:lupe', can: '', text: 'x', count: 1 }, { character: 'crew:lupe', can: '', text: 'y' }], (d) => checkFlow(d, [CARD])],
   ['lo que entra al archivo', { items: [{ kind: 'note', title: 'x', body: 'y', tags: ['a'], origin: 'o', config: { a: 1 } }] }, itemsOf],
   ['una organización', { v: 1, id: 'o-1', name: 'x', members: [{ character: 'manager', title: 'Dirección', reportsTo: null, owner: { kind: 'you', id: 'you' } }, { character: 'crew:lupe', title: '', reportsTo: 'manager', owner: { kind: 'you', id: 'you' } }], at: 1 }, checkOrg],
+  ['lo que ve alguien de tu trabajo', { role: 'mate', name: 'Jefe', grants: [], auto: false, perDay: 5, until: null }, checkInvite],
   ['una invitación', { name: 'Rosa', grants: [{ character: 'crew:lupe', can: [''] }], auto: false, perDay: 5, until: 1 }, checkInvite],
   ['una app', { sdk: 1, id: 'app', version: '1.0.0', icon: '📱', name: { es: 'a' }, action: 'b', asks: [{ id: 'q', type: 'choice', label: 'l', options: ['a', 'b'], value: 'a' }, { id: 'n', type: 'number', label: 'm' }],
     does: [{ do: 'read', source: 's', query: { a: '{q}' } }, { do: 'keep', where: [{ field: 'x', over: '{n}' }] }, { do: 'check', text: '¿{last}?' }, { do: 'ask', to: 'crew:lupe', text: 'z', when: { field: 'q', is: 'a' } }], gives: { as: 'table', fields: [{ id: 't', label: 'T', type: 'link' }], like: 'x' } },
     (d) => { const out = checkApp(d); if (out.ok) answersOf(d, { n: '3', q: 7 }); return out; }],
+  ['lo que cambiaste sobre otro personaje', { icon: '🧪', look: { name: 'Eva' }, does: [{ do: 'say', title: 'x' }], thinks: null }, (d) => checkCharacter(applyLayer(RECIPE, d, 'sana'))],
+  ['quién hace cada parte de lo que pediste', [{ what: 'a', by: 'code', why: 'b' }, { what: 'c', by: 'agent' }], (d) => { readHow(d); return { ok: true }; }],
   ['lo tuyo de un personaje instalado', { id: 'x', instructions: 'Breve.', skills: { a: { from: 'f', files: { 'SKILL.md': '# A', 'img/a.png': { b64: 'AA==' } } } }, at: 1, before: [] }, checkOwn],
   ['la pantalla de un personaje', { blocks: [{ id: 'a', label: { en: 'A', es: 'A' }, keep: true }, { id: 'b', label: 'B', folded: true, folds: true }] }, (d) => { const c = checkScreen(d); if (c.ok) arrange(d.blocks, {}); return c; }],
   ['cómo quieres la pantalla de un personaje', { order: ['b', 'a'], hidden: ['a'], folded: ['b'], main: 'ir' }, (d) => { const b = [{ id: 'a' }, { id: 'b' }]; arrange(b, d); fitLayout(b, d, ['ir']); return checkLayout(d); }],

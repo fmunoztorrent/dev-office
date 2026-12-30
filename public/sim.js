@@ -156,6 +156,11 @@ export function randomLook(sex = 'f', rnd = Math.random) {
 }
 /** Changing the sex changes the look too: she gets long hair and no beard; he, short hair. */
 export const lookForSex = (sex) => (sex === 'f' ? { sex, long: true, beard: false } : { sex, long: false });
+/** Someone of whom only the id is known (whoever another office lends you): always the same face for the same id. */
+export function faceOf(id) {
+  let n = [...String(id)].reduce((sum, c) => (Math.imul(sum, 31) + c.charCodeAt(0)) >>> 0, 7);
+  return randomLook('', () => { n = hash(n); return n / 2 ** 32; });
+}
 
 let appearance = {};
 export function applyAppearance(overrides = {}) {

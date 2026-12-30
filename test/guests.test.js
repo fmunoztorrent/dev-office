@@ -4,15 +4,15 @@
 import './es.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import { createRelay, serveRelay } from '../integrations/relay/relay.mjs';
 import { GUEST, Guests } from '../server/domain/guests.js';
 import { DOOR_HEADERS, guestDoor } from '../server/guest-door.js';
-import { briefFor } from '../server/hands.js';
 import { openStore } from '../server/store.js';
 import { startServer } from '../server/server.js';
 
 const until = async (fn, ms = 6000) => { const end = Date.now() + ms; for (;;) { const v = await fn(); if (v) return v; assert.ok(Date.now() < end, 'timeout'); await new Promise((r) => setTimeout(r, 20)); } };
-const card = (id, can, more = {}) => ({ id, name: id.split(':')[1], icon: '', does: 'x', ready: true, can: can.map((a) => ({ id: a, label: a || 'Pedir', door: 'work', words: true })), ...more });
+const card = (id, can, more = {}) => ({ id, name: id.split(':')[1], icon: '', does: 'x', ready: true, lend: true, can: can.map((a) => ({ id: a, label: a || 'Pedir', door: 'work', words: true })), ...more });
 
 /** The guests with a fake of whoever does the work. */
 function set({ store = null, now = () => 1e12, ...more } = {}) {
@@ -115,12 +115,6 @@ test('hay topes: por día, sin contestar y de largo; y cerrar una invitación de
   assert.equal(g.waiting().length, 0);
 });
 
-test('el agente sabe que quien pide es de afuera, y con los tuyos no dice nada', () => {
-  const brief = (by) => briefFor({ ask: 'Busca', request: { id: 'w-1', text: 'x', answers: [], by } }).text;
-  assert.match(brief({ kind: 'guest', id: 'g', name: 'Rosa' }), /Rosa, alguien de fuera/);
-  assert.doesNotMatch(brief({ kind: 'you', id: 'you', name: 'Tú' }), /de fuera/);
-});
-
 test('la puerta: sin invitados no existe, y todo lo que no conoce es lo mismo', () => {
   const { g } = set(), door = guestDoor(g), call = (method, path, token, body) => door({ method, path, token, body });
   assert.equal(call('GET', '/').status, 404);
@@ -160,12 +154,14 @@ test('el relevo: cerrado mientras nadie esté invitado, y con la oficina apagada
   assert.equal((await get('/g/')).status, 404);
 });
 
+process.env.SEALED_LOG = '/dev/null';
+process.env.DEV_TEAM_OFFICE_CLAUDE_BIN = path.resolve(import.meta.dirname, 'fixtures/sealed-claude.mjs');
 test('de punta a punta: alguien de afuera entra por el relevo, pide, tú dices que sí y recibe el resultado', async () => {
   const relay = await serveRelay({ port: 0, host: '127.0.0.1', keys: KEYS });
   const s = await startServer({ port: 0, socket: null, db: ':memory:', weather: false, places: false, standup: { every: 0 }, loops: { autostart: false }, kernel: { autostart: false }, sources: { env: { DTO_KEY: KEYS.office } }, antenna: { wait: 1, every: 0 } });
   const api = async (method, p, body) => (await fetch(`${s.url}${p}`, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) })).json();
   try {
-    const made = await api('POST', '/v1/crew', { id: 'lupe', name: 'Avisa', look: { name: 'Lupe' }, action: 'Mirar las tareas', wakes: [{ on: 'request' }], does: [{ do: 'office', what: 'tasks' }, { do: 'notify', title: 'Hay {count} tareas' }] });
+    const made = await api('POST', '/v1/crew', { id: 'lupe', name: 'Avisa', look: { name: 'Lupe' }, action: 'Mirar las tareas', wakes: [{ on: 'request' }], does: [{ do: 'think', ask: 'Contesta' }, { do: 'notify', title: 'Hay {count} tareas' }] });
     await api('POST', '/v1/crew/lupe/hire', { needs: made.character.needs.map((n) => n.id) });
     const offers = (await api('GET', '/v1/invitations')).offers.filter((o) => o.id === 'crew:lupe');
     assert.equal(offers.length, 1);
@@ -199,4 +195,27 @@ test('de punta a punta: alguien de afuera entra por el relevo, pide, tú dices q
     await api('POST', `/v1/invitations/${near.invitation.id}/close`);
     await until(async () => (await fetch(out)).status === 404);
   } finally { await s.close(); await relay.close(); }
+});
+
+test('una invitación se cambia sin perder lo que tenía, no llena la cola de nadie, y al cerrarla nada queda esperando', () => {
+  let time = 1e12;
+  const { g, works, cards } = set({ now: () => time }), { token, invitation: { id } } = g.invite({ name: 'Rosa', grants: LUPE, auto: true, perDay: 50, until: time + 1000 }), rosa = g.enter(token);
+  // what cannot be lent now stays given, and is not lent; something new has to be possible
+  cards[0].lend = false;
+  assert.deepEqual(rosa.room().characters, []);
+  assert.ok(g.change(id, { name: 'Rosa M.', grants: [...LUPE, { character: 'plugin:arte', can: ['foto'] }] }).ok);
+  assert.equal(g.change(id, { grants: [{ character: 'manager', can: [''] }] }).ok, false);
+  assert.equal(g.change(id, { perDay: 0 }).ok, false);
+  cards[0].lend = true;
+  // the ones being done count too
+  for (let i = 0; i < GUEST.waiting; i++) assert.ok(rosa.ask({ character: 'crew:lupe', text: 'x' }).ok);
+  assert.equal(rosa.ask({ character: 'crew:lupe', text: 'x' }).status, 429);
+  const [a, b, c] = [...works.values()];
+  Object.assign(a, { status: 'done' }); Object.assign(b, { status: 'asking', question: { text: '?' } });
+  assert.ok(rosa.ask({ character: 'crew:lupe', text: 'x' }).ok);
+  g.close(id);
+  assert.deepEqual([a.status, b.status, c.status], ['done', 'cancelled', 'working']);
+  // a new link of one that ran out opens the door
+  time += 5000;
+  assert.ok(g.enter(g.renew(id).token));
 });

@@ -1,6 +1,6 @@
 import { createPan, PHONE } from './pan.js';
 import { createGame, TEAM, personOf, phaseInfo } from './game.js';
-import { applyAppearance, DREAMS, teamNames, setExperts, expertPerson, setTheme } from './sim.js';
+import { applyAppearance, DREAMS, teamNames, setExperts, expertPerson, faceOf, setTheme } from './sim.js';
 import { AGENT_NAME, TASK_STATUS } from './targets.js';
 import { createSettings } from './settings-ui.js';
 import { createServices } from './services-ui.js';
@@ -46,7 +46,9 @@ import { createContacts } from './contacts-ui.js';
 import { createConversation } from './conversation.js';
 import { createFace } from './face-ui.js';
 import { createGuests } from './guests-ui.js';
+import { createPeers } from './peers-ui.js';
 import { createOrgs } from './orgs-ui.js';
+import { createSpace } from './space-ui.js';
 import { createScreens } from './screen-ui.js';
 import { createApps } from './apps-ui.js';
 import { modelsInUse } from './models-hud.js';
@@ -111,8 +113,10 @@ const gui = createInterface({
     archive: { run: () => archiveUi.open({ kind: '' }) },
     map: { run: () => settings.open('architecture') },
     maproom: { run: () => mapRoom.open() },
+    space: { run: () => spaceUi.open() },
     orgs: { run: () => orgsUi.open() },
     invite: { run: () => guestsUi.open(), count: () => guestsUi.waiting },
+    peers: { run: () => peersUi.open() },
     departments: { run: () => openLift(), go: (id) => pickFloor(id) },
     services: { run: () => servicesUi.open(), count: running },
     sources: { run: () => sourcesUi.open() },
@@ -262,6 +266,7 @@ function connect() {
       onSuggestions(st.suggestions || []);
       crewUi.set(st.crew || []);
       guestsUi.refresh();
+      peersUi.refresh();
       crewUi.setDrafts(st.drafts || []);
       crewUi.setAlerts(st.alerts || []);
       requests.set(st.works);
@@ -294,6 +299,7 @@ function connect() {
     if (msg.type === 'apps') appsUi.refresh();
     if (msg.type === 'app-run') appsUi.hear(msg.run);
     if (msg.type === 'guests') guestsUi.refresh();
+    if (msg.type === 'peers') peersUi.refresh();
     if (msg.type === 'work') onWork(msg.work);
     if (msg.type === 'drafts') crewUi.setDrafts(msg.drafts);
     if (msg.type === 'alerts') crewUi.setAlerts(msg.alerts);
@@ -340,8 +346,10 @@ function onWork(w) {
   if (news && crewOf(w.character)) game.sim.resident(w.character)?.say(t(`works.say.${news}`, { title: w.title }), 6000);
   contacts.refresh(); face.refresh(); // (what each one is on)
 }
-const guestsUi = createGuests({ onChange: () => renderAttention() });
-const orgsUi = createOrgs({ people: () => fetch('/v1/characters').then((r) => r.json()).then((out) => out.characters || []).catch(() => []) });
+const peersUi = createPeers({ talk: (id) => contacts.open(id), onChange: () => contacts.refresh() });
+const guestsUi = createGuests({ onChange: () => renderAttention(), make: () => crewUi.talk() });
+const orgsUi = createOrgs({ invite: (org) => guestsUi.invite(org), people: () => fetch('/v1/characters').then((r) => r.json()).then((out) => out.characters || []).catch(() => []) });
+const spaceUi = createSpace({ make: () => crewUi.talk(), go: (what) => { const id = what.slice(what.indexOf(':') + 1); if (what.startsWith('app:')) appsUi.show(id); else if (what.startsWith('peer:')) peersUi.open(); else crewUi.open(id); } });
 const appsUi = createApps({
   office: () => office?.id || 'main', onChange: () => renderAttention(),
   make: { character: () => crewUi.talk(), source: () => sourcesUi.open(), models: () => settings.open('models') },
@@ -1706,6 +1714,8 @@ function everyone() {
     all.push({ id: p.id, look: g?.cfg || p.look || {}, name: p.look?.name || p.title, title: p.title || p.look?.title || '', now: g?.text || '', why: g ? whyLine(g, g.text || '') : '', busy: !!sessionOfActor(g), ...askedOf(p.id), did: g ? didOf(p.id, g) : null, via: 'work', can: true, agent: () => agentOf(sessionOfActor(g), harness), about: { label: t('contacts.open'), run: () => { contacts.close(); plugins.open(plugins.pluginOf(p.id), { office: here, persona: plugins.slugOf(p.id) }); } } });
   }
   for (const c of crewUi.people(here)) { const mine = askedOf(c.id); all.push({ ...c, look: game.sim?.resident(c.id)?.cfg || c.look, ...mine, waits: c.waits || !!mine.waits, last: mine.last || c.last, via: 'work', about: { label: t('contacts.see'), run: () => { contacts.close(); crewUi.open(crewOf(c.id)); } } }); }
+  // whoever another office lends you: the same conversation, with their work done there
+  for (const c of peersUi.people()) all.push({ ...c, look: faceOf(c.id), ...askedOf(c.id), via: 'work', about: { label: t('contacts.see'), run: () => { contacts.close(); peersUi.open(); } } });
   for (const x of experts) {
     const look = expertPerson(x) || { name: x.skill, title: '' }, id = `expert:${x.id}`;
     all.push({ id, look, name: look.name, title: look.title || x.topic || x.skill, now: '', busy: false, waits: false, last: lastSaid(id), via: 'talk', can: true, about: { label: t('contacts.open'), run: () => { contacts.close(); phone.open(x.id); } } });

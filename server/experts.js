@@ -53,7 +53,7 @@ export const OTHER_PERSONAL_DIRS = [['.pi', 'agent', 'skills'], ['.config', 'ope
  * The skill folders of your installed Claude Code plugins (~/.claude/plugins/cache/<market>/<plugin>/<version>/skills):
  * [{ dir, plugin }], the newest version of each plugin only.
  */
-function pluginSkillDirs(home) {
+export function pluginSkillDirs(home) {
   const root = path.join(home, '.claude', 'plugins', 'cache');
   const ls = (d) => { try { return fs.readdirSync(d, { withFileTypes: true }).filter((x) => x.isDirectory()).map((x) => x.name); } catch { return []; } };
   const out = [];
@@ -71,7 +71,7 @@ function pluginSkillDirs(home) {
 }
 
 /** The skills in a folder of skills: [names] (each one a folder with its SKILL.md). */
-function skillsIn(dir) {
+export function skillsIn(dir) {
   try {
     return fs.readdirSync(dir, { withFileTypes: true }).filter((d) => (d.isDirectory() || d.isSymbolicLink()) && fs.existsSync(path.join(dir, d.name, 'SKILL.md'))).map((d) => skillName(d.name));
   } catch { return []; }

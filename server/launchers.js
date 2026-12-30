@@ -109,6 +109,9 @@ export class Launchers {
   /** Which agents are installed here, by id: only that, so it is known at once (`list` asks each one for its models). */
   installed() { return HARNESS_IDS.filter((h) => this.find(binOf(h, this.env))); }
 
+  /** Where Claude Code is here, or null: the agent that can work in a closed room (server/sealed.js). */
+  claude() { return this.find(binOf('claude-code', this.env)) || null; }
+
   /** The folder an instruction runs in: a registered project (id or path), a folder, or the office's own. */
   #cwd({ project, cwd, agents }) {
     if (project) {

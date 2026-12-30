@@ -26,7 +26,9 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { EVENTS, REQUEST, TALK, VERBS, checkCharacter, fieldOf, fill, fillInputs, inWords, itemsOf, needsOf, passes, givesOf, onRequest } from '../character-sdk/index.js';
+import { LAYERS, applyLayer, changesOf, detach, remember } from './domain/layers.js';
+import { lendOf } from './sealed.js';
+import { useName, EVENTS, REQUEST, TALK, VERBS, checkCharacter, fieldOf, fill, fillInputs, inWords, itemsOf, needsOf, passes, givesOf, onRequest } from '../character-sdk/index.js';
 import { getLanguage, t } from '../public/i18n.js';
 import { zoned } from '../public/clock.js';
 
@@ -95,9 +97,20 @@ export class Kernel extends EventEmitter {
 
   // ---------------------------------------------------------------- who there is
 
-  /** Someone's row: { id, recipe (null: the office's file), status, granted, inputs, office, memory, state }. */
+  /** Someone's row: { id, recipe (null: the office's file), layer (over whom they are made: domain/layers.js), before, status, granted, inputs, office, memory, state }. */
   #row(id) { return this.store.getCrew(id) || (this.own.has(id) ? { id, recipe: null, status: 'candidate', granted: [], inputs: {}, office: null, memory: {}, state: {} } : null); }
-  #recipe(row) { return row.recipe || this.own.get(row.id) || null; }
+  /** Who they are now: over another one, the two put together; if they do not fit any more, as they were the last time they did. */
+  #recipe(row, deep = 0) {
+    const l = row?.layer;
+    if (l && deep <= LAYERS.deep) {
+      const below = l.over === row.id ? this.own.get(row.id) : this.#recipe(this.#row(l.over), deep + 1);
+      const both = below && applyLayer(below, l.changes, row.id);
+      if (both && checkCharacter(both).ok) return both;
+    }
+    return row ? row.recipe || this.own.get(row.id) || null : null;
+  }
+  /** How many there are below someone. */
+  #under(id) { let n = 0; for (let l = this.#row(id)?.layer; l && l.over !== id && n <= LAYERS.deep; l = this.#row(id)?.layer) { id = l.over; n++; } return n; }
   /** Changes part of a row, over what it is now (a run that ends does not undo a pause). */
   #patch(id, patch) { const row = this.#row(id); if (row) this.store.saveCrew({ ...row, ...patch }); }
 
@@ -116,7 +129,7 @@ export class Kernel extends EventEmitter {
       })),
       gives: givesOf(recipe).map((id) => t(`crew.gives.${id}`)),
       action: onRequest(recipe) ? say(recipe.action) || t(inWords(recipe) ? 'crew.ui.ask' : 'crew.ui.run') : null, words: inWords(recipe),
-      needs: needsOf(recipe).map((id) => ({ id, text: id.startsWith('source:') ? t('crew.need.source', { name: sourceName(id.slice(7)) }) : t(`crew.need.${id.replace(':', '_')}`) })),
+      needs: needsOf(recipe).map((id) => ({ id, text: id.startsWith('source:') ? t('crew.need.source', { name: sourceName(id.slice(7)) }) : id.startsWith('use:') ? t(`crew.need.${id.slice(4, 7) === 'mcp' ? 'connection' : 'skill'}`, { name: useName(id.slice(4)) }) : t(`crew.need.${id.replace(':', '_')}`) })),
     };
     // (a question with no answer yet is what you will pick, never its name in the recipe)
     const open = new Set((recipe.inputs || []).map((x) => x.id)), told = (v) => String(v).replace(/\$([a-zA-Z]\w*)/g, (all, id) => (open.has(id) ? t('crew.need.yours') : all));
@@ -132,7 +145,9 @@ export class Kernel extends EventEmitter {
     const every = Math.min(...recipe.wakes.map((w) => (Number(w.every) > 0 ? (s.wakes?.[wakeKey(w)] || 0) + w.every * MIN : Infinity)));
     return {
       id: row.id, icon: raw.icon || '🧑', name: say(raw.name), description: say(raw.description), look: { ...raw.look, title: say(raw.name), icon: raw.icon, ...(row.body ? { body: row.body } : {}) },
-      yours: !this.own.has(row.id), office: row.office, status: asks ? 'asks' : row.status, busy: this.busy.has(row.id), missing,
+      // whose they are: yours, the office's as they came, or the office's with your changes over them; and who they are made from
+      yours: !this.own.has(row.id), changed: this.own.has(row.id) && !!row.layer, undo: !!row.before?.length,
+      over: row.layer && row.layer.over !== row.id ? { id: row.layer.over, name: this.who(row.layer.over)?.name || row.layer.over } : null, office: row.office, status: asks ? 'asks' : row.status, busy: this.busy.has(row.id), missing,
       inputs: (raw.inputs || []).map((x) => ({ id: x.id, type: x.type, label: say(x.label), value: row.inputs[x.id] ?? x.value ?? '', asked: x.value === undefined })),
       ...this.describe(recipe), next: row.status === 'working' && !asks && Number.isFinite(every) ? every : null,
       runs: (s.runs || []).slice(0, 5), error: row.status === 'working' && this.#full(row.id, recipe) ? t('crew.err.full', { n: LIMITS.alerts }) : s.fails ? s.runs?.[0]?.error || null : null, thinks: s.thinks || null, recipe: raw,
@@ -155,17 +170,54 @@ export class Kernel extends EventEmitter {
 
   // ---------------------------------------------------------------- hiring
 
-  /** Adds a character of yours, or changes one. They are a candidate: nothing of theirs runs until you hire them. */
-  save(recipe) {
+  /**
+   * Adds a character of yours, or changes one. They are a candidate: nothing of theirs runs until you hire them. It is
+   * always yours: over one of the office's, what you wrote is a layer, and what the office brought is never touched.
+   * @param over  the id of the one a new character starts from: what you did not change goes on following them
+   */
+  save(recipe, { over = null } = {}) {
     const { ok, errors } = checkCharacter(recipe);
     if (!ok) return fail(400, t('crew.err.recipe', { error: errors[0] }), { errors });
-    if (this.own.has(recipe.id)) return fail(409, t('crew.err.own', { id: recipe.id }));
-    const had = this.store.getCrew(recipe.id);
+    const { id } = recipe, had = this.store.getCrew(id), own = this.own.get(id);
+    if (over && over !== id && (had || own)) return fail(409, t('crew.err.own', { id }));
+    const on = own ? id : had ? had.layer?.over : over;
+    const below = own || (on && this.#recipe(this.#row(on)));
+    if (over && !below) return fail(404, t('crew.err.unknown', { id: over }));
     if (!had && this.store.listCrew().length >= LIMITS.crew) return fail(409, t('crew.err.many', { n: LIMITS.crew }));
-    // (what wakes them may be another: the ones that stay keep their turn)
-    this.store.saveCrew(had ? { ...had, recipe, state: { ...had.state, fails: 0, wakes: this.#wakes(fillInputs(recipe, had.inputs).recipe, had.office, had.state?.wakes) } } : { id: recipe.id, recipe, status: 'candidate', granted: [], inputs: {}, office: null, memory: {}, state: {} });
+    // (too many one over another: this one is kept whole, on its own)
+    const changes = below && (own || this.#under(on) < LAYERS.deep) ? changesOf(below, recipe) : null;
+    const same = own && !Object.keys(changes).length, layer = changes && !same ? { over: on, changes } : null;
+    const row = this.#row(id) || { id, status: 'candidate', granted: [], inputs: {}, office: null, memory: {}, state: {} };
+    const was = this.#recipe(row), moved = was && Object.keys(changesOf(was, recipe)).length > 0;
+    this.#become({ ...row, recipe: same ? null : recipe, layer, before: moved ? remember(row, this.now()) : row.before || [] });
+    return { ok: true, created: !had && !own, character: this.get(id) };
+  }
+  /** Someone is another way from now on, and so is whoever is made over them. What wakes them may be another: the ones that stay keep their turn. */
+  #become(row) {
+    const seen = new Set();
+    const put = (r) => {
+      if (seen.has(r.id)) return;
+      seen.add(r.id);
+      const recipe = this.#recipe(r);
+      this.store.saveCrew({ ...r, ...(r.recipe || r.layer ? { recipe } : {}), state: { ...r.state, fails: 0, wakes: this.#wakes(fillInputs(recipe, r.inputs).recipe, r.office, r.state?.wakes) } });
+      for (const x of this.store.listCrew()) if (x.layer?.over === r.id && x.id !== r.id) put(x);
+    };
+    put(row);
     this.#changed();
-    return { ok: true, created: !had, character: this.get(recipe.id) };
+  }
+  /** As they were before your last change. */
+  undo(id) {
+    const row = this.store.getCrew(id), [last, ...before] = row?.before || [];
+    if (!last) return fail(404, t('crew.err.noBefore'));
+    this.#become({ ...row, recipe: last.recipe, layer: last.layer, before });
+    return { ok: true, character: this.get(id) };
+  }
+  /** One of the office's, as they came: your changes come off (and can come back, with undo). */
+  original(id) {
+    const row = this.store.getCrew(id);
+    if (!this.own.has(id) || !row?.layer) return fail(404, t('crew.err.noBefore'));
+    this.#become({ ...row, recipe: null, layer: null, before: remember(row, this.now()) });
+    return { ok: true, character: this.get(id) };
   }
 
   /**
@@ -199,10 +251,16 @@ export class Kernel extends EventEmitter {
     return { ok: true, character: this.get(id) };
   }
 
-  /** They leave, with their memory and what they had to tell you. One of the office's can be hired again. */
+  /**
+   * They leave, with their memory and what they had to tell you. One of the office's can be hired again, with your changes
+   * still over them; whoever was made from one of yours stays, whole and on their own.
+   */
   remove(id) {
-    if (!this.store.getCrew(id)) return fail(404, t('crew.err.unknown', { id }));
+    const row = this.store.getCrew(id);
+    if (!row) return fail(404, t('crew.err.unknown', { id }));
+    if (!this.own.has(id)) for (const x of this.store.listCrew()) if (x.id !== id && [x, ...(x.before || [])].some((y) => y.layer?.over === id)) this.store.saveCrew(detach({ ...x, recipe: this.#recipe(x) }, id));
     this.store.deleteCrew(id);
+    if (this.own.has(id) && (row.layer || row.before?.length)) this.store.saveCrew({ id, recipe: row.recipe, layer: row.layer, before: row.before, status: 'candidate', granted: [], inputs: {}, office: null, memory: {}, state: {} });
     this.store.closeAlerts(id);
     this.#changed();
     this.emit('alerts', this.alerts());
@@ -332,8 +390,9 @@ export class Kernel extends EventEmitter {
       },
       agent: async (m, s) => {
         may('agent');
+        for (const u of s.uses || []) may(`use:${u}`);
         if (told) return null;
-        const out = await S.hand({ id: row.id, name: who.name, office: row.office, title: request.title || request.text || say(recipe.name), ask: s.ask, request, items: m.items });
+        const out = await S.hand({ id: row.id, name: who.name, office: row.office, title: request.title || request.text || say(recipe.name), ask: s.ask, uses: s.uses || [], request, items: m.items });
         if (!out?.ok) throw new Error(out?.error || '?');
         return out.task;
       },
@@ -358,6 +417,15 @@ export class Kernel extends EventEmitter {
     if (!c.action) return fail(409, t('crew.err.alone', { name: c.look.name }));
     return { ok: true, name: c.look.name, icon: c.icon, office: c.office, action: c.action, words: c.words };
   }
+  /** What they do for somebody else, with nothing of yours (server/sealed.js): { ok, name, ask }, or not. */
+  lend(id) {
+    const row = this.store.getCrew(id), here = row && this.asked(id);
+    if (!here?.ok || !here.words) return { ok: false };
+    const { recipe, missing } = fillInputs(this.#recipe(row), row.inputs), out = lendOf(recipe);
+    return out.ok && !missing.length ? { ...out, name: here.name } : { ok: false };
+  }
+  /** What of your agents' own you let them use: ['mcp:…']. */
+  mayUse(id) { const row = this.store.getCrew(id); return row?.status === 'working' ? row.granted.filter((n) => n.startsWith('use:')).map((n) => n.slice(4)) : []; }
   /** Who they are, wherever they are now: { name, icon } or null. */
   who(id) { const row = this.#row(id), raw = row && this.#recipe(row); return raw ? { name: say(raw.look.name), icon: raw.icon || '🧑' } : null; }
 

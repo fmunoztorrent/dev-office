@@ -224,6 +224,8 @@ export function createApps({ office = () => 'main', make = {}, onChange = () => 
   const waits = () => [...runs.values()].filter((r) => r.status === 'waiting');
   return {
     /** The apps, or one time one of them ran. */
+    /** One of the apps, by its id. */
+    async show(id) { box.open(); await go({ at: 'app', id }); },
     async open(id = null) { box.open(); await go(id ? { at: 'run', id } : { at: 'home' }); },
     set(list) {
       const was = here.at === 'run' ? runs.get(here.id) : null;

@@ -110,6 +110,8 @@ export function createCrew({ getOffices = () => [], office = () => 'main', openS
     if (c && !d) screens?.dress(ui.detail, c.status === 'working' ? `${PREFIX}${c.id}` : null);
   }
 
+  /** Who does each part of what you asked, and why something takes a program. */
+  const howPart = (how) => (how?.length ? el('section', { class: 'crew-parts' }, el('h4', {}, C('parts')), el('ul', { class: 'crew-lines' }, how.map((x) => el('li', {}, x.what, el('small', {}, C(`by.${x.by}`), x.why ? `: ${x.why}` : ''))))) : null);
   const lines = (title, list) => (list?.length ? el('section', {}, el('h4', {}, title), el('ul', { class: 'crew-lines' }, list.map((x) => el('li', {}, x)))) : null);
   const about = (c) => [lines(C('wakes'), c.wakes), lines(C('does'), c.does), lines(C('needs'), c.needs.map((n) => n.text))];
 
@@ -181,6 +183,8 @@ export function createCrew({ getOffices = () => [], office = () => 'main', openS
     return el('div', { class: 'lp-view' },
       el('div', { class: 'lp-head' }, el('h3', {}, `${c.look.name} · ${c.name}`), el('span', { class: `lp-status ${{ working: 'running', asks: 'blocked' }[c.status] || 'paused'}` }, C(`status.${c.status}`))),
       part('about', c.description ? el('p', { class: 'crew-about' }, c.description) : null,
+        // whose they are, when it is not plain: the office's with your changes, or made from another one
+        c.changed || c.over ? el('p', { class: 'fl-dim' }, c.changed ? C('changed') : C('from', { name: c.over.name })) : null,
         c.gives?.length && !words ? el('p', { class: 'fl-dim' }, `${C('gives')}: ${c.gives.join(' · ')}`) : null),
       c.error ? el('p', { class: 'lp-detail-msg blocked' }, c.error) : null,
       idle ? inputsForm(c, answers) : null,
@@ -204,11 +208,23 @@ export function createCrew({ getOffices = () => [], office = () => 'main', openS
           }
           if (said) say(said, !ok);
         } })) : null,
-        words || (mine && (c.yours || !idle)) ? el('div', { class: 'lp-btns' },
+        words || mine ? el('div', { class: 'lp-btns' },
           words ? rest : null,
-          mine && c.yours ? act(C('change'), () => talk(c)) : null,
+          mine ? act(C('change'), () => talk(c)) : null,
+          mine ? act(C('derive'), () => talk(null, c)) : null,
+          mine && c.undo ? act(C('undo'), () => back(c, 'undo')) : null,
+          mine && c.changed ? act(C('original'), () => back(c, 'original')) : null,
           mine && c.yours ? act(C('share'), () => download(c)) : null,
-          mine && act(C('fire'), async () => { if (confirm(C('fireAsk', { name: c.look.name }))) { await api('DELETE', `/v1/crew/${c.id}`); st.id = null; render(); } }, 'btn ghost danger')) : null));
+          mine && (c.yours || !idle) && act(C('fire'), async () => { if (confirm(C('fireAsk', { name: c.look.name }))) { await api('DELETE', `/v1/crew/${c.id}`); st.id = null; render(); } }, 'btn ghost danger')) : null));
+  }
+
+  /** Your last change comes off, or all of them: they are drawn again as they are now. */
+  async function back(c, how) {
+    if (how === 'original' && !confirm(C('originalAsk', { name: c.look.name }))) return;
+    const out = await api('POST', `/v1/crew/${c.id}/${how}`);
+    if (!out.ok) return say(out.error, true);
+    crew = crew.map((x) => (x.id === c.id ? out.character : x));
+    say(C('backDone')); render();
   }
 
   /** What you asked someone: what goes on now, whole, and the last thing they delivered; the rest, by name. */
@@ -257,11 +273,11 @@ export function createCrew({ getOffices = () => [], office = () => 'main', openS
     st.id = c.id; dlg.close(); onHired(`${PREFIX}${c.id}`);
   }
 
-  /** The conversation: about someone new, or to change one of yours. */
-  function talk(c = null) {
+  /** The conversation: about someone new (`from`: starting from that one), or to change someone. */
+  function talk(c = null, from = null) {
     build();
     if (!dlg.open) dlg.showModal();
-    st.talk = (!c && kept.load()) || { messages: [], recipe: c?.recipe || null, plan: null, way: '', lacks: [], about: null, was: c, missing: null, noModel: false, trial: null, draft: '' };
+    st.talk = (!c && !from && kept.load()) || { over: from && { id: from.id, name: from.look.name }, how: [], messages: [], recipe: c?.recipe || null, plan: null, way: '', lacks: [], about: null, was: c, missing: null, noModel: false, trial: null, draft: '' };
     say();
     render();
     pages.go('detail');
@@ -274,12 +290,13 @@ export function createCrew({ getOffices = () => [], office = () => 'main', openS
   async function ask(k) {
     const here = () => st.talk === k, keep = () => { if (here() && !k.was) kept.save({ ...k, away: false, trial: null }); };
     k.away = false; keep(); say(); renderTalk();
-    const out = await untilAnswered(() => api('POST', '/v1/crew/cast', { turn: k.turn, messages: k.messages, recipe: k.recipe, plan: k.plan }), { going: here, onAway: () => { k.away = true; if (here()) renderTalk(); } });
+    const out = await untilAnswered(() => api('POST', '/v1/crew/cast', { turn: k.turn, messages: k.messages, recipe: k.recipe, plan: k.plan, over: k.over?.id }), { going: here, onAway: () => { k.away = true; if (here()) renderTalk(); } });
     if (!here()) return;
     k.turn = null;
     if (!out.ok) { k.draft = k.messages.pop().text; k.noModel = !!out.noModel; keep(); say(out.error, true); return renderTalk(); }
     k.messages.push({ who: 'model', text: out.say });
     k.missing = out.missing;
+    if (out.recipe || out.plan) k.how = out.how || [];
     if (out.recipe) Object.assign(k, { recipe: out.recipe, about: out.about, plan: null, way: out.way });
     else if (out.plan) Object.assign(k, { plan: out.plan, recipe: null, about: null, way: out.way, lacks: out.lacks });
     keep();
@@ -300,10 +317,12 @@ export function createCrew({ getOffices = () => [], office = () => 'main', openS
     text.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
     const hire = async (b) => {
       b.disabled = true;
-      const saved = await api('POST', '/v1/crew', k.recipe);
+      const saved = await api('POST', '/v1/crew', k.over ? { ...k.recipe, over: k.over.id } : k.recipe);
       let out = saved.ok ? await api('POST', `/v1/crew/${k.recipe.id}/hire`, { needs: k.about.needs.map((n) => n.id), office: k.was?.office || null }) : saved;
       // (hired already, and the answer got lost on the way)
       if (!out.ok && !k.was) { const now = await api('GET', `/v1/crew/${k.recipe.id}`); if (now.character?.status === 'working') out = { ok: true, ...now }; }
+      // (kept, and there is something only you can answer: it is asked on their card)
+      if (!out.ok && saved.ok && out.missing) { if (!k.was) kept.forget(); crew = [...crew.filter((x) => x.id !== saved.character.id), saved.character]; st.talk = null; st.id = saved.character.id; say(out.error, true); return render(); }
       if (!out.ok) { b.disabled = false; return say(out.error, true); }
       const was = k.was;
       if (!was) kept.forget();
@@ -314,20 +333,20 @@ export function createCrew({ getOffices = () => [], office = () => 'main', openS
     };
     const ready = k.about, plan = k.plan;
     const tell = (m) => el('li', { class: m.who }, m.text);
-    const log = el('ol', { class: 'crew-talk', 'aria-live': 'polite' }, tell({ who: 'model', text: C('hello') }), k.messages.map(tell), k.turn ? tell({ who: 'model wait', text: C(k.away ? 'away' : 'thinking') }) : null);
+    const log = el('ol', { class: 'crew-talk', 'aria-live': 'polite' }, tell({ who: 'model', text: k.over ? C('helloFrom', { name: k.over.name }) : k.was ? C('helloChange', { name: k.was.look.name }) : C('hello') }), k.messages.map(tell), k.turn ? tell({ who: 'model wait', text: C(k.away ? 'away' : 'thinking') }) : null);
     ui.detail.replaceChildren(el('div', { class: 'lp-view' },
-      el('div', { class: 'lp-head' }, el('h3', {}, k.was ? `${k.was.look.name} · ${k.was.name}` : C('make')), el('button', { type: 'button', class: 's-mini crew-leave', onclick: leave }, C('back'))),
+      el('div', { class: 'lp-head' }, el('h3', {}, k.was ? `${k.was.look.name} · ${k.was.name}` : k.over ? C('from', { name: k.over.name }) : C('make')), el('button', { type: 'button', class: 's-mini crew-leave', onclick: leave }, C('back'))),
       log,
       k.missing && !board() ? el('button', { type: 'button', class: 'btn ghost', onclick: () => openSources() }, C('connect')) : null,
       k.noModel && !board() ? el('button', { type: 'button', class: 'btn ghost', onclick: () => { dlg.close(); openModels(); } }, C('models')) : null,
       ready ? el('article', { class: 'crew-card' },
-        el('h4', {}, `${k.recipe.icon || '🧑'} ${k.recipe.look.name}`), about(k.about), k.way && !k.was ? wayPart({ el, way: k.way }) : null, trialBox(k.trial),
+        el('h4', {}, `${k.recipe.icon || '🧑'} ${k.recipe.look.name}`), howPart(k.how), k.how?.length ? [lines(C('needs'), k.about.needs.map((n) => n.text)), el('details', { class: 'crew-more' }, el('summary', {}, C('how')), lines(C('wakes'), k.about.wakes), lines(C('does'), k.about.does))] : about(k.about), k.way && !k.was ? wayPart({ el, way: k.way }) : null, trialBox(k.trial),
         el('div', { class: 'lp-btns' },
           el('button', { type: 'button', class: 'btn', onclick: (e) => hire(e.currentTarget) }, k.was ? C('allow') : C('hire')),
-          board() ? null : el('button', { type: 'button', class: 'btn ghost', onclick: async (e) => { const b = e.currentTarget; b.disabled = true; b.textContent = C('trying'); k.trial = await api('POST', '/v1/crew/try', { recipe: k.recipe }); if (st.talk === k) renderTalk(); } }, C('try')))) : null,
+          board() ? null : el('button', { type: 'button', class: 'btn ghost', onclick: async (e) => { const b = e.currentTarget; b.disabled = true; b.textContent = C('trying'); k.trial = await api('POST', '/v1/crew/try', { recipe: k.recipe }); if (st.talk === k) renderTalk(); } }, C('try'))), el('p', { class: 'fl-dim' }, C('keeps'))) : null,
       // one that takes code: it is only a plan, and making it is one more step
       plan ? el('article', { class: 'crew-card' },
-        el('h4', {}, `${plan.icon} ${plan.look.name} · ${plan.name}`), lines(C('does'), plan.does), wayPart({ el, way: k.way, lacks: k.lacks }),
+        el('h4', {}, `${plan.icon} ${plan.look.name} · ${plan.name}`), howPart(k.how), lines(C('does'), plan.does), wayPart({ el, way: k.way, lacks: k.lacks }),
         board() ? el('p', { class: 'fl-dim' }, t('workshop.ui.kept')) : [el('div', { class: 'lp-btns' }, el('button', { type: 'button', class: 'btn', onclick: async (e) => {
           const b = e.currentTarget; b.disabled = true;
           const out = await api('POST', `/v1/drafts/${plan.id}/build`);

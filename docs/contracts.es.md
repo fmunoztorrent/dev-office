@@ -9,6 +9,8 @@ La oficina crece con piezas que hace otra gente: personajes, plugins, motores, t
 | Pieza | Su contrato | Su revisión |
 |---|---|---|
 | Un personaje | `character-sdk/` ([guía](characters.es.md)) | `checkCharacter` |
+| Un personaje hecho sobre otro | `server/domain/layers.js` ([guía](space.es.md#uno-sobre-otro)) | `checkCharacter`, de los dos juntos |
+| Lo que dice otra oficina | `server/domain/peers.js` ([guía](my-offices.es.md)) | `readRoom`, `readAsk`, `readLink` |
 | Pedirle algo a cualquiera de ellos, y cómo contesta | `character-sdk/talk.js` ([guía](characters.es.md#pedirle-algo-y-cómo-contesta)) | `checkRequest` · `checkMessage` |
 | Una organización | `server/domain/orgs.js` ([guía](organizations.es.md)) | `checkOrg` |
 | La pantalla de un personaje, y cómo la quieres | `public/sdk/screen.js` ([guía](screens.es.md)) | `checkScreen` · `checkLayout` |

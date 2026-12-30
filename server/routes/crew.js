@@ -9,21 +9,27 @@ import { SDK_VERSION, sdkText } from '../../character-sdk/index.js';
 import { t } from '../../public/i18n.js';
 
 /** @param castModel  () => the model that makes one by talking: the one of ⚙ › Models, or the agent of one of your projects */
-export function crewRoutes(route, { kernel, bodies, sources, valid, castModel, workshop }) {
+export function crewRoutes(route, { kernel, bodies, sources, valid, castModel, workshop, capabilities }) {
   const one = '/v1/crew/:id([a-z][a-z0-9-]{1,39})';
   const unknown = (id) => refuse(404, t('crew.err.unknown', { id }));
   const once = createOnce();
   const nothing = () => refuse(404, t('err.notFound'));
 
   route('GET', '/v1/crew', () => ({ crew: kernel.list(), alerts: kernel.alerts() }));
-  route('POST', '/v1/crew', async ({ body }) => result(kernel.save(await body()), 201));
+  route('POST', '/v1/crew', async ({ body }) => {
+    // (what it is made over goes next to the recipe, never inside it)
+    const { over = null, ...recipe } = await body() || {};
+    return result(kernel.save(recipe, { over: typeof over === 'string' ? over : null }), 201);
+  });
   route('GET', '/v1/crew/sdk', () => ({ sdk: SDK_VERSION, text: sdkText() }));
   route('POST', '/v1/crew/cast', async ({ body }) => {
     const b = await body();
     return result(await once(b, () => turn(b)));
   });
   const turn = async (b) => {
-    const out = await cast(b, { ask: (o) => castModel().ask(o), sources, taken: workshop.taken(b.plan?.id) });
+    const from = typeof b.over === 'string' && b.over ? kernel.get(b.over)?.recipe : null;
+    if (b.over && !from) return { ok: false, status: 404, error: t('crew.err.unknown', { id: String(b.over).slice(0, 40) }) };
+    const out = await cast({ ...b, from }, { ask: (o) => castModel().ask(o), sources, agents: capabilities.list(), taken: workshop.taken(b.plan?.id) });
     if (out.ok && out.recipe) return { ...out, way: 'now', about: kernel.describe(out.recipe) };
     if (!out.ok || !out.plan) return out;
     // what takes code is only planned here: nobody writes it until you say so on the computer
@@ -41,6 +47,9 @@ export function crewRoutes(route, { kernel, bodies, sources, valid, castModel, w
   route('POST', `${one}/hire`, async ({ params, body }) => { const b = await body(); return result(kernel.hire(params.id, { ...b, office: b.office ? valid(b.office) : null })); });
   route('POST', `${one}/rest`, ({ params }) => result(kernel.rest(params.id, true)));
   route('POST', `${one}/work`, ({ params }) => result(kernel.rest(params.id, false)));
+  // your last change comes off; and one of the office's, as they came
+  route('POST', `${one}/undo`, ({ params }) => result(kernel.undo(params.id)));
+  route('POST', `${one}/original`, ({ params }) => result(kernel.original(params.id)));
   route('POST', `${one}/run`, async ({ params }) => result(await kernel.run(params.id)));
   route('PUT', '/v1/crew/:id/body', async ({ params, body }) => { const { body: worn } = await body(); return worn && !bodies.get(worn) ? nothing() : result(kernel.wear(params.id, worn)); });
   for (const how of ['done', 'accept']) route('POST', `/v1/alerts/:id([\\w-]{1,60})/${how}`, ({ params }) => result(kernel.settle(params.id, how)));

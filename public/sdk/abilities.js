@@ -28,6 +28,8 @@ function abilitiesOf(c) {
   const one = (id, label, more = {}) => ({ id, label: clip(label, CARD.label) || id || '·', takes: [], makes: null, words: true, max: 1, door: 'work', ...more });
   if (c.id === 'manager') return [one('', c.asks || c.title || c.name, { door: 'brief' })];
   if (c.kind === 'crew') return c.asks ? [one('', c.asks, { takes: [ANY], makes: 'report', words: !!c.words })] : [];
+  // lent by another office: words go there, and nothing made here
+  if (c.kind === 'peer') return c.can.slice(0, CARD.can).map((a) => one(a.id, a.label, { makes: 'report' }));
   if (c.kind !== 'persona') return [];
   const list = (c.actions || []).slice(0, CARD.can).map((a) => {
     const takes = (a.takes || []).slice(0, CARD.takes);

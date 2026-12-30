@@ -221,7 +221,7 @@ test('los que vienen con la oficina cumplen el contrato, y ninguno trabaja sin q
   assert.ok(out.ok, out.error);
   assert.deepEqual(out.character.wakes, ['Cada 5 min']);
   assert.equal(k.kernel.hire('secretary', { needs: ['office', 'notify'], inputs: { at: 'a las 5' } }).status, 400);
-  assert.equal(k.kernel.save(who('lookout', [{ every: 1 }], [{ do: 'office', what: 'tasks' }, { do: 'say', title: 'x' }])).status, 409);
+  assert.equal(k.kernel.save(who('lookout', [{ every: 1 }], [{ do: 'office', what: 'tasks' }, { do: 'say', title: 'x' }]), { over: 'secretary' }).status, 409, 'uno nuevo no toma el nombre de otro');
 });
 
 test('crear conversando: mira los campos sin ver los datos, corrige una receta mala y dice qué falta conectar', async () => {

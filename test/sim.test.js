@@ -3,7 +3,7 @@
 import './es.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createSim, assignees, TECH, WORKERS, LINGER_MS, SPOT, TEAM, SKULL, PIZZA, CAFE, CAFE_SEATS, ARCHIVE_ROOM, ARCHIVE_SPOT, PARTITION, RACK, SOFA, TV, HOT_DESKS, ENTRANCE, TAG_MS, SAY, readMs } from '../public/sim.js';
+import { createSim, faceOf, assignees, TECH, WORKERS, LINGER_MS, SPOT, TEAM, SKULL, PIZZA, CAFE, CAFE_SEATS, ARCHIVE_ROOM, ARCHIVE_SPOT, PARTITION, RACK, SOFA, TV, HOT_DESKS, ENTRANCE, TAG_MS, SAY, readMs } from '../public/sim.js';
 import { ACTS } from '../character-sdk/index.js';
 import { buildScene } from '../public/scene.js';
 import { Screen } from '../tui/screen.js';
@@ -811,4 +811,11 @@ test('un residente que se actualizó reaparece: se desvanece donde está y vuelv
   assert.equal(sim.journal.filter((j) => j.kind === 'respawn').length, 1);
   sim.setResidents([]);
   assert.equal(seen(), undefined);
+});
+
+test('de quien sólo se sabe el id sale siempre la misma cara, y no la misma para todos', () => {
+  assert.deepEqual(faceOf('peer:p-a.crew.lupe'), faceOf('peer:p-a.crew.lupe'));
+  const faces = Array.from({ length: 20 }, (_, i) => faceOf(`peer:p-a.crew.x${i}`));
+  assert.ok(faces.every((f) => [f.shirt, f.hair, f.skin].every((c) => /^#[0-9a-f]{6}$/i.test(c))));
+  assert.ok(new Set(faces.map((f) => JSON.stringify(f))).size > 10);
 });

@@ -9,7 +9,7 @@ const room = document.getElementById('room');
 const key = () => decodeURIComponent(location.hash.slice(1));
 const EVERY = 4000, OPEN = ['waiting', 'working', 'asking'];
 let words = {}, last = null, shown = '', timer = null;
-const st = { pick: null, text: '', answers: {}, images: new Map() };
+const st = { pick: null, text: '', answers: {}, images: new Map(), more: false };
 
 function h(tag, attrs = {}, ...children) {
   const e = document.createElement(tag);
@@ -43,7 +43,7 @@ function form(me) {
   const free = all.filter((x) => x.c.ready);
   if (!free.length) return h('p', { class: 'soft', text: words.nobody });
   if (!free.some((x) => x.id === st.pick)) st.pick = free[0].id;
-  const text = h('textarea', { maxlength: 2000, placeholder: words.write, 'aria-label': words.write, oninput: (e) => { st.text = e.target.value; } });
+  const text = h('textarea', { maxlength: me.role === 'me' ? 8000 : 2000, placeholder: words.write, 'aria-label': words.write, oninput: (e) => { st.text = e.target.value; } });
   text.value = st.text;
   const send = act('asks', () => { const { c, a } = all.find((x) => x.id === st.pick); return { character: c.id, can: a.id, text: st.text }; }, () => { st.text = ''; });
   return h('section', { class: 'card' },
@@ -62,12 +62,21 @@ function image(ask, f) {
   return img;
 }
 
+/** A file they were given goes to where the browser keeps what you download. */
+async function bring(ask, f) {
+  const r = await fetch(`v1/asks/${ask.id}/files/${f.n}`, { headers: { authorization: `Bearer ${key()}` } }).catch(() => null);
+  if (!r?.ok) return;
+  const a = h('a', { href: URL.createObjectURL(await r.blob()), download: f.name });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+}
+
 function asked(x) {
   const out = [h('div', { class: 'top' }, h('b', { text: `${x.icon} ${x.name}`.trim() }), h('span', { class: `state ${x.status}`, text: words[x.status] || x.status })), h('p', { class: 'soft', text: x.text })];
   if (x.status === 'working') out.push(h('p', { text: x.progress || words.now }));
   if (x.status === 'failed') out.push(h('p', { text: words.failed }));
   if (x.result) out.push(h('p', { class: 'result', text: x.result }));
-  for (const f of x.files) out.push(f.image ? image(x, f) : h('p', { class: 'soft', text: `${f.name} · ${words.fileThere}` }));
+  for (const f of x.files) out.push(f.image ? image(x, f) : f.get ? h('button', { type: 'button', onclick: () => bring(x, f), text: `⬇ ${f.name}` }) : h('p', { class: 'soft', text: `${f.name} · ${words.fileThere}` }));
   if (x.status === 'asking' && x.question) {
     const reply = (body) => act(`asks/${x.id}/answer`, body, () => { delete st.answers[x.id]; });
     const text = h('textarea', { maxlength: 2000, 'aria-label': words.answer, oninput: (e) => { st.answers[x.id] = e.target.value; } });
@@ -82,9 +91,16 @@ function asked(x) {
   return h('article', { class: 'card' }, out);
 }
 
+/** How the projects they were shown are going. */
+const line = (me, x) => h('p', {}, h('b', { text: x.place }), x.what ? ` · ${x.what}` : '', h('small', { class: 'soft', text: ` · ${x.now ? words.nowOn : new Date(x.at).toLocaleString(me.lang, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` }));
+const moving = (me, list = me.doing) => h('section', { class: 'card' }, h('h2', { text: words.doing }), list.length ? list.slice(0, 8).map((x) => line(me, x)) : h('p', { class: 'soft', text: words.quiet }),
+  list.length > 8 && h('details', { open: st.more, ontoggle: (e) => { st.more = e.target.open; } }, h('summary', { text: words.before.replace('{n}', list.length - 8) }), list.slice(8).map((x) => line(me, x))));
+
 function draw(me) {
   document.documentElement.lang = me.lang;
-  room.replaceChildren(h('header', {}, h('h1', { text: words.hello.replace('{name}', me.name) })), form(me), h('h2', { text: words.yours }), ...(me.asks.length ? me.asks.map(asked) : [h('p', { class: 'soft', text: words.none })]));
+  // (somebody who only comes to look has nothing to ask for)
+  const asks = me.characters.length || me.asks.length ? [form(me), h('h2', { text: words.yours }), ...(me.asks.length ? me.asks.map(asked) : [h('p', { class: 'soft', text: words.none })])] : me.doing?.length === undefined ? [form(me)] : [];
+  room.replaceChildren(...[h('header', {}, h('h1', { text: words.hello.replace('{name}', me.name) })), me.doing && moving(me), ...asks].filter(Boolean));
 }
 
 /** How things are now. It is drawn only when something changed, and never while you write. */

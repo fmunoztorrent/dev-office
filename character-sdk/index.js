@@ -36,6 +36,12 @@ export const VIEWS = Object.freeze(['tasks', 'waiting', 'services', 'proposals',
 export const ACTS = Object.freeze(['come', 'visit', 'board', 'coffee', 'cheer']);
 export const PEOPLE = Object.freeze(['manager', 'backend', 'frontend', 'qa']);
 
+/** Something of their own that the user's agents have, for the `agent` verb: 'mcp:<connection>' or 'skill:<name>'. */
+export const USE = /^(mcp|skill):[\w.-]{1,80}(:[\w.-]{1,80})?$/;
+export const USES = 6;
+/** Its name for a person: 'mcp:claude_ai_Google_Calendar' → 'Google Calendar'. */
+export const useName = (id) => String(id).replace(/^(mcp|skill):/, '').replace(/^claude_ai_/, '').replace(/^.*:/, '').replace(/_+/g, ' ').trim();
+
 const FIELD = /^[\w$-]+(\.[\w$-]+)*$/;
 const isStr = (v, max = 2000) => typeof v === 'string' && v.trim() !== '' && v.length <= max;
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -120,8 +126,11 @@ export const VERBS = Object.freeze({
   },
   agent: {
     does: 'hands it to one of the user\'s agents, which uses its own tools, one after another, for as long as it takes, asks if something is missing and delivers the result. Only for who is asked (every wake is { "on": "request" }) and only as the last step: it costs',
-    needs: () => 'agent', writes: true, gives: 'result',
-    args: { ask: [true, (v) => isStr(v, 2000), 'the job: what to do and what to deliver. What they were asked and the items go with it'] },
+    needs: (s) => ['agent', ...(Array.isArray(s.uses) ? s.uses : []).map((u) => `use:${u}`)], writes: true, gives: 'result',
+    args: {
+      uses: [false, (v) => Array.isArray(v) && v.length > 0 && v.length <= USES && v.every((u) => like(u, USE)) && new Set(v).size === v.length, `what the job cannot be done without, of what the user's agents have: up to ${USES} ids (mcp:…, skill:…)`],
+      ask: [true, (v) => isStr(v, 2000), 'the job: what to do and what to deliver. What they were asked and the items go with it'],
+    },
   },
 });
 
@@ -258,7 +267,7 @@ export function givesOf(c) {
 }
 
 /** What it needs you to allow, once each and in order: ['source:calendar', 'think', 'notify']. */
-export const needsOf = (c) => [...new Set((c.does || []).map((s) => VERBS[s.do]?.needs?.(s) ?? null).filter(Boolean))];
+export const needsOf = (c) => [...new Set((c.does || []).flatMap((s) => VERBS[s.do]?.needs?.(s) ?? []))];
 
 /** A recipe with its inputs answered: { recipe, missing: [ids] }. "$where" alone takes the answer as it is; "{$where}", inside a text. */
 export function fillInputs(c, answers = {}) {

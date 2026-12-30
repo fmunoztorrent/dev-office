@@ -899,6 +899,8 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
 
   /** What is yours of a persona, or null. */
   ownOf(id, slug = '') { return this.own.get(slug ? `${id}.${slug}` : id); }
+  /** Whether something of it is as you wanted it, over what it brings. */
+  changedOf(id) { return this.#owns(id).some(([, own]) => ownRev(own)); }
   #owns(id) { return ['', ...this.store.listPluginPersonas(id).map((x) => x.slug)].map((slug) => [slug, this.ownOf(id, slug)]).filter(([, own]) => own); }
 
   /** The same, as it is shown: { instructions, skills: [{ name, news }], at, undo }. `news`: the one it brings changed since. */

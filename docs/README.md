@@ -23,6 +23,8 @@ Dev Team Office shows your coding agents at work as a pixel-art development team
 | [3D bodies](bodies.md) | Bringing your own 3D model for a character: what the file must have, how to check it and how an engine draws it |
 | [What each character can do](capabilities.md) | Everyone's card (what they can do, with which agent, what it starts from and what it leaves), putting them to work one after another from an app, and what each one works for |
 | [Inviting people from outside](guests.md) | Letting someone without your office ask the characters you pick for things, with a link: what they may ask for, your yes, their limits and how it is reached from the internet |
+| [My offices](my-offices.md) | Directing your office at work from yours, having your coworkers join, and using a character you are lent |
+| [Your space](space.md) | Where what you make is kept, how you change the ones that come with the office, and how you make one from another |
 | [Organizations](organizations.md) | Who reports to whom among your characters, who are still yours |
 | [The screen of each character, your way](screens.md) | Moving, folding and hiding what a character shows you, by hand or in your words, and saying the blocks of yours |
 | [Apps](apps.md) | What you open on your phone that is not a character: a few questions, your characters working one after another, and the result in the format you want |

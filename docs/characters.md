@@ -25,9 +25,21 @@ They wait as available until you hire them.
 | Elena, the secretary | Before the day ends, what is still waiting for your answer |
 | Amaro, the archivist | What the archive has to review |
 
+## Who does each part
+
+Before writing anything, the office takes what you asked apart and decides who does each part. You see it on the card, before you hire. The first one that can, does:
+
+| Who | What they do |
+|---|---|
+| The office | Look at a source, apply rules, tell you, keep it in the archive |
+| One of your agents, with what it already has | Write, work with files, use the web and run programs; and use **its connections (MCP) and its skills**, its plugins' ones too: your mail, your calendar, your documents |
+| A program of its own | Only what the others cannot do well, and it tells you why. Or when you ask for a program in so many words |
+
+To decide it, the model gets **the names** of your agents' connections and skills; never an address, a key or what they say. Each connection is a permission of its own (“Use your Gmail connection”): it is for reading and for making changes there, only while that character works for you. The agent is told to ask you before it sends, publishes, pays or deletes; that is an instruction, not a lock.
+
 ## Private and public
 
-What you create is **private**: it stays in this computer's database. **Export** gives you a file to share, and **Import** brings one in as available, never hired. A file has no keys and no data: only the recipe.
+What you create is **private**: it stays in [your space](space.md), on this computer. You can also change the ones that come with the office, or create one from another. **Export** gives you a file to share, and **Import** brings one in as available, never hired. A file has no keys and no data: only the recipe.
 
 ## What they can and cannot do
 
@@ -99,7 +111,7 @@ You answer (or say **Let them decide**), stop it, or ask again. A request is alw
 
 The office holds its side: whoever says nothing for 12 minutes stopped answering, nobody asks more than five times or gathers more than ten open requests, and what comes after the end is refused. The numbers are in `TALK`.
 
-**In a recipe**, one that takes requests wakes with `{ "on": "request" }`. What you wrote is `{request}`, and what it would have told you is what it delivers. If it needs an agent with its tools, its last step is `agent`:
+**In a recipe**, one that takes requests wakes with `{ "on": "request" }`. What you wrote is `{request}`, and what it would have told you is what it delivers. If it needs an agent with its tools, its last step is `agent`. What it cannot do without goes in `uses` (`mcp:<connection>` or `skill:<name>`, up to 6 and all of the same agent): each one is a permission, and an agent that has it takes it.
 
 ```json
 { "sdk": 1, "id": "trips", "version": "1.0.0", "icon": "🧳", "name": "Trip finder", "action": "Find a trip",
@@ -107,7 +119,7 @@ The office holds its side: whoever says nothing for 12 minutes stopped answering
   "does": [{ "do": "agent", "ask": "Find what you are asked for and deliver three options with their price." }] }
 ```
 
-The first installed agent that can work takes it, in a folder of the character's own. **In a plugin** it is its `request` hook ([plugins](plugins.md#when-the-plugin-does-the-work)), and **an agent** uses the MCP tools `tell_office` and `deliver_work` ([MCP](mcp.md)).
+The first installed agent that can work and has what `uses` asks for takes it, in a folder of the character's own. **In a plugin** it is its `request` hook ([plugins](plugins.md#when-the-plugin-does-the-work)), and **an agent** uses the MCP tools `tell_office` and `deliver_work` ([MCP](mcp.md)).
 
 ### Acting on the scene
 
@@ -127,7 +139,7 @@ So an act works in every engine, one of yours included, without the engine knowi
 
 ### When a recipe is not enough
 
-Issuing an invoice, signing in to an account or running a program takes code. You ask for it the same way, by talking, and the office tells you **before anything starts** which of these it is:
+A calculation with rules of its own, or a service with a key and no connection, takes code ([who does each part](#who-does-each-part)). You ask for it the same way, by talking, and the office tells you **before anything starts** which of these it is:
 
 | What it says | What you have to do |
 |---|---|

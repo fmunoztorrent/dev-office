@@ -46,9 +46,6 @@ const characterOf = (w) => (w.plugin.includes(':') ? w.plugin : `plugin:${w.plug
 /** What tells an agent how to talk with the office about its work (it goes at the end of each brief of its). */
 export const howToTalk = (id) => `${t('works.brief.tell', { id })}\n\n${t('works.brief.deliver', { id })}`;
 
-/** For an agent that works for someone from outside: what they wrote is a request, and it opens nothing else. */
-export const guestNote = (by) => (by?.kind === 'guest' ? t('works.brief.guest', { name: by.name }) : '');
-
 /** What was already asked and answered, for an agent that starts again without its conversation. */
 export const answersBlock = (answers = []) => (answers.length ? `${t('works.brief.answers')}\n${answers.map((a) => `- ${a.question} → ${a.answer}`).join('\n')}` : '');
 /** What kind of character a work was asked to, when it is not a plugin's: 'crew' (or null). */
@@ -60,13 +57,13 @@ export class Works extends EventEmitter {
    * @param host   the plugin host (server/plugins.js): the plugins that are on, their actions and who does their work
    * @param hub    the tasks (server/tasks.js): how each work's brief is going (null: only deliveries count)
    */
-  constructor({ store, host, hub = null, silentMs = TALK.silentMs }) {
+  constructor({ store, host, hub = null, silentMs = TALK.silentMs, sealed = null }) {
     super();
-    Object.assign(this, { store, host, hub, silentMs });
+    Object.assign(this, { store, host, hub, silentMs, sealed }); // `sealed`: who works for somebody else (server/sealed.js)
     this.others = new Map(); // who can be asked besides the plugins' personas: kind → { find, start } (use)
     this.turns = new Map(); // work id → the routine answering it now: { stop }
     // a routine lives in the office: what it was doing ended with it. A question that waits does not
-    for (const w of store.listWorks({ status: 'working', limit: 500 })) if (w.talk && w.talk.inside !== 'agent') store.updateWork(w.id, { status: 'failed', error: t('works.err.cut') });
+    for (const w of store.listWorks({ status: 'working', limit: 500 })) if (w.talk && w.talk.inside !== 'agent' && !w.talk.far) store.updateWork(w.id, { status: 'failed', error: t('works.err.cut') });
     // a task the hub no longer keeps (it is of long ago): a work still going only waits for its delivery
     for (const w of store.listWorks({ status: 'working', limit: 500 })) if (w.taskId && !hub?.tasks?.has(w.taskId)) store.updateWork(w.id, { taskId: null });
     this.follow = () => this.#follow();
@@ -80,9 +77,19 @@ export class Works extends EventEmitter {
    * Another kind of character that can be asked, by its prefix in `character` ('crew:lookout'):
    *   find(id)                 → { ok, name, icon, office, action, words } | { ok: false, status, error }
    *   start(id, request, line) → an Outcome (talk.d.ts), or { task }: an agent has it, and it is who delivers
-   *   instead(tried)           → whether another agent can take a request that these could not even start (optional)
+   *   instead(tried, character) → whether another agent can take a request that these could not even start (optional)
+   *   far                       their work is done somewhere else: what was going on when the office closed goes on (resume)
+   *   lend(id)                  → { ok, name, ask }: how it works for somebody else, with nothing of yours (server/sealed.js). Without it, only for you
+   *   only                      who may ask them (kinds of ASKERS; without it, anyone) · cancel(work): it is not wanted any more
+   * What find gives may bring `actions` ([{ id }]: what they can be asked by name) and `alone` (nothing made here goes to them).
    */
   use(kind, other) { this.others.set(kind, other); return this; }
+  /** What a character does for somebody else, with nothing of yours: { ok, name, ask }. Who does not say how, does not. */
+  lend(character) { const [sort, id] = String(character).split(':'); return this.others.get(sort)?.lend?.(id) || { ok: false }; }
+  /** The office is whole again: the works of that kind that are done somewhere else go on from where they were. */
+  resume(kind) {
+    for (const w of this.store.listWorks({ status: 'working', limit: 500 })) if (sortOf(w) === kind && w.talk?.far) this.#begin(w);
+  }
 
   // ---------------------------------------------------------------- a brief that is a work
 
@@ -102,6 +109,8 @@ export class Works extends EventEmitter {
     by = by && typeof by === 'object' ? { kind: by.kind, id: String(by.id || ''), name: clip(by.name, 60) } : { kind: 'you', id: 'you', name: clip(by, 60) || t('events.you') };
     // the one place that says who may ask whom
     if (!ASKERS.includes(by.kind)) return fail(403, t('works.err.mayNot'));
+    // for somebody else, only whoever can do it in a closed room, and never from something of yours
+    if (by.kind === 'guest' && (from || !this.sealed || !this.lend(character).ok)) return fail(403, t('works.err.notLent'));
     if (character) {
       const [sort, id, slug = ''] = String(character).split(':');
       if (sort !== 'plugin') return this.#askOther(sort, id, { text, from, office, by, action, app });
@@ -173,7 +182,7 @@ export class Works extends EventEmitter {
     // own file (her agent's MCP server may have another name)
     const toolsAt = path.join(folder, 'tools', `${plugin}${persona ? `.${persona}` : ''}.md`);
     const tool = fs.existsSync(toolsAt) ? t(persona ? 'works.brief.tool' : 'works.brief.toolOwn', { file: toolsAt, own: `tools/${plugin}.md` }) : '';
-    const rest = [head, n ? act.count.prompt.replace(/\{n\}/g, String(n)) : '', answersBlock(answers), tool, this.host.wants?.(plugin, persona) || '', guestNote(by), howToTalk(id)].filter(Boolean);
+    const rest = [head, n ? act.count.prompt.replace(/\{n\}/g, String(n)) : '', answersBlock(answers), tool, this.host.wants?.(plugin, persona) || '', howToTalk(id)].filter(Boolean);
     const room = BRIEF_MAX - rest.join('\n\n').length - 2;
     if (room < (src ? SOURCE_MIN : 0)) return fail(400, t('err.taskTooLong', { n: BRIEF_MAX }));
     return { ok: true, text: [...rest.slice(0, -1), src ? this.#sourceBlock(src, room) : '', rest.at(-1)].filter(Boolean).join('\n\n') };
@@ -203,7 +212,9 @@ export class Works extends EventEmitter {
   #askOther(sort, id, { text, from, office, by, action, app }) {
     const other = this.others.get(sort), who = other?.find(id) || fail(404, t('works.err.nobody', { id: `${sort}:${id}` }));
     if (!who.ok) return who;
-    if (action) return fail(400, t('plugin.err.action', { action }));
+    if (other.only && !other.only.includes(by.kind)) return fail(403, t('works.err.mayNot'));
+    if (action && !who.actions?.some((a) => a.id === action)) return fail(400, t('plugin.err.action', { action }));
+    if (from && who.alone) return fail(400, t('works.err.alone', { name: who.name }));
     const words = String(text ?? '').trim();
     if (who.words && !words) return fail(400, t('plugin.err.empty'));
     const made = this.#sourceOf(from), plugin = `${sort}:${id}`;
@@ -211,9 +222,9 @@ export class Works extends EventEmitter {
     const waiting = this.#openOf(plugin);
     if (waiting >= TALK.open) return fail(429, t('works.err.many', { n: waiting }));
     return this.#begin(this.store.createWork({
-      id: `w-${randomUUID().slice(0, 8)}`, plugin, kind: 'report', title: clip(line(words || who.action), TALK.title), status: 'working', office: who.office || office || null,
+      id: `w-${randomUUID().slice(0, 8)}`, plugin, action: action || null, kind: 'report', title: clip(line(words || who.action), TALK.title), status: 'working', office: who.office || office || null,
       parent: made.src?.work ? made.src.id : null, source: made.src?.knowledge ? { knowledge: made.src.id } : null,
-      talk: { ...newTalk(by), text: clip(words, TALK.request), from: made.src ? from : null, inside: sort, ...(app ? { app } : {}) },
+      talk: { ...newTalk(by), text: clip(words, TALK.request), from: made.src ? from : null, inside: by.kind === 'guest' ? 'sealed' : sort, ...(other.far ? { far: true } : {}), ...(app ? { app } : {}) },
     }));
   }
 
@@ -226,6 +237,12 @@ export class Works extends EventEmitter {
     };
   }
 
+  /** For somebody else: in a closed room, whatever the character is and however it was called. */
+  #closed(w, ports) {
+    const who = this.lend(characterOf(w));
+    return who.ok && this.sealed ? this.sealed.answer(who, this.#requestOf(w), ports) : { say: 'fail', text: t('works.err.notLent') };
+  }
+
   /** Calls the routine that answers a work (a plugin's code, a data character), and holds it to the contract. */
   #begin(w) {
     const stop = new AbortController();
@@ -236,9 +253,9 @@ export class Works extends EventEmitter {
     const mine = () => !this.closed && this.turns.get(w.id) === turn;
     const over = () => { if (this.turns.get(w.id) === turn) this.turns.delete(w.id); turn.stop(); };
     const heard = () => { clearTimeout(timer); timer = setTimeout(() => { if (!mine()) return; over(); this.tell(w.id, { say: 'fail', text: t('works.err.silent') }); }, this.silentMs); timer.unref?.(); };
-    const ports = { progress: (text) => { if (!mine()) return; heard(); this.tell(w.id, { say: 'progress', text }); }, signal: stop.signal };
+    const ports = { progress: (text) => { if (!mine()) return; heard(); this.tell(w.id, { say: 'progress', text }); }, still: () => { if (mine()) heard(); }, signal: stop.signal };
     heard();
-    const run = sortOf(w) ? () => this.others.get(sortOf(w)).start(w.plugin.split(':')[1], this.#requestOf(w), ports) : () => this.host.live.get(w.plugin)?.request(this.#requestOf(w), ports);
+    const run = w.talk.by?.kind === 'guest' ? () => this.#closed(w, ports) : sortOf(w) ? () => this.others.get(sortOf(w)).start(w.plugin.split(':')[1], this.#requestOf(w), ports) : () => this.host.live.get(w.plugin)?.request(this.#requestOf(w), ports);
     const answer = (m) => {
       if (!mine()) return;
       over();
@@ -293,7 +310,7 @@ export class Works extends EventEmitter {
     const talk = { ...w.talk, question: null, answers: [...w.talk.answers, { question: w.talk.question.text, answer: said, at: Date.now() }] };
     const task = this.hub?.tasks?.get(w.taskId);
     // a routine is called again with what it was asked and your answer; so is an agent whose conversation is no longer kept
-    if (w.talk.inside !== 'agent' || !task) return this.#again(w, talk);
+    if (w.talk.by?.kind === 'guest' || w.talk.inside !== 'agent' || !task) return this.#again(w, talk);
     // it asked, and its turn has not ended yet: the answer goes when it does (#follow)
     if (task && !ENDED.includes(task.status)) return this.#said(this.store.updateWork(id, { status: 'working', talk: { ...talk, pending: said } }));
     const sent = this.#pass(w, said);
@@ -302,6 +319,7 @@ export class Works extends EventEmitter {
 
   /** The same request once more, with your answers: nobody has to remember it but the record. */
   #again(w, talk) {
+    if (talk.by?.kind === 'guest') return this.#begin(this.store.updateWork(w.id, { status: 'working', text: '', files: [], taskId: null, talk: { ...talk, inside: 'sealed' } }));
     const [sort, id] = [sortOf(w), w.plugin.split(':')[1]];
     if (sort || talk.inside === 'own') {
       const here = sort ? this.others.get(sort)?.find(id) : { ok: typeof this.host.live.get(w.plugin)?.request === 'function', error: t('works.err.away') };
@@ -341,6 +359,7 @@ export class Works extends EventEmitter {
     const turn = this.turns.get(id);
     this.turns.delete(id);
     turn?.stop();
+    Promise.resolve(this.others.get(sortOf(w))?.cancel?.(id)).catch(() => {});
     return this.#said(this.store.updateWork(id, { status: 'cancelled', error: '', talk: w.talk ? { ...w.talk, question: null, pending: undefined } : null }));
   }
 
@@ -397,6 +416,7 @@ export class Works extends EventEmitter {
 
   /** Where the files of a work may be: its agent's folder, or its plugin's; null, nowhere (undefined: its agent is no longer here). */
   #folderOf(w) {
+    if (w.talk?.far) return this.others.get(sortOf(w))?.folder || null;
     if (w.talk?.inside === 'own') return this.host.dataDir ? path.join(this.host.dataDir, w.plugin) : null;
     if (w.agent) return this.store.listAgents().find((a) => a.id === w.agent)?.path;
     return w.plugin.includes(':') ? this.hub?.tasks?.get(w.taskId)?.cwd || null : undefined;
@@ -418,7 +438,7 @@ export class Works extends EventEmitter {
       if (task.status !== 'done') {
         // signed out, without credit or not installed: it did nothing, so another of your agents takes it from the start
         const idle = task.status === 'failed' && UNABLE.includes(task.cause), tried = [...(talk?.tried || []), task.agent];
-        if (idle && sortOf(w) && w.status === 'working' && !talk.pending && this.others.get(sortOf(w))?.instead?.(tried) && this.#again(w, { ...talk, tried }).ok) continue;
+        if (idle && sortOf(w) && w.status === 'working' && !talk.pending && this.others.get(sortOf(w))?.instead?.(tried, w.plugin) && this.#again(w, { ...talk, tried }).ok) continue;
         const why = (idle && this.hub.health?.warning?.(task.agent)) || task.detail || task.status;
         this.emit('change', this.store.updateWork(w.id, { status: task.status, error: clip(why, TALK.reason), ...(talk ? { talk: { ...talk, question: null } } : {}) }));
         continue;
@@ -507,10 +527,10 @@ export class Works extends EventEmitter {
   }
 
   /** One of a work's files, for the browser: { file, type } (only an image, only if it is still there), or null. */
-  file(id, n) {
+  file(id, n, kinds = IMAGE_FILE) {
     const w = this.store.getWork(id);
     const f = w?.files?.[Number(n)];
-    if (!f || !IMAGE_FILE.test(f) || !fs.statSync(f, { throwIfNoEntry: false })?.isFile()) return null;
+    if (!f || !kinds.test(f) || !fs.statSync(f, { throwIfNoEntry: false })?.isFile()) return null;
     return { file: f, type: MIME[path.extname(f).slice(1).toLowerCase()] || 'application/octet-stream' };
   }
 }

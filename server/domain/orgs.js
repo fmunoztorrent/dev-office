@@ -6,7 +6,12 @@
 // deleting it, only takes the relation away. `owner` says whose the character is, and only the office writes it: today
 // it is always you, and a character somebody else brings one day needs no other shape.
 //
-// An organization: { v, id, name, members: [{ character, title, reportsTo, owner: { kind, id } }], at }
+// There are people in it too: you (`you`) and whoever you invited from your work (`person:<their invitation>`). And an
+// organization says which projects are its own (`projects`). From those two comes what each one sees of your work (`sightOf`):
+// whoever is above you, near or far, what you work on in its projects; anybody else in it, that they are moving. A project that
+// is in no organization is yours, and nobody learns that there is one.
+//
+// An organization: { v, id, name, projects?: [ids], members: [{ character, title, reportsTo, owner: { kind, id } }], at }
 
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
@@ -15,7 +20,9 @@ import { memoryRepository } from './repository.js';
 
 export const ORG_VERSION = 1;
 /** What fits. `deep`: levels from the top to the last one. */
-export const ORG = Object.freeze({ name: 60, title: 60, members: 200, orgs: 50, deep: 12 });
+export const ORG = Object.freeze({ name: 60, title: 60, members: 200, orgs: 50, deep: 12, projects: 100 });
+/** You, in an organization; and whoever you invited to it. */
+export const ME = 'you', PERSON = 'person:';
 /** Whose a character may be. */
 export const OWNERS = Object.freeze(['you', 'guest']);
 export const YOU = Object.freeze({ kind: 'you', id: 'you' });
@@ -36,6 +43,17 @@ export function chainOf(members, character) {
 /** Everyone under someone, near or far. */
 export const under = (members, character) => members.filter((m) => m.character !== character && chainOf(members, m.character).includes(character)).map((m) => m.character);
 
+/** What somebody sees of your work, by where they are: [{ project, above }]. Out of the organization, or without you in it, nothing. */
+export function sightOf(orgs, character) {
+  const out = new Map();
+  for (const o of orgs) {
+    if (!o.members.some((m) => m.character === character) || !o.members.some((m) => m.character === ME)) continue;
+    const above = chainOf(o.members, ME).includes(character);
+    for (const project of o.projects || []) out.set(project, above || out.get(project) || false);
+  }
+  return [...out].map(([project, above]) => ({ project, above }));
+}
+
 /** The members as a tree: [{ ...member, reports: [...] }]. */
 export function treeOf(members) {
   const kids = (boss) => members.filter((m) => (m.reportsTo || null) === boss).map((m) => ({ ...m, reports: kids(m.character) }));
@@ -49,6 +67,7 @@ export function checkOrg(o) {
   must(o.v === ORG_VERSION, `v: ${ORG_VERSION}`);
   must(isText(o.id, 60), 'id: its id');
   must(isText(o.name, ORG.name), `name: up to ${ORG.name} characters`);
+  must(o.projects === undefined || (Array.isArray(o.projects) && o.projects.length <= ORG.projects && o.projects.every((x) => isText(x, 200)) && new Set(o.projects).size === o.projects.length), `projects: the ids of up to ${ORG.projects}, once`);
   if (!Array.isArray(o.members) || o.members.length > ORG.members) return { ok: false, errors: [...errors, `members: a list of up to ${ORG.members}`] };
   const ids = new Set(o.members.map((m) => (isObj(m) ? m.character : null)));
   must(ids.size === o.members.length, 'members: each character once');
@@ -73,17 +92,20 @@ export class Orgs extends EventEmitter {
   /**
    * @param repo   where they are kept (repository.js)
    * @param known  (character id) => { name, icon } of someone there is, or null
+   * @param projects  () => [{ id, name, dir }]: the projects of the office
+   * @param people    () => [{ id, name }]: whom you invited from your work, that may be in one
    */
-  constructor({ repo = memoryRepository(), known = () => null, now = Date.now } = {}) {
+  constructor({ repo = memoryRepository(), known = () => null, projects = () => [], people = () => [], now = Date.now } = {}) {
     super();
-    Object.assign(this, { repo, known, now });
+    Object.assign(this, { repo, known, projects, people, now });
   }
 
-  /** As the clients see it: each one with their name. Someone who is no longer in the office stays, marked `gone`. */
+  /** As the clients see it: each one with their name, and what a person sees of your work (`sees`: work | moves | null). Someone who is no longer in the office stays, marked `gone`. */
   view(o) {
     if (!o) return null;
-    const members = o.members.map((m) => { const c = this.known(m.character); return { ...m, name: c?.name || m.character, icon: c?.icon || '', gone: !c }; });
-    return { ...o, members, tree: treeOf(members) };
+    const members = o.members.map((m) => { const c = this.known(m.character); return { ...m, name: c?.name || m.character, icon: c?.icon || '', gone: !c, sees: m.character.startsWith(PERSON) ? { true: 'work', false: 'moves' }[sightOf([o], m.character)[0]?.above] ?? null : null }; });
+    const all = this.projects();
+    return { ...o, members, tree: treeOf(members), projects: (o.projects || []).map((id) => { const p = all.find((x) => x.id === id); return { id, name: p?.name || '', gone: !p }; }) };
   }
 
   list() { return this.repo.all().map((o) => this.view(o)); }
@@ -107,6 +129,17 @@ export class Orgs extends EventEmitter {
     return this.#keep({ v: ORG_VERSION, id: `o-${randomUUID().slice(0, 8)}`, name: clean(name, ORG.name), members: [], at: this.now() });
   }
   rename(id, { name } = {}) { return this.#with(id, (o) => (clean(name, ORG.name) ? this.#keep({ ...o, name: clean(name, ORG.name) }) : fail(400, t('orgs.err.name')))); }
+  /** Which projects are its own: what whoever is above you in it sees you work on. */
+  own(id, projects) {
+    return this.#with(id, (o) => {
+      const all = this.projects().map((p) => p.id), had = o.projects || [];
+      if (!Array.isArray(projects) || !projects.every((p) => all.includes(p) || had.includes(p))) return fail(400, t('orgs.err.project'));
+      return this.#keep({ ...o, projects: [...new Set(projects)] });
+    });
+  }
+  /** What somebody sees of your work: [{ project, above }]. */
+  sight(character) { return sightOf(this.repo.all(), character); }
+
   /** Only the organization goes: its characters are where they were. */
   remove(id) { return this.#with(id, () => { this.repo.remove(id); this.emit('change'); return { ok: true }; }); }
 
@@ -117,8 +150,25 @@ export class Orgs extends EventEmitter {
       if (o.members.some((m) => m.character === character)) return fail(409, t('orgs.err.already'));
       if (o.members.length >= ORG.members) return fail(409, t('orgs.err.full', { n: ORG.members }));
       if (reportsTo && !o.members.some((m) => m.character === reportsTo)) return fail(400, t('orgs.err.boss'));
+      // (someone another office lends you is that office's; your own other office's are yours)
+      const who = this.known(character);
+      if (who.peer && !who.mine) owner = { kind: 'guest', id: who.peer };
+      if (who.person) owner = { kind: 'guest', id: who.person };
       o.members.push({ character, title: clean(title, ORG.title), reportsTo: reportsTo || null, owner: { kind: owner.kind, id: owner.id } });
       return this.#keep(o);
+    });
+  }
+
+  /** Somebody from your work joins you there: above you (over whoever was at the top of yours), or next to you. */
+  seat(id, character, { title = '', above = false } = {}) {
+    return this.#with(id, (o) => {
+      const was = structuredClone(o), undo = (out) => { this.repo.save(was); this.emit('change'); return out; }; // (all of it or nothing)
+      if (!o.members.some((m) => m.character === ME)) { const me = this.join(id, { character: ME }); if (!me.ok) return me; }
+      const up = chainOf(this.repo.get(id).members, ME), out = this.join(id, { character, title, reportsTo: above ? null : up[0] || null });
+      if (!out.ok) return undo(out);
+      if (!above) return out;
+      const put = this.change(id, up.at(-1) || ME, { reportsTo: character });
+      return put.ok ? put : undo(put);
     });
   }
 

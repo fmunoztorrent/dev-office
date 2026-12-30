@@ -8,7 +8,7 @@ import { defaultLook } from '../../public/sim.js';
 import { exportCharacter, parseCharacter, changedLook } from '../../public/character.js';
 import { t } from '../../public/i18n.js';
 
-export function officeRoutes(route, { store, company, view, valid, setupDept, officesChanged, floor, say, standup, narrator, hub, archive, plugins, kernel, bus, registry, areasPublic }) {
+export function officeRoutes(route, { store, company, view, valid, setupDept, officesChanged, floor, say, standup, narrator, hub, archive, plugins, kernel, peers, bus, registry, areasPublic }) {
   const unknown = (id) => refuse(404, t('err.unknownOffice', { office: id }));
   /** A route of an office that has to exist. */
   const inOffice = (fn) => (c) => (company.has(c.params.id) ? fn(c, c.params.id) : unknown(c.params.id));
@@ -67,7 +67,7 @@ export function officeRoutes(route, { store, company, view, valid, setupDept, of
   // everyone, for whoever puts them to work (public/sdk/abilities.js)
   route('GET', '/v1/characters', ({ q }) => {
     const id = q('office'), who = (list) => ({ characters: list, cards: list.map(cardOf), others: passersBy() });
-    return id && !store.getOffice(id) ? unknown(id) : who(characters({ store, plugins, kernel, office: id || null }));
+    return id && !store.getOffice(id) ? unknown(id) : who(characters({ store, plugins, kernel, peers, office: id || null }));
   });
   // a character as JSON, to share it (public/character.js): it is exported, or one is imported in its place
   const cast = (fn) => async (c) => { const role = normRole(c.params.role); return role ? fn(c, role, valid(c.q('office'))) : refuse(404, t('err.unknownRole', { role: c.params.role })); };

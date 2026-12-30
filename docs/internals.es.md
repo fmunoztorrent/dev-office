@@ -120,6 +120,7 @@ La línea de comandos y la instalación
   bin/skills.js            las skills propias de la oficina, instaladas en la carpeta de cada agente con su marca de versión
   server/team.js           los packs de equipo: sus skills (lo que da `join`), o sus subagentes en el formato de cada harness
   install.sh               el instalador de una línea (curl … | sh)
+  scripts/check-sealed.mjs  mide, con el Claude Code instalado, que a quien trabaja para otros no le llega nada tuyo
   scripts/                 las herramientas del proyecto: una demo y un evento de ejemplo (demo.js, send.js), la tabla de zonas
                            (gen-zones.mjs), la tabla de rutas de la documentación (routes.mjs), qué leer y qué tests correr para unos archivos (guide.mjs), las revisiones de plugins y
                            motores (check-plugin.mjs, check-renderer.mjs), un commit como lo recibe quien lo clona
@@ -155,10 +156,18 @@ Los eventos entran: de un agente a un personaje
   server/experts.js        los expertos: qué skill usa una herramienta del agente
   server/cast.js           quién es quién: qué hace cada personaje, cuándo aparece y qué se le puede pedir
   server/domain/orgs.js    las organizaciones: quién está y quién le responde a quién
+  server/domain/layers.js  un personaje hecho sobre otro: sólo lo que cambiaste, encima de lo que trae
+  server/capabilities.js · space.js  lo que tus agentes ya saben hacer (conexiones y skills, por su nombre), y todo lo que creaste, en una lista
   server/domain/layouts.js cómo quieres la pantalla de cada personaje: orden, plegado, escondido, y volver atrás
   server/screen-maker.js   los bloques que tiene la pantalla de cada personaje, y un orden propuesto desde tus palabras
   server/domain/apps.js    las apps: cuáles hay, qué les permites y hacerlas correr, paso a paso
   server/domain/guests.js  las personas de afuera: a quién le pueden pedir qué, sus topes y tu sí
+  server/sealed.js         a puerta cerrada: cómo se hace lo que pide otra persona, sin nada tuyo a mano
+  server/sealed-probe.js   mide, con secretos falsos, que el Claude Code instalado de verdad trabaje a puerta cerrada
+  server/domain/worklog.js en qué trabajaste en los proyectos de tus organizaciones, los últimos días
+  server/domain/outside.js a quién se le dice qué: la lista fija de lo que puede salir hacia quien entra de afuera
+  server/domain/peers.js   las otras oficinas a las que entras: a quién te prestan y cada pedido, de ida y vuelta
+  server/links.js · orders.js · peer-line.js  junta a quien entra con adonde entras; una orden al jefe seguida desde fuera; la vía hasta otra oficina
   server/domain/repository.js  dónde guarda sus cosas el dominio: el puerto, uno en memoria y su examen
   server/guest-door.js     la puerta de un invitado: una llamada entra, una respuesta sale, venga por donde venga
   server/compact.js        la autocompactación: pasado tu tope, se le pide al agente que compacte (a su manera)
@@ -270,6 +279,8 @@ El navegador (public/)
   public/apps-ui.js        las apps: sus preguntas, su botón, cómo van y el resultado en su formato
   public/talks.js          crear algo conversando no se pierde: se vuelve a pedir hasta que la oficina conteste, y lo que quedó a medias se guarda
   public/orgs-ui.js · guests-ui.js  las organizaciones, y a quién invitas
+  public/peers-ui.js       tus otras oficinas: conectar una, en qué están y a quién le puedes pedir
+  public/space-ui.js       tu espacio: lo que creaste o cambiaste, y dónde queda
   public/screen-ui.js      pone los bloques de cada personaje como los quieres, y el diálogo para ordenarlos
   public/guest/guest.js    la página de quien invitaste, aparte del juego
   public/tool-kit.js · tool-picker.js  la herramienta de un plugin: revisarla, contársela a su agente, elegirla

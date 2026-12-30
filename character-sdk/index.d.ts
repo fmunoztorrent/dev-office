@@ -10,6 +10,8 @@ export const CHARACTER_ID: RegExp;
 export type Localized = string | { en?: string; es?: string; [lang: string]: string | undefined };
 
 export type OfficeEvent = 'service.up' | 'service.down' | 'task.done' | 'task.failed' | 'agent.waiting' | 'archive.new';
+/** Something the user's agents already have: a connection (MCP) or a skill. Up to 6 in a step, and each one is a permission. */
+export type AgentUse = `mcp:${string}` | `skill:${string}`;
 export type OfficeView = 'tasks' | 'waiting' | 'services' | 'proposals' | 'agents';
 
 export type Act = 'come' | 'visit' | 'board' | 'coffee' | 'cheer';
@@ -47,7 +49,7 @@ export type Step =
   | { do: 'save'; title: Localized; line?: Localized; kind?: 'note' | 'decision' | 'doc' }
   | { do: 'propose'; title: Localized; line?: Localized }
   /** One of the user's agents does it with its own tools and talks with the office by talk.d.ts. Last, and only if every wake is a request. */
-  | { do: 'agent'; ask: string };
+  | { do: 'agent'; ask: string; uses?: AgentUse[] };
 
 /** How they look: the game draws them from the recipe, so these limits are what keeps every character simple. */
 export const INTERFACE: Readonly<{ action: number; asks: number; inputs: number; label: number }>;
@@ -76,7 +78,7 @@ export interface Character {
   thinks?: number;
 }
 
-/** 'source:<id>' | 'office' | 'archive:read' | 'archive:write' | 'think' | 'notify' | 'propose' | 'agent' */
+/** 'source:<id>' | 'office' | 'archive:read' | 'archive:write' | 'think' | 'notify' | 'propose' | 'agent' | 'use:<AgentUse>' */
 export type Need = string;
 
 export interface Verb { does: string; needs?(step: object): Need | null; writes?: boolean; gives?: Gives; args: Record<string, [required: boolean, ok: (v: unknown) => boolean, what: string]> }

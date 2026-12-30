@@ -8,12 +8,12 @@ import { TEAM, VISITORS, defaultLook } from '../public/sim.js';
 import { MAIN_OFFICE } from './store.js';
 
 /**
- * The characters: [{ id, name, title, kind: 'team' | 'visitor' | 'persona' | 'crew' | 'expert', icon, does, when, … }].
+ * The characters: [{ id, name, title, kind: 'team' | 'visitor' | 'persona' | 'crew' | 'peer' | 'expert', icon, does, when, … }].
  * One made of data ('crew') also has { asks, words, gives, available, why }. A persona also has { plugin, persona (its slug), offices, agent, available, why, asks, actions: [{ id, label, takes, makes, max, words }] } (`words`: it needs yours).
  * All of them in one shape, for a program that puts them to work: cardOf (public/sdk/abilities.js).
  * @param office  only who works in this department (the team and the visitors work in all of them); its names are used
  */
-export function characters({ store, plugins, kernel = null, office = null } = {}) {
+export function characters({ store, plugins, kernel = null, peers = null, office = null } = {}) {
   const looks = store.getAppearance(office || MAIN_OFFICE) || {};
   const role = (id, kind) => {
     const look = { ...defaultLook(id), ...(looks[id] || {}) };
@@ -46,6 +46,8 @@ export function characters({ store, plugins, kernel = null, office = null } = {}
       // what you ask them (ask_character, without an action): their button, and whether it goes with your words
       asks: c.action, words: c.words, gives: c.gives, available: c.status === 'working' && !!c.action, why: c.status === 'asks' ? t('crew.err.needsYou', { name: c.look.name }) : c.action ? '' : t('crew.err.alone', { name: c.look.name }) });
   }
+  // the ones another office lends you (server/domain/peers.js)
+  if (peers) out.push(...peers.characters());
   for (const e of store.listExperts()) {
     out.push({
       id: e.id, name: e.look?.name || e.skill, title: e.look?.title || e.topic || t('team.titles.sme', { skill: e.skill, g: e.look?.sex || 'f' }), kind: 'expert', icon: '🎓',

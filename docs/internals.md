@@ -120,6 +120,7 @@ The command line and the installation
   bin/skills.js            the office's own skills, installed in each agent's folder with a version mark
   server/team.js           the team packs: their skills (what `join` gives), or their subagents in each harness's format
   install.sh               the one-line installer (curl … | sh)
+  scripts/check-sealed.mjs  measures, with the Claude Code installed, that nothing of yours reaches whoever works for others
   scripts/                 the project's tools: a demo and a sample event (demo.js, send.js), the zone table (gen-zones.mjs), the
                            docs' route table (routes.mjs), what to read and which tests to run for some files (guide.mjs), the checks of plugins and engines (check-plugin.mjs,
                            check-renderer.mjs), a commit as whoever clones it gets it
@@ -155,10 +156,18 @@ Events in: from an agent to a character
   server/experts.js        the subject matter experts: which skill an agent's tool uses
   server/cast.js           who is who: what each character does, when they show up and what they can be asked
   server/domain/orgs.js    the organizations: who is in them and who reports to whom
+  server/domain/layers.js  a character made over another one: only what you changed, over what it brings
+  server/capabilities.js · space.js  what your agents can already do (connections and skills, by name), and all you made, in one list
   server/domain/layouts.js how you want the screen of each character: order, folded, hidden, and going back
   server/screen-maker.js   the blocks each character's screen has, and a layout proposed from your words
   server/domain/apps.js    the apps: which there are, what you allow them and running them, step by step
   server/domain/guests.js  the people from outside: whom they may ask for what, their limits and your yes
+  server/sealed.js         behind closed doors: how what somebody else asks for is done, with nothing of yours at hand
+  server/sealed-probe.js   measures, with secrets of lies, that the Claude Code installed really works behind closed doors
+  server/domain/worklog.js what you worked on in your organizations' projects, the last days
+  server/domain/outside.js who is told what: the fixed list of what may go out to whoever comes in from outside
+  server/domain/peers.js   the other offices you go in to: whom they lend you and each request, there and back
+  server/links.js · orders.js · peer-line.js  puts together who comes in and where you go in; an order to the manager followed from outside; the way to another office
   server/domain/repository.js  where the domain keeps its things: the port, one in memory and its exam
   server/guest-door.js     a guest's door: a call goes in, an answer comes out, whichever way it came
   server/compact.js        auto-compaction: past your limit, the agent is asked to compact (its way)
@@ -269,6 +278,8 @@ The browser (public/)
   public/apps-ui.js        the apps: their questions, their button, how they go and the result in its format
   public/talks.js          making something by talking does not get lost: it is asked again until the office answers, and what is not finished is kept
   public/orgs-ui.js · guests-ui.js  the organizations, and whom you invite
+  public/peers-ui.js       your other offices: connecting one, what they are on and whom you can ask
+  public/space-ui.js       your space: what you made or changed, and where it is kept
   public/screen-ui.js      puts each character's blocks as you want them, and the dialog to arrange them
   public/guest/guest.js    the page of someone you invited, apart from the game
   public/tool-kit.js · tool-picker.js  the tool of a plugin: checking it, telling its agent, choosing it

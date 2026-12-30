@@ -68,7 +68,7 @@ export function checkMessage(m) {
   return { ok: !errors.length, errors };
 }
 
-export const CHARACTER_REF = /^(plugin:[a-z][a-z0-9-]{1,39}(:[a-z0-9][a-z0-9-]{0,59})?|crew:[a-z][a-z0-9-]{1,39})$/;
+export const CHARACTER_REF = /^(plugin:[a-z][a-z0-9-]{1,39}(:[a-z0-9][a-z0-9-]{0,59})?|crew:[a-z][a-z0-9-]{1,39}|peer:p-[a-z0-9]{1,20}\.[a-z][a-z0-9.-]{0,110})$/;
 
 /**
  * Whether what someone asks for keeps the contract: { ok, errors }. `by` is not here on purpose: who asks is known by the
@@ -77,7 +77,7 @@ export const CHARACTER_REF = /^(plugin:[a-z][a-z0-9-]{1,39}(:[a-z0-9][a-z0-9-]{0
 export function checkRequest(r) {
   if (!isObj(r)) return { ok: false, errors: ['a request is an object'] };
   const errors = [];
-  if (!(typeof r.character === 'string' && CHARACTER_REF.test(r.character))) errors.push('character: plugin:<id>, plugin:<id>:<persona> or crew:<id>');
+  if (!(typeof r.character === 'string' && CHARACTER_REF.test(r.character))) errors.push('character: plugin:<id>, plugin:<id>:<persona>, crew:<id> or peer:<office>.<id>');
   if (!opt((v) => typeof v === 'string' && /^[a-z][\w-]{0,39}$/.test(v))(r.action)) errors.push('action: the id of one of their actions');
   if (!opt((v) => typeof v === 'string' && v.length <= TALK.request)(r.text)) errors.push(`text: what is asked, up to ${TALK.request} characters`);
   if (!opt((v) => Number.isInteger(v) && v > 0)(r.count)) errors.push('count: how many, a whole number');

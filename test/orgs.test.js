@@ -4,7 +4,7 @@ import './es.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { checkRepository, memoryRepository } from '../server/domain/repository.js';
-import { ORG, Orgs, chainOf, under } from '../server/domain/orgs.js';
+import { ORG, Orgs, chainOf, sightOf, under } from '../server/domain/orgs.js';
 import { openStore } from '../server/store.js';
 import { startServer } from '../server/server.js';
 
@@ -83,4 +83,15 @@ test('con la oficina de verdad: tu personaje entra, sale y la organización se b
     await same('al borrarla');
     assert.deepEqual((await api('GET', '/v1/organizations')).orgs, []);
   } finally { await s.close(); }
+});
+
+test('el puesto dice qué se ve: por encima de ti, tu trabajo; al lado, que se mueve; fuera o sin ti, nada', () => {
+  const m = (character, reportsTo = null) => ({ character, reportsTo }), org = { projects: ['p'], members: [m('person:ceo'), m('person:jefe', 'person:ceo'), m('you', 'person:jefe'), m('person:leo', 'person:jefe'), m('person:ana', 'you')] };
+  const above = (who, orgs = [org]) => sightOf(orgs, who).map((x) => x.above);
+  assert.deepEqual([above('person:ceo'), above('person:jefe'), above('person:leo'), above('person:ana'), above('person:otro')], [[true], [true], [false], [false], []]);
+  assert.deepEqual(above('person:ceo', [{ ...org, members: [m('person:ceo')] }]), [], 'sin ti en ella no hay nada tuyo');
+  // another organization's boss sees only what is that one's
+  const other = { projects: ['q'], members: [m('person:x'), m('you', 'person:x')] };
+  assert.deepEqual(sightOf([org, other], 'person:x'), [{ project: 'q', above: true }]);
+  assert.deepEqual(sightOf([{ members: org.members }], 'person:jefe'), []);
 });

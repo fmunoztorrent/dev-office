@@ -1019,7 +1019,7 @@ export function createMcp({ base = 'http://127.0.0.1:4317', socket = null, versi
       ].filter(Boolean).join('\n');
       const group = (kind, title) => { const l = out.characters.filter((c) => c.kind === kind); return l.length ? `${title}\n${l.map(line).join('\n')}` : ''; };
       const others = `Nobody in particular\n${out.others.map((x) => `- ${x.name}: ${x.does}`).join('\n')}`;
-      return { text: [group('team', 'The team'), group('visitor', 'Visiting specialists'), group('persona', "The plugins' personas"), group('crew', 'Characters the user hired (they watch something and tell the user)'), group('expert', 'Experts in a skill'), others].filter(Boolean).join('\n\n'), data: { characters: out.characters, others: out.others } };
+      return { text: [group('team', 'The team'), group('visitor', 'Visiting specialists'), group('persona', "The plugins' personas"), group('crew', 'Characters the user hired (they watch something and tell the user)'), group('peer', "Characters of the user's other offices, or lent by someone else's (peer:…): what you ask goes to that office, on another computer. Only when the user asked for it"), group('expert', 'Experts in a skill'), others].filter(Boolean).join('\n\n'), data: { characters: out.characters, others: out.others } };
     },
 
     async send_brief({ text, office, agent, model } = {}) {

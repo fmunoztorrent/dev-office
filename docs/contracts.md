@@ -9,6 +9,8 @@ The office grows with parts other people make: characters, plugins, engines, the
 | Part | Its contract | Its check |
 |---|---|---|
 | A character | `character-sdk/` ([guide](characters.md)) | `checkCharacter` |
+| A character made over another one | `server/domain/layers.js` ([guide](space.md#one-over-another)) | `checkCharacter`, on the two together |
+| What another office says | `server/domain/peers.js` ([guide](my-offices.md)) | `readRoom`, `readAsk`, `readLink` |
 | Asking any of them something, and how they answer | `character-sdk/talk.js` ([guide](characters.md#asking-them-something-and-how-they-answer)) | `checkRequest` · `checkMessage` |
 | An organization | `server/domain/orgs.js` ([guide](organizations.md)) | `checkOrg` |
 | The screen of a character, and how you want it | `public/sdk/screen.js` ([guide](screens.md)) | `checkScreen` · `checkLayout` |
