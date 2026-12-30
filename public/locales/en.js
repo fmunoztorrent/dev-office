@@ -458,6 +458,18 @@ export default {
     mine: 'uses one of your tools', mineName: 'uses your tool {name}', ask: 'has a question for you',
     trip: 'hits a snag', tripN: 'hits {n} snags', more: '{n} more things',
   },
+  // the same, told by whoever did it ("The last thing I did: I read 3 files")
+  did: {
+    read: 'I read a file', readN: 'I read {n} files', edit: 'I changed a file', editN: 'I changed {n} files',
+    search: 'I searched the code', searchN: 'I searched the code {n} times', tests: 'I ran the tests', testsN: 'I ran the tests {n} times',
+    commit: 'I saved the changes', commitMsg: 'I saved the changes: «{msg}»', push: 'I uploaded the changes', pull: 'I brought in the latest changes',
+    git: 'I looked over the changes', github: 'I checked GitHub', deps: 'I installed what was needed', run: 'I tried the program', build: 'I built the project',
+    lint: 'I tidied up the code', web: 'I looked something up online', browser: 'I checked the page in the browser', containers: 'I worked with containers',
+    files: 'I sorted out some files', remote: 'I worked on another machine', shell: 'I worked in the terminal', plan: 'I organized the plan',
+    team: 'I asked a teammate for help', teamN: 'I asked {n} teammates for help', tool: 'I used a tool', toolN: 'I used {n} tools',
+    mine: 'I used one of your tools', mineName: 'I used your tool {name}', ask: 'I had a question for you',
+    trip: 'I hit a snag', tripN: 'I hit {n} snags', more: '{n} more things',
+  },
   // the development flow by level (public/flow.js): the brief's 🧭 lines and the whiteboard's picker
   // who is who (server/cast.js): what each character does and what makes them show up
   cast: {
@@ -616,10 +628,12 @@ export default {
     all: 'Everything you have said', tell: 'Say something to {name}',
     // how someone receives you when you go up to them (public/face-ui.js)
     meet: {
-      free: ['Hi, what do you need?', 'Hello! Tell me.', 'Hi, how can I help?'],
-      busy: ['Hi. I am on this: {now}. What do you need?', 'Go ahead, I am listening. Right now I am on: {now}.'],
-      back: ['Hello again! Last time you told me about “{last}”. Shall we go on with that, or is it something else?', 'Hi again. I remember “{last}”. What do you need now?'],
+      told: ['I have something to tell you: {what}.'], busy: ['Right now I am on this: “{what}”.'], doing: ['I am on what you asked me for: “{what}”.'],
+      did: ['I finished what you asked me for: “{what}”.'], failed: ['I could not finish what you asked me for: “{what}”.'],
+      worked: ['The last thing I did: {what}.'], seen: ['The last thing I was on: “{what}”.'], back: ['Last time we talked about “{what}”.'],
+      free: ['Hi. I have not had anything to do yet.', 'Hello! I have nothing to tell you yet.'],
       button: ['Hi. I always do the same: press the button and I start.'], away: ['Hi. I work on my own, and I tell you when something matters.'],
+      more: 'Do you want me to tell you more?', need: 'What do you need?', yes: 'Tell me more', no: 'No, thanks',
     },
     make: 'Create a character', makeHint: 'Someone who does what you need', free: 'Who else can come', freeHint: '{n} ready to work for you',
   },

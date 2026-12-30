@@ -387,6 +387,7 @@ export function createCrew({ getOffices = () => [], office = () => 'main', openS
       return {
         id, look: c.look, name: c.look.name, title: c.name, now: c.status === 'working' ? '' : C(`status.${c.status}`), busy: !!c.busy, waits: told.length > 0 || c.status === 'asks', can, ph: can ? C('askWhat') : '', does,
         last: told[0] ? { text: told[0].title, ts: told[0].at } : null,
+        did: () => { const run = (c.runs || []).find((x) => x.ok && x.did?.length); return run ? { ts: run.at, kind: 'seen', text: run.did[0], more: run.did.slice(1) } : null; },
         notes: told.map((a) => ({ ts: a.at, title: a.title, items: a.items, acts: a.kind === 'work' ? [{ label: C('accept'), run: () => settle(a.id, 'accept') }, { label: C('drop'), run: () => settle(a.id, 'done') }] : [{ label: C('seen'), run: () => settle(a.id, 'done') }] })),
       };
     }),

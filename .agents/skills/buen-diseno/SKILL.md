@@ -53,6 +53,27 @@ La regla para la gente está en [docs/contracts.es.md](../../../docs/contracts.e
 - **Los párrafos técnicos no van arriba de la acción.** Una línea; el detalle, donde se busca.
 - **Quitar algo que hace una función lo decide quien pidió el cambio:** si no hay otro camino para llegar, pregunta.
 
+## Lo que flota sobre la oficina
+
+Vale para el juego y para cualquier motor con interfaz propia:
+
+- **Lo que se abre manda.** En el computador, mientras hay un diálogo, una ficha o una charla, los controles de la vista (la cámara, el zoom) y los de animación (el piloto automático, un recorrido) se esconden: no basta con correrlos. Vuelven solos al cerrar.
+- **En la vista de celular se quedan,** corridos por encima de lo que se abrió: nunca encima de un texto, un campo ni un botón.
+- **Un aviso que llega mientras escribes** va donde no tape el campo ni su botón.
+- **Lo que parte solo** (el recorrido automático, tras un minuto sin tocar nada) nunca parte con algo abierto ni con «menos movimiento» pedido, y se detiene apenas caminas.
+- **Compruébalo con algo abierto:** con un texto corto y uno largo, en los dos tamaños, y ciérralo para ver que los controles volvieron.
+
+## Hablar con alguien
+
+En la oficina se conversa como en un juego de rol; en los contactos, como en un chat. **Es la misma persona y la misma conversación:** lo que se pide en un lado sigue en el otro.
+
+- **Primero habla el personaje:** una frase, en primera persona, con lo último que hizo o en qué está, y «¿Quieres que te cuente más?». El detalle sale cuando lo pides, nunca de entrada. En los contactos no va esta frase: ahí está el historial.
+- **Sólo una cosa va antes:** la pregunta que te está haciendo.
+- **Ofrece contar más sólo si hay más.** Si no ha hecho nada, lo dice y pregunta qué necesitas.
+- **Las respuestas son opciones cortas, en tu voz** («Cuéntame más», «No, gracias»), y siempre se puede escribir otra cosa.
+- **Responde al instante** a lo que eliges o escribes: no se queda igual mientras la oficina confirma.
+- **Lo que dice pasó de verdad:** sale de lo que registró la oficina, nunca inventado.
+
 ## Un solo estilo
 
 - **No mezcles estilos en una pantalla.** Si un motor trae su propia interfaz, nada de la del pixel art asoma en ella: ni letra, ni bordes, ni emoji de ícono; y al revés.

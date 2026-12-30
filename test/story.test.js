@@ -65,3 +65,11 @@ test('muchas cosas distintas se resumen', () => {
   const verbs = new Map(['read', 'search', 'tests', 'build', 'push'].map((v) => [v, { n: 1, things: new Set(), msg: '', name: '' }]));
   assert.equal(sentence(verbs), 'lee un archivo, busca en el código, corre las pruebas y 2 cosas más');
 });
+
+test('quien lo hizo lo cuenta en primera persona', () => {
+  const story = createStory();
+  story.tell(tool('📖 cart.js'));
+  const { line } = story.tell(tool('🧪 tests', { ts: 2000 }));
+  assert.equal(line.text, 'lee un archivo y corre las pruebas');
+  assert.equal(sentence(line.verbs, 'did'), 'leí un archivo y corrí las pruebas');
+});

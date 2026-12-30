@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { inOrder } from '../public/contacts-ui.js';
-import { FRESH, createConversation, greetingOf, linesOf, moodOfLine, nowOf } from '../public/conversation.js';
+import { createConversation, greetingOf, linesOf, moodOfLine, nowOf } from '../public/conversation.js';
 import { buildScene } from '../public/scene.js';
 import { createSim } from '../public/sim.js';
 import en from '../public/locales/en.js';
@@ -77,19 +77,31 @@ test('en persona se oye lo que importa ahora: su pregunta, lo que está pensando
   assert.deepEqual([{ who: 'them', status: 'asking' }, { who: 'them', pick: [1] }, { who: 'them', text: 'x' }, you, undefined].map(moodOfLine), ['thinking', 'asking', '', '', '']);
 });
 
-test('te recibe como alguien que se acuerda: sigue donde quedaron, o te saluda si pasó tiempo', () => {
-  const now = 10 * FRESH, person = { name: 'Nora', can: true }, old = now - 2 * FRESH;
-  const greets = (works, p = person) => greetingOf({ person: p, lines: linesOf(works), now })?.key ?? null;
-  assert.equal(greets([]), 'free');
-  assert.equal(greets([], { ...person, now: 'el login' }), 'busy');
-  assert.equal(greets([work('a', 'done', now - 1000)]), null, 'recién hablaron');
-  assert.equal(greets([work('a', 'working', old)]), null, 'lo que pediste sigue en curso');
-  assert.equal(greets([work('a', 'asking', old)]), null, 'te está preguntando');
-  assert.equal(greets([work('a', 'done', old, { seen: false })]), null, 'no has visto lo que te trajo');
-  assert.equal(greets([work('a', 'done', old)]), 'back');
-  assert.equal(greets([], { name: 'Nora', does: {} }), 'button');
-  assert.equal(greets([], { name: 'Nora' }), 'away');
-  for (const l of [es, en]) for (const k of ['free', 'busy', 'back', 'button', 'away']) assert.ok(l.contacts.meet[k].length, k);
+test('te recibe contando lo último que hizo, y dice si hay más que contar', () => {
+  const now = 10_000_000, person = { name: 'Nora', can: true }, did = { ts: now, kind: 'worked', text: 'leí 3 archivos', more: ['Leyendo cart.js'] };
+  const greets = (works, p = person, d = null) => { const g = greetingOf({ person: p, lines: linesOf(works), did: d }); return g && [g.key, g.vars.what, g.tells]; };
+  assert.deepEqual(greets([]), ['free', '', '']);
+  assert.deepEqual(greets([], person, did), ['worked', 'leí 3 archivos', 'did']);
+  assert.deepEqual(greets([], person, { ...did, more: [] }), ['worked', 'leí 3 archivos', ''], 'si no hay más, no lo ofrece');
+  assert.deepEqual(greets([], { ...person, busy: true, now: 'el login' }, did), ['busy', 'el login', 'did']);
+  assert.deepEqual(greets([], { ...person, now: 'Descansando' }), ['free', '', ''], 'cómo está no es en qué trabaja');
+  assert.deepEqual(greets([work('a', 'done', now)]), ['did', 'pedido a', 'talk']);
+  assert.deepEqual(greets([work('a', 'failed', now)]), ['failed', 'pedido a', 'talk']);
+  assert.deepEqual(greets([work('a', 'working', now)]), ['doing', 'pedido a', 'talk']);
+  assert.equal(greets([work('a', 'asking', now)]), null, 'su pregunta va primero');
+  // the newest of what you asked and what they did by themselves; how yours ended, if you have not seen it, before all
+  assert.equal(greets([work('a', 'done', 1000)], person, did)[0], 'worked');
+  assert.equal(greets([work('a', 'done', now - 1000)], person, did)[0], 'did', 'es lo mismo, contado dos veces');
+  assert.equal(greets([work('a', 'done', 1000, { seen: false })], person, did)[0], 'did');
+  assert.deepEqual(greets([work('a', 'done', now)], { ...person, notes: [{ title: 'Llegó un correo.', items: [{ text: 'x' }] }] }), ['told', 'Llegó un correo', 'note']);
+  const talked = (...lines) => greetingOf({ person, lines })?.key ?? null, you = { who: 'you', text: 'hola', ts: 1 };
+  assert.equal(talked(you, { who: 'them', text: 'dime', ts: 2 }), 'back');
+  assert.equal(talked(you, { who: 'them', text: '', status: 'asking', ts: 2 }), null, 'te está contestando');
+  assert.deepEqual([greets([], { name: 'N', does: {} })[0], greets([], { name: 'N' })[0]], ['button', 'away']);
+  for (const l of [es, en]) {
+    for (const k of ['told', 'busy', 'doing', 'did', 'failed', 'worked', 'seen', 'back', 'free', 'button', 'away']) assert.ok(l.contacts.meet[k].length, k);
+    assert.deepEqual(Object.keys(l.did), Object.keys(l.story), 'cada verbo se puede contar en primera persona');
+  }
 });
 
 test('hablar en persona y por los contactos es la misma conversación, y se llega tocando a cualquiera', () => {

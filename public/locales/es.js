@@ -458,6 +458,18 @@ export default {
     mine: 'usa una de tus herramientas', mineName: 'usa tu herramienta {name}', ask: 'tiene una pregunta para ti',
     trip: 'se topa con un problema', tripN: 'se topa con {n} problemas', more: '{n} cosas más',
   },
+  // lo mismo, contado por quien lo hizo («Lo último que hice: leí 3 archivos»)
+  did: {
+    read: 'leí un archivo', readN: 'leí {n} archivos', edit: 'cambié un archivo', editN: 'cambié {n} archivos',
+    search: 'busqué en el código', searchN: 'busqué en el código {n} veces', tests: 'corrí las pruebas', testsN: 'corrí las pruebas {n} veces',
+    commit: 'guardé los cambios', commitMsg: 'guardé los cambios: «{msg}»', push: 'subí los cambios', pull: 'traje lo último del repositorio',
+    git: 'repasé los cambios', github: 'revisé GitHub', deps: 'instalé lo que hacía falta', run: 'probé el programa', build: 'compilé el proyecto',
+    lint: 'ordené el código', web: 'investigué en internet', browser: 'revisé la página en el navegador', containers: 'trabajé con contenedores',
+    files: 'ordené unos archivos', remote: 'trabajé en otro equipo', shell: 'trabajé en la terminal', plan: 'ordené el plan',
+    team: 'le pedí ayuda a un compañero', teamN: 'les pedí ayuda a {n} compañeros', tool: 'usé una herramienta', toolN: 'usé {n} herramientas',
+    mine: 'usé una de tus herramientas', mineName: 'usé tu herramienta {name}', ask: 'te hice una pregunta',
+    trip: 'me topé con un problema', tripN: 'me topé con {n} problemas', more: '{n} cosas más',
+  },
   // el flujo de desarrollo por nivel (public/flow.js): las líneas 🧭 del encargo y el selector de la pizarra
   // who is who (server/cast.js): what each character does and what makes them show up
   cast: {
@@ -616,10 +628,12 @@ export default {
     all: 'Todo lo que han hablado', tell: 'Dile algo a {name}',
     // cómo te recibe alguien cuando te acercas a hablarle (public/face-ui.js)
     meet: {
-      free: ['Hola, ¿qué necesitas?', '¡Hola! Cuéntame.', 'Hola, dime en qué te ayudo.'],
-      busy: ['Hola. Estoy con esto: {now}. ¿Qué necesitas?', 'Dime, te escucho. Ahora estoy con: {now}.'],
-      back: ['¡Hola de nuevo! La última vez me hablaste de «{last}». ¿Seguimos con eso o es otra cosa?', 'Hola otra vez. Me acuerdo de «{last}». ¿Qué necesitas ahora?'],
+      told: ['Tengo algo que contarte: {what}.'], busy: ['Ahora estoy con esto: «{what}».'], doing: ['Estoy con lo que me pediste: «{what}».'],
+      did: ['Terminé lo que me pediste: «{what}».'], failed: ['No pude terminar lo que me pediste: «{what}».'],
+      worked: ['Lo último que hice: {what}.'], seen: ['Lo último en que estuve: «{what}».'], back: ['La última vez hablamos de «{what}».'],
+      free: ['Hola. Todavía no me ha tocado hacer nada.', '¡Hola! Aún no tengo nada que contarte.'],
       button: ['Hola. Yo hago siempre lo mismo: aprieta el botón y empiezo.'], away: ['Hola. Trabajo por mi cuenta y te aviso cuando haya algo importante.'],
+      more: '¿Quieres que te cuente más?', need: '¿Qué necesitas?', yes: 'Cuéntame más', no: 'No, gracias',
     },
     make: 'Crear un personaje', makeHint: 'Alguien que haga lo que necesitas', free: 'Quién más puede venir', freeHint: '{n} esperando que los llames',
   },

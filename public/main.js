@@ -35,7 +35,7 @@ import { t, ta, setLanguage, onLanguage, getLanguage, timeOf } from './i18n.js';
 import { netError } from './net.js';
 import { watchPictures } from './picture.js';
 import { thresholdOf, kTokens } from './compact.js';
-import { createStory } from './story.js';
+import { createStory, sentence } from './story.js';
 import { sheetActions, waitHolder, ADVISORS } from './sheet.js';
 import { localAnswer, LOCAL_ASKS } from './answers.js';
 import { askKey, goalLine, lower } from './goal.js';
@@ -1684,12 +1684,18 @@ function everyone() {
   // what you asked someone and is not over (their question first) is what they are on, wherever its agent is
   const askedOf = (id) => { const list = requests.of(id), w = list.find((x) => x.status === 'asking') || list[0]; return w ? { waits: w.status === 'asking', busy: w.status === 'working', last: { text: w.question?.text || w.progress || w.title, ts: w.updatedAt } } : {}; };
   const waits = sessionWaits();
+  // the last thing they did, as they tell it (what the log told of them or, before any, what the game saw)
+  const didOf = (id, a) => () => {
+    const [line, ...older] = story.recent(a.ghost ? { subId: a.subId } : { role: id }, 4), seen = a.history.slice(0, 4).map((x) => x.text);
+    if (line) return { ts: line.ts, kind: 'worked', text: sentence(line.verbs, 'did'), more: [...line.details.slice(-5), ...older.map((x) => sentence(x.verbs, 'did'))].filter(Boolean) };
+    return seen.length ? { ts: a.history[0].ts, kind: 'seen', text: seen[0], more: seen.slice(1) } : null;
+  };
   const inPerson = (id, a) => {
     const notes = waits.filter((w) => w.holder === id).map((w) => ({ ts: w.since, title: t('ui.wait.title', { agent: w.agent }), items: [{ text: w.what || t('ui.wait.nothing') }], acts: [] }));
     if (id === 'manager' && asking.length) notes.push({ title: t('interface.actions.prompts.1'), items: [], acts: [{ label: t('interface.actions.prompts.0'), run: () => promptsUi.open() }] });
     all.push({
       id, look: a.cfg, name: a.cfg.name, title: (a.ghost && personOf(a.role)?.title) || a.cfg.title || '', now: busyNow(a) ? goalNow(a) || a.text || moodOf(a) : '', why: busyNow(a) ? whyLine(a, goalNow(a)) : '', busy: busyNow(a), waits: notes.length > 0, notes, last: lastSaid(id),
-      via: 'talk', can: true, agent: () => agentOf(sessionOfActor(a)), about: { label: t('contacts.see'), run: () => { contacts.close(); select(id, { card: true }); } },
+      did: didOf(id, a), via: 'talk', can: true, agent: () => agentOf(sessionOfActor(a)), about: { label: t('contacts.see'), run: () => { contacts.close(); select(id, { card: true }); } },
     });
   };
   for (const id of Object.keys(TEAM)) inPerson(id, game.agents[id]);
@@ -1697,7 +1703,7 @@ function everyone() {
   const workerOf = (p) => plugins.list.find((x) => x.id === plugins.pluginOf(p.id))?.personas?.find((x) => x.id === p.id)?.worker;
   for (const p of plugins.personasFor(here)) {
     const g = game.sim?.resident(p.id), harness = targets.find((x) => x.id === workerOf(p))?.harness || null;
-    all.push({ id: p.id, look: g?.cfg || p.look || {}, name: p.look?.name || p.title, title: p.title || p.look?.title || '', now: g?.text || '', why: g ? whyLine(g, g.text || '') : '', busy: !!sessionOfActor(g), ...askedOf(p.id), via: 'work', can: true, agent: () => agentOf(sessionOfActor(g), harness), about: { label: t('contacts.open'), run: () => { contacts.close(); plugins.open(plugins.pluginOf(p.id), { office: here, persona: plugins.slugOf(p.id) }); } } });
+    all.push({ id: p.id, look: g?.cfg || p.look || {}, name: p.look?.name || p.title, title: p.title || p.look?.title || '', now: g?.text || '', why: g ? whyLine(g, g.text || '') : '', busy: !!sessionOfActor(g), ...askedOf(p.id), did: g ? didOf(p.id, g) : null, via: 'work', can: true, agent: () => agentOf(sessionOfActor(g), harness), about: { label: t('contacts.open'), run: () => { contacts.close(); plugins.open(plugins.pluginOf(p.id), { office: here, persona: plugins.slugOf(p.id) }); } } });
   }
   for (const c of crewUi.people(here)) { const mine = askedOf(c.id); all.push({ ...c, look: game.sim?.resident(c.id)?.cfg || c.look, ...mine, waits: c.waits || !!mine.waits, last: mine.last || c.last, via: 'work', about: { label: t('contacts.see'), run: () => { contacts.close(); crewUi.open(crewOf(c.id)); } } }); }
   for (const x of experts) {
@@ -1728,6 +1734,7 @@ const contactOf = (id) => { const p = who(id); return p?.resident ? p.expert : i
 const face = createFace({
   sheet: $('sheet'), talk: conversation, find: (id) => everyone().find((p) => p.id === id) || null,
   all: (id) => { select(null); contacts.open(id); }, card: (p) => { if (who(p.id)) select(p.id, { card: true }); else { select(null); p.about.run(); } },
+  leave: () => select(null),
   aloud(id, text) { const p = who(id) || game.sim.resident(id); if (p && !(p.bubble?.until > performance.now())) p.say(text.length > 90 ? `${text.slice(0, 89).trimEnd()}…` : text, 3500); },
 });
 // everyone, as the chats of a phone (💬 in the dock, `w`)

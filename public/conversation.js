@@ -4,7 +4,7 @@
 //
 //   linesOf(works)       what a conversation made of requests says (tested in Node)
 //   nowOf(lines)         what is being said now: your last words and theirs (tested in Node)
-//   greetingOf(…)        how someone who has nothing pending with you receives you (tested in Node)
+//   greetingOf(…)        what someone says first when you go up to them (tested in Node)
 //   createConversation() the conversations: their lines, writing in them, and what each line looks like
 //
 // What people say comes from an agent or from outside: it is written as text, or as the office's safe Markdown.
@@ -16,8 +16,6 @@ import { callWorks, resultPart } from './request-ui.js';
 
 /** How many of what you asked someone are read: the conversation goes back that far. */
 const WORKS = 12;
-/** After this long, someone greets you again instead of going on where you were. */
-export const FRESH = 12 * 3600_000;
 
 /**
  * What a conversation made of requests says, oldest first: [{ key, sign, who, text?, work?, ts }]. `key` is always the
@@ -42,16 +40,26 @@ export function nowOf(lines) {
   return { you: lines.slice(0, i).findLast((x) => x.who === 'you') || null, them: lines[i] };
 }
 
+const short = (text) => { const x = String(text || '').replace(/\s+/g, ' ').trim().replace(/\.$/, ''); return x.length > 70 ? `${x.slice(0, 69).trimEnd()}…` : x; };
+/** What you asked someone is told as that, and not as one more thing they did a moment later. */
+const SAME = 60_000;
 /**
- * How someone receives you: null, the conversation goes on where it was (something is pending, you have not seen how it
- * ended, or it was a moment ago); if not, { key, vars }, one of the texts of `meet` in the locales.
+ * What someone says first when you go up to them: the last thing they did. null: they are waiting for your answer (or about
+ * to answer you), and that goes first. If not, { key, vars, tells }: `key`, one of the texts of `meet` in the locales;
+ * `tells`, what there is if you want to hear more: 'talk' (what you last said to each other), 'note', 'did' or ''.
+ * @param did  the last thing they did by themselves: { ts, kind: 'worked'|'seen', text, more: [what else there is to tell] }, or null
  */
-export function greetingOf({ person, lines, now = Date.now() }) {
-  const last = lines.at(-1), { you, them } = nowOf(lines), name = person.name;
-  if (last && (moodOfLine(them) || (them?.work && !them.work.open && !them.work.seen) || now - last.ts < FRESH)) return null;
-  if (!person.can) return { key: person.does ? 'button' : 'away', vars: { name } };
-  if (person.now) return { key: 'busy', vars: { name, now: person.now } };
-  return you ? { key: 'back', vars: { name, last: you.text.length > 70 ? `${you.text.slice(0, 69).trimEnd()}…` : you.text } } : { key: 'free', vars: { name } };
+export function greetingOf({ person, lines, did = null }) {
+  const { you, them } = nowOf(lines), mood = moodOfLine(them), note = person.notes?.[0], more = !!did?.more?.length;
+  const says = (key, what, tells) => ({ key, vars: { name: person.name, what: short(what) }, tells });
+  if (mood === 'asking' || (mood && !them.work)) return null;
+  if (note) return says('told', note.title, note.items?.length || note.acts?.length ? 'note' : '');
+  if (mood) return says('doing', you?.text || them.work.title, 'talk');
+  if (person.busy && person.now) return says('busy', person.now, more ? 'did' : '');
+  const w = them?.work, last = lines.at(-1);
+  if (last && !(did && did.ts > last.ts + SAME && (!w || w.seen))) return says(!w ? 'back' : w.status === 'failed' ? 'failed' : 'did', you?.text || w?.title || last.text, 'talk');
+  if (did) return says(did.kind, did.text, more ? 'did' : '');
+  return says(person.can ? 'free' : person.does ? 'button' : 'away', '', '');
 }
 
 /**
