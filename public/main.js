@@ -43,6 +43,8 @@ import { whyOf } from './why.js';
 import { createCast } from './cast.js';
 import { waitingAsks } from './ask.js';
 import { createContacts } from './contacts-ui.js';
+import { createConversation } from './conversation.js';
+import { createFace } from './face-ui.js';
 import { createGuests } from './guests-ui.js';
 import { createOrgs } from './orgs-ui.js';
 import { createScreens } from './screen-ui.js';
@@ -79,7 +81,7 @@ let suggestions = []; // the office's own proposals (server/curation.js): the �
 // The interface as data, for an engine that brings its own (public/interface.js): every button of the game and what
 // it does. The parts an engine takes over are hidden while it draws, and come back when it goes or fails.
 const running = () => services.filter((s) => s.status === 'running').length;
-const pressPerson = (id) => (id === 'manager' && asking.length ? promptsUi.open() : personaAt(id) ? openPersona(id) : select(id));
+const pressPerson = (id) => (id === 'manager' && asking.length ? promptsUi.open() : select(id));
 const gui = createInterface({
   t,
   person: (id) => pressPerson(id),
@@ -264,7 +266,7 @@ function connect() {
       crewUi.setAlerts(st.alerts || []);
       requests.set(st.works);
       appsUi.set(st.appRuns);
-      contacts.again();
+      contacts.again(); face.again();
       for (const w of st.works || []) castHears?.(w);
       cast.refresh();
       e2eUi.update(st.e2e || []);
@@ -336,7 +338,7 @@ function onWork(w) {
   const news = requests.hear(w);
   castHears?.(w);
   if (news && crewOf(w.character)) game.sim.resident(w.character)?.say(t(`works.say.${news}`, { title: w.title }), 6000);
-  contacts.refresh(); // (what each one is on)
+  contacts.refresh(); face.refresh(); // (what each one is on)
 }
 const guestsUi = createGuests({ onChange: () => renderAttention() });
 const orgsUi = createOrgs({ people: () => fetch('/v1/characters').then((r) => r.json()).then((out) => out.characters || []).catch(() => []) });
@@ -430,17 +432,6 @@ const plugins = createPlugins({
   openPrompt: (opts) => promptUi.open(opts),
   warningFor: (harness) => warningFor(harness),
 });
-/** The plugin whose persona a character of the game is (at their desk), or null. */
-function personaAt(id) {
-  const g = game.sim.ghosts.find((x) => x.id === id);
-  return g?.resident ? plugins.pluginOf(g.expert) || crewOf(g.expert) : null;
-}
-/** Her dialog: which of its personas she is goes with it (her work goes to her agent). */
-function openPersona(id) {
-  const g = game.sim.ghosts.find((x) => x.id === id);
-  if (crewOf(g?.expert)) return crewUi.open(crewOf(g.expert));
-  plugins.open(personaAt(id), { office: office?.id || null, persona: plugins.slugOf(g?.expert) });
-}
 /** The personas who work every day in the office you watch, at their desks. */
 function syncResidents() {
   game.sim.setResidents([...plugins.personasFor(office?.id), ...crewUi.residents(office?.id || 'main')]);
@@ -1329,7 +1320,7 @@ function talk(role, line) {
   while (list.length > 30) list.shift();
   talks.set(role, list);
   if (selected === role) renderTalk();
-  contacts.refresh();
+  contacts.refresh(); face.refresh();
   return entry; // the one in the chat: changing it changes the chat
 }
 
@@ -1369,7 +1360,7 @@ function askAck(msg) {
   const line = askRefs.get(msg.id);
   if (!line) return false;
   askRefs.delete(msg.id);
-  queueMicrotask(() => contacts.refresh());
+  queueMicrotask(() => { contacts.refresh(); face.refresh(); });
   if (line.status !== 'asking') return true;
   Object.assign(line, msg.code === 'idle' ? { status: undefined, text: msg.error, guide: true, ask: undefined } : { status: 'failed', text: t('ui.btwFailed', { error: msg.error || '' }), ask: undefined });
   renderTalk();
@@ -1449,7 +1440,7 @@ function onAsk(a) {
     line.status = a.status;
     line.text = a.status === 'answered' ? a.answer : a.status === 'failed' ? t('ui.btwFailed', { error: a.error || '' }) : '';
     if (selected === role) renderTalk();
-    contacts.refresh();
+    contacts.refresh(); face.refresh();
   }
   if (contacts.with(role) || (selected === role && !$('sheet').hidden)) { $('btw-card').hidden = true; return; } // it is already on their sheet, or in their conversation
   const card = $('btw-card');
@@ -1483,6 +1474,7 @@ const GO = {
   architecture: () => { select(null); settings.open('architecture'); },
 };
 function actionsFor(id = selected) {
+  if (who(id)?.resident) return []; // (what they can be asked is in the conversation)
   const waiting = !isNewcomer(id) && sessionWaits().some((w) => w.holder === id);
   return sheetActions(id, { idle: idleWorker(id), waiting, present: (r) => !!who(r) }).map((a) => {
     if (a.ask) return { ask: true, label: `💬 ${t(`ui.act.${a.ask}`)}`, run: () => (LOCAL_ASKS.has(a.ask) && answerHere(a.ask)) || say(t(`ui.act.${a.ask}`)) };
@@ -1515,6 +1507,11 @@ function tellWhy() {
   game.setWhy(Object.fromEntries([...Object.values(game.agents), ...game.sim.ghosts].map((p) => [p.id, whyNow(p)]).filter(([, text]) => text)));
 }
 setInterval(tellWhy, 700);
+/** … and who is thinking about what you told them, or waits for you, wherever you did. */
+setInterval(() => {
+  const withYou = (p) => conversation.mood(p.resident ? { id: p.expert, via: 'work' } : { id: p.id, via: 'talk' });
+  game.setChat(Object.fromEntries([...Object.values(game.agents), ...game.sim.ghosts].map((p) => [p.id, withYou(p)]).filter(([, mood]) => mood)));
+}, 300);
 
 /** A sheet question the office knows the answer to (answers.js): answered here, without an agent's tokens. */
 function answerHere(key, question = t(`ui.act.${key}`), id = selected) {
@@ -1587,7 +1584,11 @@ $('sheet-say').onsubmit = (e) => {
   e.preventDefault();
   const text = $('say-text').value;
   $('say-text').value = '';
-  say(text);
+  fitSay();
+  if (!face.who) { say(text); return; }
+  const to = face.who;
+  // (what could not be sent is not lost: it goes back to the box)
+  if (text.trim()) face.write(text.trim()).then((went) => { if (!went && face.who === to && !$('say-text').value) { $('say-text').value = text; fitSay(); } });
 };
 
 // ---------------------------------------------------------------- the work (📋): the session, its task and its flow
@@ -1688,7 +1689,7 @@ function everyone() {
     if (id === 'manager' && asking.length) notes.push({ title: t('interface.actions.prompts.1'), items: [], acts: [{ label: t('interface.actions.prompts.0'), run: () => promptsUi.open() }] });
     all.push({
       id, look: a.cfg, name: a.cfg.name, title: (a.ghost && personOf(a.role)?.title) || a.cfg.title || '', now: busyNow(a) ? goalNow(a) || a.text || moodOf(a) : '', why: busyNow(a) ? whyLine(a, goalNow(a)) : '', busy: busyNow(a), waits: notes.length > 0, notes, last: lastSaid(id),
-      via: 'talk', can: true, agent: () => agentOf(sessionOfActor(a)), about: { label: t('contacts.see'), run: () => { contacts.close(); select(id); } },
+      via: 'talk', can: true, agent: () => agentOf(sessionOfActor(a)), about: { label: t('contacts.see'), run: () => { contacts.close(); select(id, { card: true }); } },
     });
   };
   for (const id of Object.keys(TEAM)) inPerson(id, game.agents[id]);
@@ -1713,10 +1714,25 @@ async function callExpert(id, text) {
   Object.assign(line, { status: out.ok ? undefined : 'failed', text: out.text });
   contacts.refresh();
 }
+// what was said with each one: the same conversation in the contacts and in front of them
+const conversation = createConversation({
+  find: (id) => everyone().find((p) => p.id === id) || null, requests, office: () => office?.id || 'main',
+  lines: (id) => talks.get(id) || [], say: (id, text) => (id.startsWith('expert:') ? callExpert(id, text) : say(text, id)),
+  ways: () => [
+    { label: t('ui.route.now', { name: who('manager').cfg.name }), run: () => { contacts.close(); select('manager'); } },
+    { label: t('ui.route.board'), run: () => { contacts.close(); select(null); openBrief(); } },
+  ],
+});
+/** Someone of the game as the contacts know them: whoever works here every day has their own id there. */
+const contactOf = (id) => { const p = who(id); return p?.resident ? p.expert : id; };
+const face = createFace({
+  sheet: $('sheet'), talk: conversation, find: (id) => everyone().find((p) => p.id === id) || null,
+  all: (id) => { select(null); contacts.open(id); }, card: (p) => { if (who(p.id)) select(p.id, { card: true }); else { select(null); p.about.run(); } },
+  aloud(id, text) { const p = who(id) || game.sim.resident(id); if (p && !(p.bubble?.until > performance.now())) p.say(text.length > 90 ? `${text.slice(0, 89).trimEnd()}…` : text, 3500); },
+});
 // everyone, as the chats of a phone (💬 in the dock, `w`)
 const contacts = createContacts({
-  people: everyone, requests, office: () => office?.id || 'main',
-  lines: (id) => talks.get(id) || [], say: (id, text) => (id.startsWith('expert:') ? callExpert(id, text) : say(text, id)),
+  people: everyone, talk: conversation,
   more: () => [
     { icon: '+', label: t('contacts.make'), hint: t('contacts.makeHint'), run: () => { contacts.close(); crewUi.talk(); } },
     ...(crewUi.drafts.length ? [{ icon: '🛠', label: t('contacts.drafts'), hint: t('contacts.draftsHint', { n: crewUi.drafts.length }), run: () => { contacts.close(); crewUi.open(crewUi.drafts[0].id); } }] : []),
@@ -1766,7 +1782,7 @@ const welcome = createWelcome({
   manager: () => TEAM.manager,
   free: () => { const p = ['frontend', 'backend', 'qa'].map((role) => ({ role, p: who(role) })).find((x) => x.p && !busyNow(x.p)); return p ? { role: p.role, name: p.p.cfg.name } : null; },
   show: (role) => { const p = who(role); if (p) pan.show(game.project(p.x, p.y, 24)); },
-  open: (role) => { toggleFeed(false); select(role); },
+  open: (role) => { toggleFeed(false); select(role, { card: true }); },
   opened: (fn) => { cardOpened.add(fn); return () => cardOpened.delete(fn); },
   play: (ev) => game.handle(ev),
   say(role, text, { quiet = false } = {}) { const p = who(role); if (!quiet) p?.say?.(text, 4000); sysLine(`${p?.cfg.name || ''}: ${text}`); },
@@ -1787,9 +1803,10 @@ let portraitOf = null;
 const who = (id = selected) => (id ? game.person(id) : null);
 const isNewcomer = (id = selected) => !!who(id)?.ghost;
 
-function select(id) {
+/** You go to someone (null: to nobody): you talk to them, face to face (face-ui.js), or, with `card`, you read who they are. */
+function select(id, { card = false } = {}) {
   if (id && !who(id)) id = null;
-  const changed = id !== selected;
+  const changed = id !== selected || card === !!face.who;
   selected = id;
   game.select(id);
   renderSheet(true);
@@ -1797,11 +1814,14 @@ function select(id) {
   renderTalk();
   // (a newcomer is here for one task: there is nobody to arrange a screen for)
   if (id) screens.dress($('sheet'), isNewcomer() ? null : id);
+  if (changed) face.open(id && !card ? contactOf(id) : null);
   if (id && changed) {
     const p = who(id);
-    $('say-text').placeholder = t(`ui.${{ manager: 'talkManagerPh' }[id] || 'talkPh'}`, { name: p.cfg.name });
+    $('say-text').placeholder = !card ? t('contacts.tell', { name: p.cfg.name }) : t(`ui.${{ manager: 'talkManagerPh' }[id] || 'talkPh'}`, { name: p.cfg.name });
     $('say-text').value = '';
     fitSay();
+    // (with a finger, the keyboard comes when you touch where you write)
+    if (face.who && matchMedia('(hover: hover)').matches) $('say-text').focus({ preventScroll: true });
   }
   if (id && changed) for (const fn of [...cardOpened]) fn(id);
   // on a phone, their card covers part of the office: they stay in sight
@@ -1819,9 +1839,9 @@ function renderSheet(full) {
   if (full || portraitOf !== look) {
     portraitOf = look;
     drawSprite($('sheet-portrait'), cfg, { P: 4, bg: a.ghost ? '#c7d6e6' : '#c9b48a', id: a.expert || a.role || a.id });
-    $('sheet-name').textContent = `${cfg.icon ? `${cfg.icon} ` : ''}${cfg.name}`;
+    $('sheet-name').textContent = `${cfg.icon && !a.resident ? `${cfg.icon} ` : ''}${cfg.name}`;
     $('sheet-name').style.color = cfg.shirt;
-    const role = a.ghost ? t(a.specialist ? 'ui.visitorOf' : 'ui.newcomerOf', { role: (a.expert && cfg.title) || personOf(a.role)?.title || a.role, project: a.project || '' }).replace(/ · $/, '') : cfg.title;
+    const role = a.ghost && !a.resident ? t(a.specialist ? 'ui.visitorOf' : 'ui.newcomerOf', { role: (a.expert && cfg.title) || personOf(a.role)?.title || a.role, project: a.project || '' }).replace(/ · $/, '') : cfg.title;
     $('sheet-role').textContent = `${role}${a.badges.size ? ` · ${t('ui.subagents', { n: a.badges.size })}` : ''}`;
   }
   renderSheetSkill(a);
@@ -1864,6 +1884,7 @@ function renderLately(a, full) {
 /** What they did lately, in one sentence (server/narrator.js): asked again only when they did something new. */
 let didFor = '';
 function narrateSheet(a) {
+  if (face.who) return; // (it is not in sight: a model is not asked for nothing)
   const key = `${office?.id || 'main'}:${selected}:${a.history[0]?.ts || 0}`;
   if (key === didFor) return;
   didFor = key;

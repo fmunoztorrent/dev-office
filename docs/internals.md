@@ -262,6 +262,8 @@ The browser (public/)
   public/request-ui.js     what you asked a character, while it goes on: the same card for all of them
   public/plugins.js · works-ui.js · phone-ui.js · skill-ui.js  the plugins' browser part, their works, calling an expert, a skill's text
   public/contacts-ui.js              everyone as the chats of a phone: who there is comes from main.js
+  public/conversation.js             what you and someone have said: one conversation, wherever you talk to them
+  public/face-ui.js                  face to face: standing in front of someone, what they say now and how they receive you
   public/drafts-ui.js · keys-ui.js  a character with code while it is made, and what to fill in on the computer
   public/crew-ui.js · sources-ui.js  the characters that work for you, and the network switch
   public/apps-ui.js        the apps: their questions, their button, how they go and the result in its format

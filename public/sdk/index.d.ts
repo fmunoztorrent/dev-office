@@ -105,6 +105,8 @@ export interface Actor {
   badge: string | null;
   /** What that work is for: its epic or the task you asked for, up to 32 characters ('' when nobody said, or they are free). */
   why: string;
+  /** What they are doing with you, wherever you talked to them: thinking about it (their bubble is then '…'), waiting for your answer, or ''. */
+  chat?: '' | 'thinking' | 'asking';
   dream: { kind: string; start: number; until: number; [k: string]: unknown } | null;
   /** How many subagents they have assigned. */
   subagents: number;

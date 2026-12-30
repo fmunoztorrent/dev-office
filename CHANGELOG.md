@@ -6,6 +6,7 @@ All notable changes to Dev Team Office. The format follows [Keep a Changelog](ht
 
 ### Added
 
+- **Talking to someone in the office is talking to a person.** Touch anyone and you are face to face: they greet you, remember what you last talked about, think with a «…» over their head, ask you with the answers to pick from and tell you what they made. It is the same conversation as in Contacts: what you ask in one place goes on in the other. Their card is one button away. Engines get who is thinking in the scene (`chat`).
 - **Apps** (More › Apps): what you open on your phone that is not a character. Answer a few questions, press one button, and one or several characters work one after another until you get a text, a list or a table. Make one by talking; it shows you what it does and what you allow before you turn it on. Two come with the office, and another program can ask an app for its result ([guide](docs/apps.md)).
 - **Ask Sofía for videos about a topic.** 🔎 Search, on the YouTube researcher's desk: write a topic, pick among the related videos and make any of the contents she offers with them. No account needed. Also in Contacts, and for any agent with the MCP tool `youtube_search` ([guide](docs/plugins.md#the-youtube-researcher)).
 - **My way: your own version of a character you installed.** Say how you always want them to work; it is kept apart from what they bring, no update touches it, and it can be undone. What you ask them to change in themselves goes there too ([guide](docs/plugins.md#turning-them-on-and-off)).
@@ -61,6 +62,7 @@ All notable changes to Dev Team Office. The format follows [Keep a Changelog](ht
 
 ### Fixed
 
+- **A conversation no longer blinks while someone is thinking.** Only the words that change are written again; the faces and the rest of the chat stay as they are.
 - **Making a character or an app by talking is not lost if you leave.** Put the phone away, lose the connection or close the page while it thinks: the answer is there when you come back, and the conversation goes on where it was. The model is asked once.
 - **When the office stops answering, the game says since when** and what to look at, instead of only «offline».
 - **A character you ask for something gives you all of it.** The ones made by talking cut a translation or a letter at 300 or 500 letters, and some answered with a line about the work instead of the work.

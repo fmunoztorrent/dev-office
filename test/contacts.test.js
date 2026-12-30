@@ -3,7 +3,12 @@ import './es.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { inOrder, linesOf } from '../public/contacts-ui.js';
+import { inOrder } from '../public/contacts-ui.js';
+import { FRESH, createConversation, greetingOf, linesOf, moodOfLine, nowOf } from '../public/conversation.js';
+import { buildScene } from '../public/scene.js';
+import { createSim } from '../public/sim.js';
+import en from '../public/locales/en.js';
+import es from '../public/locales/es.js';
 import { ACTIONS } from '../public/interface.js';
 
 const read = (f) => fs.readFileSync(new URL(`../public/${f}`, import.meta.url), 'utf8');
@@ -19,8 +24,10 @@ test('una conversación hecha de pedidos: lo más viejo arriba, lo tuyo y luego 
   const lines = linesOf([w('c', 'working', 30, { progress: 'leyendo' }), w('b', 'cancelled', 20), w('a', 'done', 10, { asked: '' })]);
   assert.deepEqual(lines.map((x) => [x.who, x.text || x.work.id]), [['you', 'a'], ['them', 'a'], ['you', 'pedido c'], ['them', 'c']], 'sin texto, su título');
   assert.equal(new Set(lines.map((x) => x.key)).size, lines.length);
-  // (its key changes with what it says, so it is drawn again only then)
-  assert.notEqual(linesOf([w('c', 'working', 30, { progress: 'escribiendo' })])[1].key, lines[3].key);
+  // how far they are does not draw the line again (it blinked, several times a second): it is written in its place
+  const [, later] = linesOf([w('c', 'working', 30, { progress: 'escribiendo' })]), [, asks] = linesOf([w('c', 'asking', 30)]);
+  assert.deepEqual([later.key, later.sign], [lines[3].key, lines[3].sign]);
+  assert.equal(asks.key, later.key); assert.notEqual(asks.sign, later.sign, 'cuando pregunta, sí');
   assert.deepEqual(linesOf([]), []);
 });
 
@@ -34,8 +41,9 @@ test('la gente está en un solo lugar: nadie tiene su propio botón aparte', () 
 });
 
 test('lo que dice la gente entra como texto o como el Markdown seguro, nunca como HTML', () => {
-  const sets = [...read('contacts-ui.js').matchAll(/innerHTML\s*=\s*([^;]+);/g)].map((m) => m[1]);
-  assert.deepEqual(sets, ['renderMarkdown(text)']);
+  const sets = (f) => [...read(f).matchAll(/innerHTML\s*=\s*([^;]+);/g)].map((m) => m[1]);
+  assert.deepEqual(sets('conversation.js'), ['renderMarkdown(text)']);
+  assert.deepEqual([...sets('contacts-ui.js'), ...sets('face-ui.js')], []);
 });
 
 test('al volver la conexión, lo que estás mirando se pregunta de nuevo: nunca se queda en «Pensándolo»', () => {
@@ -55,4 +63,68 @@ test('a quien acabas de contratar ya está en la lista cuando se abre su convers
   const started = /function started\(c\) \{([\s\S]*?)\n  \}/.exec(read('crew-ui.js'))[1];
   assert.ok(started.indexOf('crew = [') >= 0 && started.indexOf('crew = [') < started.indexOf('onHired('), started);
   assert.equal(read('crew-ui.js').match(/started\(out\.character\)/g).length, 2, 'las dos formas de contratar');
+});
+
+const work = (id, status, at, more = {}) => ({ id, status, createdAt: at, updatedAt: at, asked: `pedido ${id}`, title: id, answers: [], open: ['working', 'asking'].includes(status), seen: true, ...more });
+
+test('en persona se oye lo que importa ahora: su pregunta, lo que está pensando o lo último que dijo', () => {
+  const lines = linesOf([work('b', 'working', 20), work('a', 'asking', 10)]);
+  assert.deepEqual([nowOf(lines).you.text, nowOf(lines).them.work.id], ['pedido a', 'a'], 'su pregunta va primero');
+  assert.equal(nowOf(linesOf([work('b', 'working', 20), work('a', 'done', 10)])).them.work.id, 'b');
+  const you = { who: 'you', text: 'hola' };
+  assert.deepEqual(nowOf([{ who: 'them', text: 'x' }, you]), { you, them: null }, 'todavía no contesta');
+  assert.deepEqual(nowOf([]), { you: null, them: null });
+  assert.deepEqual([{ who: 'them', status: 'asking' }, { who: 'them', pick: [1] }, { who: 'them', text: 'x' }, you, undefined].map(moodOfLine), ['thinking', 'asking', '', '', '']);
+});
+
+test('te recibe como alguien que se acuerda: sigue donde quedaron, o te saluda si pasó tiempo', () => {
+  const now = 10 * FRESH, person = { name: 'Nora', can: true }, old = now - 2 * FRESH;
+  const greets = (works, p = person) => greetingOf({ person: p, lines: linesOf(works), now })?.key ?? null;
+  assert.equal(greets([]), 'free');
+  assert.equal(greets([], { ...person, now: 'el login' }), 'busy');
+  assert.equal(greets([work('a', 'done', now - 1000)]), null, 'recién hablaron');
+  assert.equal(greets([work('a', 'working', old)]), null, 'lo que pediste sigue en curso');
+  assert.equal(greets([work('a', 'asking', old)]), null, 'te está preguntando');
+  assert.equal(greets([work('a', 'done', old, { seen: false })]), null, 'no has visto lo que te trajo');
+  assert.equal(greets([work('a', 'done', old)]), 'back');
+  assert.equal(greets([], { name: 'Nora', does: {} }), 'button');
+  assert.equal(greets([], { name: 'Nora' }), 'away');
+  for (const l of [es, en]) for (const k of ['free', 'busy', 'back', 'button', 'away']) assert.ok(l.contacts.meet[k].length, k);
+});
+
+test('hablar en persona y por los contactos es la misma conversación, y se llega tocando a cualquiera', () => {
+  const main = read('main.js');
+  assert.equal(main.match(/createConversation\(/g).length, 1, 'una sola');
+  assert.match(main, /createFace\(\{\s+sheet: \$\('sheet'\), talk: conversation/);
+  assert.match(main, /createContacts\(\{\s+people: everyone, talk: conversation/);
+  assert.match(main, /const pressPerson = [^\n]*promptsUi\.open\(\) : select\(id\)\)/, 'el equipo y los personajes, igual');
+  for (const f of ['contacts-ui.js', 'face-ui.js']) assert.doesNotMatch(read(f), /\/v1\/works|requests\./, `${f} no guarda su propia conversación`);
+});
+
+test('quien piensa lo que le dijiste lo muestra en la oficina, con cualquier motor', () => {
+  const sim = createSim({ present: true }), id = Object.keys(sim.agents)[0];
+  const see = (chat) => buildScene(sim, { now: 5000, chat }).team[id];
+  assert.deepEqual([see({ [id]: 'thinking' }).chat, see({ [id]: 'thinking' }).bubble.text], ['thinking', '…']);
+  assert.equal(see({ [id]: 'asking' }).chat, 'asking');
+  assert.deepEqual([see({}).chat, see({}).bubble?.text === '…'], ['', false]);
+});
+
+test('al contestarle se pone en eso al instante; si no llegó, te lo vuelve a preguntar', async () => {
+  const was = globalThis.fetch, listeners = [], person = { id: 'crew:lupe', via: 'work' };
+  const w = work('w-1', 'asking', 10, { character: person.id, question: { text: '¿Playa o montaña?', options: ['Playa'] } });
+  const talk = createConversation({ find: () => person, lines: () => [], say: () => {}, requests: { listen: (fn) => listeners.push(fn), hear: (x) => listeners.forEach((fn) => fn(x)), of: () => [], seen: () => {} } });
+  let reply;
+  try {
+    listeners[0](w);
+    globalThis.fetch = () => new Promise((done) => { reply = (status, body) => done({ ok: status < 400, status, headers: new Headers({ 'content-type': 'application/json' }), json: async () => body, text: async () => JSON.stringify(body) }); });
+    const lost = talk.write(person, 'Playa');
+    assert.equal(talk.works(person.id)[0].status, 'working', 'sin esperar a la oficina');
+    reply(409, { ok: false, error: 'no llegó' });
+    assert.equal(await lost, 'no llegó');
+    assert.equal(talk.works(person.id)[0].question.text, w.question.text);
+    const sent = talk.write(person, 'Playa');
+    reply(200, { ok: true, work: { ...w, status: 'working', question: null, answers: [{ answer: 'Playa' }] } });
+    assert.equal(await sent, '');
+    assert.equal(talk.works(person.id)[0].answers.length, 1);
+  } finally { globalThis.fetch = was; }
 });

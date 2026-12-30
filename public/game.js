@@ -47,6 +47,7 @@ export function createGame(canvas, { onSelect, onBoardClick, onRackClick, onRugC
   let hovered = null;     // what is under the pointer, if clicking it does something (a target of the SDK)
   let services = [];      // the ones left running in the background: a light each on the rack
   let sources = [];       // the data sources (server/sources.js): a cable each on the switch
+  let chat = {};          // what they are doing with you: person id → 'thinking' | 'asking'
   let why = {};           // what each one's work is for (why.js): person id → a few words
   let covered = [];       // what the page covers with its own interface: fractions of the canvas (scene.covered)
   let mode = view === 'iso' ? 'iso' : 'flat';
@@ -111,7 +112,7 @@ export function createGame(canvas, { onSelect, onBoardClick, onRackClick, onRugC
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     sim.step(dt, now);
-    scene = buildScene(sim, { now, selected, hover, hovered, services, sources, covered, why });
+    scene = buildScene(sim, { now, selected, hover, hovered, services, sources, covered, why, chat });
     try {
       drawing().draw(scene);
     } catch (e) {
@@ -215,6 +216,8 @@ export function createGame(canvas, { onSelect, onBoardClick, onRackClick, onRugC
     get theme() { return theme; },
     /** What each one's work is for, in a few words (public/why.js): { [person id]: text }. */
     setWhy(map) { why = map || {}; },
+    /** Who is thinking about what you told them, or waits for you to answer (conversation.js): { [person id]: 'thinking' | 'asking' }. */
+    setChat(map) { chat = map || {}; },
     /** The services left running in the background (server/services.js): the rack shows them. */
     setServices(list) { services = Array.isArray(list) ? list : []; },
     /**

@@ -1225,7 +1225,8 @@ button.rq-quiet:disabled { opacity: .45; cursor: not-allowed; }
 .ct-badge { min-width: 20px; padding: 4px 6px; box-sizing: border-box; border-radius: 99px; background: #1f7a4d; color: #fff; font: 700 12px/1 var(--font-ui); text-align: center; }
 .ct-on { width: 10px; height: 10px; border-radius: 50%; background: #2f9e63; }
 .ct-chat { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.ct-who { flex: none; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--rule); }
+.ct-who { flex: none; padding: 12px 16px; border-bottom: 1px solid var(--rule); }
+.ct-top { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 12px; align-items: center; }
 .ct-none :is(.ct-who, .ct-foot) { display: none; }
 .ct-log { flex: 1; min-height: 0; margin: 0; padding: 16px; list-style: none; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; background: var(--surface-3); }
 .ct-log > li { max-width: 84%; box-sizing: border-box; display: grid; gap: 8px; padding: 10px 14px; border-radius: 14px; background: var(--surface); color: var(--text-1); font: 400 14.5px/1.5 var(--font-ui); align-self: flex-start; overflow-wrap: anywhere; }
@@ -2608,3 +2609,25 @@ span.purpose-off { display: inline; }
 .scr-keep { font: 12px/1.3 var(--font-ui); color: var(--text-3); }
 .scr-words { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .scr-said { margin: 0; font-size: 14px; line-height: 1.45; color: var(--text-1); }
+
+/* ---------- face to face (face-ui.js): the card of whoever you are standing with, as a talk. What they say is what there is;
+   who they are and what they did lately are one button away ---------- */
+.sheet[data-face] :is(.sheet-who p, .sheet-now, .sheet-skill, .sheet-icon, .ideas-for, .talk, .scr-edit) { display: none !important; }
+.sheet[data-face] .sheet-who #sheet-role { display: block !important; }
+.sheet:not([data-face]) :is(.face, .face-card) { display: none; }
+.sheet[data-face] .sheet-head { grid-template-columns: 48px minmax(0, 1fr) auto auto; }
+.sheet[data-face] .sheet-head canvas { height: 48px; object-fit: cover; object-position: 50% 12%; }
+.face { flex: 0 1 auto; min-height: 0; display: grid; gap: 8px; overflow-y: auto; }
+.face > * { min-width: 0; margin: 0; }
+.face-you { color: var(--text-2); font: 400 13px/1.4 var(--font-ui); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.face-says { display: grid; gap: 12px; color: var(--text-1); font: 500 17px/1.45 var(--font-ui); overflow-wrap: anywhere; user-select: text; }
+.face-says > * { min-width: 0; margin: 0; }
+.face-says p { margin: 0; white-space: pre-wrap; }
+.face-says .rq-now { font: inherit; }
+.face-says.failed > p { color: var(--danger); }
+.face-says :is(.pw-text, .md) { font: 400 15.5px/1.5 var(--font-ui); }
+.face-all { justify-self: start; min-height: 40px; padding: 0; border: 0; background: none; color: var(--text-2); font: 600 13px/1 var(--font-ui); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.face-all:focus-visible { outline: none; box-shadow: var(--ring); }
+.face > .b-problem:empty { display: none; }
+.face-card { min-height: 40px; }
+@media (max-width: 760px) { .screen:is([data-fluid], [data-pan]) .sheet[data-face] { max-height: calc(56% - 28px - var(--dock-h, 60px)); } }

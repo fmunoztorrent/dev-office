@@ -263,6 +263,8 @@ El navegador (public/)
   public/plugins.js · works-ui.js · phone-ui.js · skill-ui.js  la parte del navegador de los plugins, sus trabajos, llamar a un experto,
                            el texto de una skill
   public/contacts-ui.js              toda la gente, como los chats de un teléfono: quién hay lo dice main.js
+  public/conversation.js             lo que tú y alguien se han dicho: una sola conversación, donde sea que le hables
+  public/face-ui.js                  cara a cara: con alguien enfrente, lo que dice ahora y cómo te recibe
   public/drafts-ui.js · keys-ui.js  un personaje con código mientras se hace, y lo que hay que llenar en el computador
   public/crew-ui.js · sources-ui.js  los personajes que trabajan para ti, y el switch de red
   public/apps-ui.js        las apps: sus preguntas, su botón, cómo van y el resultado en su formato

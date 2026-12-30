@@ -613,6 +613,14 @@ export default {
     drafts: 'En preparación', draftsHint: '{n} con programa propio',
     title: 'Contactos', waits: 'Espera tu respuesta', busy: 'Trabajando', see: 'Ficha', open: 'Qué hace', pick: 'Elige con quién hablar.',
     write: 'Escríbele a {name}', hello: 'Dile a {name} lo que necesitas y se pone a trabajar.', button: '{name} hace siempre lo mismo: aprieta el botón.', away: '{name} trabaja por su cuenta y te cuenta aquí lo importante.',
+    all: 'Todo lo que han hablado', tell: 'Dile algo a {name}',
+    // cómo te recibe alguien cuando te acercas a hablarle (public/face-ui.js)
+    meet: {
+      free: ['Hola, ¿qué necesitas?', '¡Hola! Cuéntame.', 'Hola, dime en qué te ayudo.'],
+      busy: ['Hola. Estoy con esto: {now}. ¿Qué necesitas?', 'Dime, te escucho. Ahora estoy con: {now}.'],
+      back: ['¡Hola de nuevo! La última vez me hablaste de «{last}». ¿Seguimos con eso o es otra cosa?', 'Hola otra vez. Me acuerdo de «{last}». ¿Qué necesitas ahora?'],
+      button: ['Hola. Yo hago siempre lo mismo: aprieta el botón y empiezo.'], away: ['Hola. Trabajo por mi cuenta y te aviso cuando haya algo importante.'],
+    },
     make: 'Crear un personaje', makeHint: 'Alguien que haga lo que necesitas', free: 'Quién más puede venir', freeHint: '{n} esperando que los llames',
   },
   // cada botón del juego, para un motor con su propia interfaz (public/interface.js): su nombre corto y qué hace
@@ -1382,7 +1390,7 @@ export default {
     pageBack: 'Volver',
     rug: { title: 'En la mesa de reuniones', daily: 'Resumen', dailyHint: 'Qué hizo cada uno desde el último, y en qué está', retro: 'Lecciones', retroHint: 'Lo que aprendimos de la última tarea: va al archivo' },
     retro: { title: 'Retro', about: 'La última tarea: «{task}» ({status}).', noTask: 'Todavía no hay tareas: escribe igual lo que aprendiste.', suggested: 'La oficina sugiere {n} de lo que dijo la tarea: déjalos, corrígelos o bórralos (uno por línea).', write: '¿Qué aprendieron? Uno por línea.', ph: '- La API de pagos redondea en centavos\n- Los e2e necesitan la semilla antes', save: 'Guardar en el archivo', where: 'Cada línea va al archivo; los próximos encargos la traen.', status: { done: 'terminada', failed: 'falló', running: 'en curso', other: 'sin estado conocido' } },
-    tip: { card: 'Clic: su ficha (qué hizo, en qué está)', talk: 'Hablarle a {name} o pedirle algo (desde su ficha)', poke: '👉 Llamarle la atención', answer: '✋ Clic: responder lo que te preguntan' },
+    tip: { card: 'Clic: ir a hablarle', talk: 'Pedirle algo a {name}, o ver su ficha', poke: '👉 Llamarle la atención', answer: '✋ Clic: responder lo que te preguntan' },
     dock: 'Botones', 
     pulse: { title: '⏱ En qué está cada uno', closes: 'se cierra en {t}', ago: 'hace {t}', waiting: 'te espera: {text}', thinking: 'pensando…' },
     skill: { open: 'Instrucciones', title: '{skill}: instrucciones (SKILL.md)', loading: 'Cargando…', none: 'No hay instrucciones que mostrar.', noFile: 'Guardada en la oficina ({where}), no como archivo', truncated: 'Sólo se muestra el comienzo.' },

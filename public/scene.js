@@ -129,11 +129,17 @@ export const WORLD = Object.freeze({
  * @param floor   the floor being watched: always 'office' (kept in the scene for the SDK's renderers)
  * @param extra   what the viewer adds: who is selected and hovered, what is under the pointer (a target of the
  *                SDK: { person } or { prop }), the services left running (the rack), what each one's work is for (`why`: person id → text)
+ *                and what they are doing with you (`chat`: person id → 'thinking' | 'asking')
  */
-export function buildScene(sim, { now = 0, floor = 'office', selected = null, hover = null, hovered = null, services = [], sources = [], covered = [], why = {} } = {}) {
+export function buildScene(sim, { now = 0, floor = 'office', selected = null, hover = null, hovered = null, services = [], sources = [], covered = [], why = {}, chat = {} } = {}) {
   const date = sim.date();
   const weather = sim.weather;
-  const actorOf = (a, kind) => ({ ...actorIn(a, kind), why: why[a.id] || '' });
+  const actorOf = (a, kind) => {
+    const it = { ...actorIn(a, kind), why: why[a.id] || '', chat: chat[a.id] || '' };
+    // (thinking about what you told them, it shows in any engine: there is something over their head until they answer)
+    if (it.chat === 'thinking' && !(it.bubble?.until > now)) it.bubble = { text: '…', at: now, until: now + 1000 };
+    return it;
+  };
   const team = Object.fromEntries(Object.entries(sim.agents).map(([id, a]) => [id, actorOf(a, 'team')]));
   const visitors = [
     ...sim.ghosts.map((g) => actorOf(g, g.expert ? 'expert' : g.specialist ? 'visitor' : 'newcomer')),

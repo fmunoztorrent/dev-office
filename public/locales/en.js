@@ -613,6 +613,14 @@ export default {
     drafts: 'Being made', draftsHint: '{n} with a program of their own',
     title: 'Contacts', waits: 'Waiting for your answer', busy: 'Working', see: 'Card', open: 'What they do', pick: 'Pick someone to talk to.',
     write: 'Write to {name}', hello: 'Tell {name} what you need and they get to work.', button: '{name} always does the same: press the button.', away: '{name} works alone and will tell you here what matters.',
+    all: 'Everything you have said', tell: 'Say something to {name}',
+    // how someone receives you when you go up to them (public/face-ui.js)
+    meet: {
+      free: ['Hi, what do you need?', 'Hello! Tell me.', 'Hi, how can I help?'],
+      busy: ['Hi. I am on this: {now}. What do you need?', 'Go ahead, I am listening. Right now I am on: {now}.'],
+      back: ['Hello again! Last time you told me about “{last}”. Shall we go on with that, or is it something else?', 'Hi again. I remember “{last}”. What do you need now?'],
+      button: ['Hi. I always do the same: press the button and I start.'], away: ['Hi. I work on my own, and I tell you when something matters.'],
+    },
     make: 'Create a character', makeHint: 'Someone who does what you need', free: 'Who else can come', freeHint: '{n} ready to work for you',
   },
   // every button of the game, for an engine with its own interface (public/interface.js): its short name and what it does
@@ -1382,7 +1390,7 @@ export default {
     pageBack: 'Back',
     rug: { title: 'At the meeting table', daily: 'Recap', dailyHint: 'What each one did since the last one, and what they are on', retro: 'Lessons', retroHint: 'What we learned from the last task: it goes to the archive' },
     retro: { title: 'Retro', about: 'The last task: “{task}” ({status}).', noTask: 'No task yet: write what you learned anyway.', suggested: 'The office suggests {n} from what the task said: keep, correct or erase them (one per line).', write: 'What did you learn? One per line.', ph: '- The payments API rounds in cents\n- The e2e need the seed first', save: 'Save to the archive', where: 'Each line goes to the archive; the next requests bring it.', status: { done: 'done', failed: 'failed', running: 'in progress', other: 'last state unknown' } },
-    tip: { card: 'Click: their card (what they did, what they are on)', talk: 'Talk to {name} or ask for something (from their card)', poke: '👉 Get their attention', answer: '✋ Click: answer what they ask you' },
+    tip: { card: 'Click: go and talk to them', talk: 'Ask {name} for something, or see their card', poke: '👉 Get their attention', answer: '✋ Click: answer what they ask you' },
     dock: 'Buttons', 
     pulse: { title: '⏱ What everyone is on', closes: 'closes in {t}', ago: '{t} ago', waiting: 'waiting for you: {text}', thinking: 'thinking…' },
     skill: { open: 'Instructions', title: '{skill}: instructions (SKILL.md)', loading: 'Loading…', none: 'No instructions to show.', noFile: 'Kept in the office ({where}), not as a file', truncated: 'Only the start is shown.' },

@@ -234,6 +234,7 @@ The types (`Scene`, `Actor`, `World`, `Prop`, `Host`, `RendererInstance`, `Rende
 | `carry`, `food`, `cafeSeat` | What they carry (`true`: a card; `'ext'`: the extinguisher), what they eat, where they have lunch |
 | `bubble`, `tag`, `badge` | What they say (`{ text, until, … }`), what their agent is doing (`{ text, until }`) and that badge if it is current (`🎓 pci-dss`, `✏️ cart.js`) |
 | `why` | What that work is for: its epic or the task you asked for, 32 letters at most (`''`: nobody said, or they are free). It goes under the badge |
+| `chat` | What they are doing with you, wherever you talked to them: `'thinking'` about what you said (their bubble is `…`), `'asking'` (they wait for your answer) or `''` |
 | `dream`, `subagents` | What they imagine (`{ kind, start, until }`), how many subagents they have assigned |
 | `ghost`, `specialist`, `expert`, `fade`, `leaving`, `gone`, `desk`, `project`, `session` | For the ones who come and go: how visible (`fade` 0–1), whether they are a person (`specialist`), which expert (`expert`: their id), their hot desk (`-1`: the meeting table), the project and session they came for |
 | `respawn` | They were updated and appear again (`{ start, at, until }`, or `null`): they dissolve until `at`, and from there to `until` they are back, already with their new `cfg`. `fade` goes with it, so an engine that honors `fade` shows it with nothing else; draw your own effect over it if you like |
