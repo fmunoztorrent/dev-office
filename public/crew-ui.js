@@ -8,10 +8,11 @@
 import { bodyField } from './bodies-ui.js';
 import { draftView, wayPart } from './drafts-ui.js';
 import { t } from './i18n.js';
-import { netError } from './net.js';
+import { failed } from './net.js';
 import { PHONE } from './pan.js';
 import { createPages } from './pages.js';
 import { callWorks, resultPart, talkPart } from './request-ui.js';
+import { newTurn, unfinished, untilAnswered } from './talks.js';
 
 const C = (k, v) => t(`crew.ui.${k}`, v);
 const PREFIX = 'crew:';
@@ -27,7 +28,7 @@ function el(tag, attrs = {}, ...children) {
   e.append(...children.flat(Infinity).filter((c) => c !== null && c !== undefined && c !== false && c !== ''));
   return e;
 }
-const api = (method, path, body) => fetch(path, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }).then((r) => r.json()).catch((err) => ({ ok: false, error: netError(err) }));
+const api = (method, path, body) => fetch(path, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }).then((r) => r.json()).catch(failed);
 
 /** Who works on a floor, as residents of the game. */
 const residentsOf = (crew, office) => (crew || []).filter((c) => ['working', 'asks'].includes(c.status) && (!c.office || c.office === office))
@@ -46,7 +47,8 @@ const residentsOf = (crew, office) => (crew || []).filter((c) => ['working', 'as
  */
 export function createCrew({ getOffices = () => [], office = () => 'main', openSources = () => {}, openModels = () => {}, getSources = () => [], requests = null, onHired = () => {}, onChange = () => {}, screens = null } = {}) {
   let crew = [], alerts = [], drafts = []; // (drafts: the ones with code, while they are made)
-  const st = { id: null, talk: null, trial: null, busy: false, drafts: {} };
+  const st = { id: null, talk: null, trial: null, drafts: {} };
+  const kept = unfinished('character');
   let dlg = null, ui = null, pages = null;
 
   function build() {
@@ -66,7 +68,7 @@ export function createCrew({ getOffices = () => [], office = () => 'main', openS
         el('footer', { class: 'brief-foot' }, ui.msg, ui.file, ui.import, ui.make, ui.say)));
     dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
     document.body.append(dlg);
-    pages = createPages({ dialog: dlg, pages: { list: [ui.list, ui.make, ui.import], detail: [ui.detail] }, back: 'list', word: () => t('ui.pageBack'), onBack: () => { if (st.talk) { st.talk = null; say(); render(); } } });
+    pages = createPages({ dialog: dlg, pages: { list: [ui.list, ui.make, ui.import], detail: [ui.detail] }, back: 'list', word: () => t('ui.pageBack'), onBack: () => { if (st.talk) leave(); } });
   }
   // on a phone you follow them, make someone new and hire them, seeing what you allow; what reads your data to try them, a
   // recipe's file, changing them and letting them go are on the computer
@@ -259,39 +261,52 @@ export function createCrew({ getOffices = () => [], office = () => 'main', openS
   function talk(c = null) {
     build();
     if (!dlg.open) dlg.showModal();
-    st.talk = { messages: [], recipe: c?.recipe || null, plan: null, way: '', lacks: [], about: null, was: c, missing: null, noModel: false, trial: null, draft: '' };
+    st.talk = (!c && kept.load()) || { messages: [], recipe: c?.recipe || null, plan: null, way: '', lacks: [], about: null, was: c, missing: null, noModel: false, trial: null, draft: '' };
     say();
     render();
     pages.go('detail');
+    if (st.talk.turn) ask(st.talk); // (it was cut while they thought: the answer may be there already)
+  }
+  /** Going back is leaving it: the next one starts from nothing. */
+  function leave() { if (!st.talk.was) kept.forget(); st.talk = null; say(); render(); }
+
+  /** What you said last goes to the office, until it answers. */
+  async function ask(k) {
+    const here = () => st.talk === k, keep = () => { if (here() && !k.was) kept.save({ ...k, away: false, trial: null }); };
+    k.away = false; keep(); say(); renderTalk();
+    const out = await untilAnswered(() => api('POST', '/v1/crew/cast', { turn: k.turn, messages: k.messages, recipe: k.recipe, plan: k.plan }), { going: here, onAway: () => { k.away = true; if (here()) renderTalk(); } });
+    if (!here()) return;
+    k.turn = null;
+    if (!out.ok) { k.draft = k.messages.pop().text; k.noModel = !!out.noModel; keep(); say(out.error, true); return renderTalk(); }
+    k.messages.push({ who: 'model', text: out.say });
+    k.missing = out.missing;
+    if (out.recipe) Object.assign(k, { recipe: out.recipe, about: out.about, plan: null, way: out.way });
+    else if (out.plan) Object.assign(k, { plan: out.plan, recipe: null, about: null, way: out.way, lacks: out.lacks });
+    keep();
+    renderTalk();
   }
 
   function renderTalk() {
     const k = st.talk;
     // (room to say who you need; once you are talking, the conversation needs it more)
     const text = el('textarea', { rows: k.messages.length ? 3 : 6, maxlength: 4000, placeholder: C('placeholder'), 'aria-label': C('hello'), value: k.draft, oninput: (e) => { k.draft = e.target.value; } });
-    const send = async () => {
+    const send = () => {
       const said = text.value.trim();
-      if (!said || st.busy) return;
+      if (!said || k.turn) return;
       k.messages.push({ who: 'you', text: said });
-      Object.assign(k, { draft: '', missing: null, noModel: false, trial: null });
-      st.busy = true; say(); renderTalk();
-      const out = await api('POST', '/v1/crew/cast', { messages: k.messages, recipe: k.recipe, plan: k.plan });
-      st.busy = false;
-      if (st.talk !== k) return;
-      if (!out.ok) { k.messages.pop(); k.draft = said; k.noModel = !!out.noModel; say(out.error, true); return renderTalk(); }
-      k.messages.push({ who: 'model', text: out.say });
-      k.missing = out.missing;
-      if (out.recipe) Object.assign(k, { recipe: out.recipe, about: out.about, plan: null, way: out.way });
-      else if (out.plan) Object.assign(k, { plan: out.plan, recipe: null, about: null, way: out.way, lacks: out.lacks });
-      renderTalk();
+      Object.assign(k, { draft: '', missing: null, noModel: false, trial: null, turn: newTurn() });
+      ask(k);
     };
     text.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
     const hire = async (b) => {
       b.disabled = true;
       const saved = await api('POST', '/v1/crew', k.recipe);
-      const out = saved.ok ? await api('POST', `/v1/crew/${k.recipe.id}/hire`, { needs: k.about.needs.map((n) => n.id), office: k.was?.office || null }) : saved;
+      let out = saved.ok ? await api('POST', `/v1/crew/${k.recipe.id}/hire`, { needs: k.about.needs.map((n) => n.id), office: k.was?.office || null }) : saved;
+      // (hired already, and the answer got lost on the way)
+      if (!out.ok && !k.was) { const now = await api('GET', `/v1/crew/${k.recipe.id}`); if (now.character?.status === 'working') out = { ok: true, ...now }; }
       if (!out.ok) { b.disabled = false; return say(out.error, true); }
       const was = k.was;
+      if (!was) kept.forget();
       st.talk = null; st.id = k.recipe.id;
       if (!was) return started(out.character);
       say(C('hired', { name: k.recipe.look.name }));
@@ -299,9 +314,9 @@ export function createCrew({ getOffices = () => [], office = () => 'main', openS
     };
     const ready = k.about, plan = k.plan;
     const tell = (m) => el('li', { class: m.who }, m.text);
-    const log = el('ol', { class: 'crew-talk', 'aria-live': 'polite' }, tell({ who: 'model', text: C('hello') }), k.messages.map(tell), st.busy ? tell({ who: 'model wait', text: C('thinking') }) : null);
+    const log = el('ol', { class: 'crew-talk', 'aria-live': 'polite' }, tell({ who: 'model', text: C('hello') }), k.messages.map(tell), k.turn ? tell({ who: 'model wait', text: C(k.away ? 'away' : 'thinking') }) : null);
     ui.detail.replaceChildren(el('div', { class: 'lp-view' },
-      el('div', { class: 'lp-head' }, el('h3', {}, k.was ? `${k.was.look.name} · ${k.was.name}` : C('make')), el('button', { type: 'button', class: 's-mini crew-leave', onclick: () => { st.talk = null; say(); render(); } }, C('back'))),
+      el('div', { class: 'lp-head' }, el('h3', {}, k.was ? `${k.was.look.name} · ${k.was.name}` : C('make')), el('button', { type: 'button', class: 's-mini crew-leave', onclick: leave }, C('back'))),
       log,
       k.missing && !board() ? el('button', { type: 'button', class: 'btn ghost', onclick: () => openSources() }, C('connect')) : null,
       k.noModel && !board() ? el('button', { type: 'button', class: 'btn ghost', onclick: () => { dlg.close(); openModels(); } }, C('models')) : null,
@@ -317,12 +332,12 @@ export function createCrew({ getOffices = () => [], office = () => 'main', openS
           const b = e.currentTarget; b.disabled = true;
           const out = await api('POST', `/v1/drafts/${plan.id}/build`);
           if (!out.ok) { b.disabled = false; return say(out.error, true); }
-          st.talk = null; st.id = plan.id; say(); render();
+          kept.forget(); st.talk = null; st.id = plan.id; say(); render();
         } }, t('workshop.ui.build'))), el('p', { class: 'fl-dim' }, t('workshop.ui.buildNote'))]) : null));
-    ui.say.replaceChildren(text, el('button', { type: 'button', class: ready || plan ? 'btn ghost' : 'btn', disabled: st.busy, onclick: send }, C('send')));
+    ui.say.replaceChildren(text, el('button', { type: 'button', class: ready || plan ? 'btn ghost' : 'btn', disabled: !!k.turn, onclick: send }, C('send')));
     // what came last is what you see: their trial, the answer, what you wrote
     (k.trial ? ui.detail.querySelector('.crew-card .lp-detail-msg') : log.lastElementChild)?.scrollIntoView({ block: k.trial ? 'nearest' : 'start' });
-    if (!st.busy) text.focus({ preventScroll: true });
+    if (!k.turn) text.focus({ preventScroll: true });
   }
 
   // ---------------------------------------------------------------- what they have to tell you

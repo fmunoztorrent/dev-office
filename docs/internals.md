@@ -130,6 +130,7 @@ The server: one Node process
   server/index.js          `npm start`: the office without the terminal interface
   server/server.js         makes the pieces, lends each one what it needs and opens the doors (TCP and a Unix socket)
   server/router.js · http.js  the route table and what a handler returns; who may come in, and reading what a request brings
+  server/once.js           the same request said twice (its `turn`) is done once: an answer that got lost can be asked for again
   server/routes/           what the office answers, a file per feature; index.js lists them (FEATURES)
   server/messages.js       what a client can say over the WebSocket, by type
   server/ws.js             a dependency-free WebSocket (RFC 6455)
@@ -264,6 +265,7 @@ The browser (public/)
   public/drafts-ui.js · keys-ui.js  a character with code while it is made, and what to fill in on the computer
   public/crew-ui.js · sources-ui.js  the characters that work for you, and the network switch
   public/apps-ui.js        the apps: their questions, their button, how they go and the result in its format
+  public/talks.js          making something by talking does not get lost: it is asked again until the office answers, and what is not finished is kept
   public/orgs-ui.js · guests-ui.js  the organizations, and whom you invite
   public/screen-ui.js      puts each character's blocks as you want them, and the dialog to arrange them
   public/guest/guest.js    the page of someone you invited, apart from the game

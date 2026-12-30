@@ -4,6 +4,7 @@ import { refuse, result } from '../router.js';
 import { serveFile } from '../http.js';
 import { BODY_BYTES } from '../bodies.js';
 import { cast } from '../casting.js';
+import { createOnce } from '../once.js';
 import { SDK_VERSION, sdkText } from '../../character-sdk/index.js';
 import { t } from '../../public/i18n.js';
 
@@ -11,6 +12,7 @@ import { t } from '../../public/i18n.js';
 export function crewRoutes(route, { kernel, bodies, sources, valid, castModel, workshop }) {
   const one = '/v1/crew/:id([a-z][a-z0-9-]{1,39})';
   const unknown = (id) => refuse(404, t('crew.err.unknown', { id }));
+  const once = createOnce();
   const nothing = () => refuse(404, t('err.notFound'));
 
   route('GET', '/v1/crew', () => ({ crew: kernel.list(), alerts: kernel.alerts() }));
@@ -18,15 +20,18 @@ export function crewRoutes(route, { kernel, bodies, sources, valid, castModel, w
   route('GET', '/v1/crew/sdk', () => ({ sdk: SDK_VERSION, text: sdkText() }));
   route('POST', '/v1/crew/cast', async ({ body }) => {
     const b = await body();
+    return result(await once(b, () => turn(b)));
+  });
+  const turn = async (b) => {
     const out = await cast(b, { ask: (o) => castModel().ask(o), sources, taken: workshop.taken(b.plan?.id) });
-    if (out.ok && out.recipe) return result({ ...out, way: 'now', about: kernel.describe(out.recipe) });
-    if (!out.ok || !out.plan) return result(out);
+    if (out.ok && out.recipe) return { ...out, way: 'now', about: kernel.describe(out.recipe) };
+    if (!out.ok || !out.plan) return out;
     // what takes code is only planned here: nobody writes it until you say so on the computer
     const kept = workshop.keep(out.plan, { was: b.plan?.id, words: (b.messages || []).filter((m) => m?.who !== 'model').map((m) => String(m?.text ?? '')) });
-    if (!kept.ok) return result(kept);
+    if (!kept.ok) return kept;
     const { way, missing } = workshop.lacks(out.plan.id, out.plan.needs);
-    return result({ ...out, way, lacks: missing });
-  });
+    return { ...out, way, lacks: missing };
+  };
   route('POST', '/v1/crew/try', async ({ body }) => {
     const b = await body(), recipe = b.recipe || kernel.get(b.id)?.recipe;
     return result(recipe && typeof recipe === 'object' ? await kernel.try(recipe, { inputs: b.inputs || {}, office: b.office || null }) : unknown(b.id || ''));

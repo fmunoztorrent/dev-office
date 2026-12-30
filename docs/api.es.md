@@ -131,7 +131,7 @@ Los personajes hechos de datos (`server/kernel.js`). [Más](characters.es.md)
 | `GET /v1/crew` | `{ ok, crew, alerts }`: quiénes hay, con sus pasos en palabras, y lo que tienen que contarte |
 | `GET /v1/crew/sdk` | El contrato, en palabras |
 | `POST /v1/crew` | Una receta para guardar, como disponible |
-| `POST /v1/crew/cast` `{ messages: [{ who: "you" \| "model", text }], recipe?, plan? }` | Un turno de la conversación: `{ ok, say, recipe, missing, about }`, o `{ ok, say, plan, way, lacks }` si hace falta código (`way`: `turnOn` o `computer`, con lo que falta) |
+| `POST /v1/crew/cast` `{ messages: [{ who: "you" \| "model", text }], recipe?, plan?, turn? }` | Un turno de la conversación: `{ ok, say, recipe, missing, about }`, o `{ ok, say, plan, way, lacks }` si hace falta código (`way`: `turnOn` o `computer`, con lo que falta) Con `turn` (8 a 64 letras, números, `-` o `_`), el mismo cuerpo dicho otra vez dentro de media hora recibe la misma respuesta sin preguntarle dos veces al modelo; `POST /v1/apps/make` también lo recibe. |
 | `POST /v1/crew/try` `{ recipe \| id, inputs?, office? }` | Lo que haría; nada se envía, se guarda ni se recuerda |
 | `POST /v1/crew/<id>/hire` `{ needs, inputs?, office? }` | `409` con los `needs` de ahora si no son los que permites |
 | `POST /v1/crew/<id>/rest` · `/work` · `/run` | Pausarlo, que vuelva a trabajar, o una vez ahora |

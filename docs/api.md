@@ -131,7 +131,7 @@ The characters made of data (`server/kernel.js`). [More](characters.md)
 | `GET /v1/crew` | `{ ok, crew, alerts }`: who there is, with their steps in words, and what they have to tell you |
 | `GET /v1/crew/sdk` | The contract, in words |
 | `POST /v1/crew` | A recipe to keep, as available |
-| `POST /v1/crew/cast` `{ messages: [{ who: "you" \| "model", text }], recipe?, plan? }` | One turn of the conversation: `{ ok, say, recipe, missing, about }`, or `{ ok, say, plan, way, lacks }` when it takes code (`way`: `turnOn` or `computer`, with what is missing) |
+| `POST /v1/crew/cast` `{ messages: [{ who: "you" \| "model", text }], recipe?, plan?, turn? }` | One turn of the conversation: `{ ok, say, recipe, missing, about }`, or `{ ok, say, plan, way, lacks }` when it takes code (`way`: `turnOn` or `computer`, with what is missing) With `turn` (8 to 64 letters, numbers, `-` or `_`), the same body said again within half an hour gets the same answer without asking the model twice; `POST /v1/apps/make` takes it too. |
 | `POST /v1/crew/try` `{ recipe \| id, inputs?, office? }` | What they would do; nothing is sent, saved or remembered |
 | `POST /v1/crew/<id>/hire` `{ needs, inputs?, office? }` | `409` with the current `needs` if they are not the ones you allow |
 | `POST /v1/crew/<id>/rest` · `/work` · `/run` | Pause them, back to work, or once now |

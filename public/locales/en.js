@@ -398,7 +398,7 @@ export default {
       you: 'You', pickOne: 'Pick someone, or create whoever you need.', models: 'Pick a model', back: 'Back',
       title: 'Characters', hint: 'Each one does a job for you and tells you about it. Yours are private: they stay on this computer.', make: 'Create a character', open: 'Open', close: 'Close',
       yours: 'Yours', own: "The office's", status: { candidate: 'Available', working: 'Working', resting: 'Paused', asks: 'Asks for permission' },
-      hello: 'What do you want them to do? Tell me as you would tell someone new in the office.', placeholder: 'For example: every morning, tell me what was left pending', send: 'Send', thinking: 'Thinking…',
+      hello: 'What do you want them to do? Tell me as you would tell someone new in the office.', placeholder: 'For example: every morning, tell me what was left pending', send: 'Send', thinking: 'Thinking…', away: 'No connection with your office. I keep trying: you do not have to write it again.',
       ranQuiet: 'Looked, and there is nothing to tell you.', how: 'How they work', more: 'Change the details', gives: 'What you get', last: 'Last time',
       wakes: 'When', does: 'What they do', needs: 'You allow them to', lately: 'Lately', nothing: 'nothing to tell', quiet: 'They have not worked yet.',
       hire: 'Hire', allow: 'Allow', saveInputs: 'Save and go on', try: 'Try', trying: 'Trying…', run: 'Do it now', ask: 'Ask', askWhat: 'What do you need?', rest: 'Pause', work: 'Resume', change: 'Change by talking', fire: 'Let go', share: 'Export', import: 'Import',
@@ -1099,7 +1099,7 @@ export default {
     usage: 'Usage: dev-team-office follow --session <session> --sub <subagent id> [--office <id>]',
   },
   // ---------------------------------------------------------------- terminal and web
-  conn: { unreachable: 'The office is not answering (stopped or restarting). Try again in a moment.', badAnswer: 'The office answered something unexpected: it may be an older version (restart it).', live: 'live', offline: 'offline', connecting: 'connecting…', connectingTo: 'connecting to {host}…', connectedTo: 'connected to {host}', retrying: 'lost connection to {host}, retrying…' },
+  conn: { unreachable: 'The office is not answering (stopped or restarting). Try again in a moment.', badAnswer: 'The office answered something unexpected: it may be an older version (restart it).', live: 'live', offline: 'offline', since: 'no answer since {at} · check that the office\'s computer is on and awake', connecting: 'connecting…', connectingTo: 'connecting to {host}…', connectedTo: 'connected to {host}', retrying: 'lost connection to {host}, retrying…' },
   tui: {
     msgTo: ' Message for {name}: ', msgTeam: ' Message to the team: ', msgHint: '  Enter send · Esc cancel ',
     keys: { t: 'request (or click the board)', c: 'settings ⚙', a: 'activity >_', q: 'log', tab: 'pick', m: 'message', b: 'btw (ask)', s: 'say hi', x: 'cancel', d: 'demo', p: 'TDD demo', r: 'reset', esc: 'deselect', o: 'office', quit: 'quit', l: 'services (or click the rack)' },

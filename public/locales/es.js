@@ -398,7 +398,7 @@ export default {
       you: 'Tú', pickOne: 'Elige a alguien, o crea a quien te haga falta.', models: 'Elegir un modelo', back: 'Volver',
       title: 'Personajes', hint: 'Cada uno hace un trabajo por ti y te avisa. Los tuyos son privados: quedan en este computador.', make: 'Crear un personaje', open: 'Abrir', close: 'Cerrar',
       yours: 'Tuyo', own: 'De la oficina', status: { candidate: 'Disponible', working: 'Trabajando', resting: 'En pausa', asks: 'Pide permiso' },
-      hello: '¿Qué quieres que haga? Cuéntamelo como se lo dirías a alguien nuevo en la oficina.', placeholder: 'Por ejemplo: avísame cada mañana qué quedó pendiente', send: 'Enviar', thinking: 'Pensando…',
+      hello: '¿Qué quieres que haga? Cuéntamelo como se lo dirías a alguien nuevo en la oficina.', placeholder: 'Por ejemplo: avísame cada mañana qué quedó pendiente', send: 'Enviar', thinking: 'Pensando…', away: 'Sin conexión con tu oficina. Sigo intentando: no tienes que escribirlo otra vez.',
       ranQuiet: 'Miró, y no hay nada que contarte.', how: 'Cómo trabaja', more: 'Cambiar los detalles', gives: 'Qué recibes', last: 'La última vez',
       wakes: 'Cuándo', does: 'Qué hace', needs: 'Le das permiso para', lately: 'Últimas veces', nothing: 'nada que contar', quiet: 'Todavía no ha trabajado.',
       hire: 'Contratar', allow: 'Dar permiso', saveInputs: 'Guardar y seguir', try: 'Probar', trying: 'Probando…', run: 'Hacerlo ahora', ask: 'Pedírselo', askWhat: '¿Qué necesitas?', rest: 'Pausar', work: 'Que siga', change: 'Cambiarlo conversando', fire: 'Despedir', share: 'Exportar', import: 'Importar',
@@ -1099,7 +1099,7 @@ export default {
     usage: 'Uso: dev-team-office follow --session <sesión> --sub <id del subagente> [--office <id>]',
   },
   // ---------------------------------------------------------------- terminal and web
-  conn: { unreachable: 'La oficina no responde (se detuvo o se está reiniciando). Prueba de nuevo en un momento.', badAnswer: 'La oficina contestó algo inesperado: puede ser una versión anterior (reiníciala).', live: 'en vivo', offline: 'desconectado', connecting: 'conectando…', connectingTo: 'conectando a {host}…', connectedTo: 'conectado a {host}', retrying: 'sin conexión con {host}, reintentando…' },
+  conn: { unreachable: 'La oficina no responde (se detuvo o se está reiniciando). Prueba de nuevo en un momento.', badAnswer: 'La oficina contestó algo inesperado: puede ser una versión anterior (reiníciala).', live: 'en vivo', offline: 'desconectado', since: 'sin respuesta desde las {at} · revisa que el computador de la oficina esté encendido y despierto', connecting: 'conectando…', connectingTo: 'conectando a {host}…', connectedTo: 'conectado a {host}', retrying: 'sin conexión con {host}, reintentando…' },
   tui: {
     msgTo: ' Mensaje para {name}: ', msgTeam: ' Mensaje al equipo: ', msgHint: '  Enter enviar · Esc cancelar ',
     keys: { t: 'encargo (o clic en la pizarra)', c: 'ajustes ⚙', a: 'actividad >_', q: 'bitácora', tab: 'elegir', m: 'mensaje', b: 'btw (preguntar)', s: 'saludar', x: 'cancelar', d: 'demo', p: 'demo TDD', r: 'reiniciar', esc: 'soltar', o: 'oficina', quit: 'salir', l: 'servicios (o clic en el rack)' },

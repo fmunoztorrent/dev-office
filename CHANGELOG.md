@@ -61,6 +61,8 @@ All notable changes to Dev Team Office. The format follows [Keep a Changelog](ht
 
 ### Fixed
 
+- **Making a character or an app by talking is not lost if you leave.** Put the phone away, lose the connection or close the page while it thinks: the answer is there when you come back, and the conversation goes on where it was. The model is asked once.
+- **When the office stops answering, the game says since when** and what to look at, instead of only «offline».
 - **A character you ask for something gives you all of it.** The ones made by talking cut a translation or a letter at 300 or 500 letters, and some answered with a line about the work instead of the work.
 - **Hiring someone from a phone opens their conversation.** You landed in the list of contacts, without them, until the office told it a few seconds later.
 - **Coming back to a phone that was locked shows what happened meanwhile.** An open conversation, request or app stayed on «Thinking it over» although the work had ended, or had failed.

@@ -2,22 +2,28 @@
 // they do when you press their button.
 import { refuse, result } from '../router.js';
 import { makeApp } from '../app-maker.js';
+import { createOnce } from '../once.js';
 import { SDK_VERSION } from '../../character-sdk/index.js';
 import { appText } from '../../character-sdk/app.js';
 import { t } from '../../public/i18n.js';
 
 export function appRoutes(route, { apps, valid, castModel, sources }) {
   const one = '/v1/apps/:id([a-z][a-z0-9-]{1,39})', run = '/v1/app-runs/:id(r-[\\w-]+)';
+  const once = createOnce();
   const unknown = (id) => refuse(404, t('apps.err.unknown', { id }));
 
   route('GET', '/v1/apps', () => ({ apps: apps.list(), runs: apps.current() }));
   route('POST', '/v1/apps', async ({ body }) => { const out = apps.save(await body()); return result(out, out.created ? 201 : 200); });
   route('GET', '/v1/apps/sdk', () => ({ sdk: SDK_VERSION, text: appText() }));
   route('POST', '/v1/apps/make', async ({ body }) => {
-    const b = await body(), was = typeof b.id === 'string' ? apps.get(b.id) : null;
-    const out = await makeApp({ messages: b.messages, recipe: b.recipe || was?.recipe || null }, { ask: (q) => castModel().ask(q), sources, cards: apps.ports.cards(), taken: apps.list().map((a) => a.id).filter((id) => id !== was?.id) });
-    return result(out.ok && out.recipe ? { ...out, about: apps.describe(out.recipe) } : out);
+    const b = await body();
+    return result(await once(b, () => turn(b)));
   });
+  const turn = async (b) => {
+    const was = typeof b.id === 'string' ? apps.get(b.id) : null;
+    const out = await makeApp({ messages: b.messages, recipe: b.recipe || was?.recipe || null }, { ask: (q) => castModel().ask(q), sources, cards: apps.ports.cards(), taken: apps.list().map((a) => a.id).filter((id) => id !== was?.id) });
+    return out.ok && out.recipe ? { ...out, about: apps.describe(out.recipe) } : out;
+  };
   route('GET', one, ({ params: { id } }) => { const app = apps.get(id); return app ? { app, runs: apps.history(id) } : unknown(id); });
   route('DELETE', one, ({ params }) => result(apps.remove(params.id)));
   route('POST', `${one}/on`, async ({ params, body }) => result(apps.turnOn(params.id, await body())));

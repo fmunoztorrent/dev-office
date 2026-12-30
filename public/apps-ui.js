@@ -9,12 +9,13 @@
 import { h, sheetDialog } from './dom.js';
 import { getLanguage, t } from './i18n.js';
 import { renderMarkdown } from './markdown.js';
-import { netError } from './net.js';
+import { failed } from './net.js';
 import { PHONE } from './pan.js';
 import { filesOf, talkPart } from './request-ui.js';
+import { newTurn, unfinished, untilAnswered } from './talks.js';
 
 const A = (k, v) => t(`apps.ui.${k}`, v);
-const call = (method, path, body) => fetch(`/v1/${path}`, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }).then((r) => r.json()).catch((err) => ({ ok: false, error: netError(err) }));
+const call = (method, path, body) => fetch(`/v1/${path}`, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }).then((r) => r.json()).catch(failed);
 const when = (ms) => new Date(ms).toLocaleString(getLanguage(), { dateStyle: 'medium', timeStyle: 'short' });
 const md = (text) => { const e = h('div', { class: 'pw-text md' }); e.innerHTML = renderMarkdown(text); return e; };
 
@@ -46,6 +47,7 @@ export function createApps({ office = () => 'main', make = {}, onChange = () => 
   const problem = h('p', { class: 'b-problem', role: 'status' });
   // where you are: { at: 'home' } | { at: 'app', id } | { at: 'run', id } | { at: 'make', talk }
   let apps = [], runs = new Map(), here = { at: 'home' }, past = [], turn = 0;
+  const kept = unfinished('app');
   const filled = new Map(); // what you were writing in each app: a redraw does not take it
   const phone = () => matchMedia(PHONE).matches;
 
@@ -165,45 +167,58 @@ export function createApps({ office = () => 'main', make = {}, onChange = () => 
 
   // ---------------------------------------------------------------- making one by talking
 
-  function startTalk(was = null) { go({ at: 'make', talk: { was, messages: [], recipe: was?.recipe || null, about: null, missing: null, noModel: false, draft: '', busy: false } }); }
+  async function startTalk(was = null) {
+    const k = (!was && kept.load()) || { was, messages: [], recipe: was?.recipe || null, about: null, missing: null, noModel: false, draft: '' };
+    await go({ at: 'make', talk: k });
+    if (k.turn && here.talk === k) ask(k); // (it was cut while they thought: the answer may be there already)
+  }
+  /** What you said last goes to the office, until it answers. */
+  async function ask(k) {
+    const mine = () => here.talk === k, keep = () => { if (mine() && !k.was) kept.save({ ...k, away: false }); };
+    k.away = false; keep(); problem.textContent = ''; render();
+    const out = await untilAnswered(() => call('POST', 'apps/make', { turn: k.turn, messages: k.messages, recipe: k.recipe, id: k.was?.id }), { going: mine, onAway: () => { k.away = true; if (mine()) render(); } });
+    if (!mine()) return;
+    k.turn = null;
+    if (!out.ok) { k.draft = k.messages.pop().text; k.noModel = !!out.noModel; problem.textContent = out.error; } else {
+      k.messages.push({ who: 'model', text: out.say });
+      k.missing = out.missing;
+      if (out.recipe) Object.assign(k, { recipe: out.recipe, about: out.about });
+    }
+    keep();
+    render();
+  }
   function talk() {
     const k = here.talk, text = h('textarea', { rows: k.messages.length ? 3 : 5, maxlength: 4000, placeholder: A('placeholder'), 'aria-label': A('hello') });
     text.value = k.draft;
     text.addEventListener('input', () => { k.draft = text.value; });
-    const send = async () => {
+    const send = () => {
       const said = text.value.trim();
-      if (!said || k.busy) return;
+      if (!said || k.turn) return;
       k.messages.push({ who: 'you', text: said });
-      Object.assign(k, { draft: '', missing: null, noModel: false, busy: true });
-      problem.textContent = ''; talk();
-      const out = await call('POST', 'apps/make', { messages: k.messages, recipe: k.recipe, id: k.was?.id });
-      k.busy = false;
-      if (here.talk !== k) return;
-      if (!out.ok) { k.messages.pop(); k.draft = said; k.noModel = !!out.noModel; problem.textContent = out.error; } else {
-        k.messages.push({ who: 'model', text: out.say });
-        k.missing = out.missing;
-        if (out.recipe) Object.assign(k, { recipe: out.recipe, about: out.about });
-      }
-      render();
+      Object.assign(k, { draft: '', missing: null, noModel: false, turn: newTurn() });
+      ask(k);
     };
     text.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !phone()) { e.preventDefault(); send(); } });
     const tell = (m) => h('li', { class: m.who, text: m.text });
     const first = k.missing && make[k.missing.what], ready = k.about;
     draw([
-      h('ol', { class: 'crew-talk', 'aria-live': 'polite' }, tell({ who: 'model', text: k.was ? A('helloChange', { name: k.was.name }) : A('hello') }), k.messages.map(tell), k.busy ? tell({ who: 'model wait', text: t('crew.ui.thinking') }) : null),
+      h('ol', { class: 'crew-talk', 'aria-live': 'polite' }, tell({ who: 'model', text: k.was ? A('helloChange', { name: k.was.name }) : A('hello') }), k.messages.map(tell), k.turn ? tell({ who: 'model wait', text: t(k.away ? 'crew.ui.away' : 'crew.ui.thinking') }) : null),
       k.missing ? h('p', { class: 'apps-warn', text: k.missing.text }) : null,
       first && !(phone() && k.missing.what === 'source') ? button(A(`first.${k.missing.what}`), () => { box.close(); first(); }, 'btn ghost') : null,
       k.noModel && make.models && !phone() ? button(t('crew.ui.models'), () => { box.close(); make.models(); }, 'btn ghost') : null,
       ready ? h('article', { class: 'crew-card' }, h('h4', { text: `${k.recipe.icon || '📱'} ${typeof k.recipe.name === 'string' ? k.recipe.name : k.recipe.name[getLanguage()] || Object.values(k.recipe.name)[0]}` }), lines(A('does'), ready.does), h('p', { class: 'apps-note', text: ready.gives }), lines(A('needs'), ready.needs.map((n) => n.text)),
         act(A('ready'), async () => {
-          const saved = await call('POST', 'apps', k.recipe), out = saved.ok ? await call('POST', `apps/${k.recipe.id}/on`, { needs: ready.needs.map((n) => n.id) }) : saved;
-          if (out.ok) { filled.delete(k.recipe.id); await go({ at: 'app', id: k.recipe.id }); }
+          const saved = await call('POST', 'apps', k.recipe);
+          let out = saved.ok ? await call('POST', `apps/${k.recipe.id}/on`, { needs: ready.needs.map((n) => n.id) }) : saved;
+          // (on already, and the answer got lost on the way)
+          if (!out.ok && !k.was) { const now = await call('GET', `apps/${k.recipe.id}`); if (now.app?.status === 'on') out = { ok: true }; }
+          if (out.ok) { if (!k.was) kept.forget(); filled.delete(k.recipe.id); await go({ at: 'app', id: k.recipe.id }); }
           return out;
         })) : null,
       text,
-    ], [back(k.was ? { at: 'app', id: k.was.id } : undefined), h('button', { type: 'button', class: ready ? 'btn ghost' : 'btn', disabled: k.busy, onclick: send, text: t('crew.ui.send') })]);
+    ], [button(A('back'), () => { if (!k.was) kept.forget(); go(k.was ? { at: 'app', id: k.was.id } : { at: 'home' }); }, 'btn ghost'), h('button', { type: 'button', class: ready ? 'btn ghost' : 'btn', disabled: !!k.turn, onclick: send, text: t('crew.ui.send') })]);
     box.body.querySelector('.crew-talk').lastElementChild.scrollIntoView({ block: 'nearest' });
-    if (!k.busy && !phone()) text.focus({ preventScroll: true });
+    if (!k.turn && !phone()) text.focus({ preventScroll: true });
   }
 
   const waits = () => [...runs.values()].filter((r) => r.status === 'waiting');

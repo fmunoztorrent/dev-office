@@ -126,6 +126,7 @@ const gui = createInterface({
     connected, context, models: inUse.map(([who, model]) => ({ who, model })), attention: attentionItems(),
   }),
 });
+let lostAt = 0; // when the office stopped answering
 let connected = false, context = null, inUse = []; // what the bar at the top left and the counter say now
 /** The engine that draws now, and the parts of the interface it brings. */
 function handOver() {
@@ -1078,8 +1079,11 @@ function onHerdr(st) {
 function setConn(on) {
   connected = on;
   gui.changed();
-  $('conn').className = `conn ${on ? 'on' : 'off'}`;
-  $('conn').textContent = t(on ? 'conn.live' : 'conn.offline');
+  if (on) lostAt = 0; else lostAt ||= Date.now();
+  // a moment without it is the office restarting; more, and it is said since when, and what to look at
+  const long = !on && Date.now() - lostAt > 10_000;
+  $('conn').className = `conn ${on ? 'on' : 'off'}${long ? ' long' : ''}`; // (long: it is seen whatever an engine draws by itself)
+  $('conn').textContent = long ? t('conn.since', { at: hhmm(lostAt) }) : t(on ? 'conn.live' : 'conn.offline');
   $('conn').dataset.i18n = on ? 'conn.live' : 'conn.offline';
   $('conn').hidden = on;
 }

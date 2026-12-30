@@ -82,7 +82,7 @@ input, textarea, [contenteditable], dialog, #sheet, #feed, #settings { -webkit-u
 /* an engine's own interface over what it draws, and the parts of the game's it takes over (public/interface.js, OVERRIDES) */
 .renderer-ui { position: absolute; inset: 0; z-index: 9; overflow: hidden; pointer-events: none; }
 .screen[data-own~="controls"] :is(#dock, #open-prompt, #office-pick, #open-settings, #svc-chip, #ask-chip, #loop-chip, #sug-chip),
-.screen[data-own~="status"] :is(#ctx-bar, #conn, #models-hud, #pulse),
+.screen[data-own~="status"] :is(#ctx-bar, #conn:not(.long), #models-hud, #pulse),
 .screen[data-own~="attention"] #attention,
 .screen[data-own~="hover"] #desk-tip { display: none !important; }
 .screen[data-own~="attention"].waiting::after { content: none; }
@@ -133,6 +133,7 @@ input, textarea, [contenteditable], dialog, #sheet, #feed, #settings { -webkit-u
 .hud-btn[aria-pressed="true"], .hud-btn[aria-expanded="true"] { color: var(--phos); box-shadow: 0 0 0 2px #0b0c14, inset 0 0 0 2px var(--phos-dim), 3px 3px 0 2px #0008, 0 0 14px #7dffb066; }
 
 .conn { font: 18px/1 var(--font-pixel); padding: 4px 10px 3px; background: rgba(18, 20, 33, .82); color: var(--err); box-shadow: 0 0 0 2px #0b0c14, inset 0 0 0 2px #4a1f2b; }
+.conn.long { background: #2a1019; color: #ffd3da; } /* it lies over any engine: it has to be read on its own */
 .conn::before { content: "● "; }
 .conn.on { color: var(--ok); box-shadow: 0 0 0 2px #0b0c14, inset 0 0 0 2px #1e5a45; text-shadow: 0 0 6px #06d6a099; }
 /* the office selector: top left, only if the company has more than one */
