@@ -170,6 +170,20 @@ Lo que la oficina no puede responder por ti (un login que pide el agente, una pr
 - **Oficinas:** una empresa puede tener varias (equipos o dominios), cada una con su zona horaria, su ciudad (su clima) y sus personajes. Se crean en ⚙ › Empresa o con `dev-team-office offices add "Pagos" --timezone Europe/Madrid`.
 - **Team packs:** `dev-team-office team skills --agent <pi|claude|opencode|codex> --project .` deja las skills del equipo (lo que hace `join`); `team remove` quita los subagentes por rol que la oficina dejó antes; `team install example` instala el equipo como subagentes, uno por rol, si los quieres.
 
+## Conversar con alguien
+
+En Contactos es un chat; en la oficina estás frente a una persona, como en un juego de rol. Es la misma conversación: lo que pides en un lado sigue en el otro.
+
+- **Lo que te entregan, lo puedes juzgar.** En Contactos, 👍 y 👎 debajo; en persona respondes «Me gustó, gracias» o «No era lo que quería…». Si dices qué falló, lo hace de nuevo, y en los dos casos se le recuerda la próxima vez.
+- **Cómo seguir** viene en botones: lo que te propone para eso mismo («Hazlo más corto»), o lo que suele servir. Siempre puedes escribir otra cosa.
+- **Frente a alguien, todo pasa ahí:** la respuesta entera, lo que han hablado antes, y lo que un agente tuyo necesita de ti (te lo dice el manager). Nada de la charla abre el teléfono, un diálogo ni Contactos.
+
+### Hablar en voz alta
+
+Aprieta 🎤 junto a la caja, habla, y lo que dijiste sale cuando te callas. Si tocas la caja mientras hablas, tus palabras se quedan ahí para que las cambies. Te contestan con voz cuando les hablaste; en ⚙ › General eliges eso, siempre o nunca. 🔊 bajo un mensaje lo dice una vez.
+
+Es gratis: usa las voces de tu aparato y el oído de tu navegador. **Lo que dices se escribe en tu aparato cuando el navegador puede.** Si necesita su propio servicio en internet (en Chrome, el de Google), el juego te lo dice y pregunta antes. Un navegador que no puede oír no muestra el 🎤.
+
 ## Con quién hablar
 
 Cada uno en la oficina está para algo, y su ficha lo dice (la del manager, o `?`, tiene la guía completa):

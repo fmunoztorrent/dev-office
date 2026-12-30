@@ -20,6 +20,8 @@ export interface Ask {
   source?: { work: string } | { knowledge: string } | null;
   count?: number | null;
   office?: string | null;
+  /** A work of the same character this one goes on from («make it shorter»): they get what they delivered then. */
+  after?: string | null;
 }
 
 /** What the character gets. Called again after a question, it is the same one with one answer more. */
@@ -33,6 +35,8 @@ export interface CharacterRequest {
   source: { kind: string; title: string; text: string; files: string[] } | null;
   by: Asker;
   answers: { question: string; answer: string }[];
+  /** What the person said of what this character delivered before, the last thing first. Never there for somebody else's request. */
+  taste?: string[];
   office: string | null;
   at: number;
 }
@@ -41,7 +45,9 @@ export type Message =
   | { say: 'progress'; text: string }
   /** One question at a time. The turn ends here: the answer comes in a new one. */
   | { say: 'ask'; text: string; options?: string[] | null }
-  | { say: 'deliver'; title?: string | null; text?: string | null; files?: string[] | null; data?: Record<string, unknown> | null }
+  | { say: 'deliver'; title?: string | null; text?: string | null; files?: string[] | null; data?: Record<string, unknown> | null;
+      /** Up to 3 things the person may want to ask you next, as they would say them. Without them, the office offers its usual ones. */
+      next?: string[] | null }
   | { say: 'fail'; text: string };
 /** How a turn ends. */
 export type Outcome = Exclude<Message, { say: 'progress' }>;

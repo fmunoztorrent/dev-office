@@ -19,7 +19,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
-import { ASKERS, OPEN_STATES, TALK, checkMessage, newTalk } from '../character-sdk/talk.js';
+import { ASKERS, MARKS, OPEN_STATES, TALK, checkMessage, newTalk } from '../character-sdk/talk.js';
 import { t } from '../public/i18n.js';
 import { insideDir } from './paths.js';
 import { closingQuestion } from './questions.js';
@@ -28,6 +28,7 @@ const IMAGE_FILE = /\.(png|jpe?g|webp|gif)$/i;
 export const WORK_KIND = /^[a-z][a-z0-9-]{1,30}$/;
 const BRIEF_MAX = 3800;      // a task's text is up to 4000 (server/tasks.js): what of its source fits goes in it
 const SOURCE_MIN = 600;      // …and at least this much of it (the rest: get_work or get_knowledge)
+const BEFORE = 1800;         // of what they delivered, how much goes with what you ask on top of it
 const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' };
 const clip = (s, n) => String(s ?? '').slice(0, n);
 const fail = (status, error, extra = {}) => ({ ok: false, status, error, ...extra });
@@ -48,6 +49,8 @@ export const howToTalk = (id) => `${t('works.brief.tell', { id })}\n\n${t('works
 
 /** What was already asked and answered, for an agent that starts again without its conversation. */
 export const answersBlock = (answers = []) => (answers.length ? `${t('works.brief.answers')}\n${answers.map((a) => `- ${a.question} → ${a.answer}`).join('\n')}` : '');
+/** What you said of what a character delivered before, for whoever does the next one ('' without any). */
+export const tasteBlock = (taste = []) => (taste.length ? `${t('works.brief.taste')}\n${taste.map((x) => `- ${x}`).join('\n')}` : '');
 /** What kind of character a work was asked to, when it is not a plugin's: 'crew' (or null). */
 const sortOf = (w) => (w.plugin.includes(':') ? w.plugin.split(':')[0] : null);
 
@@ -101,19 +104,28 @@ export class Works extends EventEmitter {
    * `character` (plugin:<id>[:<persona>], crew:<id>) says who instead of `plugin` and `persona`, and then the words are
    * enough: any character can be asked without knowing its actions. `by`: who asks (a name:
    * you; or an Asker of talk.d.ts, that only the office makes). `app`: the run of an app it is a step of (domain/apps.js), which
-   * is who tells you how it ended.
+   * is who tells you how it ended. `after`: the work of that same character it goes on from («make it shorter»): they get what
+   * they delivered then, and what you say now is on top of it.
    * { ok, work, task, agent, office } or { ok: false, status, error }.
    */
-  create({ character = '', plugin, persona = '', action = '', text = '', from = null, count = null, office = null, by, kind = null, title = null, brief = null, parent = null, data = null, app = null } = {}) {
+  create({ character = '', plugin, persona = '', action = '', text = '', from = null, count = null, office = null, by, kind = null, title = null, brief = null, parent = null, data = null, app = null, after = null } = {}) {
     const host = this.host;
     by = by && typeof by === 'object' ? { kind: by.kind, id: String(by.id || ''), name: clip(by.name, 60) } : { kind: 'you', id: 'you', name: clip(by, 60) || t('events.you') };
     // the one place that says who may ask whom
     if (!ASKERS.includes(by.kind)) return fail(403, t('works.err.mayNot'));
     // for somebody else, only whoever can do it in a closed room, and never from something of yours
     if (by.kind === 'guest' && (from || !this.sealed || !this.lend(character).ok)) return fail(403, t('works.err.notLent'));
+    let before = null;
+    if (after) {
+      before = this.store.getWork(after);
+      if (!before || characterOf(before) !== String(character) || by.kind !== 'you') return fail(404, t('works.err.unknown', { id: after }));
+      if (before.status !== 'done') return fail(409, t('works.err.notDone', { title: before.title }));
+      if (!String(text ?? '').trim()) return fail(400, t('plugin.err.empty'));
+      [from, action] = [null, ''];
+    }
     if (character) {
       const [sort, id, slug = ''] = String(character).split(':');
-      if (sort !== 'plugin') return this.#askOther(sort, id, { text, from, office, by, action, app });
+      if (sort !== 'plugin') return this.#askOther(sort, id, { text, from, office, by, action, app, after: before?.id || null });
       [plugin, persona] = [id, slug];
     }
     if (!host.live.has(plugin)) return fail(host.found.has(plugin) ? 409 : 404, t(host.found.has(plugin) ? 'plugin.err.off' : 'plugin.err.unknown', { id: plugin }));
@@ -123,8 +135,11 @@ export class Works extends EventEmitter {
     let act = action ? her.find((a) => a.id === action) : null, plain = false;
     if (action && !act) return fail(400, t('plugin.err.action', { action }));
     // what it is made from: a work (its kind must be one the action takes) or an archive entry
-    const made = this.#sourceOf(from);
+    let made = this.#sourceOf(from);
     if (!made.ok) return made;
+    const routine = typeof host.live.get(plugin).request === 'function';
+    // going on from a delivery: just what you say, over it, and it is still the same kind of thing
+    if (before) { [plain, brief, kind] = [true, words, before.kind]; if (!routine) made = this.#sourceOf({ work: before.id }); }
     const src = made.src;
     // asked in words, like anyone else: the one action that fits what they were given, or, with several, just what you say
     if (!act && !brief && character && (words || src)) {
@@ -140,12 +155,11 @@ export class Works extends EventEmitter {
 
     const waiting = this.#openOf(plugin, persona);
     if (waiting >= TALK.open) return fail(429, t('works.err.many', { n: waiting }));
-    const talk = { ...newTalk(by), text: words, from: src ? (src.work ? { work: src.id } : { knowledge: src.id }) : null, ...(plain ? { plain } : {}), ...(app ? { app } : {}) };
-    const routine = typeof host.live.get(plugin).request === 'function';
+    const talk = { ...newTalk(by), text: words, from: src ? (src.work ? { work: src.id } : { knowledge: src.id }) : null, ...(plain ? { plain } : {}), ...(app ? { app } : {}), ...(before ? { after: before.id } : {}) };
     if (act?.own || (plain && routine)) {
       if (!routine) return fail(409, t('works.err.noRoutine', { action: act.label }));
       const saved = this.store.createWork({
-        id: `w-${randomUUID().slice(0, 8)}`, plugin, persona: persona || null, action: act?.id || null, kind: act?.makes || 'report', title: clip(line(plain ? words : `${act.label}${src ? ` · ${src.title}` : words ? ` · ${words}` : ''}`), TALK.title), status: 'working',
+        id: `w-${randomUUID().slice(0, 8)}`, plugin, persona: persona || null, action: act?.id || null, kind: act?.makes || (before && kind) || 'report', title: clip(line(plain ? words : `${act.label}${src ? ` · ${src.title}` : words ? ` · ${words}` : ''}`), TALK.title), status: 'working',
         office: office || host.departmentsOf(plugin, persona)[0]?.id || null, parent: src?.work ? src.id : parent || null, source: src?.knowledge ? { knowledge: src.id } : null, data: count ? { ...data, count } : data, talk: { ...talk, inside: 'own' },
       });
       return this.#begin(saved);
@@ -157,7 +171,7 @@ export class Works extends EventEmitter {
     if (!host.services.registry?.run) return fail(503, t('plugin.err.noAgent', { office: worker.office?.name || '' }));
 
     const id = `w-${randomUUID().slice(0, 8)}`;
-    const told = this.#briefOf({ id, act, brief, words, src, count, plugin, persona, folder: worker.agent.path, by });
+    const told = this.#briefOf({ id, act, brief, words, src, count, plugin, persona, folder: worker.agent.path, by, taste: this.#tasteOf({ plugin, persona, talk }) });
     if (!told.ok) return told;
     const name = host.persona(plugin, persona)?.look?.name || '';
     const label = title || (plain && words) || `${act?.label || t(`works.kind.${kind}`)}${src ? ` · ${src.title}` : words ? ` · ${words}` : ''}`;
@@ -174,7 +188,7 @@ export class Works extends EventEmitter {
   }
 
   /** What a persona's agent is told: { ok, text }. `answers`: what was already asked and answered, when its conversation is gone. */
-  #briefOf({ id, act, brief, words, src, count, plugin, persona, folder, answers = [], by = null }) {
+  #briefOf({ id, act, brief, words, src, count, plugin, persona, folder, answers = [], by = null, taste = [] }) {
     const n = act?.count && Number(count) ? Math.max(1, Math.min(act.count.max, Math.round(Number(count)))) : 0;
     const subject = words || (src ? `«${src.title}»` : '');
     const head = act ? (act.prompt ? `${act.prompt}${/\s$/.test(act.prompt) ? '' : '\n\n'}${subject}` : subject) : String(brief).trim();
@@ -182,7 +196,7 @@ export class Works extends EventEmitter {
     // own file (her agent's MCP server may have another name)
     const toolsAt = path.join(folder, 'tools', `${plugin}${persona ? `.${persona}` : ''}.md`);
     const tool = fs.existsSync(toolsAt) ? t(persona ? 'works.brief.tool' : 'works.brief.toolOwn', { file: toolsAt, own: `tools/${plugin}.md` }) : '';
-    const rest = [head, n ? act.count.prompt.replace(/\{n\}/g, String(n)) : '', answersBlock(answers), tool, this.host.wants?.(plugin, persona) || '', howToTalk(id)].filter(Boolean);
+    const rest = [head, n ? act.count.prompt.replace(/\{n\}/g, String(n)) : '', answersBlock(answers), tasteBlock(taste), tool, this.host.wants?.(plugin, persona) || '', howToTalk(id)].filter(Boolean);
     const room = BRIEF_MAX - rest.join('\n\n').length - 2;
     if (room < (src ? SOURCE_MIN : 0)) return fail(400, t('err.taskTooLong', { n: BRIEF_MAX }));
     return { ok: true, text: [...rest.slice(0, -1), src ? this.#sourceBlock(src, room) : '', rest.at(-1)].filter(Boolean).join('\n\n') };
@@ -209,7 +223,7 @@ export class Works extends EventEmitter {
 
   // ---------------------------------------------------------------- whoever is not a plugin's persona
 
-  #askOther(sort, id, { text, from, office, by, action, app }) {
+  #askOther(sort, id, { text, from, office, by, action, app, after }) {
     const other = this.others.get(sort), who = other?.find(id) || fail(404, t('works.err.nobody', { id: `${sort}:${id}` }));
     if (!who.ok) return who;
     if (other.only && !other.only.includes(by.kind)) return fail(403, t('works.err.mayNot'));
@@ -224,17 +238,30 @@ export class Works extends EventEmitter {
     return this.#begin(this.store.createWork({
       id: `w-${randomUUID().slice(0, 8)}`, plugin, action: action || null, kind: 'report', title: clip(line(words || who.action), TALK.title), status: 'working', office: who.office || office || null,
       parent: made.src?.work ? made.src.id : null, source: made.src?.knowledge ? { knowledge: made.src.id } : null,
-      talk: { ...newTalk(by), text: clip(words, TALK.request), from: made.src ? from : null, inside: by.kind === 'guest' ? 'sealed' : sort, ...(other.far ? { far: true } : {}), ...(app ? { app } : {}) },
+      talk: { ...newTalk(by), text: clip(words, TALK.request), from: made.src ? from : null, inside: by.kind === 'guest' ? 'sealed' : sort, ...(other.far ? { far: true } : {}), ...(app ? { app } : {}), ...(after ? { after } : {}) },
     }));
   }
 
   /** The request as whoever answers it gets it (talk.d.ts, CharacterRequest): the same each time, with one answer more. */
   #requestOf(w) {
-    const src = this.#sourceOf(w.talk.from).src;
+    const src = this.#sourceOf(w.talk.from).src, taste = this.#tasteOf(w);
     return {
-      v: w.talk.v, id: w.id, character: characterOf(w), action: w.action, text: w.talk.text || '', source: src ? { kind: src.kind, title: src.title, text: src.text, files: [...src.files] } : null,
-      by: w.talk.by, answers: w.talk.answers.map(({ question, answer }) => ({ question, answer })), office: w.office, at: w.createdAt, ...(w.talk.tried ? { tried: w.talk.tried } : {}), ...(w.data?.count ? { count: w.data.count } : {}),
+      v: w.talk.v, id: w.id, character: characterOf(w), action: w.action, text: this.#wordsOf(w), source: src ? { kind: src.kind, title: src.title, text: src.text, files: [...src.files] } : null,
+      by: w.talk.by, answers: w.talk.answers.map(({ question, answer }) => ({ question, answer })), office: w.office, at: w.createdAt, ...(w.talk.tried ? { tried: w.talk.tried } : {}), ...(w.data?.count ? { count: w.data.count } : {}), ...(taste.length ? { taste } : {}),
     };
+  }
+  /** What you say, with what they delivered before under it when it goes on from there (as much as fits). */
+  #wordsOf(w) {
+    const words = w.talk.text || '', old = w.talk.after && this.store.getWork(w.talk.after);
+    if (!old || characterOf(old) !== characterOf(w)) return words;
+    const top = `${words}\n\n${t('works.brief.after', { asked: clip(line(old.talk?.text || old.title), 300) })}\n`;
+    return clip(top + [clip(old.text, BEFORE), ...old.files.map((f) => `- ${f}`)].filter(Boolean).join('\n'), TALK.request);
+  }
+  /** What you said of what they delivered, the last thing first. It is yours: nobody who asks from outside, nor somebody else's office, gets it. */
+  #tasteOf({ plugin, persona = null, talk }) {
+    if (!talk || talk.by?.kind === 'guest' || talk.far) return [];
+    return this.store.listWorks({ plugin, persona: persona || '', status: 'done', limit: 60 }).filter((w) => w.talk?.mark && w.talk.by?.kind !== 'guest').sort((a, b) => b.talk.mark.at - a.talk.mark.at).slice(0, TALK.taste)
+      .map(({ title, talk: { mark } }) => t(`works.taste.${mark.v}`, { title: clip(line(title), 80), why: mark.why || t('works.taste.noWhy') }));
   }
 
   /** For somebody else: in a closed room, whatever the character is and however it was called. */
@@ -328,7 +355,7 @@ export class Works extends EventEmitter {
     }
     const act = this.host.live.has(w.plugin) && this.host.actions(w.plugin).find((a) => a.id === w.action), agent = this.store.listAgents().find((a) => a.id === w.agent);
     if (!(act || talk.plain) || !agent) return fail(409, t('works.err.away'));
-    const told = this.#briefOf({ id: w.id, act, brief: talk.text, words: talk.text || '', src: this.#sourceOf(talk.from).src, count: w.data?.count, plugin: w.plugin, persona: w.persona || '', folder: agent.path, answers: talk.answers, by: talk.by });
+    const told = this.#briefOf({ id: w.id, act, brief: talk.text, words: talk.text || '', src: this.#sourceOf(talk.after ? { work: talk.after } : talk.from).src, count: w.data?.count, plugin: w.plugin, persona: w.persona || '', folder: agent.path, answers: talk.answers, by: talk.by, taste: this.#tasteOf(w) });
     const out = told.ok ? this.host.services.registry.run({ target: agent.id, entry: 'prompt', text: told.text, title: `${this.#who(w).name} · ${w.title}`.slice(0, 300), from: talk.by.name, background: true }) : told;
     return out.ok ? this.#said(this.store.updateWork(w.id, { status: 'working', text: '', files: [], taskId: out.task?.id || null, talk })) : fail(out.status || 409, out.error);
   }
@@ -337,6 +364,19 @@ export class Works extends EventEmitter {
   #pass(w, said) {
     const out = this.hub?.reply?.(w.taskId, `${said}\n\n${howToTalk(w.id)}`, { title: `${this.#who(w).name} · ${said}` }) || fail(409, t('works.err.away'));
     return out.ok ? out : fail(out.status || 409, out.error);
+  }
+
+  /**
+   * What you think of what they delivered: { mark: 'up' | 'down' | null (you take it back), why }. It stays with the work, and
+   * they are reminded of it the next time you ask them for something.
+   */
+  react(id, { mark = null, why = '' } = {}) {
+    const w = this.store.getWork(id);
+    if (!w) return fail(404, t('works.err.unknown', { id }));
+    if (mark !== null && !MARKS.includes(mark)) return fail(400, t('works.err.mark'));
+    if (w.status !== 'done') return fail(409, t('works.err.notDone', { title: w.title }));
+    const talk = w.talk || { ...newTalk({ kind: 'you', id: 'you', name: t('events.you') }), inside: 'agent' };
+    return this.#said(this.store.updateWork(id, { talk: { ...talk, seen: true, mark: mark ? { v: mark, why: clip(line(why), TALK.why), at: Date.now() } : undefined } }), { seen: true });
   }
 
   /** You have seen how it ended (and whatever else that character had finished): it is not news any more. */
@@ -387,10 +427,11 @@ export class Works extends EventEmitter {
 
   /**
    * What the agent delivered for a work (MCP deliver_work, POST /v1/works/<id>/deliver): its text, its files (inside
-   * its folder: the browser shows them) and its data (for the plugin: the channels, what was published…).
+   * its folder: the browser shows them), its data (for the plugin: the channels, what was published…) and what you may want to
+   * ask next (`next`).
    * { ok, work } or { ok: false, status, error }.
    */
-  deliver(id, { text = '', title = '', files = [], data = null } = {}) {
+  deliver(id, { text = '', title = '', files = [], data = null, next: then = [] } = {}) {
     const w = this.store.getWork(id);
     if (!w) return fail(404, t('works.err.unknown', { id }));
     if (w.status === 'cancelled') return fail(409, t('works.err.over', { status: t('works.status.cancelled') }));
@@ -409,7 +450,9 @@ export class Works extends EventEmitter {
     }
     const body = clip(String(text ?? '').trim(), TALK.text);
     if (!body && !list.length && !keep) return fail(400, t('works.err.empty'));
-    const next = this.store.updateWork(id, { status: 'done', text: body, files: list, data: keep ? { ...(w.data || {}), ...keep } : w.data, error: '', ...(w.talk ? { talk: { ...w.talk, question: null, pending: undefined } } : {}), ...(line(title) ? { title: clip(line(title), TALK.title) } : {}) });
+    // (what they suggest to ask next is only that: one that does not fit is left out, the work is not refused for it)
+    const follow = [...new Set((Array.isArray(then) ? then : []).filter((x) => typeof x === 'string').map(line).filter((x) => x && x.length <= TALK.option))].slice(0, TALK.next);
+    const next = this.store.updateWork(id, { status: 'done', text: body, files: list, data: keep ? { ...(w.data || {}), ...keep } : w.data, error: '', ...(w.talk ? { talk: { ...w.talk, question: null, pending: undefined, next: follow } } : {}), ...(line(title) ? { title: clip(line(title), TALK.title) } : {}) });
     this.emit('change', next);
     return { ok: true, work: this.view(next) };
   }
@@ -473,7 +516,7 @@ export class Works extends EventEmitter {
       who: who.name, icon: who.icon, character: characterOf(w),
       // the conversation (talk.js): who asked, how it is going, what it asks and what you answered
       by: talk?.by || null, progress: isOpen(w) ? talk?.said.at(-1)?.text || '' : '', said: talk?.said || [], question: talk?.question || null,
-      answers: talk?.answers || [], open: isOpen(w), asked: talk?.text || '', from: talk?.from || null, seen: isOpen(w) ? false : !talk || !!talk.seen || !!talk.app || !(w.action || sortOf(w)),
+      answers: talk?.answers || [], open: isOpen(w), asked: talk?.text || '', from: talk?.from || null, after: talk?.after || null, next: talk?.next || [], mark: talk?.mark ? { v: talk.mark.v, why: talk.mark.why } : null, seen: isOpen(w) ? false : !talk || !!talk.seen || !!talk.app || !(w.action || sortOf(w)),
       files: w.files.map((f, i) => ({ path: f, name: path.basename(f), image: IMAGE_FILE.test(f), url: `/v1/works/${encodeURIComponent(w.id)}/files/${i}` })),
       children: children ? this.store.listWorks({ parent: w.id, limit: 50 }).reverse().map((c) => this.view(c, { children: false })) : undefined,
       // it failed with its task still known: it can be taken up again (POST /v1/tasks/<id>/resume)

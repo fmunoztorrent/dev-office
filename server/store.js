@@ -66,6 +66,11 @@ export const MAIN_OFFICE = 'main';
 /** Who the office can lean on for judgment (server/intelligence.js). */
 export const INTEL_PROVIDERS = ['off', 'agent', 'anthropic', 'openai', 'ollama'];
 
+/** When they answer you aloud (public/voice.js). */
+export const VOICE_MODES = ['reply', 'always', 'off'];
+const KEPT_MAX = 2000; // what one engine remembers, as JSON
+const askOf = (r) => ({ id: r.id, office: r.office_id, agent: r.agent, agentId: r.agent_id, session: r.session, cwd: r.cwd, question: r.question, answer: r.answer, status: r.status, error: r.error, createdAt: r.created_at, updatedAt: r.updated_at });
+
 /** The general settings and their defaults. */
 export const DEFAULT_PREFS = {
   lang: DEFAULT_LANGUAGE,       // the game's language: en | es
@@ -76,6 +81,9 @@ export const DEFAULT_PREFS = {
   weather: true,                // query the real weather (Open-Meteo); otherwise it is simulated by season
   herdr: { launch: true, direction: 'right', startAgent: 'auto', subagents: true }, // inside herdr: the agents (and each subagent) in panes
   log: { life: false },         // the terminal log also shows the office's life
+  alerts: { sound: true, notify: false }, // how you are told that somebody waits for you (a notification also needs each device's yes)
+  voice: 'reply',               // when they answer you aloud: reply (when you talked to them) | always | off
+  kept: {},                     // what each engine remembers of how you like it: { <engine>: { … } }, for every screen you open the office on
   view: { office: MAIN_OFFICE, mode: 'flat' }, // the office being watched and how it looks (front: flat, or isometric top-down: iso)
   models: DEFAULT_MODELS,       // the model profiles (public/models.js) and the one used by default
   // how a brief is worked: the analyst first checks it has everything (and asks you only what is missing),
@@ -1069,6 +1077,21 @@ export class Store {
               } else fail(t('err.pref', { key: `herdr.${hk}` }));
             }
             break;
+          case 'alerts':
+            if (!isObj(v)) fail(t('err.prefValue', { key: k }));
+            for (const [ak, av] of Object.entries(v)) { if (!(ak in DEFAULT_PREFS.alerts)) fail(t('err.pref', { key: `alerts.${ak}` })); next.alerts[ak] = bool(`alerts.${ak}`, av); }
+            break;
+          case 'voice': next.voice = VOICE_MODES.includes(v) ? v : fail(t('err.prefValue', { key: k })); break;
+          case 'kept':
+            if (!isObj(v)) fail(t('err.prefValue', { key: k }));
+            for (const [id, own] of Object.entries(v)) {
+              if (!/^[a-z][a-z0-9-]{0,39}$/.test(id) || !isObj(own)) fail(t('err.prefValue', { key: `kept.${id}` }));
+              const all = { ...next.kept[id], ...own };
+              for (const [key, x] of Object.entries(all)) { if (x === null) delete all[key]; else if (!/^[a-z][\w-]{0,39}$/i.test(key) || !['string', 'number', 'boolean'].includes(typeof x)) fail(t('err.prefValue', { key: `kept.${id}.${key}` })); }
+              if (JSON.stringify(all).length > KEPT_MAX || (!next.kept[id] && Object.keys(next.kept).length >= 20)) fail(t('err.prefValue', { key: `kept.${id}` }));
+              next.kept[id] = all;
+            }
+            break;
           case 'log':
             if (!isObj(v)) fail(t('err.prefValue', { key: k }));
             for (const [lk, lv] of Object.entries(v)) {
@@ -1418,12 +1441,13 @@ export class Store {
     if (Math.random() < 0.05) this.db.prepare('DELETE FROM asks WHERE id NOT IN (SELECT id FROM asks ORDER BY created_at DESC LIMIT ?)').run(ASKS_KEEP);
   }
 
+  getAsk(id) { const r = this.db.prepare('SELECT * FROM asks WHERE id = ?').get(String(id)); return r ? askOf(r) : null; }
   listAsks({ office, limit = 20 } = {}) {
     const n = Math.min(200, Number(limit) || 20);
     const rows = office
       ? this.db.prepare('SELECT * FROM asks WHERE office_id = ? ORDER BY created_at DESC LIMIT ?').all(String(office), n)
       : this.db.prepare('SELECT * FROM asks ORDER BY created_at DESC LIMIT ?').all(n);
-    return rows.map((r) => ({ id: r.id, office: r.office_id, agent: r.agent, agentId: r.agent_id, session: r.session, cwd: r.cwd, question: r.question, answer: r.answer, status: r.status, error: r.error, createdAt: r.created_at, updatedAt: r.updated_at }));
+    return rows.map(askOf);
   }
 
   // ---------------------------------------------------------------- the map room: directives

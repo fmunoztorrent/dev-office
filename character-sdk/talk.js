@@ -5,7 +5,7 @@
 //   the office → the character    a request: what is asked, what it starts from, who asks and what was answered so far
 //   the character → the office    { say: 'progress', text }            how it is going, in words, as often as it wants
 //                                 { say: 'ask', text, options? }       what only the person knows. One question at a time
-//                                 { say: 'deliver', title?, text?, files?, data? }   the result. It ends the request
+//                                 { say: 'deliver', title?, text?, files?, data?, next? }   the result. It ends the request
 //                                 { say: 'fail', text }                it could not, and why. It ends the request
 //
 //   working ⇄ asking → done | failed | cancelled       (STATES; the last three are the end: what comes later is refused)
@@ -27,10 +27,11 @@ export const ASKERS = Object.freeze(['you', 'character', 'guest']);
 
 /**
  * What fits. `asks`: questions in one request (past it, they decide or fail). `progress`: what is shown of each one; `said`: how many
- * are kept. `open`: requests of one character not over yet. `silentMs`: a routine that says nothing for this long is given up.
+ * are kept. `next`: what they suggest to ask them after a delivery (each one as long as an `option`). `why`: what you did not
+ * like of one; `taste`: how many of those they are reminded of. `open`: requests of one character not over yet. `silentMs`: a routine that says nothing for this long is given up.
  */
 export const TALK = Object.freeze({
-  request: 8000, progress: 160, said: 20, ask: 700, options: 4, option: 40, asks: 5, answer: 2000,
+  request: 8000, progress: 160, said: 20, ask: 700, options: 4, option: 40, asks: 5, answer: 2000, next: 3, why: 200, taste: 6,
   title: 200, text: 20_000, files: 12, data: 50_000, reason: 500, open: 10, silentMs: 12 * 60_000,
 });
 
@@ -52,6 +53,7 @@ export const MESSAGES = Object.freeze({
     text: [opt((v) => typeof v === 'string'), 'the result, in Markdown'],
     files: [opt((v) => Array.isArray(v) && v.every((x) => typeof x === 'string')), 'a list of absolute paths'],
     data: [opt((v) => isObj(v) && size(v) <= TALK.data), `a JSON object of up to ${TALK.data / 1000} KB`],
+    next: [opt((v) => Array.isArray(v) && v.length <= TALK.next && v.every((x) => isText(x, TALK.option)) && new Set(v).size === v.length), `up to ${TALK.next} different things the user may want to ask you next, as they would say them, up to ${TALK.option} characters each`],
   },
   fail: { text: text(2000, 'why, in words') },
 });
@@ -83,8 +85,12 @@ export function checkRequest(r) {
   if (!opt((v) => Number.isInteger(v) && v > 0)(r.count)) errors.push('count: how many, a whole number');
   if (!opt((v) => typeof v === 'string' && v.length <= 60)(r.office)) errors.push('office: a department');
   if (!opt((v) => isObj(v) && (isText(v.work, 60) || isText(v.knowledge, 60) || Number.isInteger(v.knowledge)))(r.source)) errors.push('source: { work: "w-…" } or { knowledge: "k…" }');
+  if (!opt((v) => typeof v === 'string' && /^w-[\w-]{1,60}$/.test(v))(r.after)) errors.push('after: the work of theirs it goes on from (w-…)');
   return { ok: !errors.length, errors };
 }
+
+/** What you may say of what they delivered: that you like it, that you do not, or nothing. */
+export const MARKS = Object.freeze(['up', 'down']);
 
 /** What has been said about a request, before anyone says anything. */
 export const newTalk = (by) => ({ v: TALK_VERSION, by, said: [], question: null, answers: [] });

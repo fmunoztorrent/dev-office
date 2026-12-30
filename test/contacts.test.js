@@ -109,7 +109,7 @@ test('hablar en persona y por los contactos es la misma conversación, y se lleg
   assert.equal(main.match(/createConversation\(/g).length, 1, 'una sola');
   assert.match(main, /createFace\(\{\s+sheet: \$\('sheet'\), talk: conversation/);
   assert.match(main, /createContacts\(\{\s+people: everyone, talk: conversation/);
-  assert.match(main, /const pressPerson = [^\n]*promptsUi\.open\(\) : select\(id\)\)/, 'el equipo y los personajes, igual');
+  assert.match(main, /const pressPerson = \(id\) => select\(/, 'el equipo y los personajes, igual');
   for (const f of ['contacts-ui.js', 'face-ui.js']) assert.doesNotMatch(read(f), /\/v1\/works|requests\./, `${f} no guarda su propia conversación`);
 });
 
@@ -139,4 +139,37 @@ test('al contestarle se pone en eso al instante; si no llegó, te lo vuelve a pr
     assert.equal(await sent, '');
     assert.equal(talk.works(person.id)[0].answers.length, 1);
   } finally { globalThis.fetch = was; }
+});
+
+test('de lo que te entrega dices si te gustó, y te propone cómo seguir: sólo en lo último, y nunca si espera tu respuesta', async (t) => {
+  const calls = [], real = globalThis.fetch;
+  const of = (...x) => work(...x.slice(0, 3), { character: 'crew:x', ...x[3] });
+  let works = [of('a', 'done', 1000, { next: ['Hazlo más corto'] })];
+  globalThis.fetch = async (url, o = {}) => {
+    calls.push([o.method || 'GET', url, o.body && JSON.parse(o.body)]);
+    const out = /react$/.test(url) ? { ok: calls.at(-1)[2].mark !== 'up', error: 'sin conexión', work: works[0] } : o.method === 'POST' ? { ok: true, work: of('b', 'working', 2000) } : { works };
+    return { ok: true, status: 200, json: async () => out };
+  };
+  t.after(() => { globalThis.fetch = real; });
+  const p = { id: 'crew:x', name: 'Nora', via: 'work' }, c = createConversation({ find: () => p, lines: () => [], say() {}, requests: { hear() {}, seen() {}, listen() {} } });
+  await c.load(p.id);
+  const last = () => c.of(p).at(-1), a = c.after(last());
+  assert.deepEqual([a.mark, a.next.map((x) => x.label), a.wrong], [null, ['Hazlo más corto'], []]);
+  let failed = ''; await c.after(last(), (e) => { failed = e; }).like();
+  assert.deepEqual([failed, c.after(last()).mark], ['sin conexión', null], 'si no llegó, no queda marcado');
+  await c.after(last()).dislike();
+  const sorry = c.after(last());
+  assert.deepEqual([sorry.mark, sorry.wrong.length > 2], ['down', true]);
+  await sorry.wrong[0].run(); await new Promise((r) => setTimeout(r, 5));
+  const sent = calls.filter(([m, u]) => m === 'POST' && !/react$/.test(u)).at(-1)[2];
+  assert.equal(sent.after, 'a', 'sigue desde lo que te entregó');
+  works = [of('b', 'asking', 2000), of('a', 'done', 1000)]; // (the newest first, as the office gives them)
+  await c.load(p.id);
+  assert.deepEqual(c.of(p).filter((x) => x.who === 'them').map((x) => c.after(x)?.next?.length ?? null), [0, null]);
+});
+
+test('en persona, todo lo de la charla pasa ahí: nada abre los contactos, un diálogo ni el teléfono', () => {
+  const face = read('face-ui.js');
+  assert.doesNotMatch(face, /contacts\.open|openContacts|showModal|\.launch\(/);
+  for (const l of [es, en]) for (const k of ['liked', 'not', 'bye', 'glad', 'sorry', 'noted']) assert.ok(l.contacts.meet[k]?.length, k);
 });

@@ -55,6 +55,7 @@ Lo que recibe `create(host)`:
 | `kit` | Lo que presta el juego, para que un motor no importe nada: los ayudantes del SDK (`peopleOf`, `layoutLabels`, `pickAt`, `themeArt`…), el mapa de la oficina, cómo camina la gente, lo que muestran las pantallas y la tele, el cielo, [caminar y el ritmo](#caminar-y-dibujar-a-buen-ritmo), `t(clave)` y los íconos en pixel art (`public/sdk/kit.js`) |
 | `ui` | La interfaz del juego, para un motor que trae la suya ([abajo](#la-interfaz-del-motor)) |
 | `cast` | Los personajes: qué puede hacer cada uno, pedírselo y cómo va, para las apps que arme un motor ([capacidades](capabilities.es.md#desde-un-motor-hostcast)) |
+| `keep` | Lo que tu motor recuerda de cómo le gusta a cada quien (una cámara, el sonido): `get(nombre, primero)`, `set(nombre, valor)` con una palabra, un número o verdadero/falso (`null` lo olvida) y `on(fn)`. Lo guarda la oficina, así que está en su próxima pantalla. Hasta 2.000 caracteres en total; úsalo en vez de `localStorage` |
 
 ### La interfaz del motor
 
@@ -63,7 +64,7 @@ Un motor que trae su interfaz (`overrides` en su `engine.json`: [las partes](eng
 | Campo | Qué es |
 |---|---|
 | `root` | Una capa sobre el canvas para su HTML (`null` sin página). Deja pasar el puntero: lo que se aprieta dice `pointer-events: auto`. El juego la quita con el motor |
-| `state()` | Cómo está todo ahora, como datos: `lang`, `actions`, `offices`, `office`, `time`, `connected`, `context`, `models` y `attention` |
+| `state()` | Cómo está todo ahora, como datos: `lang`, `actions`, `offices`, `office`, `time`, `connected`, `context`, `models` y `attention`. `away`: esta pantalla no está en el computador de la oficina; entonces cada acción con `at: 'computer'` sólo dice dónde se hace. `attention[].person`: quién de la escena es, para oírlo ahí con `run('person', id)` si estás a su lado |
 | `on(fn)` | Avisa cuando algo del estado cambia. Devuelve cómo dejar de escuchar |
 | `run(id, arg)` | Hace una acción, como su botón. También `'answer'` (con la `key` de quien te espera) `'office'` (ir a una) y `'person'` (lo que hace un clic en alguien). Contesta si había una |
 | `opened()` | Qué hay abierto sobre la oficina, lo último arriba: los ids de los diálogos, `'sheet'` (la ficha de alguien), `'feed'` (la actividad) y `'settings'` |

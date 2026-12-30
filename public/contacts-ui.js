@@ -11,6 +11,8 @@
 import { h, keep, put } from './dom.js';
 import { t } from './i18n.js';
 import { createPages } from './pages.js';
+import { micButton } from './voice.js';
+import { lastHeard } from './conversation.js';
 import { callWorks } from './request-ui.js';
 import { drawSprite } from './sprite.js';
 
@@ -29,9 +31,10 @@ const hour = (ts) => { const d = new Date(ts), today = d.toDateString() === new 
  *                does: { label, run } the one button of who is not written to, notes: what they came to tell you
  *                ({ title, items, acts: [{ label, run }] }), about: { label, run }: who they are, agent: () => a node }
  * @param talk    what was said with each one, and writing to them (conversation.js)
+ * @param voice   talking aloud (voice.js)
  * @param more    () => what goes under the list: [{ label, hint, icon, run }] (creating someone, who else there is)
  */
-export function createContacts({ people, talk, more = () => [] }) {
+export function createContacts({ people, talk, more = () => [], voice = null }) {
   let dlg = null, ui = null, pages = null, at = null;
   const before = new Map(); // id → the last thing you two said, when nothing of it is going on
   const drafts = new Map(), drawn = {};
@@ -45,6 +48,7 @@ export function createContacts({ people, talk, more = () => [] }) {
     dlg = h('dialog', { id: 'contacts', 'data-app': 'contacts', class: 'brief ct-dlg', 'aria-labelledby': 'contacts-title' },
       h('div', { class: 'lp-card' }, h('header', { class: 'brief-head' }, h('span', { class: 'pin', 'aria-hidden': 'true' }), ui.title, ui.close), h('div', { class: 'lp-panes' }, ui.list, ui.chat)));
     dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+    dlg.addEventListener('close', () => voice?.hush());
     document.body.append(dlg);
     pages = createPages({ dialog: dlg, pages: { list: [ui.list], detail: [ui.chat] }, back: 'list', word: () => t('ui.pageBack') });
   }
@@ -101,14 +105,18 @@ export function createContacts({ people, talk, more = () => [] }) {
     const all = talk.of(p), notes = p.notes || [], was = drawn.with;
     const end = ui.log.scrollHeight - ui.log.scrollTop - ui.log.clientHeight < 60;
     const news = keep(ui.log, [
-      ...all.map((x) => ({ key: `${p.id}|${x.key}`, sign: x.sign, make: () => bubble(`${x.who}${x.status ? ` ${x.status}` : ''}`, x.ts, ...talk.told(x, fail)), tune: (e) => talk.tune(e, x) })),
-      ...notes.map((n, i) => ({ key: `${p.id}|note${i}`, sign: `${n.title}${n.items?.length}`, make: () => note(n) })),
+      ...all.map((x) => ({ key: `${p.id}|${x.key}`, sign: `${x.sign}${talk.how(x)}`, make: () => bubble(`${x.who}${x.status ? ` ${x.status}` : ''}`, x.ts, ...talk.told(x, fail)), tune: (e) => talk.tune(e, x) })),
+      ...notes.map((n, i) => ({ key: `${p.id}|note${i}`, sign: `${n.key || ''}${n.title}${n.items?.length}`, make: () => note(n) })),
       ...(all.length || notes.length ? [] : [{ key: `${p.id}|empty`, sign: p.name, make: () => h('li', { class: 'ct-empty', text: p.can ? C('hello', { name: p.name }) : p.does ? C('button', { name: p.name }) : C('away', { name: p.name }) }) }]),
     ]);
     drawn.with = p.id;
+    hear(p, all);
     if (was !== p.id || (news && end)) ui.log.scrollTop = ui.log.scrollHeight;
     drawFoot(p);
   }
+
+  /** What they have just answered is said aloud, if you talked to them (or always want to hear them). */
+  const hear = (p, all) => { const { key, text } = lastHeard(all); voice?.heard(p.id, key, text); };
 
   /** Where you write; or the one button of who does always the same. The box is not drawn again while you write. */
   function drawFoot(p) {
@@ -121,7 +129,9 @@ export function createContacts({ people, talk, more = () => [] }) {
       box.value = drafts.get(p.id) || '';
       box.addEventListener('input', () => { drafts.set(p.id, box.value); fit(); });
       box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
-      const form = h('form', { class: 'ct-write', onsubmit: (e) => { e.preventDefault(); const text = box.value.trim(); if (text) { box.value = ''; drafts.delete(p.id); fit(); write(p, text); } } }, box, h('button', { type: 'submit', class: 'btn ct-send', 'aria-label': t('ui.send'), text: '➤' }));
+      const go = (aloud) => { const text = box.value.trim(); if (!text) return; box.value = ''; drafts.delete(p.id); fit(); voice?.talkedTo(p.id, aloud); write(p, text); };
+      const mic = micButton({ voice, box, send: go, fail });
+      const form = h('form', { class: 'ct-write', onsubmit: (e) => { e.preventDefault(); go(false); } }, box, mic, h('button', { type: 'submit', class: 'btn ct-send', 'aria-label': t('ui.send'), text: '➤' }));
       ui.foot.replaceChildren(ui.msg, form);
       requestAnimationFrame(fit);
     });
@@ -140,9 +150,10 @@ export function createContacts({ people, talk, more = () => [] }) {
   async function load() { const id = at, error = id && await talk.load(id); if (error && id === at) fail(error); }
   talk.on((id) => { remember(talk.works(id)); if (!dlg?.open) return; if (id && id === at) talk.read(id); refresh(); });
 
-  /** Opens it: the list, or the conversation with someone. */
-  function open(id = null) {
+  /** Opens it: the list, or the conversation with someone (`words`: already written, for you to send). */
+  function open(id = null, words = '') {
     build();
+    if (id && words) { drafts.set(id, words); drawn.foot = null; }
     ui.title.textContent = C('title'); ui.close.setAttribute('aria-label', t('settings.close'));
     if (!dlg.open) {
       dlg.showModal();

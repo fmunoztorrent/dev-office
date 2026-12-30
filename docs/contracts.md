@@ -23,6 +23,9 @@ The office grows with parts other people make: characters, plugins, engines, the
 | An engine or a theme | `public/sdk/` ([guide](engines.md)) | `dev-team-office engines check` · `themes check` |
 | A 3D body | `public/sdk/body.js` ([guide](bodies.md)) | `checkBody` |
 | Whoever draws, talking with the game | `host` and the scene, in `public/sdk/` ([guide](rendering.md)) | `test/addons.test.js` · `scripts/check-renderer.mjs` |
+| What advises you, as the model answers it | `server/advice.js` ([guide](characters.md#who-advises-you-before-it-goes)) | `readAdvice` · `test/advice.test.js` |
+| Your choices, from one screen to the next | `public/carried.js`, `prefs` in `server/store.js` ([guide](settings.md#what-goes-with-you)) | `test/carried.test.js` |
+| A voice an app brings to the page | `globalThis.officeVoice`, in `public/voice.js` ([guide](usage.md#talking-aloud)) | `test/voice.test.js` |
 | A kind of data source | `checkSource`, in `plugin-sdk/` ([guide](sources.md)) | the same |
 
 They all have the same things: a version number, their types (`index.d.ts`), a check that answers in words, their guide in both languages and their tests.

@@ -6,6 +6,11 @@ All notable changes to Dev Team Office. The format follows [Keep a Changelog](ht
 
 ### Added
 
+- **Say what you think of what they give you, and go on from it.** 👍 and 👎 under each result in Contacts, with buttons for what to ask next; in person you answer as you would to someone («I liked it, thanks», «Not what I wanted…»). They are reminded of it the next time, and what you ask next starts from what they gave you ([guide](docs/usage.md#talking-to-someone)).
+- **Talk aloud, and hear them.** 🎤 beside the box in Contacts and when you are in front of someone, and a voice for each character. Free: it is your device's and your browser's, and you are asked first if the browser needs its own service for it ([guide](docs/usage.md#talking-aloud)).
+- **Pilar, the counselor.** Hire her and she reads what you are about to ask an agent directly. Almost always she says nothing; when someone of your office, an app or another agent does it better, or it seems a bad idea, she says so in a sentence before it goes ([guide](docs/characters.md#who-advises-you-before-it-goes)).
+- **What you choose goes with you.** How you are told that somebody waits, when they answer aloud and what the engine remembers of your camera and sound are kept by the office: chosen on the phone, there on the computer. Engines have it as `host.keep` ([guide](docs/settings.md#what-goes-with-you)).
+- **On the computer.** From a phone away from the office, what is only set up where it runs is in sight, together, and says where to do it.
 - **People in the organization** (More › Organization): you, your boss and your coworkers have their place in the chart, and the organization says which projects are its own. Whoever is above you sees what you work on in them, now and the last 14 days; whoever is next to you, only that they are moving; of your personal projects, nobody learns ([guide](docs/organizations.md#the-people-and-what-each-one-sees)).
 - **Your world stays yours when somebody comes in.** What a coworker, your boss or a guest asks for is done behind closed doors, by an agent with no tools, files, connections, notes, memory or earlier conversations of yours: there is nothing to talk out of it. The office proves it for each version of the agent and for each request, and delivers nothing without that proof; and what may go out to each kind of guest is a fixed list. Only characters that can work like that are lent, and nobody sees a project that is not of an organization ([guide](docs/guests.md#what-they-cannot-learn-about-you)). Plugins and characters that use your connections are no longer lent.
 - **My offices** (More › My offices): direct your office at work from yours, or go in to a coworker's or to the one of someone who lends you a character. You paste a link and its people are in your Contacts: they ask you, tell you how it is going and give you the result, made there. **Invite** now asks who is coming in: you (everyone, and orders to the manager), someone you work with, or someone from outside ([guide](docs/my-offices.md)).
@@ -52,6 +57,8 @@ All notable changes to Dev Team Office. The format follows [Keep a Changelog](ht
 
 ### Changed
 
+- **The settings on a phone are a list, as in any phone:** you touch a section and it opens, with ← to come back. Before, it was a menu at the top.
+- **In front of someone, all of the talk happens there:** the whole answer, what you had said before, and what your agents need from you. It no longer takes you to the phone or to Contacts.
 - **The game speaks to people who do not program.** The buttons have their names next to their icons, there are four of them (News, My team, Ideas and **More**, which explains everything else in a line each) plus **Ask**, and routines, tasks, rules or programs are called that. The settings are there as before.
 - **The office's code is made of parts that plug in.** Each feature's routes are a file (`server/routes/`), what a client says over the WebSocket is a table (`server/messages.js`), and `server/server.js` only puts the pieces together. `test/structure.test.js` keeps the layers apart, and the list of every route in [docs/api.md](docs/api.md) is made from the code. See [How it is built](docs/internals.md#the-layers).
 - **On a phone, the dialogs are screens, as in an app, not one long page.** The archive, the loops, the services, the end-to-end tests and the characters open on their list; what you pick takes the whole screen and ← (or Esc) comes back. The whiteboard has a tab for each column, and the staff one for the team and one for the work. On a computer nothing changes. `public/pages.js`.
@@ -68,6 +75,7 @@ All notable changes to Dev Team Office. The format follows [Keep a Changelog](ht
 
 ### Fixed
 
+- Nothing of what the game opens is wider than its place on a small screen: long names and addresses wrap, and a table keeps its words whole.
 - **A conversation no longer blinks while someone is thinking.** Only the words that change are written again; the faces and the rest of the chat stay as they are.
 - **Making a character or an app by talking is not lost if you leave.** Put the phone away, lose the connection or close the page while it thinks: the answer is there when you come back, and the conversation goes on where it was. The model is asked once.
 - **When the office stops answering, the game says since when** and what to look at, instead of only «offline».

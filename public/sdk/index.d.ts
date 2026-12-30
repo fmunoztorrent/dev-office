@@ -195,6 +195,8 @@ export interface Host {
   /** The game's interface, for an engine that brings its own (`overrides`). */
   ui: HostUI;
   cast: HostCast;
+  /** What this engine remembers of how you like it. The office keeps it, so it is the same on every screen you open it on. */
+  keep: HostKeep;
   [extra: string]: unknown;
 }
 
@@ -209,7 +211,9 @@ export interface UIAction {
   label: string; hint: string;
   /** An emoji, and its key ('' without one). */
   icon: string; key: string;
-  group: 'work' | 'company' | 'machine' | 'screen';
+  group: 'work' | 'people' | 'company' | 'machine' | 'screen';
+  /** 'computer': it sets the office up, so it is done on the office's own computer. From somewhere else (`UIState.away`), run(id) says so instead of opening it. */
+  at: 'computer' | '';
   /** Where it goes when there is little room (a phone): 'main' (one: the button that matters), 'sight' (three at most, next to it) or 'more' (behind one «More», with its hint). */
   place: 'main' | 'sight' | 'more';
   /** How many are waiting there (0: none). */
@@ -223,6 +227,8 @@ export interface UIAction {
 /** What the game's interface shows, as data. */
 export interface UIState {
   lang: string;
+  /** This page is not on the office's computer (a phone, another machine). */
+  away: boolean;
   actions: UIAction[];
   /** The company's departments, and the one you watch. */
   offices: Array<{ id: string; name: string }>; office: string | null;
@@ -234,8 +240,8 @@ export interface UIState {
   context: { agent: string; left: number; used: number; max: number; compacted: boolean } | null;
   /** The models in use: who, and which. */
   models: Array<{ who: string; model: string }>;
-  /** Who waits for your answer, the oldest first; run('answer', key) takes you to it. */
-  attention: Array<{ key: string; who: string; what: string; since: number; label: string }>;
+  /** Who waits for your answer, the oldest first; run('answer', key) takes you to it. `person`: who of the scene it is, when it is told in the conversation with them: next to them, use run('person', id). */
+  attention: Array<{ key: string; who: string; what: string; since: number; label: string; person: string | null }>;
 }
 
 /** A place on the canvas for what the game opens: a screen of the engine's world. At least 240 × 240. */
@@ -246,6 +252,15 @@ export interface UIFrame {
   radius?: number | number[];
   /** Where it lies: a CSS transform from the canvas's top left corner (translate, scale, matrix3d…). */
   transform?: string;
+}
+
+/** The memory of an engine: words, numbers and true/false, under short names (all of it up to 2 KB). Nothing personal: it is how you like to see it. */
+export interface HostKeep {
+  get<T extends string | number | boolean>(name: string, fallback?: T): T | null;
+  /** null forgets it. */
+  set(name: string, value: string | number | boolean | null): void;
+  /** Tells you when it changes, also from another screen or when the office says it for the first time; returns how to stop. */
+  on(fn: () => void): () => void;
 }
 
 /** Something asked to a character, as it goes. */

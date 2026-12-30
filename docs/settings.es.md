@@ -10,10 +10,16 @@ Son diez secciones; una sección puede tener varias partes, cada una bajo su tí
 
 <img src="../.github/assets/settings.png" alt="El área de ajustes: el menú de secciones a la izquierda y la sección Infraestructura abierta, con cada recurso y quién lo usa" width="860">
 
-- **El menú** de la izquierda agrupa las secciones. En un teléfono se vuelve un selector arriba.
+- **El menú** de la izquierda agrupa las secciones. En un teléfono es la primera página, como en los ajustes de un teléfono: una lista que dice para qué es cada sección; tocas una y se abre, y **← Ajustes** vuelve.
 - **El buscador** (arriba a la derecha) encuentra una sección por su nombre, por para qué es o por las palabras de lo que tiene («kafka», «tokens», «herdr»); Enter va a la primera.
 - **Los cambios se aplican apenas los haces** y la oficina los usa al tiro. Sólo **Personajes** (Empresa › 🧑) y **Modelos**, que se editan como borrador, tienen el botón **Guardar** abajo.
 - El juego en la terminal tiene sus propios ajustes, más chicos (`c`), sobre los mismos datos: los de todos los días (idioma, zona y ciudad, clima, la bitácora, la autocompactación, herdr, el perfil de modelos por defecto), los departamentos, los repositorios (preguntando siempre el departamento) y los personajes. Su pestaña General da la dirección de esta área para lo demás.
+
+## Lo que va contigo
+
+Lo que eliges en una pantalla está en la siguiente, porque lo guarda la oficina: cómo se te avisa que alguien te espera (un sonido, una notificación), cuándo te contestan con voz, y lo que el motor gráfico recuerda de cómo te gusta (su cámara, su sonido). Una pantalla que no puede guardar (alguien que sólo mira, o sin conexión) lo guarda para ella, y lo entrega cuando puede. El permiso de notificaciones es de cada navegador, así que cada uno pide el suyo.
+
+**En el computador.** Desde un teléfono fuera de la oficina ves todo lo que hay, y lo que sólo se hace donde corre la oficina (qué programas, carpetas, cuentas y permisos hay) está en su propio grupo, **En el computador**. Tocas uno y te dice dónde está allá. **General** se cambia desde cualquier parte.
 
 ## Las secciones
 
@@ -55,6 +61,7 @@ Las direcciones de antes siguen funcionando y te llevan a donde está ahora su p
 | `curation.enabled` · `curation.interval` · `curation.useModel` · `curation.minGaps` | `on`\|`off`: el loop de conocimiento · minutos entre miradas (5–1440; 30 por defecto) · el modelo también propone (`on`\|`off`) · un vacío debe repetirse estas veces antes de proponerlo (1–100; 2 por defecto) |
 | `herdr.launch` · `herdr.subagents` · `herdr.direction` · `herdr.startAgent` | `on`\|`off` · `on`\|`off` · `right`\|`down` · `auto`\|`none`\|el id de un repositorio |
 | `activity.record` · `activity.keep` | `on`\|`off`: guardar la bitácora de actividad · cuántos días (7–3650; 90 por defecto) |
+| `alerts.sound` · `alerts.notify` · `voice` | `on`\|`off` · `on`\|`off` · `reply` (te contestan con voz cuando les hablaste) \| `always` \| `off` |
 
 `dev-team-office departments`, `agents`, `character`, `architecture` y `settings export|import` cubren el resto. Todos los comandos: [la CLI completa](usage.es.md#la-cli-completa).
 

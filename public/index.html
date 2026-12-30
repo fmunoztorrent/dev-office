@@ -474,6 +474,8 @@
       <div class="brief-body" data-form>
         <div id="dp-input" class="dp-input" hidden></div>
         <label class="note"><textarea id="dp-text" rows="6" data-i18n-ph="ui.prompt.placeholder"></textarea></label>
+        <!-- whoever advises you, only when there is something worth stopping for (prompt-ui.js) -->
+        <div id="dp-advice" class="dp-advice" role="status" hidden></div>
         <!-- who does it: the last one you used, said in a line; choosing another is one click away -->
         <details class="dp-more" id="dp-more">
           <summary id="dp-summary"></summary>
@@ -593,8 +595,6 @@
     </header>
     <div class="cfg-main">
       <nav class="cfg-nav" id="cfg-nav" data-i18n-aria="settings.sections"></nav>
-      <!-- on a phone the sections are a picker -->
-      <select class="cfg-jump" id="cfg-jump" data-i18n-aria="settings.sections"></select>
       <div class="cfg-content" id="cfg-content" tabindex="-1">
         <header class="cfg-head">
           <span class="cfg-title-ic" id="cfg-title-ic" aria-hidden="true"></span>

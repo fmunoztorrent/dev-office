@@ -496,6 +496,7 @@ const TOOLS = [
         text: { type: 'string', description: 'The whole result, in Markdown' },
         files: { type: 'array', items: { type: 'string' }, description: 'Absolute paths of the files you made, inside your folder' },
         data: { type: 'object', description: 'What the brief asks for as data (a JSON object), if anything' },
+        next: { type: 'array', items: { type: 'string' }, maxItems: 3, description: 'Up to 3 things the user may want to ask you next about this, as they would say them, in their language and up to 40 characters each ("Make it shorter"): they are buttons under your answer' },
       },
       required: ['work'],
       additionalProperties: false,
@@ -1223,10 +1224,10 @@ export function createMcp({ base = 'http://127.0.0.1:4317', socket = null, versi
       return { text: say === 'ask' ? 'Asked. End your turn now, without doing anything else: you will be called again with the answer.' : say === 'fail' ? 'Noted. End your turn.' : 'Noted. Go on.', data: { work, status: out.work.status } };
     },
 
-    async deliver_work({ work, title, text, files, data } = {}) {
+    async deliver_work({ work, title, text, files, data, next } = {}) {
       need(/^w-[\w-]+$/.test(String(work || '')), 'work is required: the id the brief gives (w-…)');
       need(await running(), 'the office is not running');
-      const out = await api(`/v1/works/${encodeURIComponent(work)}/deliver`, { title, text, files, data });
+      const out = await api(`/v1/works/${encodeURIComponent(work)}/deliver`, { title, text, files, data, next });
       if (!out?.ok) throw new ToolError(out?.error || 'no answer from the office');
       const w = out.work;
       return { text: `📦 Delivered "${w.title}" (${w.kind}${w.files.length ? `, ${w.files.length} file${w.files.length > 1 ? 's' : ''}` : ''}). The user sees it in the office and chooses who goes on with it.`, data: { work: w.id, status: w.status } };

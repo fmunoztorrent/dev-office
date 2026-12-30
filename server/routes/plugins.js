@@ -58,7 +58,7 @@ export function pluginRoutes(route, { plugins }) {
     if (source !== null && (typeof source !== 'object' || Array.isArray(source) || !Object.keys(source).length)) return { ok: false, error: t('works.err.source') };
     // whoever it is, by `character`: the same request for all of them (character-sdk/talk.js)
     if (b.character !== undefined) {
-      const { character, action, text, count, office } = b, ask = { character, action, text, count, office, source };
+      const { character, action, text, count, office, after } = b, ask = { character, action, text, count, office, source, after };
       const { ok, errors } = checkRequest(ask);
       return ok ? result(plugins.works.create({ ...ask, text: text || '', from: source, by: String(b.from || '') }), 201) : result({ ok: false, status: 400, error: errors[0], errors });
     }
@@ -72,6 +72,7 @@ export function pluginRoutes(route, { plugins }) {
   route('POST', `${WORK}/deliver`, async ({ params, body }) => result(plugins.works.deliver(params.id, await body())));
   route('POST', `${WORK}/answer`, async ({ params, body }) => result(plugins.works.answer(params.id, await body())));
   route('POST', `${WORK}/cancel`, ({ params }) => result(plugins.works.cancel(params.id)));
+  route('POST', `${WORK}/react`, async ({ params, body }) => result(plugins.works.react(params.id, await body())));
   route('POST', `${WORK}/seen`, ({ params }) => result(plugins.works.seen(params.id)));
   route('GET', `${WORK}/files/:n(\\d+)`, ({ params, res }) => {
     const f = plugins.works.file(params.id, params.n);

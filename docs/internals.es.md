@@ -222,6 +222,7 @@ La gente que trae algo, y sus datos
   server/connections.js    las conexiones MCP que un agente ya tiene (sólo sus nombres)
   server/departments.js    los departamentos que no son de software: I+D y marketing
   server/kernel.js · casting.js  lo que corre a los personajes hechos de datos, y crear uno conversando
+  server/advice.js                quien te aconseja antes de que un prompt salga a un agente
   server/app-maker.js      crear una app conversando, las que vienen con la oficina (apps/) y el modelo que escribe para una
   server/workshop.js · preflight.js  un personaje con código, desde el plan hasta encenderlo, y lo que falta en el computador
   server/plugin-files.js       lo que es un plugin en el disco: si cambió, y qué le cambiaron a una skill
@@ -273,6 +274,9 @@ El navegador (public/)
                            el texto de una skill
   public/contacts-ui.js              toda la gente, como los chats de un teléfono: quién hay lo dice main.js
   public/conversation.js             lo que tú y alguien se han dicho: una sola conversación, donde sea que le hables
+  public/voice.js                    hablar en voz alta: tu voz como texto, y la suya
+  public/carried.js                  lo que eliges va contigo, de una pantalla a otra
+  public/where.js                    desde otra parte: lo que se hace en el computador de la oficina, y dónde
   public/face-ui.js                  cara a cara: con alguien enfrente, lo que dice ahora y cómo te recibe
   public/drafts-ui.js · keys-ui.js  un personaje con código mientras se hace, y lo que hay que llenar en el computador
   public/crew-ui.js · sources-ui.js  los personajes que trabajan para ti, y el switch de red

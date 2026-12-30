@@ -10,10 +10,16 @@ They are ten sections; a section can hold several parts, each under its heading 
 
 <img src="../.github/assets/settings.png" alt="The settings area: the menu of sections on the left and the Infrastructure section open, with each resource and who uses it" width="860">
 
-- **The menu** on the left groups the sections. On a phone it becomes a picker at the top.
+- **The menu** on the left groups the sections. On a phone it is the first page, as in a phone's own settings: a list with what each section is for; you touch one and it opens, and **← Settings** comes back.
 - **The search** (top right) finds a section by its name, by what it is for or by the words of what it holds ("kafka", "tokens", "herdr"); Enter goes to the first one.
 - **Changes apply as you make them**, and the office uses them at once. Only **Characters** (Company › 🧑) and **Models**, which you edit as a draft, have a **Save** button at the bottom.
 - The terminal game has its own, smaller settings (`c`), on the same data: the everyday ones (language, zone and city, weather, the log, auto-compaction, herdr, the default model profile), the departments, the repositories (always asking which department) and the characters. Its General tab gives this area's address for the rest.
+
+## What goes with you
+
+What you choose on one screen is there on the next one, because the office keeps it: how you are told that somebody waits (a sound, a notification), when they answer you aloud, and what the graphics engine remembers of how you like it (its camera, its sound). A screen that cannot save (someone who may only look, or no connection) keeps it for itself, and hands it over when it can. The permission for notifications belongs to each browser, so each one asks for its own.
+
+**On the computer.** From a phone away from the office you see everything there is, and what is only done where the office runs (which programs, folders, accounts and permissions there are) is in its own group, **On the computer**. Touch one and it tells you where it is there. **General** is changed from anywhere.
 
 ## The sections
 
@@ -55,6 +61,7 @@ The addresses of before still work and take you to where their part is now (`#se
 | `curation.enabled` · `curation.interval` · `curation.useModel` · `curation.minGaps` | `on`\|`off`: the knowledge loop · minutes between looks (5–1440; 30 by default) · the model also proposes (`on`\|`off`) · a gap must repeat this many times before it is proposed (1–100; 2 by default) |
 | `herdr.launch` · `herdr.subagents` · `herdr.direction` · `herdr.startAgent` | `on`\|`off` · `on`\|`off` · `right`\|`down` · `auto`\|`none`\|a repository's id |
 | `activity.record` · `activity.keep` | `on`\|`off`: keep the activity log · how many days (7–3650; 90 by default) |
+| `alerts.sound` · `alerts.notify` · `voice` | `on`\|`off` · `on`\|`off` · `reply` (they answer you aloud when you talked to them) \| `always` \| `off` |
 
 `dev-team-office departments`, `agents`, `character`, `architecture` and `settings export|import` cover the rest. Every command: [the full CLI](usage.md#the-full-cli).
 

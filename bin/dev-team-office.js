@@ -495,7 +495,7 @@ async function cityLocation(name, timezone) {
 // The general settings (dev-team-office config [key] [value]).
 // Every setting `config` reads and writes: the general ones (⚙ in the game), one value each.
 const CONFIG_KEYS = [
-  'lang', 'engine', 'theme', 'timezone', 'city', 'weather', 'view.office', 'view.mode', 'log.life',
+  'lang', 'engine', 'theme', 'timezone', 'city', 'weather', 'view.office', 'view.mode', 'log.life', 'alerts.sound', 'alerts.notify', 'voice',
   'standards', 'capacity', 'autonomy.clarify', 'autonomy.autonomous', 'compact.auto', 'compact.at',
   'archive.push', 'archive.embeddings', 'archive.model', 'archive.url',
   'intelligence.provider', 'intelligence.harness', 'intelligence.model', 'intelligence.url', 'intelligence.timeout',
@@ -504,7 +504,7 @@ const CONFIG_KEYS = [
   'herdr.launch', 'herdr.subagents', 'herdr.direction', 'herdr.startAgent',
   'activity.record', 'activity.keep',
 ];
-const CONFIG_BOOLS = ['weather', 'log.life', 'autonomy.clarify', 'autonomy.autonomous', 'compact.auto', 'archive.push', 'herdr.launch', 'herdr.subagents', 'curation.enabled', 'curation.useModel', 'activity.record'];
+const CONFIG_BOOLS = ['weather', 'log.life', 'alerts.sound', 'alerts.notify', 'autonomy.clarify', 'autonomy.autonomous', 'compact.auto', 'archive.push', 'herdr.launch', 'herdr.subagents', 'curation.enabled', 'curation.useModel', 'activity.record'];
 const CONFIG_NUMBERS = ['capacity', 'activity.keep', 'intelligence.timeout', 'narrator.timeout', 'curation.interval', 'curation.minGaps'];
 /** A setting as `config` shows it: on/off, the limit with its unit, a long text cut. */
 function configShown(key, value, prefs) {

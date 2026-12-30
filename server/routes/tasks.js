@@ -26,5 +26,7 @@ export function taskRoutes(route, { hub, pipelines, asks, askTarget, publicAsk, 
     const done = await out.done;
     return reply(200, { ok: done.status === 'answered', ask: publicAsk(done), ...(done.error ? { error: done.error } : {}) });
   });
+  // what you think of an answer: { mark: 'up' | 'down' | null, why? }
+  route('POST', '/v1/asks/:id/react', async ({ params, body }) => result(asks.react(params.id, await body())));
   route('GET', '/v1/asks', ({ q }) => ({ asks: asks.list(valid(q('office')), Number(q('limit')) || 20) }));
 }

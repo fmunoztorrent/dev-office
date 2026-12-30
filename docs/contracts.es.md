@@ -23,6 +23,9 @@ La oficina crece con piezas que hace otra gente: personajes, plugins, motores, t
 | Un motor o un tema | `public/sdk/` ([guía](engines.es.md)) | `dev-team-office engines check` · `themes check` |
 | Un cuerpo 3D | `public/sdk/body.js` ([guía](bodies.es.md)) | `checkBody` |
 | Quien dibuja, al hablar con el juego | `host` y la escena, en `public/sdk/` ([guía](rendering.es.md)) | `test/addons.test.js` · `scripts/check-renderer.mjs` |
+| Lo que te aconseja, como lo contesta el modelo | `server/advice.js` ([guía](characters.es.md#quien-te-aconseja-antes-de-que-salga)) | `readAdvice` · `test/advice.test.js` |
+| Lo que eliges, de una pantalla a otra | `public/carried.js`, `prefs` en `server/store.js` ([guía](settings.es.md#lo-que-va-contigo)) | `test/carried.test.js` |
+| La voz que una app le trae a la página | `globalThis.officeVoice`, en `public/voice.js` ([guía](usage.es.md#hablar-en-voz-alta)) | `test/voice.test.js` |
 | Un tipo de fuente de datos | `checkSource`, de `plugin-sdk/` ([guía](sources.es.md)) | la misma |
 
 Todos tienen lo mismo: un número de versión, sus tipos (`index.d.ts`), una revisión que contesta en palabras, su guía en los dos idiomas y sus tests.

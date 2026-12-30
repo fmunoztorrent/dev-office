@@ -4,7 +4,7 @@ import { reply, result } from '../router.js';
 import { t } from '../../public/i18n.js';
 
 /** @param models  { intelligence, narrator }: each one an Intelligence (server/intelligence.js) */
-export function modelRoutes(route, { models, triage }) {
+export function modelRoutes(route, { models, triage, advice }) {
   for (const id of ['intelligence', 'narrator']) {
     route('GET', `/v1/${id}`, () => {
       const model = models[id];
@@ -20,5 +20,7 @@ export function modelRoutes(route, { models, triage }) {
     });
   }
   // rules first; what is ambiguous asks the intelligence model (ask | do)
+  // who reads it before it goes, if you have someone for that: one sentence, or nothing
+  route('POST', '/v1/advise', async ({ body }) => { const { text, agent, office } = await body(); return result(await advice.look({ text, agent, office: typeof office === 'string' ? office : null })); });
   route('POST', '/v1/triage', async ({ body }) => result(await triage.classify(await body())));
 }

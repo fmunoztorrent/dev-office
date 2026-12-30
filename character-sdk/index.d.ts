@@ -26,7 +26,9 @@ export type Wake =
   | { at: string; days?: number[] }
   | { on: OfficeEvent }
   /** Someone asks them something in words: one item, { text, source? }. */
-  | { on: 'request' };
+  | { on: 'request' }
+  /** The user is about to send something straight to an agent. Alone, and only with the `advise` step. */
+  | { on: 'prompt' };
 
 type Value = string | number | boolean | null;
 export type Rule = { field: string } & (
@@ -48,13 +50,15 @@ export type Step =
   | { do: 'act'; what: Act; to?: 'manager' | 'backend' | 'frontend' | 'qa'; title?: Localized }
   | { do: 'save'; title: Localized; line?: Localized; kind?: 'note' | 'decision' | 'doc' }
   | { do: 'propose'; title: Localized; line?: Localized }
+  /** One sentence before a prompt goes, only if it is worth it. The only step of whoever wakes with 'prompt'. */
+  | { do: 'advise'; ask: string }
   /** One of the user's agents does it with its own tools and talks with the office by talk.d.ts. Last, and only if every wake is a request. */
   | { do: 'agent'; ask: string; uses?: AgentUse[] };
 
 /** How they look: the game draws them from the recipe, so these limits are what keeps every character simple. */
 export const INTERFACE: Readonly<{ action: number; asks: number; inputs: number; label: number }>;
-/** What someone gets from a character: the result of what they asked, a notice, work to accept, an entry in the archive, something on the scene. */
-export type Gives = 'result' | 'notice' | 'work' | 'note' | 'scene';
+/** What someone gets from a character: the result of what they asked, a notice, work to accept, an entry in the archive, something on the scene, advice before you send something. */
+export type Gives = 'result' | 'notice' | 'work' | 'note' | 'scene' | 'advice';
 export const GIVES: readonly Gives[];
 
 /** What whoever hires them answers: "$id" alone in a value takes the answer, "{$id}" puts it inside a text. */
@@ -78,13 +82,14 @@ export interface Character {
   thinks?: number;
 }
 
-/** 'source:<id>' | 'office' | 'archive:read' | 'archive:write' | 'think' | 'notify' | 'propose' | 'agent' | 'use:<AgentUse>' */
+/** 'source:<id>' | 'office' | 'archive:read' | 'archive:write' | 'think' | 'notify' | 'propose' | 'advise' | 'agent' | 'use:<AgentUse>' */
 export type Need = string;
 
 export interface Verb { does: string; needs?(step: object): Need | null; writes?: boolean; gives?: Gives; args: Record<string, [required: boolean, ok: (v: unknown) => boolean, what: string]> }
 export const VERBS: Readonly<Record<Step['do'], Verb>>;
 export const EVENTS: readonly OfficeEvent[];
 export const REQUEST: 'request';
+export const PROMPT: 'prompt';
 export const VIEWS: readonly OfficeView[];
 export const ACTS: readonly Act[];
 export const PEOPLE: readonly string[];
@@ -96,6 +101,8 @@ export function givesOf(c: Character): Gives[];
 export function onRequest(c: Character): boolean;
 /** They are asked in words: they wake with a request. */
 export function inWords(c: Character): boolean;
+/** They advise the user before a prompt goes. */
+export function advises(c: Character): boolean;
 export function fillInputs(c: Character, answers?: Record<string, unknown>): { recipe: Character; missing: string[] };
 export function fieldOf(item: unknown, name: string): unknown;
 export function fill(text: string, data: Item): string;

@@ -164,6 +164,20 @@ What the office cannot answer for you (a login the agent asks for, a question ou
 - **Offices:** a company can have several (teams or domains), each one with its time zone, its city (its weather) and its characters. Create them in ⚙ › Company or with `dev-team-office offices add "Payments" --timezone Europe/Madrid`.
 - **Team packs:** `dev-team-office team skills --agent <pi|claude|opencode|codex> --project .` leaves the team's skills (what `join` does); `team remove` takes away the role subagents the office left before; `team install example` installs the team as subagents, one per role, if you want them.
 
+## Talking to someone
+
+In Contacts it is a chat; in the office you are in front of a person, as in a role-playing game. It is the same conversation: what you ask in one place goes on in the other.
+
+- **What they gave you, you can judge.** In Contacts, 👍 and 👎 under it; in person you answer «I liked it, thanks» or «Not what I wanted…». If you say what was wrong, they do it again, and either way they are reminded of it the next time.
+- **How to go on** comes as buttons: what they suggest for that very thing («Make it shorter»), or what usually helps. You can always write something else.
+- **In front of someone, everything happens there:** the whole answer, what you have said before, and what an agent of yours needs from you (the manager tells you). Nothing of the talk opens the phone, a dialog or Contacts.
+
+### Talking aloud
+
+Press 🎤 beside the box, talk, and what you said goes when you stop. Touch the box while you talk and your words stay there for you to change them. They answer you aloud when you talked to them; in ⚙ › General you choose that, always or never. 🔊 under a message says it once.
+
+It is free: it uses the voices of your device and the ears of your browser. **What you say is written on your device when the browser can.** If it needs its own service on the internet (in Chrome, Google's), the game tells you and asks first. A browser that cannot hear shows no 🎤.
+
 ## Who to talk to
 
 Each one in the office is there for something, and their sheet says so (the manager's, or `?`, has the whole guide):

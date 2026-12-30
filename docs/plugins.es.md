@@ -110,7 +110,7 @@ Todo lo que hace la persona de un plugin es un **trabajo**: qué se pidió, qui�
 
 Quién puede seguir desde un trabajo lo dicen las acciones de cada plugin: `takes` (los tipos de trabajo que acepta: `article`, `post`, `image`…), `makes` (el tipo que entrega) y `count` (cuántos, como máximo). Sólo se ofrecen los plugins encendidos. El encargo lleva el texto de la fuente (cortado para que quepa, con cómo leer el resto: `get_work`, `get_knowledge`) y las rutas de sus archivos.
 
-**Cómo entrega el agente:** con la herramienta MCP `deliver_work` (`work`, `title?`, `text`, `files?`, `data?`), que la oficina le permite a cada Claude Code que lanza. Si termina sin llamarla, lo que imprimió es el trabajo (y las rutas de imágenes que nombra dentro de su carpeta son sus archivos); si falla, su error. Un trabajo cuyo agente corría cuando la oficina se reinició queda fallido.
+**Cómo entrega el agente:** con la herramienta MCP `deliver_work` (`work`, `title?`, `text`, `files?`, `data?`, `next?`), que la oficina le permite a cada Claude Code que lanza. Si termina sin llamarla, lo que imprimió es el trabajo (y las rutas de imágenes que nombra dentro de su carpeta son sus archivos); si falla, su error. Un trabajo cuyo agente corría cuando la oficina se reinició queda fallido.
 
 | Método | Ruta | Cuerpo | Respuesta |
 |---|---|---|---|
@@ -118,7 +118,7 @@ Quién puede seguir desde un trabajo lo dicen las acciones de cada plugin: `take
 | `GET` | `/v1/works/next?kind=` | | `{ ok, next: [{ plugin, action, label, icon, name, count }] }`: quién puede seguir desde ese tipo |
 | `POST` | `/v1/works` | `{ plugin, action, text?, source?: { work \| knowledge }, count?, office? }` | `201 { ok, work, task }`: un encargo al agente que hace el trabajo de ese plugin. `400` si la acción no toma ese tipo, `409` sin agente para él |
 | `GET` · `DELETE` | `/v1/works/<id>` | | `{ ok, work }` · `{ ok }` (lo olvida, con lo que salió de él; nunca borra archivos) |
-| `POST` | `/v1/works/<id>/deliver` | `{ title?, text, files?: [ruta], data? }` | `{ ok, work }` (lo que hace `deliver_work`). Los archivos tienen que existir dentro de la carpeta del agente |
+| `POST` | `/v1/works/<id>/deliver` | `{ title?, text, files?: [ruta], data?, next? }` | `{ ok, work }` (lo que hace `deliver_work`). Los archivos tienen que existir dentro de la carpeta del agente |
 | `GET` | `/v1/works/<id>/files/<n>` | | La imagen (PNG, JPEG, WebP, GIF, SVG) |
 
 ### Sus rutas

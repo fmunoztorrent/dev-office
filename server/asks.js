@@ -26,6 +26,8 @@ import { guideFor, guideText } from './guides.js';
 import { contextBlock } from './rag.js';
 import { techLeadContext } from './people.js';
 import { agentFailure } from './humanize.js';
+import { MARKS, TALK } from '../character-sdk/talk.js';
+import { tasteBlock } from './works.js';
 
 const ANSI = /\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07/g;
 const SOURCE_HARNESS = { 'claude-code': 'claude-code', claude: 'claude-code', codex: 'codex', opencode: 'opencode', pi: 'pi' };
@@ -146,13 +148,15 @@ export class AskDesk extends EventEmitter {
   }
 
   #question = '';
-  #prompt(question, officeId, duty, role, forked) {
+  #prompt(question, officeId, duty, role, forked, after) {
     this.#question = question;
     return [
       t('btw.promptHead'),
       this.#context(officeId, duty, role, forked),
       // how the one asked answers: the manager, from the repositories, the plan and the team
       role === 'manager' ? t('people.persona.manager') : '',
+      this.#taste(officeId),
+      this.#before(after),
       t('btw.promptQuestion', { question }),
       t('btw.promptGoal'), // the goal, not the file they have open
       t(`btw.${this.#style(officeId, role)}`, { lang: LANGUAGES[getLanguage()] || 'English' }),
@@ -165,11 +169,31 @@ export class AskDesk extends EventEmitter {
 
   list(office, limit = 20) { return this.store.listAsks({ office, limit }); }
 
+  /** What you think of an answer (as in Works.react): it stays, and whoever answered is reminded of it the next time. */
+  react(id, { mark = null, why = '' } = {}) {
+    const marks = this.store.records('ask-mark'), a = this.store.getAsk(id);
+    if (!a || a.status !== 'answered') return { ok: false, status: 404, error: t('btw.unknown') };
+    if (mark !== null && !MARKS.includes(mark)) return { ok: false, status: 400, error: t('works.err.mark') };
+    if (!mark) marks.remove(id);
+    else marks.save({ id, office: a.office, question: clip(a.question, 80), v: mark, why: clip(String(why || '').replace(/\s+/g, ' ').trim(), TALK.why), at: Date.now() });
+    for (const old of marks.all().slice(0, -200)) marks.remove(old.id);
+    return { ok: true, ask: { id, mark: mark ? { v: mark, why } : null } };
+  }
+  #taste(officeId) {
+    const all = (this.store.records?.('ask-mark').all() || []).filter((m) => m.office === officeId).sort((a, b) => b.at - a.at).slice(0, TALK.taste);
+    return tasteBlock(all.map((m) => t(`works.taste.${m.v}`, { title: m.question, why: m.why || t('works.taste.noWhy') })));
+  }
+  /** What was asked and answered before, when you go on from it («explain it to me simpler»). */
+  #before(id) {
+    const a = id && this.store.getAsk?.(String(id));
+    return a?.status === 'answered' ? t('btw.ctxBefore', { question: clip(a.question, 300), answer: clip(a.answer, 2500) }) : '';
+  }
+
   /**
    * Asks the question. Returns right away { ok, ask } (the answer arrives later, via 'change' and
    * the office's events); `done` is a promise that resolves with the answered question.
    */
-  ask({ text, office = MAIN_OFFICE, from, session, role, subId } = {}) {
+  ask({ text, office = MAIN_OFFICE, from, session, role, subId, after } = {}) {
     const question = String(text ?? '').trim().replace(/^\/?btw\b[:,]?\s*/i, '').trim();
     if (!question) return { ok: false, error: t('btw.empty') };
     const officeId = this.company.has(office) ? office : MAIN_OFFICE;
@@ -182,7 +206,7 @@ export class AskDesk extends EventEmitter {
     }
     const duty = this.onDuty(officeId, { session: typeof session === 'string' ? session : undefined, role: asked });
     if (!duty) return { ok: false, error: t('btw.noAgent') };
-    const prompt = (forked) => this.#prompt(clip(question, 600), officeId, duty, asked, forked);
+    const prompt = (forked) => this.#prompt(clip(question, 600), officeId, duty, asked, forked, after);
     let cmd = askCommand(duty.harness, { question: prompt(true), session: duty.session, bin: duty.bin });
     if (!cmd.error && !cmd.forked) cmd = askCommand(duty.harness, { question: prompt(false), session: duty.session, bin: duty.bin });
     // its CLI cannot answer here (signed out, or it is not even installed: only the desktop app), but the session you have open can

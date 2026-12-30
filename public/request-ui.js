@@ -86,8 +86,11 @@ export function resultPart(w, { changed = () => {} } = {}) {
 /**
  * The requests that are not over, and the ones that ended and you have not seen.
  *   onChange  () => the banner and the hands up changed
+ *   talk      (character) => opens the conversation with them (false: there is none)
  */
-export function createRequests({ onChange = () => {} } = {}) {
+export function createRequests({ onChange = () => {}, talk = () => false } = {}) {
+  /** What someone tells you is seen in the conversation with them, where you can answer it; without one, on its own. */
+  const meet = (w) => talk(w.character) || open(w.id);
   let live = new Map(), shown = null;
   const listeners = new Set();
   const dialog = sheetDialog({ id: 'request', className: 'rq-dlg', title: () => (shown ? `${shown.icon} ${shown.who}` : ''), closeLabel: () => t('settings.close') });
@@ -152,8 +155,8 @@ export function createRequests({ onChange = () => {} } = {}) {
       const last = new Map();
       for (const w of [...live.values()].filter(news).sort((a, b) => a.updatedAt - b.updatedAt)) last.set(w.character, w);
       return [
-        ...[...live.values()].filter(waiting).map((w) => ({ key: `w:${w.id}:${w.answers.length}`, who: w.who, what: (w.question?.text || w.title).replace(/\s+/g, ' '), since: w.updatedAt, label: W('answer'), go: () => open(w.id) })),
-        ...[...last.values()].map((w) => ({ key: `w:${w.id}:${w.status}`, who: w.who, what: W(w.status === 'done' ? 'ready' : 'couldNot', { title: w.title }), since: w.updatedAt, label: W('see'), quiet: true, go: () => open(w.id) })),
+        ...[...live.values()].filter(waiting).map((w) => ({ key: `w:${w.id}:${w.answers.length}`, who: w.who, what: (w.question?.text || w.title).replace(/\s+/g, ' '), since: w.updatedAt, label: W('answer'), person: w.character, go: () => meet(w) })),
+        ...[...last.values()].map((w) => ({ key: `w:${w.id}:${w.status}`, who: w.who, what: W(w.status === 'done' ? 'ready' : 'couldNot', { title: w.title }), since: w.updatedAt, label: W('see'), quiet: true, person: w.character, go: () => meet(w) })),
       ];
     },
   };

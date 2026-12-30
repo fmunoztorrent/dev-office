@@ -64,6 +64,7 @@ import { expertOfTool } from './experts.js';
 import { ActivityLog } from './activity.js';
 import { Intelligence } from './intelligence.js';
 import { TriageDesk } from './triage.js';
+import { AdviceDesk } from './advice.js';
 import { E2EDesk } from './e2e.js';
 import { openStore, dbFile, MAIN_OFFICE } from './store.js';
 import { OfficeWeathers } from './weathers.js';
@@ -335,6 +336,7 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
   const intel = new Intelligence({ getPrefs: () => store.getPrefs(), onUsage, ...intelOpt });
   // the lightweight triage of direct prompts when the words are ambiguous (server/triage.js)
   const triage = new TriageDesk({ intelligence: intel });
+  const advice = new AdviceDesk({ intelligence: intel, log, adviser: (office) => kernel.adviser(office), around: () => ({ cards: ours(), apps: apps.list(), agents: capabilities.list() }) });
   // the narrator: a fast model of yours (prefs.narrator) or the rules, from the real log (server/narrator.js)
   const narrator = new Narrator({ model: new Intelligence({ getPrefs: () => store.getPrefs(), onUsage, ...intelOpt, prefKey: 'narrator' }), company });
   const directives = new DirectiveDesk({ store, registry, hub, pipelines, archive, company, intel });
@@ -740,7 +742,7 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
   const router = officeRouter({
     // the office's parts
     store, company, hub, pipelines, registry, launchers, clarify, asks, reach, permissions, services, herdr, archive, embedder, indexer, standup, narrator,
-    directives, loops, curation, triage, activity, e2e, bodies, mine, sources, kernel, plugins, workshop, keys, ideas, bus, orgs, guests, links, peers, guestDoor: guestDoor(guests), guestUrl: () => ({ here: `http://127.0.0.1:${port}`, outside: antenna.guestBase() }), models: { intelligence: intel, narrator: narrator.model }, antenna: () => antenna,
+    directives, loops, curation, triage, advice, activity, e2e, bodies, mine, sources, kernel, plugins, workshop, keys, ideas, bus, orgs, guests, links, peers, guestDoor: guestDoor(guests), guestUrl: () => ({ here: `http://127.0.0.1:${port}`, outside: antenna.guestBase() }), models: { intelligence: intel, narrator: narrator.model }, antenna: () => antenna,
     // what it knows and does with them
     info, version: VERSION, view, valid, prefs, setPrefs, fullState, overview, officeName, say, floor, weatherOf, places: placesOpt, home: connOpt.home,
     promptsOf, answerPrompt, serviceTerminal, trackPane, launchStartAgent, bindPaneSessions, forClaude, handleMessage, briefToDepartment, askTarget, askModel, publicAsk, publicTask,
@@ -1040,5 +1042,5 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
 function askTarget(m) {
   const role = normRole(m?.role);
   // subId: a newcomer was asked (a subagent): its newcomer answers in the game, not its role's character
-  return { ...(role ? { role } : {}), ...(typeof m?.session === 'string' && m.session ? { session: m.session } : {}), ...(typeof m?.subId === 'string' && m.subId ? { subId: m.subId.slice(0, 60) } : {}) };
+  return { ...(role ? { role } : {}), ...(typeof m?.session === 'string' && m.session ? { session: m.session } : {}), ...(typeof m?.subId === 'string' && m.subId ? { subId: m.subId.slice(0, 60) } : {}), ...(typeof m?.after === 'string' && m.after ? { after: m.after.slice(0, 60) } : {}) };
 }

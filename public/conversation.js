@@ -5,12 +5,13 @@
 //   linesOf(works)       what a conversation made of requests says (tested in Node)
 //   nowOf(lines)         what is being said now: your last words and theirs (tested in Node)
 //   greetingOf(…)        what someone says first when you go up to them (tested in Node)
-//   createConversation() the conversations: their lines, writing in them, and what each line looks like
+//   nextOf(line, own)    what you may want to say after what they delivered (tested in Node)
+//   createConversation() the conversations: their lines, writing in them, what you think of them, and what each line looks like
 //
 // What people say comes from an agent or from outside: it is written as text, or as the office's safe Markdown.
 
 import { h } from './dom.js';
-import { t } from './i18n.js';
+import { t, ta } from './i18n.js';
 import { renderMarkdown } from './markdown.js';
 import { callWorks, resultPart } from './request-ui.js';
 
@@ -40,6 +41,23 @@ export function nowOf(lines) {
   return { you: lines.slice(0, i).findLast((x) => x.who === 'you') || null, them: lines[i] };
 }
 
+/** The words of the last thing they said to you, and which one it is: to say it aloud, once. */
+export function lastHeard(lines) {
+  const x = nowOf(lines).them, w = x?.work;
+  if (!x || moodOfLine(x) === 'thinking') return { key: '', text: '' };
+  return { key: `${x.key}:${w ? `${w.status}${w.answers?.length || 0}` : x.sign}`, text: w ? (w.status === 'asking' ? w.question?.text : w.text || w.error) || '' : x.text || '' };
+}
+
+/** What you could say after what they delivered: what they suggest and, if nothing, what is usually asked of something like it. */
+export function nextOf(x) {
+  const w = x?.work, usual = w ? { image: 'image', publication: '', channels: '' }[w.kind] ?? 'work' : 'talk';
+  return w?.next?.length ? w.next : usual ? ta(`contacts.next.${usual}`) : [];
+}
+/** Whether it is something you can have an opinion of: what they delivered, or what they answered to a question. */
+export const isResult = (x) => x?.who === 'them' && (x.work ? x.work.status === 'done' : x.status === 'answered' && !!x.said?.ask);
+/** What can be wrong with it: said with a touch, and it is done again from there. */
+export const WRONG = ['long', 'other', 'missing'];
+
 const short = (text) => { const x = String(text || '').replace(/\s+/g, ' ').trim().replace(/\.$/, ''); return x.length > 70 ? `${x.slice(0, 69).trimEnd()}…` : x; };
 /** What you asked someone is told as that, and not as one more thing they did a moment later. */
 const SAME = 60_000;
@@ -52,7 +70,7 @@ const SAME = 60_000;
 export function greetingOf({ person, lines, did = null }) {
   const { you, them } = nowOf(lines), mood = moodOfLine(them), note = person.notes?.[0], more = !!did?.more?.length;
   const says = (key, what, tells) => ({ key, vars: { name: person.name, what: short(what) }, tells });
-  if (mood === 'asking' || (mood && !them.work)) return null;
+  if (mood === 'asking' || note?.now || (mood && !them.work)) return null;
   if (note) return says('told', note.title, note.items?.length || note.acts?.length ? 'note' : '');
   if (mood) return says('doing', you?.text || them.work.title, 'talk');
   if (person.busy && person.now) return says('busy', person.now, more ? 'did' : '');
@@ -67,17 +85,26 @@ export function greetingOf({ person, lines, did = null }) {
  * @param lines    (id) => what was said with someone of via 'talk': [{ who, text, ts, status, pick, guide }]
  * @param say      (id, text) => you write to one of 'talk'
  * @param office   () => the office you watch
+ * @param mark     (id of what you asked, { mark, why }) => you say what you think of an answer of the team's
+ * @param voice    their voice (voice.js), to hear a message
  * @param ways     () => who else can help, when a line says to ask someone else (`guide`): [{ label, run }]
  * @param requests what you asked, while it goes on (request-ui.js)
  */
-export function createConversation({ find, lines, say, office = () => 'main', ways = () => [], requests }) {
-  const works = new Map(), turns = new Map(), heard = new Set(), keys = new WeakMap();
+export function createConversation({ find, lines, say, office = () => 'main', ways = () => [], requests, mark = async () => ({ ok: false }), voice = null }) {
+  const works = new Map(), turns = new Map(), heard = new Set(), keys = new WeakMap(), dropped = new Set();
   let count = 0;
   const tell = (id) => { for (const fn of heard) fn(id); };
   const keyOf = (x) => { if (!keys.has(x)) keys.set(x, `t${++count}`); return keys.get(x); };
 
   /** All that was said with someone, oldest first. */
-  const of = (p) => (p.via === 'work' ? linesOf(works.get(p.id) || []) : lines(p.id).map((x) => ({ ...x, key: keyOf(x), sign: JSON.stringify([x.status, x.text, x.pick?.length || 0]), said: x })));
+  const of = (p) => {
+    const all = p.via === 'work' ? linesOf(works.get(p.id) || []) : lines(p.id).map((x) => ({ ...x, key: keyOf(x), sign: JSON.stringify([x.status, x.text, x.pick?.length || 0]), said: x }));
+    // (`with`: who said it, and whether it is the last thing said: only there you are offered how to go on)
+    return all.map((x, i) => ({ ...x, with: p, last: i === all.length - 1 }));
+  };
+  const opinion = (x) => (x.work ? x.work.mark : x.said?.mark) || null;
+  /** How a line looks besides what it says: what you thought of it, and whether it is the last one. */
+  const how = (x) => (isResult(x) ? JSON.stringify([opinion(x), x.last, dropped.has(x.key), !!voice?.canSpeak()]) : '');
   /** The request that waits for what you write now, if there is one. */
   const question = (p) => (works.get(p.id) || []).find((w) => w.status === 'asking') || null;
 
@@ -111,22 +138,60 @@ export function createConversation({ find, lines, say, office = () => 'main', wa
     return out.error || '?';
   }
   /** You write to them: an answer, if they asked; if not, something new. → why it could not be sent, or ''. */
-  async function write(p, text) {
-    if (p.via !== 'work') { say(p.id, text); tell(p.id); return ''; }
+  async function write(p, text, after = null) {
+    if (p.via !== 'work') { say(p.id, text, after); tell(p.id); return ''; }
     const q = question(p);
     if (q) return answer(q, { text });
-    const out = await callWorks('POST', '', { character: p.id, text, office: office() });
+    const out = await callWorks('POST', '', { character: p.id, text, office: office(), after: after || undefined });
     if (!out.ok) return out.error || '?';
     requests.hear(out.work);
     return '';
+  }
+
+  /**
+   * What you can say of a result: null when it is not one. { mark: what you said of it ('up' | 'down' | null), like(), dislike(),
+   * undo(), wrong: [{ label, run }] (you said you do not like it, and not why), next: [{ label, run }] (going on from it) }.
+   */
+  function after(x, fail = () => {}) {
+    if (!isResult(x)) return null;
+    const w = x.work, p = x.with, id = w ? w.id : x.said.ask, was = opinion(x);
+    const put = (m) => {
+      if (!w) { x.said.mark = m; tell(p.id); return; }
+      const list = works.get(w.character); if (list) works.set(w.character, list.map((y) => (y.id === w.id ? { ...y, mark: m } : y))); tell(w.character);
+    };
+    const say_ = async (v, why = '') => {
+      put(v ? { v, why } : null); // (here at once)
+      const out = await (w ? callWorks('POST', `/${encodeURIComponent(id)}/react`, { mark: v, why }) : mark(id, { mark: v, why }));
+      if (!out.ok) { put(was); fail(out.error); } else if (w) requests.hear(out.work);
+    };
+    const go = (text) => write(p, text, id).then((error) => { if (error) fail(error); });
+    const can = x.last && p.can !== false && !(w && question(p));
+    return {
+      mark: was?.v || null, like: () => say_('up'), dislike: () => { dropped.delete(x.key); say_('down'); }, undo: () => say_(null),
+      wrong: can && was?.v === 'down' && !was.why && !dropped.has(x.key) ? [...WRONG.map((k) => ({ label: t(`contacts.wrong.${k}.0`), run: () => { say_('down', t(`contacts.wrong.${k}.0`)); go(t(`contacts.wrong.${k}.1`)); } })), { label: t('contacts.wrong.no'), run: () => { dropped.add(x.key); tell(p.id); } }] : [],
+      next: can ? nextOf(x).map((label) => ({ label, run: () => go(label) })) : [],
+    };
   }
 
   const chip = (label, onclick) => h('button', { type: 'button', class: 'ct-chip', onclick, text: label });
   const chips = (...all) => h('div', { class: 'ct-chips' }, ...all);
   const md = (text) => { const e = h('div', { class: 'md' }); e.innerHTML = renderMarkdown(text); return e; };
   const thinking = (text) => h('p', { class: 'rq-now' }, h('span', { class: 'rq-dot', 'aria-hidden': 'true' }), h('span', { class: 'ct-now', text }));
-  /** What a line says, and what you can answer to it. `fail(error)`: where it is told when that does not work. */
-  function told(x, fail = () => {}) {
+  /** 👍 👎 and 🔊 under what they gave you, and what you may want to say next, as in any chat. */
+  function under(x, fail) {
+    const a = after(x, fail);
+    if (!a) return [];
+    const b = (icon, label, on, run) => h('button', { type: 'button', class: 'ct-react', 'aria-pressed': String(!!on), 'aria-label': label, title: label, onclick: run, text: icon });
+    const hear = voice?.canSpeak() ? b('🔊', t('voice.hear'), false, () => (voice.speaking === x.with.id ? voice.hush() : voice.speak(x.with.id, x.work ? x.work.text : x.text))) : null;
+    const ways = a.wrong.length ? a.wrong : a.next;
+    return [h('div', { class: 'ct-reacts' }, b('👍', t('contacts.like'), a.mark === 'up', a.mark === 'up' ? a.undo : a.like), b('👎', t('contacts.dislike'), a.mark === 'down', a.mark === 'down' ? a.undo : a.dislike), hear),
+      a.wrong.length ? h('p', { class: 'ct-ask', text: t('contacts.wrong.ask') }) : null, ways.length ? chips(ways.map((o) => chip(o.label, once(o.run)))) : null].filter(Boolean);
+  }
+  /** A chip is pressed once: the ones beside it wait too. */
+  const once = (run) => (e) => { for (const b of e.currentTarget.parentElement.children) b.disabled = true; run(); };
+  /** What a line says, and what you can answer to it. `fail(error)`: where it is told when that does not work. `bare`: only what they say. */
+  function told(x, fail = () => {}, bare = false) { return [...says(x, fail), ...(bare ? [] : under(x, fail))]; }
+  function says(x, fail) {
     const w = x.work;
     if (!w) {
       const pick = x.said?.pick, choose = (o) => () => { x.said.pick = null; tell(''); o.run(); };
@@ -157,7 +222,7 @@ export function createConversation({ find, lines, say, office = () => 'main', wa
   });
 
   return {
-    of, question, load, read, write, told, tune,
+    of, how, question, load, read, write, told, tune, after,
     /** What you asked someone, the last one first. */
     works: (id) => works.get(id) || [],
     /** What someone is doing with you: 'thinking', 'asking' or ''. */

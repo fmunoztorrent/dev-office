@@ -273,11 +273,11 @@ export function createCrew({ getOffices = () => [], office = () => 'main', openS
     st.id = c.id; dlg.close(); onHired(`${PREFIX}${c.id}`);
   }
 
-  /** The conversation: about someone new (`from`: starting from that one), or to change someone. */
-  function talk(c = null, from = null) {
+  /** The conversation: about someone new (`from`: starting from that one; `words`: already written, for you to send), or to change someone. */
+  function talk(c = null, from = null, words = '') {
     build();
     if (!dlg.open) dlg.showModal();
-    st.talk = (!c && !from && kept.load()) || { over: from && { id: from.id, name: from.look.name }, how: [], messages: [], recipe: c?.recipe || null, plan: null, way: '', lacks: [], about: null, was: c, missing: null, noModel: false, trial: null, draft: '' };
+    st.talk = (!c && !from && !words && kept.load()) || { over: from && { id: from.id, name: from.look.name }, how: [], messages: [], recipe: c?.recipe || null, plan: null, way: '', lacks: [], about: null, was: c, missing: null, noModel: false, trial: null, draft: words };
     say();
     render();
     pages.go('detail');

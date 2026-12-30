@@ -10,6 +10,7 @@ import { buildScene } from './scene.js';
 import { registerRenderer, getRenderer, createRenderer, createHost, pickWith, actionOf, propOf, boxOnScreen } from './sdk/index.js';
 import { NO_UI } from './interface.js';
 import { NO_CAST } from './cast.js';
+import { NO_KEEP } from './carried.js';
 import canvasEngine from '../engines/canvas/client/index.js';
 export { TEAM, personOf, PHASES, phaseInfo } from './sim.js';
 
@@ -35,9 +36,10 @@ const fitCanvas = (c, { width, height, pixelRatio }) => {
  * @param renderer  a registered renderer's id (public/sdk/index.js) to draw the office with; null: the canvas's own
  * @param ui        what an engine with its own interface shows and does (public/interface.js): { state, on, run, opened, close, frame }
  * @param cast      the characters, for an engine that puts them to work (public/cast.js)
+ * @param keep      (engine) => what that engine remembers of how you like it (public/carried.js): { get, set, on }
  * @param onRendererError  (id, error) => another renderer failed (starting or drawing): the canvas's own draws again
  */
-export function createGame(canvas, { onSelect, onBoardClick, onRackClick, onRugClick, onArchiveClick, onSwitchClick, onHover, onDoorClick, onRendererError, ui = NO_UI, cast = NO_CAST, now: clockNow = () => new Date(), zone = null, view = 'flat', renderer = null } = {}) {
+export function createGame(canvas, { onSelect, onBoardClick, onRackClick, onRugClick, onArchiveClick, onSwitchClick, onHover, onDoorClick, onRendererError, ui = NO_UI, cast = NO_CAST, keep = NO_KEEP, now: clockNow = () => new Date(), zone = null, view = 'flat', renderer = null } = {}) {
   // the whole team lives in the office even without work (their life goes on); a second agent's work brings another one
   const sim = createSim({ wall: () => clockNow().getTime(), zone, present: true, linger: Infinity });
   const { agents } = sim;
@@ -84,12 +86,12 @@ export function createGame(canvas, { onSelect, onBoardClick, onRackClick, onRugC
     const leave = () => { for (const off of told) off(); ui.frame?.(null); layer.remove(); root.remove(); };
     const heard = (on) => (fn) => { const off = on(fn); told.add(off); return () => { off(); told.delete(off); }; };
     const own = { root, state: ui.state, run: ui.run, opened: ui.opened, close: ui.close, frame: ui.frame, on: heard(ui.on), dialogs: { ...ui.dialogs, on: heard(ui.dialogs.on) } };
-    const people = { ...cast, on: heard(cast.on) };
+    const people = { ...cast, on: heard(cast.on) }, mine = keep(spec.id);
     const s = size();
     fitCanvas(layer, s);
     try {
       const start = spec.views.includes(mode) ? mode : spec.views[0];
-      other = { id: spec.id, spec, canvas: layer, view: start, leave, instance: createRenderer(spec, createHost(layer, { ...s, view: start, theme, ui: own, cast: people })) };
+      other = { id: spec.id, spec, canvas: layer, view: start, leave, instance: createRenderer(spec, createHost(layer, { ...s, view: start, theme, ui: own, cast: people, keep: { ...mine, on: heard(mine.on) } })) };
     } catch (e) {
       console.error(`renderer ${spec.id}:`, e);
       leave();

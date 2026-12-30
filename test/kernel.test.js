@@ -10,7 +10,7 @@ import { openStore } from '../server/store.js';
 import { Kernel, LIMITS } from '../server/kernel.js';
 import { cast } from '../server/casting.js';
 import { startServer } from '../server/server.js';
-import { VERBS, EVENTS, VIEWS, ACTS, checkCharacter, needsOf, fillInputs, itemsOf, passes, shapeOf, sdkText, INTERFACE, GIVES, givesOf, onRequest } from '../character-sdk/index.js';
+import { PROMPT, advises, VERBS, EVENTS, VIEWS, ACTS, checkCharacter, needsOf, fillInputs, itemsOf, passes, shapeOf, sdkText, INTERFACE, GIVES, givesOf, onRequest } from '../character-sdk/index.js';
 
 const MIN = 60_000, HOUR = 60 * MIN;
 const T0 = Date.UTC(2026, 11, 21, 8, 0); // a Monday
@@ -438,8 +438,24 @@ test('a quien le pides algo te da el trabajo entero: ni cortado, ni una frase so
 
 test('todo lo que despierta a alguien se dice en palabras, nunca con su clave', () => {
   const k = setup();
-  for (const on of [...EVENTS, 'request']) {
+  for (const on of [...EVENTS, 'request', PROMPT]) {
     const [said] = k.kernel.describe(who('a1', [{ on }], [{ do: 'notify', title: 'x' }])).wakes;
     assert.doesNotMatch(said, /crew\.wake/, on);
   }
+});
+
+test('quien aconseja sólo aconseja: despierta con lo que vas a pedir, tiene un paso, y su tope diario', () => {
+  const wise = who('sabia', [{ on: PROMPT }], [{ do: 'advise', ask: 'Lee y aconseja' }]);
+  assert.ok(checkCharacter(wise).ok); assert.ok(advises(wise));
+  for (const bad of [who('a1', [{ on: PROMPT }], [{ do: 'notify', title: 'x' }]), who('a1', [{ every: 5 }], [{ do: 'advise', ask: 'x' }]), who('a1', [{ on: PROMPT }, { every: 5 }], [{ do: 'advise', ask: 'x' }]), who('a1', [{ on: PROMPT }], [{ do: 'advise', ask: 'x' }, { do: 'notify', title: 'x' }]), who('a1', [{ on: PROMPT }], [{ do: 'advise' }])]) assert.equal(checkCharacter(bad).ok, false, JSON.stringify(bad));
+  const k = setup();
+  assert.equal(k.kernel.adviser(), null);
+  k.hire(wise);
+  const her = k.kernel.adviser();
+  assert.deepEqual([her.id, her.ask], ['sabia', 'Lee y aconseja']);
+  let n = 0; while (her.spend() && n < 5000) n++;
+  assert.ok(n > 0 && n < 5000, 'hay un tope');
+  assert.equal(k.kernel.adviser().spend(), false);
+  k.s.now += 24 * HOUR; assert.equal(k.kernel.adviser().spend(), true, 'mañana es otro día');
+  k.kernel.rest('sabia', true); assert.equal(k.kernel.adviser(), null);
 });

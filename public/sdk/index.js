@@ -20,6 +20,7 @@
 import { SCENE_VERSION, WORLD, peopleOf, personIn } from '../scene.js';
 import { OVERRIDES, NO_UI } from '../interface.js';
 import { NO_CAST } from '../cast.js';
+import { NO_KEEP } from '../carried.js';
 import * as game from './kit.js';
 
 export { SCENE_VERSION, WORLD, peopleOf, personIn, OVERRIDES };
@@ -75,8 +76,8 @@ export const unregisterRenderer = (id) => REGISTRY.delete(id);
  * screen's pixel ratio, the view and the theme it starts with, the world, and the kit: the SDK's helpers and
  * what the game lends (./kit.js), so an engine imports nothing of the game. `extra` is the host's own.
  */
-export function createHost(canvas, { width = canvas?.width || 0, height = canvas?.height || 0, pixelRatio = 1, view = null, theme = 'pixel', ui = NO_UI, cast = NO_CAST, ...extra } = {}) {
-  return { sdk: SDK_VERSION, canvas, width, height, pixelRatio, view, theme, world: WORLD, kit: KIT, ui, cast, ...extra };
+export function createHost(canvas, { width = canvas?.width || 0, height = canvas?.height || 0, pixelRatio = 1, view = null, theme = 'pixel', ui = NO_UI, cast = NO_CAST, keep = NO_KEEP(), ...extra } = {}) {
+  return { sdk: SDK_VERSION, canvas, width, height, pixelRatio, view, theme, world: WORLD, kit: KIT, ui, cast, keep, ...extra };
 }
 
 /**

@@ -94,11 +94,35 @@ test('el estado y las acciones: lo que un motor ve y lo que puede pedir', (tt) =
   asking = [{ key: 'p:1', who: 'Claude', what: '¿Sigo?', since: 1, label: 'Responder', go }];
   gui.changed(); gui.changed(); page.frame();
   assert.equal(told, 1, 'muchos cambios se avisan una vez');
-  assert.deepEqual(gui.state().attention, [{ key: 'p:1', who: 'Claude', what: '¿Sigo?', since: 1, label: 'Responder' }]);
+  assert.deepEqual(gui.state().attention, [{ key: 'p:1', who: 'Claude', what: '¿Sigo?', since: 1, label: 'Responder', person: null }]);
   assert.deepEqual([gui.run('prompts'), gui.run('answer', 'p:1'), gui.run('answer', 'otra'), gui.run('office', 'main'), gui.run('office', 'x'), gui.run('toString')], [true, true, false, true, false, false]);
   assert.deepEqual(did, ['prompts', 'answer', ['office', 'main']]);
   off(); gui.changed(); page.frame();
   assert.equal(told, 1);
+});
+
+test('desde otra parte: lo que se hace en el computador se ve y dice dónde, y nunca se hace desde ahí', () => {
+  const did = [], told = []; let away = true;
+  const gui = createInterface({ t, away: () => away, elsewhere: (a) => told.push(a), actions: { invite: { run: () => did.push('invite') }, contacts: { run: () => did.push('contacts') } }, read: () => ({}) });
+  assert.equal(gui.state().away, true);
+  assert.deepEqual(gui.state().actions.map((a) => [a.id, a.at, a.hidden]).sort(), [['contacts', '', false], ['invite', 'computer', false]]);
+  assert.deepEqual([gui.run('invite'), gui.run('contacts')], [true, true]);
+  assert.deepEqual([did, told], [['contacts'], [{ id: 'invite', label: t('interface.actions.invite.0') }]]);
+  // «Más» los junta al final, y en el computador cada uno está con los suyos
+  const all = [{ id: 'invite', group: 'people', at: 'computer' }, { id: 'contacts', group: 'people' }], groups = (x) => moreOf(all, [], x).map((g) => [g.id, g.actions.map((b) => b.id)]);
+  assert.deepEqual(groups(true), [['people', ['contacts']], ['computer', ['invite']]]);
+  assert.deepEqual(groups(false), [['people', ['invite', 'contacts']]]);
+  away = false; gui.run('invite');
+  assert.deepEqual(did, ['contacts', 'invite']);
+});
+
+test('los ajustes en una pantalla angosta: una lista, como en un celular, y cada sección es una página', () => {
+  const code = read('public/settings-ui.js');
+  assert.match(code, /'#settings'/); assert.doesNotMatch(html, /id="cfg-jump"/, 'ya no hay un menú desplegable para llegar');
+  assert.match(css, /\.cfg\[data-home\] \.cfg-nav \{ display: grid; grid-auto-rows: max-content/, 'ningún grupo aplasta al otro');
+  assert.doesNotMatch(css, /\.cfg-group \{[^}]*overflow: hidden/);
+  // desde otra parte, ningún camino (el menú, un enlace, una dirección) abre lo que se hace en el computador
+  for (const way of [/if \(tab && saidThere\(section\)\) return;/, /SETTINGS_SECTIONS\.includes\(id\) && saidThere\(id\)/, /!SETTINGS_SECTIONS\.includes\(section\) \|\| saidThere\(section\)/]) assert.match(code, way);
 });
 
 test('ceder partes y recuperarlas: al irse el motor, todo vuelve a ser del juego', (tt) => {

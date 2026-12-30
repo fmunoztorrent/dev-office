@@ -110,7 +110,7 @@ Everything a plugin's persona makes is a **work**: what was asked, who made it, 
 
 Who can go on from a work is in each plugin's actions: `takes` (the kinds of work it accepts: `article`, `post`, `image`…), `makes` (the kind it delivers) and `count` (how many, at most). Only the plugins that are on are offered. The brief carries the source's text (cut to fit, with how to read the rest: `get_work`, `get_knowledge`) and the paths of its files.
 
-**How the agent delivers:** with the MCP tool `deliver_work` (`work`, `title?`, `text`, `files?`, `data?`), which the office allows to every Claude Code it launches. If it ends without calling it, what it printed is the work (and the image paths it names inside its folder are its files); if it fails, its error. A work whose agent was running when the office restarted is marked failed.
+**How the agent delivers:** with the MCP tool `deliver_work` (`work`, `title?`, `text`, `files?`, `data?`, `next?`), which the office allows to every Claude Code it launches. If it ends without calling it, what it printed is the work (and the image paths it names inside its folder are its files); if it fails, its error. A work whose agent was running when the office restarted is marked failed.
 
 | Method | Path | Body | Answer |
 |---|---|---|---|
@@ -118,7 +118,7 @@ Who can go on from a work is in each plugin's actions: `takes` (the kinds of wor
 | `GET` | `/v1/works/next?kind=` | | `{ ok, next: [{ plugin, action, label, icon, name, count }] }`: who can go on from that kind |
 | `POST` | `/v1/works` | `{ plugin, action, text?, source?: { work \| knowledge }, count?, office? }` | `201 { ok, work, task }`: one brief to the agent that does that plugin's work. `400` if the action does not take that kind, `409` with no agent for it |
 | `GET` · `DELETE` | `/v1/works/<id>` | | `{ ok, work }` · `{ ok }` (forgets it and what came out of it; never deletes files) |
-| `POST` | `/v1/works/<id>/deliver` | `{ title?, text, files?: [path], data? }` | `{ ok, work }` (what `deliver_work` does). Files must exist inside the agent's folder |
+| `POST` | `/v1/works/<id>/deliver` | `{ title?, text, files?: [path], data?, next? }` | `{ ok, work }` (what `deliver_work` does). Files must exist inside the agent's folder |
 | `GET` | `/v1/works/<id>/files/<n>` | | The image (PNG, JPEG, WebP, GIF, SVG) |
 
 ### Her routes

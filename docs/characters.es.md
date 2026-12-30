@@ -24,6 +24,7 @@ Están disponibles hasta que los contratas.
 | Bruno, el guardia | Te avisa cuando se cae un servicio que tus agentes dejaron corriendo |
 | Elena, la secretaria | Antes de que termine el día, lo que sigue esperando tu respuesta |
 | Amaro, el archivista | Lo que el archivo tiene por revisar |
+| Pilar, la consejera | Lee lo que estás por pedirle directo a un agente y habla sólo si hay una forma mejor ([más](#quien-te-aconseja-antes-de-que-salga)) |
 
 ## Quién hace cada parte
 
@@ -82,8 +83,9 @@ Los pasos se pasan una lista de cosas del uno al otro.
 | `save` | lo guarda en el archivo | escribir en el archivo |
 | `propose` | propone trabajo para que lo aceptes | proponer |
 | `agent` | se lo encarga a uno de tus agentes, sólo cuando se lo pides | usar un agente (gasta) |
+| `advise` | lee lo que estás por mandarle a un agente y te aconseja; solo, con `{ "on": "prompt" }` | leer lo que pides directo · usar el modelo |
 
-Despiertan cada tantos minutos (`every`), a una hora (`at`) o con un evento (`on`: `service.up`, `service.down`, `task.done`, `task.failed`, `agent.waiting`, `archive.new`, o `request`: cuando le pides algo).
+Despiertan cada tantos minutos (`every`), a una hora (`at`) o con un evento (`on`: `service.up`, `service.down`, `task.done`, `task.failed`, `agent.waiting`, `archive.new`, `prompt`: cuando estás por pedirle algo directo a un agente, o `request`: cuando le pides algo).
 
 ### Cómo se ve
 
@@ -120,6 +122,16 @@ La oficina sostiene su parte: quien no dice nada en 12 minutos dejó de contesta
 ```
 
 Lo toma el primer agente instalado que pueda trabajar y tenga lo que pide `uses`, en una carpeta propia del personaje. **En un plugin** es su hook `request` ([plugins](plugins.es.md#cuando-el-plugin-hace-el-trabajo)), y **un agente** usa las herramientas MCP `tell_office` y `deliver_work` ([MCP](mcp.es.md)).
+
+### Quien te aconseja antes de que salga
+
+Contrata a **Pilar, la consejera** (💬 Contactos) y, cuando le pidas trabajo directo a un agente, ella lo lee primero. Casi siempre no dice nada y sale como siempre. Si vale la pena detenerte, una frase queda en el mismo diálogo, con dos botones a lo más: pedírselo a alguien de la oficina que ya lo hace, abrir una de tus apps, dárselo a otro agente que tiene la conexión que hace falta, o crear un personaje o una app si eso se va a repetir. También dice cuando le parece mala idea, y por qué. **Enviar igual** lo manda tal como lo escribiste.
+
+- Sólo aconseja: nunca manda, cambia ni detiene nada, y se le pregunta una vez por cada texto. Una pregunta no pasa por ella.
+- Lo que ofrece siempre existe: un personaje que trabaja para ti, una app encendida, un agente que tienes. Lo que el modelo invente se descarta.
+- Si nombras a alguien de la oficina, o pides algo «cada lunes», contesta al instante y sin el modelo. Lo demás usa el modelo de la oficina ([ajustes](settings.es.md)), hasta su tope diario y por 6 segundos a lo más. Sin modelo, sin tiempo o con un error, lo que escribiste sale.
+
+En una receta es `"wakes": [{ "on": "prompt" }]` con un paso, `{ "do": "advise", "ask": "cuándo hablar" }`. Si lo hacen varios, habla el primero que trabaje para esa oficina.
 
 ### Actuar en la escena
 

@@ -33,7 +33,8 @@ export const PLACES = Object.freeze({ main: 1, sight: 3, more: Infinity });
  * Every button of the game. `id` is also the panel it opens; `icon`, an emoji (an engine without a drawing for a new
  * one can always show it); `button`, the base interface's own in sight. The ones without a button are in «More»
  * (more-ui.js), which is made from this list, so a new action has its place without touching the page
- * (test/interface.test.js: none is left out).
+ * (test/interface.test.js: none is left out). `at: 'computer'`: it sets the office up, so it is done on the computer
+ * the office runs on; from anywhere else (where.js) the button is there and says so.
  */
 export const ACTIONS = Object.freeze([
   { id: 'prompt', icon: '⌨️', key: 'k', group: 'work', place: 'main', button: 'open-prompt' },
@@ -52,15 +53,15 @@ export const ACTIONS = Object.freeze([
   { id: 'orders', icon: '📣', group: 'company' },
   { id: 'directives', icon: '🏛️', group: 'company' },
   { id: 'archive', icon: '🗂️', group: 'company' },
-  { id: 'map', icon: '🗺️', group: 'company' },
+  { id: 'map', icon: '🗺️', group: 'company', at: 'computer' },
   { id: 'maproom', icon: '🧭', key: 'm', group: 'company' },
-  { id: 'space', icon: '🗄️', group: 'company' },
-  { id: 'orgs', icon: '👥', group: 'company' },
-  { id: 'invite', icon: '🤝', group: 'company' },
-  { id: 'peers', icon: '🌐', group: 'company' },
+  { id: 'space', icon: '🗄️', group: 'machine', at: 'computer' },
+  { id: 'orgs', icon: '👥', group: 'people', at: 'computer' },
+  { id: 'invite', icon: '🤝', group: 'people', at: 'computer' },
+  { id: 'peers', icon: '🌐', group: 'people' },
   { id: 'departments', icon: '🏢', key: 'o', group: 'company', button: 'office-select' },
   { id: 'services', icon: '▶️', key: 'l', group: 'machine', chip: 'svc-chip' },
-  { id: 'sources', icon: '🔌', key: 'n', group: 'machine' },
+  { id: 'sources', icon: '🔌', key: 'n', group: 'machine', at: 'computer' },
   { id: 'e2e', icon: '🎬', key: 'e', group: 'machine' },
   { id: 'welcome', icon: '👋', group: 'screen' },
   { id: 'guide', icon: '❓', key: '?', group: 'screen' },
@@ -75,7 +76,7 @@ export const TWICE = Object.freeze({ maproom: ['orders', 'directives', 'archive'
 export const MORE_BUTTON = 'open-more';
 
 /** What the state says when there is no page behind it (Node, the conformance kit). */
-export const EMPTY_STATE = Object.freeze({ lang: 'en', actions: [], offices: [], office: null, time: '', connected: true, context: null, models: [], attention: [] });
+export const EMPTY_STATE = Object.freeze({ lang: 'en', away: false, actions: [], offices: [], office: null, time: '', connected: true, context: null, models: [], attention: [] });
 /** A host.ui with nothing behind it. */
 export const NO_UI = Object.freeze({ root: null, state: () => EMPTY_STATE, on: () => () => {}, run: () => false, opened: () => [], close: () => false, frame: () => false, dialogs: Object.freeze({ open: () => [], on: () => () => {}, words: Object.freeze({ where: 'dialog', raw: '[data-raw]' }) }) });
 
@@ -88,8 +89,10 @@ export const NO_UI = Object.freeze({ root: null, state: () => EMPTY_STATE, on: (
  * @param panels   { [id]: { open(), close() } }: what the game opens over the office without being a dialog (someone's card, the activity, the settings)
  * @param dialogs  dialogs.js: what each one that opens is, as data
  * @param frame    frame.js: where an engine can have everything that opens
+ * @param away     () => whether this page is somewhere else than the office's computer (where.js)
+ * @param elsewhere (action) => says where that one is done: it was pressed from somewhere else
  */
-export function createInterface({ actions, read, t, person = null, panels = {}, frame = null, dialogs = NO_UI.dialogs }) {
+export function createInterface({ actions, read, t, person = null, panels = {}, frame = null, dialogs = NO_UI.dialogs, away = () => false, elsewhere = () => {} }) {
   const heard = new Set();
   let queued = false, owner = null, sheet = null, dressed = Promise.resolve();
   const value = (v) => (typeof v === 'function' ? v() : v);
@@ -97,12 +100,12 @@ export function createInterface({ actions, read, t, person = null, panels = {}, 
   const state = () => {
     const now = read();
     return {
-      ...EMPTY_STATE, ...now,
+      ...EMPTY_STATE, ...now, away: !!away(),
       // (what you answer it with stays here: an engine asks for it with run('answer', key))
-      attention: (now.attention || []).map(({ key, who, what, since, label }) => ({ key, who, what, since, label })),
-      actions: ACTIONS.filter((a) => actions[a.id]).map(({ id, icon, key = '', group, place = 'more' }) => {
+      attention: (now.attention || []).map(({ key, who, what, since, label, person: its = null }) => ({ key, who, what, since, label, person: its })),
+      actions: ACTIONS.filter((a) => actions[a.id]).map(({ id, icon, key = '', group, place = 'more', at = '' }) => {
         const a = actions[id];
-        return { id, icon, key, group, place, label: t(`interface.actions.${id}.0`), hint: t(`interface.actions.${id}.1`), count: value(a.count) || 0, hidden: !!value(a.hidden), on: !!value(a.on) };
+        return { id, icon, key, group, place, at, label: t(`interface.actions.${id}.0`), hint: t(`interface.actions.${id}.1`), count: value(a.count) || 0, hidden: !!value(a.hidden), on: !!value(a.on) };
       }),
     };
   };
@@ -137,6 +140,8 @@ export function createInterface({ actions, read, t, person = null, panels = {}, 
       if (id === 'office') { if (!(read().offices || []).some((o) => o.id === arg)) return false; actions.departments.go(arg); return true; }
       const a = Object.hasOwn(actions, id) ? actions[id] : null;
       if (!a || value(a.hidden)) return false;
+      const its = ACTIONS.find((x) => x.id === id);
+      if (its?.at === 'computer' && away()) { elsewhere({ id, label: t(`interface.actions.${id}.0`) }); return true; }
       a.run(arg);
       return true;
     },

@@ -17,7 +17,7 @@ La regla para la gente está en [docs/contracts.es.md](../../../docs/contracts.e
    - ¿casi todos contestarían lo mismo? → ése es su valor, y va plegado;
    - ¿se cambia una vez en la vida? → va en ⚙, no aquí;
    - ¿sólo la persona lo sabe? → se pregunta, a la vista. A lo más tres.
-3. **Dibuja primero el celular.** Ahí se mira y se actúa: el botón principal a todo el ancho, pocos más, y el resto tras uno solo. Nada de configurar, dar permisos ni conectar cuentas: eso no se muestra ni se menciona (la excepción: contratar un personaje, con lo que le permites a la vista).
+3. **Dibuja primero el celular.** Ahí se mira y se actúa: el botón principal a todo el ancho, pocos más, y el resto tras uno solo. Nada de configurar programas, dar permisos ni conectar cuentas: eso se hace en el computador, y el celular lo dice (`at: 'computer'`: aparece junto a lo demás de su tipo, y al tocarlo explica dónde está allá). No se esconde: quien no lo ve cree que no existe. Las excepciones: contratar un personaje, con lo que le permites a la vista, y lo que es de gusto propio (idioma, avisos, voz).
 4. **Ordénala así:** qué es · qué recibes · el botón · qué pasó la última vez · «Cómo trabaja», plegado.
 5. **Después de apretar, di qué pasó** en una línea, aunque no haya pasado nada. Lo que autorizas nunca va plegado cuando estás por autorizarlo.
 6. **Léela como alguien que no programa.** Un id, un campo, un `$algo`, «loop» o «brief» a la vista es un error.
@@ -71,6 +71,10 @@ En la oficina se conversa como en un juego de rol; en los contactos, como en un 
 - **Sólo una cosa va antes:** la pregunta que te está haciendo.
 - **Ofrece contar más sólo si hay más.** Si no ha hecho nada, lo dice y pregunta qué necesitas.
 - **Las respuestas son opciones cortas, en tu voz** («Cuéntame más», «No, gracias»), y siempre se puede escribir otra cosa.
+- **Lo que empieza en persona sigue en persona.** Todo lo que cuenta, pregunta o responde ocurre ahí, completo: nada de la charla abre el teléfono, un diálogo ni los contactos. Al teléfono, a los contactos o a la ficha se va sólo si la persona los toca.
+- **Lo que opinas y lo que sigue, con la forma de cada lugar:** en el chat, 👍 👎 y sugerencias debajo del mensaje; en persona, frases que dirías («Me gustó, gracias»). Son las mismas acciones: no se inventa una en un solo lado.
+- **Conversar es por texto o por voz.** Si se puede escribir, se puede hablar en el mismo lugar; te contestan con voz sólo si les hablaste. Nada tuyo sale del aparato para eso sin un sí.
+- **Tocar el nombre de alguien es tocarlo a él.**
 - **Responde al instante** a lo que eliges o escribes: no se queda igual mientras la oficina confirma.
 - **Lo que dice pasó de verdad:** sale de lo que registró la oficina, nunca inventado.
 
@@ -79,6 +83,8 @@ En la oficina se conversa como en un juego de rol; en los contactos, como en un 
 - **No mezcles estilos en una pantalla.** Si un motor trae su propia interfaz, nada de la del pixel art asoma en ella: ni letra, ni bordes, ni emoji de ícono; y al revés.
 - **Cuidado con lo heredado:** la letra del pixel art necesita 19–20 px para leerse; con otra letra, ese tamaño queda enorme. Es lo primero que se cuela.
 - **Contraste:** el texto se lee sobre su fondo (4,5:1), también los nombres de color sobre un panel oscuro.
+- **Nada es más ancho que su pantalla,** con cualquier texto: pruébalo con una dirección larguísima, una tabla y una lista de muchas acciones, también dentro del marco de un motor. Lo que no cabe baja de línea; sólo una tabla o un código se deslizan, y dentro de su caja.
+- **Lo que eliges vale en todas tus pantallas** (`public/carried.js`): una preferencia nueva no se guarda sólo en el navegador.
 - **Nada se corta ni se tapa:** un título largo usa dos líneas, un estado no se sale del borde, una barra fija no tapa lo que se desliza.
 
 ## Antes de decir «listo»

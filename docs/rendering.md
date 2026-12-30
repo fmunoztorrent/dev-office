@@ -55,6 +55,7 @@ What `create(host)` gets:
 | `kit` | What the game lends, so an engine imports nothing: the SDK's helpers (`peopleOf`, `layoutLabels`, `pickAt`, `themeArt`…), the map of the office, how people walk, what the screens and the TV show, the sky, [walking and pace](#walking-and-drawing-at-a-good-pace), `t(key)` and the pixel-art icons (`public/sdk/kit.js`) |
 | `ui` | The game's interface, for an engine that brings its own ([below](#the-engines-interface)) |
 | `cast` | The characters: what each one can do, asking them for it and how it goes, for the apps an engine makes ([capabilities](capabilities.md#from-an-engine-hostcast)) |
+| `keep` | What your engine remembers of how each person likes it (a camera, the sound): `get(name, first)`, `set(name, value)` with a word, a number or true/false (`null` forgets it) and `on(fn)`. The office keeps it, so it is there on their next screen. Up to 2,000 characters in all; use it instead of `localStorage` |
 
 ### The engine's interface
 
@@ -63,7 +64,7 @@ An engine that brings its interface (`overrides` in its `engine.json`: [the part
 | Field | What it is |
 |---|---|
 | `root` | A layer over the canvas for its HTML (`null` without a page). It lets the pointer through: what is pressed says `pointer-events: auto`. The game removes it with the engine |
-| `state()` | How everything is now, as data: `lang`, `actions`, `offices`, `office`, `time`, `connected`, `context`, `models` and `attention` |
+| `state()` | How everything is now, as data: `lang`, `actions`, `offices`, `office`, `time`, `connected`, `context`, `models` and `attention`. `away`: this screen is not at the office's computer; then each action with `at: 'computer'` only says where it is done. `attention[].person`: who of the scene it is, to be told there with `run('person', id)` if you are next to them |
 | `on(fn)` | Tells when something of the state changes. Returns how to stop listening |
 | `run(id, arg)` | Does an action, as its button would. Also `'answer'` (with the `key` of who waits for you) `'office'` (go to one) and `'person'` (what a click on them does). Answers whether there was one |
 | `opened()` | What is open over the office now, the last one on top: the dialogs' ids, `'sheet'` (someone's card), `'feed'` (the activity) and `'settings'` |

@@ -24,6 +24,7 @@ They wait as available until you hire them.
 | Bruno, the guard | Tells you when a service your agents left running goes down |
 | Elena, the secretary | Before the day ends, what is still waiting for your answer |
 | Amaro, the archivist | What the archive has to review |
+| Pilar, the counselor | Reads what you are about to ask an agent directly and speaks only if there is a better way ([more](#who-advises-you-before-it-goes)) |
 
 ## Who does each part
 
@@ -82,8 +83,9 @@ The steps pass a list of items from one to the next.
 | `save` | keeps it in the archive | writing to the archive |
 | `propose` | proposes work for you to accept | proposing |
 | `agent` | hands it to one of your agents, only when you ask | using an agent (it spends) |
+| `advise` | reads what you are about to send to an agent and advises you; alone, with `{ "on": "prompt" }` | reading what you ask directly · using the model |
 
-They wake every so many minutes (`every`), at a time (`at`) or with an event (`on`: `service.up`, `service.down`, `task.done`, `task.failed`, `agent.waiting`, `archive.new`, or `request`: when you ask them something).
+They wake every so many minutes (`every`), at a time (`at`) or with an event (`on`: `service.up`, `service.down`, `task.done`, `task.failed`, `agent.waiting`, `archive.new`, `request`: when you ask them something, or `prompt`: when you are about to ask an agent directly).
 
 ### How it looks
 
@@ -120,6 +122,16 @@ The office holds its side: whoever says nothing for 12 minutes stopped answering
 ```
 
 The first installed agent that can work and has what `uses` asks for takes it, in a folder of the character's own. **In a plugin** it is its `request` hook ([plugins](plugins.md#when-the-plugin-does-the-work)), and **an agent** uses the MCP tools `tell_office` and `deliver_work` ([MCP](mcp.md)).
+
+### Who advises you before it goes
+
+Hire **Pilar, the counselor** (💬 Contacts), and when you ask an agent for work directly she reads it first. Almost always she says nothing and it goes as always. If there is something worth stopping for, one sentence stays in the same dialog, with up to two buttons: ask someone of the office who already does it, open one of your apps, give it to another agent that has the connection it needs, or make a character or an app when it is going to happen again. She also says when it seems a bad idea, and why. **Send anyway** sends it as you wrote it.
+
+- She only advises: she never sends, changes nor stops anything, and is asked once for each text. A question does not go through her.
+- What she offers always exists: a character that works for you, an app that is on, an agent you have. What the model makes up is left out.
+- If you name someone of the office, or ask for something «every Monday», she answers at once and without the model. The rest uses the office's model ([settings](settings.md)), up to her daily limit and for 6 seconds at most. With no model, no time or an error, what you wrote goes.
+
+In a recipe it is `"wakes": [{ "on": "prompt" }]` with one step, `{ "do": "advise", "ask": "when to speak" }`. If several do it, the first one that works for that office speaks.
 
 ### Acting on the scene
 

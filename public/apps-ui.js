@@ -167,8 +167,8 @@ export function createApps({ office = () => 'main', make = {}, onChange = () => 
 
   // ---------------------------------------------------------------- making one by talking
 
-  async function startTalk(was = null) {
-    const k = (!was && kept.load()) || { was, messages: [], recipe: was?.recipe || null, about: null, missing: null, noModel: false, draft: '' };
+  async function startTalk(was = null, words = '') {
+    const k = (!was && !words && kept.load()) || { was, messages: [], recipe: was?.recipe || null, about: null, missing: null, noModel: false, draft: words };
     await go({ at: 'make', talk: k });
     if (k.turn && here.talk === k) ask(k); // (it was cut while they thought: the answer may be there already)
   }
@@ -225,6 +225,8 @@ export function createApps({ office = () => 'main', make = {}, onChange = () => 
   return {
     /** The apps, or one time one of them ran. */
     /** One of the apps, by its id. */
+    /** Making one, with what you want already written. */
+    async create(words) { box.open(); await startTalk(null, words); },
     async show(id) { box.open(); await go({ at: 'app', id }); },
     async open(id = null) { box.open(); await go(id ? { at: 'run', id } : { at: 'home' }); },
     set(list) {

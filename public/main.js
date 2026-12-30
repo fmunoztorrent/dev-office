@@ -56,6 +56,10 @@ import { createMore } from './more-ui.js';
 import { createIdeas } from './ideas-ui.js';
 import { createConnect } from './connect-ui.js';
 import { createWelcome } from './welcome.js';
+import { createCarried } from './carried.js';
+import { askOnce, createVoice, micButton } from './voice.js';
+import { createWhere, isAway } from './where.js';
+import { h, sheetDialog } from './dom.js';
 
 const $ = (id) => document.getElementById(id);
 const OFFICE_SESSION = 'office'; // chat, greetings and panes: not an agent session
@@ -82,8 +86,26 @@ let suggestions = []; // the office's own proposals (server/curation.js): the �
 
 // The interface as data, for an engine that brings its own (public/interface.js): every button of the game and what
 // it does. The parts an engine takes over are hidden while it draws, and come back when it goes or fails.
+/** Where this device keeps things, or null (a private window). */
+function storage() { try { return globalThis.localStorage; } catch { return null; } }
+/** The browser can only hear you with its service: you say yes or no, knowing it. */
+function askEars() {
+  const dialog = sheetDialog({ id: 'ears', app: 'contacts', who: 'manager', title: () => t('voice.web.title'), closeLabel: () => t('settings.close') });
+  return new Promise((done) => {
+    const say = (yes) => () => { done(yes); dialog.close(); };
+    dialog.body.replaceChildren(h('p', { text: t('voice.web.lead') }), h('p', { class: 'hint', text: t('voice.web.note') }));
+    dialog.foot.replaceChildren(h('button', { type: 'button', class: 'btn ghost', text: t('voice.web.no'), onclick: say(false) }), h('button', { type: 'button', class: 'btn', text: t('voice.web.yes'), onclick: say(true) }));
+    dialog.dlg.addEventListener('close', () => { done(false); dialog.dlg.remove(); }, { once: true });
+    dialog.open();
+  });
+}
 const running = () => services.filter((s) => s.status === 'running').length;
-const pressPerson = (id) => (id === 'manager' && asking.length ? promptsUi.open() : select(id));
+/** Someone was pressed, by their id on the scene or in the contacts: you go and talk to them, also when they have a question of an agent for you. */
+const pressPerson = (id) => select(who(id) ? id : game.sim?.resident(id)?.id ?? id);
+const where = createWhere();
+// what you choose goes with you to the next screen (the office keeps it), and talking aloud
+const carried = createCarried({ store: storage(), save: (patch) => fetch('/v1/settings', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prefs: patch }) }).then((r) => r.ok) });
+const voice = createVoice({ mode: () => carried.get('voice'), lang: getLanguage, allow: askOnce({ store: storage(), ask: askEars }) });
 const gui = createInterface({
   t,
   person: (id) => pressPerson(id),
@@ -127,9 +149,12 @@ const gui = createInterface({
     fullscreen: { run: () => toggleFullscreen(), hidden: () => !canFullscreen(), on: () => isFullscreen() },
     settings: { run: () => settings.open() },
   },
+  away: () => isAway(), elsewhere: ({ label }) => where({ label, path: [t('more.title'), label] }),
   read: () => ({
     lang: getLanguage(), offices: offices.map(({ id, name }) => ({ id, name })), office: office?.id || null, time: hhmm(Date.now()),
-    connected, context, models: inUse.map(([who, model]) => ({ who, model })), attention: attentionItems(),
+    connected, context, models: inUse.map(([who, model]) => ({ who, model })), 
+    // (who of this scene it is; somebody who is not on this floor is written to)
+    attention: attentionItems().map((x) => ({ ...x, person: !x.person ? null : game.person(x.person) ? x.person : game.sim?.resident(x.person)?.id ?? null })),
   }),
 });
 let lostAt = 0; // when the office stopped answering
@@ -154,7 +179,7 @@ const cast = createCast({
   fetchJson: (method, path, body) => fetch(path, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }).then((r) => r.json(), (err) => ({ ok: false, error: netError(err) })),
 });
 const game = createGame($('office'), {
-  ui: gui, cast,
+  ui: gui, cast, keep: (id) => carried.of(id),
   // the engine that was on failed: the base one draws again, and it is said (public/addons.js)
   onRendererError: (id, e) => addons.engineFailed(id, e),
   // a plugin's persona (the YouTube researcher) is the way in to what the plugin does: a click on her opens it
@@ -338,7 +363,7 @@ const send = (obj) => ws?.readyState === 1 && ws.send(JSON.stringify(obj));
 // the switch's cables: the data sources (the game draws one per source on the office's wall)
 // the characters made of data (server/kernel.js): creating them, hiring them and what they tell you
 // what you asked any character, while it goes on (server/works.js)
-const requests = createRequests({ onChange: () => { syncResidents(); renderAttention(); } });
+const requests = createRequests({ onChange: () => { syncResidents(); renderAttention(); }, talk: (id) => !!everyone().some((x) => x.id === id) && (contacts.open(id), true) });
 /** One of them asks you something, or ended: whoever it is says it at their desk (a plugin's persona, in onPluginEvent). */
 function onWork(w) {
   const news = requests.hear(w);
@@ -346,6 +371,7 @@ function onWork(w) {
   if (news && crewOf(w.character)) game.sim.resident(w.character)?.say(t(`works.say.${news}`, { title: w.title }), 6000);
   contacts.refresh(); face.refresh(); // (what each one is on)
 }
+voice.on(() => { contacts.refresh(); face.refresh(); }); // (the voices of this browser came: they can be heard)
 const peersUi = createPeers({ talk: (id) => contacts.open(id), onChange: () => contacts.refresh() });
 const guestsUi = createGuests({ onChange: () => renderAttention(), make: () => crewUi.talk() });
 const orgsUi = createOrgs({ invite: (org) => guestsUi.invite(org), people: () => fetch('/v1/characters').then((r) => r.json()).then((out) => out.characters || []).catch(() => []) });
@@ -499,21 +525,37 @@ $('loop-chip').onclick = () => loopsUi.open();
 // a prompt straight to an agent (⌨, `k`): it continues that agent's context there, or starts one; with an
 // input attached (the YouTube article), a question is answered in the ask modal's thread instead
 const askUi = createAsk();
-const promptUi = createPrompt({ getSessions: () => sessions, getLive: () => tasks.agents || [], defaultCwd: () => tasks.defaultCwd || '', hhmm, onAsk: (q) => askUi.open(q) });
+const promptUi = createPrompt({ getSessions: () => sessions, getLive: () => tasks.agents || [], defaultCwd: () => tasks.defaultCwd || '', hhmm, onAsk: (q) => askUi.open(q),
+  advised: () => crewUi.list.some((c) => c.status === 'working' && c.recipe?.wakes?.[0]?.on === 'prompt'),
+  onWay({ kind, id }, text) {
+    if (kind === 'character') contacts.open(id, text); else if (kind === 'app') appsUi.show(id);
+    else if (kind === 'new-character') crewUi.talk(null, null, text); else if (kind === 'new-app') appsUi.create(text);
+  } });
 
 // ---------------------------------------------------------------- what the agents ask you
 
 const promptsUi = createPrompts({
   getPrompts: () => asking,
   agentName: (a) => AGENT_NAME[a] || a,
-  answer: (id, choice) => fetch(`/v1/prompts/${encodeURIComponent(id)}/answer`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(choice) }).then((r) => r.json()),
+  answer: (id, choice) => answerPrompt(id, choice),
 });
+
+const answerPrompt = (id, choice) => fetch(`/v1/prompts/${encodeURIComponent(id)}/answer`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(choice) }).then((r) => r.json()).catch((err) => ({ ok: false, error: netError(err) }));
+/** The question of an agent as the manager tells it, with its answers. */
+function promptNote(p) {
+  const say = (choice) => () => answerPrompt(p.id, { rev: p.rev, ...choice }).then((out) => (out.ok ? '' : out.error || t('prompts.failed')));
+  return {
+    key: `prompt:${p.id}:${p.rev}`, now: true, title: t('prompts.asks', { agent: AGENT_NAME[p.agent] || p.agent || t('prompts.theAgent') }), items: [{ text: p.question || '' }].filter((x) => x.text),
+    acts: [...p.options.map((o, i) => ({ label: o.label, hint: o.detail || '', run: say({ option: i }) })), ...(p.no === false ? [] : [{ label: t(p.pane ? 'prompts.cancel' : 'prompts.perm.cancel'), run: say({ cancel: true }) }])],
+  };
+}
 
 function onPrompts(list) {
   asking = list || [];
   renderAskChip();
   promptsUi.refresh();
   renderAttention();
+  face.refresh(); contacts.refresh();
 }
 
 // ---------------------------------------------------------------- waiting for you
@@ -522,9 +564,7 @@ function onPrompts(list) {
 // (inside herdr) and the sessions that stopped to wait for you (a permission, their question tool).
 // It shows as a big pulsing banner at the top with the screen's edge lit up, in the tab's title, and
 // (if you want, in ⚙ › General) with a sound and a system notification. It stays until you answer.
-const ALERTS_KEY = 'dto.alerts';
-const alertPrefs = () => { try { return { sound: true, notify: false, ...JSON.parse(localStorage.getItem(ALERTS_KEY) || '{}') }; } catch { return { sound: true, notify: false }; } };
-function setAlertPrefs(patch) { try { localStorage.setItem(ALERTS_KEY, JSON.stringify({ ...alertPrefs(), ...patch })); } catch { /* private window: only for now */ } }
+const alertPrefs = () => carried.get('alerts');
 const announced = new Set();
 const baseTitle = document.title;
 
@@ -534,7 +574,7 @@ function attentionItems() {
     if (c.status !== 'asking') continue;
     items.push({ key: `c:${c.id}`, who: TEAM.manager.name, what: t('attention.clarify', { name: TEAM.manager.name, n: c.questions.length }), since: c.createdAt, label: t('attention.answer'), go: () => openClarify(c.id) });
   }
-  for (const p of asking) items.push({ key: `p:${p.id}:${p.rev}`, who: AGENT_NAME[p.agent] || p.agent || t('prompts.theAgent'), what: p.summary || '', since: p.since || Date.now(), label: t('attention.answer'), go: () => promptsUi.open() });
+  for (const p of asking) items.push({ key: `p:${p.id}:${p.rev}`, person: 'manager', who: AGENT_NAME[p.agent] || p.agent || t('prompts.theAgent'), what: p.summary || '', since: p.since || Date.now(), label: t('attention.answer'), go: () => promptsUi.open() });
   // cut short by a restart: nothing starts again by itself (it spends tokens), so you say it
   for (const x of tasks?.tasks || []) {
     if (x.status !== 'failed' || x.cause !== 'restart') continue;
@@ -899,6 +939,7 @@ function showView() {
 }
 function onPrefs(p) {
   prefs = p;
+  carried.take(p);
   // the company's directives (its standards): in the map room
   directivesUi.refresh();
   starting.until(addons.use(p).then(() => gui.dressed)); // the engine that draws and the art of the theme
@@ -1375,22 +1416,22 @@ function askAck(msg) {
   return true;
 }
 /** What you say to someone, from their card or their conversation (contacts-ui.js). */
-function say(text, id = selected) {
+function say(text, id = selected, after = null) {
   const q = String(text || '').trim();
   if (!q || !id) return;
   if (ws?.readyState !== 1) { talk(id, { who: 'them', text: t('conn.offline'), status: 'failed' }); return; }
   // «¿qué estás haciendo?» written by hand is the same as its button: the office knows, nobody is interrupted
   const known = askKey(q);
-  if (known && !idleWorker(id) && answerHere(known, q, id)) return;
+  if (known && !after && !idleWorker(id) && answerHere(known, q, id)) return;
   talk(id, { who: 'you', text: q });
   const p = who(id);
-  if (isQuestion(q)) {
+  if (after || isQuestion(q)) { // (going on from an answer is asking them again)
     const line = talk(id, { who: 'them', text: '', status: 'asking', ask: 'pending', question: q });
     asked.set(q, id);
     const ref = `ask:${++askSeq}`;
     askRefs.set(ref, line);
     // a newcomer answers from their own session (their subagent's), as one of their role
-    return p?.ghost ? askBtw(q, p.role, p.session, p.subId, ref) : askBtw(q, id, focus, undefined, ref);
+    return p?.ghost ? askBtw(q, p.role, p.session, p.subId, ref, after) : askBtw(q, id, focus, undefined, ref, after);
   }
   if (p?.ghost) {
     // a newcomer is only in this office's game: they answer here, in their own words
@@ -1420,9 +1461,9 @@ function giveOrder(text, role, target) {
 // in a forked session, without interrupting it; the answer shows on that character's sheet (or, if
 // it is not open, in a card at the top) and in the log.
 let btwTimer = null;
-function askBtw(question, role = selected, session = focus, subId, id) {
+function askBtw(question, role = selected, session = focus, subId, id, after) {
   // the character you asked answers, from the project and the task it is working on (or the chosen session)
-  send({ type: 'ask', text: question, role: role || undefined, session: session || undefined, subId: subId || undefined, id });
+  send({ type: 'ask', text: question, role: role || undefined, session: session || undefined, subId: subId || undefined, after: after || undefined, id });
 }
 /** Back after being away (a phone in your pocket): what was answered meanwhile goes to the chat that was waiting for it. */
 function catchUpAsks(asks) {
@@ -1588,16 +1629,18 @@ function renderTalk() {
   }
   ol.scrollTop = ol.scrollHeight;
 }
-$('sheet-say').onsubmit = (e) => {
-  e.preventDefault();
+const micOfCard = micButton({ voice, box: $('say-text'), send: () => sayIt(true), fail: (text) => (face.who ? face.fail(text) : text && alertTask(text)) });
+if (micOfCard) $('say-go').before(micOfCard);
+$('sheet-say').onsubmit = (e) => { e.preventDefault(); sayIt(); };
+function sayIt(aloud = false) {
   const text = $('say-text').value;
   $('say-text').value = '';
   fitSay();
   if (!face.who) { say(text); return; }
   const to = face.who;
   // (what could not be sent is not lost: it goes back to the box)
-  if (text.trim()) face.write(text.trim()).then((went) => { if (!went && face.who === to && !$('say-text').value) { $('say-text').value = text; fitSay(); } });
-};
+  if (text.trim()) face.write(text.trim(), aloud).then((went) => { if (!went && face.who === to && !$('say-text').value) { $('say-text').value = text; fitSay(); } });
+}
 
 // ---------------------------------------------------------------- the work (📋): the session, its task and its flow
 
@@ -1700,7 +1743,8 @@ function everyone() {
   };
   const inPerson = (id, a) => {
     const notes = waits.filter((w) => w.holder === id).map((w) => ({ ts: w.since, title: t('ui.wait.title', { agent: w.agent }), items: [{ text: w.what || t('ui.wait.nothing') }], acts: [] }));
-    if (id === 'manager' && asking.length) notes.push({ title: t('interface.actions.prompts.1'), items: [], acts: [{ label: t('interface.actions.prompts.0'), run: () => promptsUi.open() }] });
+    // what an agent asks on its screen is told and answered here, one at a time (`now`: before anything else)
+    if (id === 'manager' && asking.length) notes.unshift(promptNote(asking[0]));
     all.push({
       id, look: a.cfg, name: a.cfg.name, title: (a.ghost && personOf(a.role)?.title) || a.cfg.title || '', now: busyNow(a) ? goalNow(a) || a.text || moodOf(a) : '', why: busyNow(a) ? whyLine(a, goalNow(a)) : '', busy: busyNow(a), waits: notes.length > 0, notes, last: lastSaid(id),
       did: didOf(id, a), via: 'talk', can: true, agent: () => agentOf(sessionOfActor(a)), about: { label: t('contacts.see'), run: () => { contacts.close(); select(id, { card: true }); } },
@@ -1733,7 +1777,8 @@ async function callExpert(id, text) {
 // what was said with each one: the same conversation in the contacts and in front of them
 const conversation = createConversation({
   find: (id) => everyone().find((p) => p.id === id) || null, requests, office: () => office?.id || 'main',
-  lines: (id) => talks.get(id) || [], say: (id, text) => (id.startsWith('expert:') ? callExpert(id, text) : say(text, id)),
+  lines: (id) => talks.get(id) || [], say: (id, text, after) => (id.startsWith('expert:') ? callExpert(id, text) : say(text, id, after)), voice,
+  mark: (id, body) => fetch(`/v1/asks/${encodeURIComponent(id)}/react`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json()).catch((err) => ({ ok: false, error: netError(err) })),
   ways: () => [
     { label: t('ui.route.now', { name: who('manager').cfg.name }), run: () => { contacts.close(); select('manager'); } },
     { label: t('ui.route.board'), run: () => { contacts.close(); select(null); openBrief(); } },
@@ -1743,13 +1788,13 @@ const conversation = createConversation({
 const contactOf = (id) => { const p = who(id); return p?.resident ? p.expert : id; };
 const face = createFace({
   sheet: $('sheet'), talk: conversation, find: (id) => everyone().find((p) => p.id === id) || null,
-  all: (id) => { select(null); contacts.open(id); }, card: (p) => { if (who(p.id)) select(p.id, { card: true }); else { select(null); p.about.run(); } },
+  voice, card: (p) => { if (who(p.id)) select(p.id, { card: true }); else { select(null); p.about.run(); } },
   leave: () => select(null),
   aloud(id, text) { const p = who(id) || game.sim.resident(id); if (p && !(p.bubble?.until > performance.now())) p.say(text.length > 90 ? `${text.slice(0, 89).trimEnd()}…` : text, 3500); },
 });
 // everyone, as the chats of a phone (💬 in the dock, `w`)
 const contacts = createContacts({
-  people: everyone, talk: conversation,
+  people: everyone, talk: conversation, voice,
   more: () => [
     { icon: '+', label: t('contacts.make'), hint: t('contacts.makeHint'), run: () => { contacts.close(); crewUi.talk(); } },
     ...(crewUi.drafts.length ? [{ icon: '🛠', label: t('contacts.drafts'), hint: t('contacts.draftsHint', { n: crewUi.drafts.length }), run: () => { contacts.close(); crewUi.open(crewUi.drafts[0].id); } }] : []),
@@ -1775,7 +1820,7 @@ const ideas = createIdeas({
 });
 $('open-ideas').onclick = () => ideas.open();
 // everything that has no button of its own in sight, explained (more-ui.js)
-const more = createMore({ actions: () => gui.state().actions, run: (id) => gui.run(id), shown: [...ACTIONS.filter((a) => a.place).map((a) => a.id), 'settings'] });
+const more = createMore({ away: () => isAway(), actions: () => gui.state().actions, run: (id) => gui.run(id), shown: [...ACTIONS.filter((a) => a.place).map((a) => a.id), 'settings'] });
 $('open-more').onclick = () => more.open();
 
 const cardOpened = new Set(); // who wants to know that someone's card opened
@@ -2124,7 +2169,7 @@ const settings = createSettings({
   onView: (id) => viewOffice(id),
   // the departments a save just brought: redrawn from the answer, not from the WebSocket's message
   onOffices: (list) => onOffices(list, list.find((o) => o.id === office?.id)),
-  alerts: { get: alertPrefs, set: setAlertPrefs },
+  carried, voice, away: () => isAway(), elsewhere: where,
   plugins, addons,
 });
 $('open-settings').onclick = () => settings.open();
