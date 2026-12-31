@@ -9,6 +9,8 @@ import { createSim } from './sim.js';
 import { buildScene } from './scene.js';
 import { registerRenderer, getRenderer, createRenderer, createHost, pickWith, actionOf, propOf, boxOnScreen } from './sdk/index.js';
 import { NO_UI } from './interface.js';
+import { NO_CAST } from './cast.js';
+import { NO_KEEP } from './carried.js';
 import canvasEngine from '../engines/canvas/client/index.js';
 export { TEAM, personOf, PHASES, phaseInfo } from './sim.js';
 
@@ -32,10 +34,12 @@ const fitCanvas = (c, { width, height, pixelRatio }) => {
  * @param zone      the office's time zone (null: the system's); changed with sim.setZone
  * @param view      'flat' (the front view, the default) or 'iso' (the isometric top-down one)
  * @param renderer  a registered renderer's id (public/sdk/index.js) to draw the office with; null: the canvas's own
- * @param ui        what an engine with its own interface shows and does (public/interface.js): { state, on, run }
+ * @param ui        what an engine with its own interface shows and does (public/interface.js): { state, on, run, opened, close, frame }
+ * @param cast      the characters, for an engine that puts them to work (public/cast.js)
+ * @param keep      (engine) => what that engine remembers of how you like it (public/carried.js): { get, set, on }
  * @param onRendererError  (id, error) => another renderer failed (starting or drawing): the canvas's own draws again
  */
-export function createGame(canvas, { onSelect, onBoardClick, onRackClick, onRugClick, onArchiveClick, onSwitchClick, onHover, onDoorClick, onRendererError, ui = NO_UI, now: clockNow = () => new Date(), zone = null, view = 'flat', renderer = null } = {}) {
+export function createGame(canvas, { onSelect, onBoardClick, onRackClick, onRugClick, onArchiveClick, onSwitchClick, onHover, onDoorClick, onRendererError, ui = NO_UI, cast = NO_CAST, keep = NO_KEEP, now: clockNow = () => new Date(), zone = null, view = 'flat', renderer = null } = {}) {
   // the whole team lives in the office even without work (their life goes on); a second agent's work brings another one
   const sim = createSim({ wall: () => clockNow().getTime(), zone, present: true, linger: Infinity });
   const { agents } = sim;
@@ -45,6 +49,8 @@ export function createGame(canvas, { onSelect, onBoardClick, onRackClick, onRugC
   let hovered = null;     // what is under the pointer, if clicking it does something (a target of the SDK)
   let services = [];      // the ones left running in the background: a light each on the rack
   let sources = [];       // the data sources (server/sources.js): a cable each on the switch
+  let chat = {};          // what they are doing with you: person id → 'thinking' | 'asking'
+  let why = {};           // what each one's work is for (why.js): person id → a few words
   let covered = [];       // what the page covers with its own interface: fractions of the canvas (scene.covered)
   let mode = view === 'iso' ? 'iso' : 'flat';
   let theme = 'pixel';
@@ -77,13 +83,15 @@ export function createGame(canvas, { onSelect, onBoardClick, onRackClick, onRugC
     const root = document.createElement('div'), told = new Set();
     root.className = 'renderer-ui';
     canvas.after(layer, root);
-    const leave = () => { for (const off of told) off(); layer.remove(); root.remove(); };
-    const own = { root, state: ui.state, run: ui.run, on(fn) { const off = ui.on(fn); told.add(off); return () => { off(); told.delete(off); }; } };
+    const leave = () => { for (const off of told) off(); ui.frame?.(null); layer.remove(); root.remove(); };
+    const heard = (on) => (fn) => { const off = on(fn); told.add(off); return () => { off(); told.delete(off); }; };
+    const own = { root, state: ui.state, run: ui.run, opened: ui.opened, close: ui.close, frame: ui.frame, on: heard(ui.on), dialogs: { ...ui.dialogs, on: heard(ui.dialogs.on) } };
+    const people = { ...cast, on: heard(cast.on) }, mine = keep(spec.id);
     const s = size();
     fitCanvas(layer, s);
     try {
       const start = spec.views.includes(mode) ? mode : spec.views[0];
-      other = { id: spec.id, spec, canvas: layer, view: start, leave, instance: createRenderer(spec, createHost(layer, { ...s, view: start, theme, ui: own })) };
+      other = { id: spec.id, spec, canvas: layer, view: start, leave, instance: createRenderer(spec, createHost(layer, { ...s, view: start, theme, ui: own, cast: people, keep: { ...mine, on: heard(mine.on) } })) };
     } catch (e) {
       console.error(`renderer ${spec.id}:`, e);
       leave();
@@ -106,7 +114,7 @@ export function createGame(canvas, { onSelect, onBoardClick, onRackClick, onRugC
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     sim.step(dt, now);
-    scene = buildScene(sim, { now, selected, hover, hovered, services, sources, covered });
+    scene = buildScene(sim, { now, selected, hover, hovered, services, sources, covered, why, chat });
     try {
       drawing().draw(scene);
     } catch (e) {
@@ -208,6 +216,10 @@ export function createGame(canvas, { onSelect, onBoardClick, onRackClick, onRugC
       other?.instance.setTheme?.(theme);
     },
     get theme() { return theme; },
+    /** What each one's work is for, in a few words (public/why.js): { [person id]: text }. */
+    setWhy(map) { why = map || {}; },
+    /** Who is thinking about what you told them, or waits for you to answer (conversation.js): { [person id]: 'thinking' | 'asking' }. */
+    setChat(map) { chat = map || {}; },
     /** The services left running in the background (server/services.js): the rack shows them. */
     setServices(list) { services = Array.isArray(list) ? list : []; },
     /**

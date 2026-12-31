@@ -3,6 +3,7 @@
 // one click away. Without tickets, the click goes straight to the brief, as before.
 
 import { t } from './i18n.js';
+import { createPages } from './pages.js';
 
 const $ = (id) => document.getElementById(id);
 const COLS = ['pending', 'in_progress', 'completed'];
@@ -24,12 +25,19 @@ export function createBoardView({ getBoard = () => ({ todos: [] }), boardRect = 
   dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
   dialog.addEventListener('close', () => { clearInterval(timer); timer = null; });
 
+  const cols = Object.fromEntries(COLS.map((c) => [c, [dialog.querySelector(`.bv-col[data-col="${c}"]`)]]));
+  const sentence = (s) => s.charAt(0) + s.slice(1).toLowerCase();
+  const count = (c) => (getBoard()?.todos || []).filter((x) => (COLS.includes(x.status) ? x.status : 'pending') === c).length;
+  // on a phone, a column at a time: a tab for each, with how many it has
+  const pages = createPages({ dialog, pages: cols, label: (c) => `${sentence(t({ pending: 'scene.todo', in_progress: 'scene.doing', completed: 'scene.done' }[c]))} ${count(c) || ''}`.trim() });
+
   const hasTickets = () => (getBoard()?.todos || []).length > 0;
 
   function open() {
     if (!dialog.open) dialog.showModal();
     shown = '';
     render();
+    pages.go(['in_progress', 'pending', 'completed'].find((c) => count(c)) || 'pending');
     grow();
     clearInterval(timer);
     timer = setInterval(render, 1000); // the tasks keep moving while it is open
@@ -62,6 +70,7 @@ export function createBoardView({ getBoard = () => ({ todos: [] }), boardRect = 
     const done = todos.filter((x) => x.status === 'completed').length;
     $('bv-progress').textContent = todos.length ? t('board.progress', { done, total: todos.length }) : '';
     $('bv-empty').hidden = todos.length > 0;
+    pages.refresh();
     for (const col of COLS) {
       const items = todos.map((x, i) => ({ ...x, i })).filter((x) => (COLS.includes(x.status) ? x.status : 'pending') === col);
       const ul = dialog.querySelector(`.bv-col[data-col="${col}"] ul`);

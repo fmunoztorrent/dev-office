@@ -8,7 +8,7 @@ import { t as tr } from '../public/i18n.js';
 import { readIntent } from '../public/ask.js';
 
 export const TRIAGE_MAX = 4000; // matches the direct prompt's top (public/prompt-ui.js)
-export const TRIAGE_MIN_CONFIDENCE = 0.6;
+const TRIAGE_MIN_CONFIDENCE = 0.6;
 export const TRIAGE_TIMEOUT = 5; // seconds; the configured intelligence timeout can lower it
 export const TRIAGE_SCHEMA = {
   type: 'object',

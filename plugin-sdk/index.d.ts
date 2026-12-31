@@ -2,6 +2,8 @@
 // here; anything else it could reach (ctx.store, ctx.archive…) is the office's inside and may change.
 // test/plugin-sdk.test.js checks that the host gives every port listed in PluginContext.
 
+import type { Asker, CharacterRequest, OfficeLine, Outcome, RequestState } from '../character-sdk/talk.js';
+
 export const SDK_VERSION: 1;
 
 // ------------------------------------------------------------------------------------------------- plugin.json
@@ -28,8 +30,10 @@ export interface Action {
   /** a-z, 0-9 and -: what the work is called (POST /v1/works { plugin, action }). */
   id: string;
   label: Localized;
-  /** What its persona's agent is asked; the work's text goes after it. */
-  prompt: Localized;
+  /** What its persona's agent is asked; the work's text goes after it. (Not with `own`.) */
+  prompt?: Localized;
+  /** true: the plugin's own code does it (the `request` hook), one step or tool of its own after another, instead of an agent. */
+  own?: boolean;
   /** The kinds of work it can start from (article, image, post…). */
   takes?: string[];
   /** The kind of work it makes. */
@@ -54,8 +58,27 @@ export interface Manifest {
   /** Words of the orders that are its work (the executive floor sends them to its department). */
   duties?: string[];
   actions?: Action[];
+  /**
+   * The blocks of the screen its browser part draws (its `open`), so whoever uses it can move, fold or hide them. Each one is
+   * the element with `data-block="<id>"`, and `ctx.screen.dress(root)` puts them as the user wants them. Up to 12.
+   */
+  screen?: { blocks: { id: string; label: Localized; keep?: boolean; folded?: boolean; folds?: boolean }[] };
+  /**
+   * What it needs of the computer before it can be turned on. A key is only named: the user types its value on the computer,
+   * the system's keychain keeps it, and `ctx.keys.get(id)` gives it. At most 3 keys, 3 programs and 5 sites.
+   */
+  needs?: Needs;
   /** Its own defaults, merged with the office's options for it (ctx.options). */
   options?: Record<string, unknown>;
+}
+
+export interface Needs {
+  /** `help`: where the user finds it, in a sentence; `url`: the page where they get it. */
+  keys?: { id: string; label: Localized; help?: Localized; url?: string; optional?: boolean }[];
+  /** Programs that must be installed, by the name you would type in a terminal. */
+  programs?: { id: string; label?: Localized; help?: Localized; url?: string; optional?: boolean }[];
+  /** Where it connects to, for the user to know. */
+  sites?: string[];
 }
 
 // ------------------------------------------------------------------------------------------------- the server part
@@ -85,14 +108,21 @@ export interface ToolSpec {
   [key: string]: unknown;
 }
 
-/** A work: one of its personas' briefs as a thing with a result that passes to the next one. */
+/**
+ * A work: what someone asked one of its personas, with a result that passes to the next one. The conversation about it is
+ * the one of every character (character-sdk/talk.d.ts).
+ */
 export interface Work {
   id: string;
   plugin: string;
   persona: string;
   action: string;
   kind: string;
-  status: 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
+  status: RequestState;
+  /** Who asked, the last thing it said of how it goes, and the question that waits for an answer. */
+  by?: Asker | null;
+  progress?: string;
+  question?: { text: string; options: string[] | null } | null;
   title: string;
   text: string;
   result: string | null;
@@ -146,6 +176,11 @@ export interface PluginContext {
   tr(key: string, vars?: Record<string, unknown>): string;
   /** Its own key → JSON table (its own persona's settings). */
   state: State;
+  /**
+   * The keys of `needs.keys`: the value the user typed on the computer, or null. Ask for it each time you use it; never keep it,
+   * write it or put it in a text. (What the plugin says or gives an agent goes out without it: the office takes it off.)
+   */
+  keys: { get(id: string): Promise<string | null>; has(id: string): boolean };
   /** Its own folder for files (null with a database in memory). */
   dataDir: string | null;
   /** SQLite: its own tables are plugin_<id>_… (purge drops them). */
@@ -178,6 +213,10 @@ export interface PluginContext {
     register(o: { name: string; path: string; harness: string; office?: string }): { ok: boolean; agent?: RegisteredAgent; error?: string };
     run(o: { target: string; entry?: 'prompt'; text: string; title?: string; from?: string; session?: string | null; agent?: string; model?: string }): { ok: boolean; task?: { id: string }; error?: string };
     tasks(): Array<{ id: string; status: string; title: string }>;
+    /** Whether a text asks something ('ask') or asks for work ('do'); `certain: false` when neither its words nor the model could tell. */
+    intent(text: string): Promise<{ intent: 'ask' | 'do'; certain: boolean }>;
+    /** A project's agent answers a question: read-only, in its folder, without a task. `timeout` in seconds. */
+    answer(o: { target: string; text: string; title?: string; from?: string; timeout?: number }): Promise<{ ok: boolean; answer?: string; error?: string }>;
   };
   /** The data sources you plugged into the switch: raw input for an action. */
   sources: {
@@ -187,6 +226,10 @@ export interface PluginContext {
   /** Its folder files changed: written again in its departments' folders. */
   resync(): unknown[];
   kit: { cleanTool(v: unknown, presets?: object): any; toolOf(...a: any[]): any; howTo(tool: ToolSpec, o?: object): string };
+  /** Its clock: fn every so many minutes while the plugin is on. Returns what stops it. */
+  every(minutes: number, fn: () => unknown): () => void;
+  /** Tells the user something: it waits for them in the office until they see it. */
+  notify(o: { title: string; items?: { text: string; link?: string }[]; urgent?: boolean; office?: string | null }): boolean;
   say(text: string, extra?: object): void;
   send(event: object): void;
   changed(): void;
@@ -196,6 +239,9 @@ export interface PluginContext {
 }
 
 /** What setup(ctx) returns: every hook is optional. */
+/** A task to recommend: the user sees `title` and `why`; `text` is what her agent gets (after the prompt of `action`, one of her quick actions). */
+export interface Idea { id: string; title: string; why?: string; text: string; action?: string; persona?: string; check?: boolean }
+
 export interface ServerHooks {
   route?(req: Request): Promise<Response | null> | Response | null;
   tools?: Tool[];
@@ -208,6 +254,14 @@ export interface ServerHooks {
   folder?(agent: Agent, persona: Persona | null): { doc: string; tools?: ToolSpec[] } | null;
   /** Data source drivers it brings (one of its kinds in the switch). */
   sources?: SourceDriver[];
+  /** What its persona could do now, for the office's list of ideas. At once and without spending: nothing starts until the user gives one. */
+  ideas?(o: { office: string }): Idea[];
+  /**
+   * What was asked with one of its `own` actions, or just in words (`request.action` is null). Whatever it does inside is its own business: with the office it only says
+   * how it goes (`office.progress`) and ends with an outcome: { say: 'deliver' | 'ask' | 'fail', … }. After asking it is called
+   * again with the same request and the answer in `request.answers`: keep nothing in memory for it.
+   */
+  request?(request: CharacterRequest, office: OfficeLine): Promise<Outcome> | Outcome;
   stop?(): void | Promise<void>;
 }
 
@@ -229,7 +283,16 @@ export interface ClientContext {
   persona(): { id: string; look: Look } | null;
   state(): unknown;
   hhmm(ts: number): string;
+  /** Why an agent (claude-code, pi…) cannot take work as it is (signed out, no credit), in words; '' when it can. */
+  warning(harness: string): string;
   css(file: string): void;
+  /** Its screen as its user wants it (plugin.json `screen`). An office before this one does not have it: `ctx.screen?.dress(root)`. */
+  screen?: {
+    /** Puts the elements with `data-block` in their place, and the button to arrange them in its head. Call it after drawing. */
+    dress(root: HTMLElement, slug?: string): void;
+    /** The blocks in the user's order, with their `state`; null: as they came. */
+    blocks(slug?: string): { id: string; label: string; state: 'shown' | 'folded' | 'hidden' }[] | null;
+  };
 }
 
 export interface ClientHooks {

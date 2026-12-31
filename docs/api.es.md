@@ -47,6 +47,7 @@ Un evento puede decir a qué **oficina** va (`office`, o `devteam_office` en el 
 |---|---|---|---|
 | `POST` | `/v1/ask` | `{ text, office?, from?, role?, session?, wait? }` (`role`: el personaje al que le preguntas, que contesta desde el proyecto y la tarea en que trabaja; `session`: la que contesta) | `202 { ok, ask }` enseguida; con `wait: true`, `200 { ok, ask }` cuando llega la respuesta |
 | `GET` | `/v1/asks?office=<id>&limit=20` | | `{ ok, asks }`: las últimas, con `{ id, office, agent, question, answer, status, error, from, forked, role, createdAt }` |
+| `POST` | `/v1/asks/<id>/react` | `{ mark: "up" \| "down" \| null, why? }` | `{ ok, ask }`: qué te pareció una respuesta, igual que en un pedido |
 
 La pregunta la contesta el agente de turno de la oficina (la sesión más reciente, bifurcada y en sólo lectura; o el agente registrado de la oficina). `status`: `asking` → `answered` | `failed`. En la oficina llegan como eventos `btw` con `phase` `ask`, `answer` o `failed`, y a los visores de esa oficina como `{ type: "ask", ask }`.
 
@@ -122,6 +123,28 @@ Las órdenes, las directivas y el archivo de la sala de mapas sirven a todas las
 
 Los cables del switch (`server/sources.js`): `GET`/`POST /v1/sources`, `GET`/`PUT`/`DELETE /v1/sources/<id>`, `POST /v1/sources/<id>/plug` y `/unplug`, y `GET`/`POST /v1/sources/<id>/read` (sus datos tal cual). Las claves sólo como `${VARIABLE}`. Los pedidos de la antena: `GET /v1/antenna` y `POST /v1/antenna/requests/<key>/accept` o `/discard` ([la antena](sources.es.md#la-antena-claude-duet-y-las-sesiones-remotas)). [Más](sources.es.md#la-api)
 
+## Personajes que trabajan para ti
+
+Los personajes hechos de datos (`server/kernel.js`). [Más](characters.es.md)
+
+| Ruta | Qué hace |
+|---|---|
+| `GET /v1/crew` | `{ ok, crew, alerts }`: quiénes hay, con sus pasos en palabras, y lo que tienen que contarte |
+| `GET /v1/crew/sdk` | El contrato, en palabras |
+| `POST /v1/crew` | Una receta para guardar, como disponible |
+| `POST /v1/crew/cast` `{ messages: [{ who: "you" \| "model", text }], recipe?, plan?, turn? }` | Un turno de la conversación: `{ ok, say, recipe, missing, about }`, o `{ ok, say, plan, way, lacks }` si hace falta código (`way`: `turnOn` o `computer`, con lo que falta) Con `turn` (8 a 64 letras, números, `-` o `_`), el mismo cuerpo dicho otra vez dentro de media hora recibe la misma respuesta sin preguntarle dos veces al modelo; `POST /v1/apps/make` también lo recibe. |
+| `POST /v1/crew/try` `{ recipe \| id, inputs?, office? }` | Lo que haría; nada se envía, se guarda ni se recuerda |
+| `POST /v1/crew/<id>/hire` `{ needs, inputs?, office? }` | `409` con los `needs` de ahora si no son los que permites |
+| `POST /v1/crew/<id>/rest` · `/work` · `/run` | Pausarlo, que vuelva a trabajar, o una vez ahora |
+| `GET` · `DELETE /v1/crew/<id>` | Uno de ellos · despedirlo |
+| `PUT /v1/crew/<id>/body` `{ body }` | El cuerpo 3D que lleva (un id de `GET /v1/bodies`), o `null` |
+| `GET /v1/drafts` | Los personajes con código en preparación: `{ drafts: [{ id, status, name, look, does, missing, keys, programs, sites, uses, error, details }] }` (`status`: `planned`, `building`, `checking`, `ready` o `failed`) |
+| `POST /v1/drafts/<id>/build` · `/on` · `DELETE /v1/drafts/<id>` | Que un agente lo escriba (o lo arregle) · encenderlo, o `409` con lo que falta (`missing`) · descartarlo |
+| `PUT` · `DELETE /v1/keys/<plugin>/<clave>` `{ value }` | Guardar o quitar una clave que ese plugin pide: `{ ok, place }`. Ninguna ruta la devuelve |
+| `POST /v1/alerts/<id>/done` · `/accept` | Visto · aceptar el trabajo que propone |
+
+Quien mira recibe `{ type: "crew" }`, `{ type: "alerts" }` y `{ type: "crew-act", id, what, to, text }` (lo que dicen o hacen en la escena).
+
 ## Plugins
 
 Los plugins de personas (`server/plugins.js`): cuáles hay, encendidos o apagados, dónde trabajan, y las rutas propias de cada uno. [Más](plugins.es.md)
@@ -137,9 +160,13 @@ Los plugins de personas (`server/plugins.js`): cuáles hay, encendidos o apagado
 | `GET` | `/v1/works?plugin=&parent=&limit=` | | `{ ok, works }`: lo que hicieron las personas, con su texto, archivos (`url`) y lo que salió de cada uno. [Más](plugins.es.md#el-trabajo-de-un-plugin-es-la-entrada-del-siguiente) |
 | `GET` · `POST` | `/v1/plugins/<id>/personas` | `{ name, agent, slug?, look?, departments? }` | Los personajes de un plugin, y otro más (`201`). `PUT` · `DELETE` `/v1/plugins/<id>/personas/<slug>`. [Más](plugins.es.md#un-plugin-varios-personajes) |
 | `GET` | `/v1/works/next?kind=` | | `{ ok, next }`: las acciones de plugins que toman ese tipo de trabajo |
-| `POST` | `/v1/works` | `{ plugin, action, text?, source?, count?, office? }` | `201 { ok, work, task }`: lo mismo que el encargo de arriba |
+| `POST` | `/v1/works` | `{ character, text?, action?, source?, count?, office?, after? }` | `201 { ok, work, task }`: pedirle algo a cualquier personaje (`plugin:<id>[:<persona>]` o `crew:<id>`). Con `text` basta. `after`: el id de un pedido anterior a ese mismo personaje, desde el que sigue. También `{ plugin, action, … }`, como el encargo de arriba. [Más](characters.es.md#pedirle-algo-y-cómo-contesta) |
 | `GET` · `DELETE` | `/v1/works/<id>` | | `{ ok, work }` · `{ ok }` |
-| `POST` | `/v1/works/<id>/deliver` | `{ title?, text, files?, data? }` | `{ ok, work }`: lo que entregó el agente (MCP `deliver_work`); archivos dentro de su carpeta |
+| `POST` | `/v1/works/<id>/tell` | `{ say: progress \| ask \| deliver \| fail, text, options? }` | `{ ok, work }`: lo que el personaje le dice a la oficina (MCP `tell_office`); `409` si ya terminó |
+| `POST` | `/v1/works/<id>/answer` | `{ text }` o `{ skip: true }` | `{ ok, work }`: tu respuesta a su pregunta (o que decida) |
+| `POST` | `/v1/works/<id>/cancel` · `/v1/works/<id>/seen` | | `{ ok, work }`: ya no lo quieres · ya viste cómo terminó |
+| `POST` | `/v1/works/<id>/react` | `{ mark: "up" \| "down" \| null, why? }` | `{ ok, work }`: qué te pareció lo que entregó (`null` lo deshace). La próxima vez se le recuerdan las últimas |
+| `POST` | `/v1/works/<id>/deliver` | `{ title?, text, files?, data?, next?, character? }` | `{ ok, work }`: lo que entregó el agente (MCP `deliver_work`); archivos dentro de su carpeta; `next`, hasta 3 cosas que quizás quieras pedirle después |
 | `GET` | `/v1/works/<id>/files/<n>` | | Una de sus imágenes |
 | cualquiera | `/v1/plugins/<id>/api/…` | | Las rutas propias del plugin (`409` si está apagado). Las de la investigadora de YouTube: [Plugins](plugins.es.md#sus-rutas) |
 | `GET` | `/plugins/<id>/client/…` · `locales/…` · `assets/…` | | Su parte del navegador (nunca su código de servidor) |
@@ -202,6 +229,8 @@ Cuando un agente te pregunta algo en su pantalla (un permiso, una pregunta con o
 | `GET` | `/v1/prompts?office=<id>` | | `{ ok, prompts }`: cada una `{ id, rev, pane, agent, project, office, question, summary, options: [{ label, detail }], cursor, since }`, la más antigua primero. `cursor` es la opción marcada en la pantalla; `summary`, la pregunta en una línea |
 | `POST` | `/v1/prompts/<id>/answer` | `{ rev, option }` o `{ rev, cancel: true }` | `{ ok, pane, keys, answer }`. `option` cuenta desde 0; `cancel` aprieta Esc. Antes de apretar nada la oficina vuelve a leer la pantalla: si la pregunta ya no está o `rev` no es la que muestra, `409` y no se aprieta nada. Fuera de herdr, `409` |
 
+Las de **Claude Code** llegan por su hook `PermissionRequest`, sin herdr (`pane: null`, con su `session`): `rev` es obligatorio, `cancel` es un no, y `more: true` dice que falta otra respuesta de la misma pregunta. El hook espera en `POST /v1/hooks/claude-code/permission` (`{ decision }`, `{ again }` o `{ stop }`).
+
 - **Cómo se lee:** en cada vuelta (2,5 s) la oficina lee el final del pane de cada agente (`herdr pane read`). Una pregunta es un cursor (`→`, `❯`, `›`) sobre una de varias opciones, con la ayuda «↑↓ … enter» del agente u opciones numeradas. Una lista mientras escribes (autocompletar) no lo es.
 - **En vivo:** `{ type: "prompts", prompts, office }` a quien mira esa oficina, y en el snapshot (`state.prompts`). Una pregunta nueva también llega a la bitácora como evento `waiting` («Pi te pregunta: …»), salvo que acabe de llegar el del propio agente (el hook de permisos de Claude Code).
 
@@ -239,6 +268,7 @@ Un agente es una ruta completa + el CLI que la atiende (`claude-code`, `opencode
 | `POST` | `/v1/prompt` | `{ text, agent?, model?, project?, cwd?, fresh?, title? }` | Un prompt directo a un agente, **tal como lo escribiste** (sin alcance ni flujo): a `agent` (el primero instalado si no lo das), en la carpeta de un proyecto o `cwd` (si no, la de la oficina). Salvo `fresh`, **continúa el contexto de ese agente ahí**: su sesión abierta en esa carpeta (`continued: "live"`, la tarea va a ella), o su última sesión ahí si se movió en las últimas 12 horas y no está a mitad de turno (`continued: "resumed"`, lanzado con `--resume`/`--session <id>`: Claude Code, OpenCode y Pi); si no, una nueva (`continued: null`). `{ ok, task, agent, office, continued, session? }`. Se guarda en el archivo como entrada `prompt` con el prompt, el agente, el modelo, el id de sesión que lo tomó y su resultado al terminar (`title`: su título; la primera línea de `text` si no se da) |
 | `GET` | `/v1/prompts/history?agent=<id>&limit=` | | `{ ok, prompts }`: el historial de lo que mandaste (lo último primero, 50 por defecto, hasta 200), de todos los agentes o de uno |
 | `POST` | `/v1/triage` | `{ text, attached? }` | Clasifica un prompt directo como `ask` (una pregunta para responder en el hilo) o `do` (trabajo para un agente): `{ ok, intent: "ask" \| "do", confidence, source: "rules" \| "model" }`. Las palabras claras las resuelven las reglas sin llamar al modelo; un prompt ambiguo le pregunta al modelo de inteligencia (`prefs.intelligence`) por `{ intent, confidence }` y cae a las reglas si está apagado, falla, pasa de su tope de 5 s o contesta con menos de 0,6 de confianza. `400` vacío, `413` sobre 4.000 caracteres; el modelo sólo clasifica y nunca ejecuta trabajo |
+| `POST` | `/v1/advise` | `{ text, agent?, office? }` | Lo que dice [quien te aconseja](characters.es.md#quien-te-aconseja-antes-de-que-salga) de un prompt antes de que salga: `{ ok, who, say, ways: [{ kind, id, label, text? }] }`. `say` es `""` cuando no vale la pena detenerte. No manda nada |
 
 Cada agente de `/v1/agents` trae:
 
@@ -283,9 +313,13 @@ Formato y protocolo con los agentes: [pipelines.es.md](pipelines.es.md).
 |---|---|---|
 | `GET` | `/v1/settings?office=<id>` | Responde `{ office: { id, file, appearance, prefs }, offices, systemZone, herdr }` (`file`: la base SQLite; `appearance`: la de esa oficina) |
 | `PUT` | `/v1/settings` | `{ prefs?: { … }, appearance?: { rol: { name?, title?, sex?, personality?, style?, shirt?, pants?, hair?, skin?, long?, beard?, glasses? } \| null }, office? }` |
-| `GET` | `/v1/characters?office=<id>` | Quién es quién (toda la empresa, o un departamento): `{ ok, characters: [{ id, name, title, kind: "team" \| "visitor" \| "persona" \| "expert", does, when, … }], others }`; una persona trae además `plugin`, `persona`, `agent`, `available`, `why` y `actions` |
+| `GET` | `/v1/characters?office=<id>` | Quién es quién (toda la empresa, o un departamento): `{ ok, characters: [{ id, name, title, kind: "team" \| "visitor" \| "persona" \| "crew" \| "expert", does, when, … }], others }`; una persona trae además `plugin`, `persona`, `agent`, `available`, `why` y `actions` `cards`: los mismos en una sola forma, con lo que puede hacer cada uno ([capacidades](capabilities.es.md)) |
 | `GET` | `/v1/characters/<rol>?office=<id>` | Contesta el personaje como JSON, para compartirlo: `{ kind: "dev-team-office/character", version: 1, role, name, sex, personality, style, shirt, … }` |
 | `PUT` | `/v1/characters/<rol>?office=<id>` | Ese JSON: pasa a ser el `<rol>` de esa oficina (las claves desconocidas o inválidas se ignoran; `400` si no es un personaje) |
+| `GET` | `/v1/bodies` | Los cuerpos 3D de esta oficina: `{ ok, bodies: [{ id, name, author, license, use, share, kind, weight, faces, at }] }`. [Más](bodies.es.md) |
+| `POST` | `/v1/bodies?name=<archivo>` | Los bytes del archivo, tal cual. Lo revisa y lo guarda: `{ ok, body, warnings, bodies }`; `422` con `errors` si no cumple el contrato |
+| `DELETE` | `/v1/bodies/<id>` | Lo saca; quien lo llevaba se dibuja como antes |
+| `GET` | `/bodies/<id>.glb` | El archivo, para el motor que lo dibuja |
 | `GET` | `/v1/settings/export?skills=0` | Tus ajustes como archivo JSON (`attachment`): `{ kind: "dev-team-office/settings", version: 2, app, exportedAt, prefs, areas: [{ id, name, instructions }], departments: [{ id, name, area, timezone, location, instructions, autonomy, characters }], projects: [{ name, path, harness, bin?, args?, department, kind?, instructions }], relations: [{ from, to, how, note? }], instructions: [{ path, instructions }], mine: { skills, tools }, skills: [{ name, from, description, files: { "SKILL.md": "…", … } }], experts, resources }`. `skills` son tus skills con sus archivos de texto (las de las carpetas personales de tus agentes y las skills de proyecto que usan tus expertos; `?skills=0`: ninguna). No van el historial (la bitácora, los encargos, las directivas, las dailies, las preguntas), el archivo, ni el piso u oficina que miras (`prefs.view` guarda sólo `mode`). No se guarda ningún secreto, así que ninguno viaja |
 | `POST` | `/v1/settings/import?skills=global\|repos\|none&repos=<id o carpeta>,…` | Ese JSON. Mezcla: lo que trae reemplaza lo de aquí y lo demás queda. Cada pieza se revisa por su cuenta: `{ ok, applied: { prefs, areas, departments, characters, projects, relations, skills, installed, tools, experts, resources }, installed: [{ name, label, action, dir }], skipped: [{ what, error }] }`. Sus skills van a tus carpetas personales (`global`, por defecto), a los repositorios registrados de `repos` (`.claude/skills` para Claude Code, `.agents/skills` para los demás) o a ninguna parte (`none`: las privadas quedan en ⚙ › Mío, apagadas); una skill distinta que ya esté nunca se pisa (`skipped`). `400` si no es un archivo de ajustes o viene de una versión más nueva |
 | `POST` | `/v1/reset` | `{ parts: ["prefs", "look", "company", "activity", "archive"] }` (cualquiera de ellas): vuelve al primer día, en una sola transacción. `company` deja la oficina principal vacía y nunca toca las carpetas de los repositorios; tus skills y herramientas privadas quedan. `{ ok, reset }`, o `400` si no eliges nada |
@@ -300,7 +334,7 @@ Formato y protocolo con los agentes: [pipelines.es.md](pipelines.es.md).
 | `models` | los perfiles de modelos: `{ active, profiles: { <id>: { label, harnesses, roles: { default, manager, qa… } } } }`. `active` es el que usa un encargo (`null`: el modelo de cada agente). `{ models: { active } }` sólo elige uno. Una sesión nueva arranca con el `default` del perfil; las etapas de un pipeline sin modelo toman el de su rol |
 | `weather` | `true` / `false` (clima real o simulado) |
 | `view` | `{ office: <id>, mode: "flat" \| "iso" }`: la oficina que se mira y cómo se ve en el navegador (frontal, por defecto, o cenital isométrica) |
-| `engine` | el motor gráfico que dibuja la oficina: `"canvas"` (por defecto, el base) o uno instalado (`"plan"`, `"blocks"`, los tuyos). [Más](engines.es.md) |
+| `engine` | el motor gráfico que dibuja la oficina: `"canvas"` (por defecto, el base) o uno instalado (los tuyos, o los de tus fuentes). [Más](engines.es.md) |
 | `theme` | `"pixel"` (por defecto, el base) o uno instalado (`"anime"`, los tuyos): cómo se ve la gente y quiénes son. [Más](engines.es.md). Cada tema guarda sus propios personajes: `appearance` (en `GET\|PUT /v1/settings`, `/v1/characters/<rol>`, el archivo de ajustes) es siempre la del tema en uso; cambiar de tema manda el `{ type: "appearance" }` de cada oficina |
 | `herdr` | `{ launch: bool, subagents: bool, direction: "right" \| "down", startAgent: "auto" \| "none" \| <id de agente> }` (`subagents`: un pane por subagente) |
 | `log` | `{ life: bool }` (la vida de la oficina en la bitácora) |
@@ -433,6 +467,7 @@ La infraestructura en el mapa (server/resources.js): colas, tópicos, bases de d
 | `GET` · `POST` | `/v1/narrator` · `/v1/narrator/test` | Lo mismo, para el narrador (`prefs.narrator`) |
 
 - **`prefs.intelligence`:** `{ provider: off | agent | anthropic | openai | ollama, harness, model, url, timeout }` (`timeout` en segundos, 10–600). `agent` corre la CLI de uno de tus agentes en sólo lectura en la carpeta temporal del sistema (`claude -p --permission-mode plan`, `codex exec --sandbox read-only`, `opencode run --agent plan`, `pi -p --tools read,…`), con `--model` si le das uno. `anthropic` llama a la API de Messages (`anthropic-version: 2026-10-21`, salida estructurada con el esquema JSON del análisis; su clave en `DEV_TEAM_OFFICE_MODEL_KEY` o `ANTHROPIC_API_KEY`). `openai`: `POST <url>/chat/completions` (su clave en `DEV_TEAM_OFFICE_MODEL_KEY` u `OPENAI_API_KEY`). `ollama`: `POST <url>/api/chat`. Las claves nunca se guardan. También clasifica prompts directos ambiguos (`POST /v1/triage`) y propone conocimiento (`prefs.curation.useModel`).
+- **`prefs.alerts`** `{ sound, notify }`, **`prefs.voice`** `reply | always | off` y **`prefs.kept`** `{ <motor>: { <nombre>: una palabra, un número o verdadero/falso } }`: lo que va contigo de una pantalla a otra. En `kept`, `null` olvida un nombre, y un motor guarda hasta 2.000 caracteres.
 - Los recursos viajan en tu archivo de ajustes (`resources`); un enlace a una carpeta que no está en la otra máquina se deja fuera.
 
 ## Lo tuyo: skills privadas y tus herramientas
@@ -484,17 +519,20 @@ La oficina también funciona al revés: puedes mandarle una tarea al agente.
 
 | Método | Ruta | Cuerpo | Respuesta |
 |---|---|---|---|
-| `GET` | `/v1/tasks` | | `{ tasks, agents, launchers, defaultCwd }` (`launchers[].available`: hay un agente conectado que puede lanzar) |
+| `GET` | `/v1/tasks` | | `{ tasks, agents, launchers, defaultCwd, warnings }` (`warnings`: `[{ agent, text }]`, los agentes que no pueden trabajar como están; `launchers[].available`: hay un agente conectado que puede lanzar) |
 | `POST` | `/v1/tasks` | `{ text, agent, session?, mode?: "session" \| "launch", cwd? }` | `{ ok, task }` o `{ ok: false, error }` |
 | `GET` | `/v1/tasks/<id>` | | `{ ok, task }`: una tarea con la salida que guardó (`output`) y su `result`; `404` si la oficina no la conoce |
-| `POST` | `/v1/tasks/<id>/cancel` | | `{ ok }` |
+| `POST` | `/v1/tasks/<id>/cancel` | | `{ ok }`; también deja una que se cortó |
+| `POST` | `/v1/tasks/<id>/resume` | | `{ ok, task }`: inicia otra vez una tarea que falló, con su mismo id (`cause`: `restart`, `signin`, `credit`, `timeout`, `missing`, `stopped` o `agent`) |
+| `POST` | `/v1/tasks/<id>/reply` | `{ text }` o `{ dismiss: true }` | `{ ok, task }`: contesta una tarea terminada (la que terminó preguntándote algo lleva su `question`), y su agente sigue en la `task` nueva; `dismiss` deja la pregunta |
+| `GET` | `/v1/working` | | `{ ok, tasks }`: lo que se cortaría si la oficina se cerrara ahora |
 | `POST` | `/v1/hooks/claude-code` | JSON del hook | Lo que la oficina tiene para esa sesión: `{ task?: { id, text }, pipeline?: { id, pipeline, task }, cancel?: [id] }`. Qué hacer con eso lo decide el hook ([`hook.mjs`](../integrations/claude-code/hook.mjs)) |
 
 `agent` es `pi`, `opencode` o `claude-code`. Cómo llega la tarea en cada caso:
 
 | `mode` | Pi / OpenCode | Claude Code |
 |---|---|---|
-| `session` (por defecto) | Inmediata a la sesión conectada. Pi la recibe con `pi.sendUserMessage` (como follow-up si está ocupado) y OpenCode con `client.session.prompt` | En cola. Cuando Claude termina su turno, el hook `Stop` responde `{"decision":"block","reason":"<tarea>"}` y Claude sigue con ella. Si la sesión está esperando tu mensaje, la entrega ocurre al terminar el siguiente turno |
+| `session` (por defecto) | Inmediata a la sesión conectada. Pi la recibe con `pi.sendUserMessage` (como follow-up si está ocupado) y OpenCode con `client.session.prompt` | En cola. Cuando Claude termina su turno, el hook `Stop` responde `{"decision":"block","reason":"<tarea>"}` y Claude sigue con ella. Si la sesión está libre, el hook que espera en segundo plano la despierta con ella |
 | `launch` | Dentro de herdr, el agente en un pane nuevo (interactivo) con la tarea como prompt. Fuera, la oficina abre `opencode run "<tarea>"` / `pi -p "<tarea>"` en `cwd` | Dentro de herdr, en un pane nuevo. Fuera, la oficina abre `claude -p "<tarea>" --permission-mode acceptEdits` en `cwd` |
 
 Estados de una tarea: `queued` → `sent` → `running` → `done`, `failed` o `cancelled`. Una tarea enviada a una sesión termina con el `turn_end` de esa sesión: `done`, o `failed` con la razón en `detail` cuando el turno terminó en un error (el proveedor rechazó la respuesta del modelo: sin saldo, una clave vencida). Pi y OpenCode informan ese `error` en su `turn_end`; Pi, cuando deja de reintentar. La tarea se pasa como un único argumento, sin shell, así que su texto nunca se interpreta como comando.
@@ -615,6 +653,67 @@ Una conexión del navegador (manda un `Origin`) que no manda `client` en 3 s se 
 El chat, los saludos y los comandos van a la oficina que mira el visor.
 
 Si el mensaje trae `id`, el servidor responde `{ "type": "ack", "id", "ok", "accepted"? }`. Así un cliente puede confirmar que su evento entró.
+
+## Las tareas recomendadas
+
+Lo que hay por hacer para quien está libre (`server/ideas/`): trabajo que quedó cortado, lo que encuentra la revisión de la propia oficina, tareas de todos los días para el repositorio, y lo que ofrece cada plugin (su hook `ideas(office)`). No se le pregunta a ningún modelo, salvo con `more`.
+
+| Método | Ruta | Cuerpo | Respuesta |
+|---|---|---|---|
+| `GET` | `/v1/ideas?office=<id>&role=<rol>` | | `{ ok, office, projects, agents, ideas: [{ id, title, why, role, … }] }`, las más útiles primero. `projects` y `agents`: cuántos repositorios tiene el departamento y cuántos CLI de agentes hay instalados (sin unos u otros, no hay a quién darla) |
+| `POST` | `/v1/ideas/assign` | `{ id, office?, role? }` | La asigna: parte de inmediato como una tarea del agente del repositorio. `404` si ya no está en la lista |
+| `POST` | `/v1/ideas/dismiss` | `{ id, office? }` | No la quieres: no se vuelve a proponer |
+| `POST` | `/v1/ideas/more` | `{ office? }` | Le pide más ideas al agente del repositorio, en sólo lectura (gasta tokens de ese agente, así que sólo cuando lo pides) |
+
+## El loop de conocimiento
+
+Lo que la oficina propone a partir del trabajo terminado ([curación](curation.es.md)); nada se guarda hasta que lo apruebas.
+
+| Método | Ruta | Respuesta |
+|---|---|---|
+| `GET` | `/v1/suggestions?office=&status=pending \| approved \| discarded` | `{ ok, suggestions }` |
+| `POST` | `/v1/suggestions/<id>/approve` · `/v1/suggestions/<id>/discard` | La guarda (en el archivo, o en las indicaciones a las que va) · la descarta, para siempre |
+| `DELETE` | `/v1/suggestions/<id>` | La saca de la lista |
+| `GET` | `/v1/work-log?office=&since=<ms>` | `{ ok, work }`: las conclusiones del trabajo terminado |
+| `DELETE` | `/v1/work-log/<id>` | Olvida una |
+
+## Todas las rutas
+
+Directo del código: cada función es un archivo en [`server/routes`](../server/routes/index.js). Una ruta nueva aparece aquí con `node scripts/routes.mjs --write`, y un test avisa cuando esto quedó atrás.
+
+<!-- routes: node scripts/routes.mjs --write -->
+| Función | Rutas |
+|---|---|
+| [`system.js`](../server/routes/system.js) | `GET /v1/health`<br>`GET /v1/state`<br>`GET /api/state`<br>`GET /v1/working`<br>`POST /v1/messages`<br>`POST /v1/commands`<br>`GET POST /v1/panes`<br>`POST /v1/herdr/launch` |
+| [`events.js`](../server/routes/events.js) | `POST /v1/events`<br>`POST /event`<br>`POST /v1/hooks/claude-code`<br>`POST /v1/hooks/claude-code/permission`<br>`POST /v1/hooks/claude-code/wait`<br>`POST /v1/agents/announce`<br>`GET /v1/projects`<br>`POST /v1/events/<source>`<br>`POST /event/<source>` |
+| [`settings.js`](../server/routes/settings.js) | `GET PUT /v1/settings`<br>`GET /v1/settings/export`<br>`POST /v1/settings/import`<br>`POST /v1/reset`<br>`GET /v1/weather`<br>`GET /v1/places` |
+| [`offices.js`](../server/routes/offices.js) | `GET POST /v1/offices`<br>`POST /v1/standup`<br>`GET /v1/characters`<br>`PUT /v1/projects/instructions`<br>`GET POST /v1/areas`<br>`GET PUT PATCH DELETE /v1/offices/<id>`<br>`POST /v1/offices/<id>/standup`<br>`GET /v1/offices/<id>/narrate`<br>`GET POST /v1/offices/<id>/retro`<br>`GET PUT /v1/characters/<role>`<br>`PUT DELETE /v1/areas/<id>` |
+| [`agents.js`](../server/routes/agents.js) | `GET POST /v1/agents`<br>`POST /v1/agents/detect`<br>`GET /v1/launchers`<br>`POST /v1/instructions`<br>`POST /v1/prompt`<br>`POST /v1/briefs`<br>`POST /v1/run`<br>`GET /v1/clarifications`<br>`GET /v1/prompts/history`<br>`GET /v1/agents/<id>/mcp`<br>`POST /v1/agents/<id>/team`<br>`GET PUT PATCH DELETE /v1/agents/<id>`<br>`POST /v1/agents/<id>/prompt`<br>`POST /v1/clarifications/<id>/answer`<br>`POST /v1/clarifications/<id>/cancel` |
+| [`tasks.js`](../server/routes/tasks.js) | `GET POST /v1/tasks`<br>`GET POST /v1/pipelines`<br>`POST /v1/ask`<br>`GET /v1/asks`<br>`GET /v1/tasks/<id>`<br>`POST /v1/tasks/<id>/cancel`<br>`POST /v1/tasks/<id>/resume`<br>`POST /v1/tasks/<id>/reply`<br>`POST /v1/pipelines/<id>/cancel`<br>`POST /v1/pipelines/<id>/update`<br>`POST /v1/asks/<id>/react` |
+| [`waiting.js`](../server/routes/waiting.js) | `GET /v1/prompts`<br>`GET /v1/services`<br>`POST /v1/prompts/<id>/answer`<br>`GET /v1/services/<id>/log`<br>`POST /v1/services/<id>/terminal` |
+| [`ideas.js`](../server/routes/ideas.js) | `GET /v1/ideas`<br>`POST /v1/ideas/assign`<br>`POST /v1/ideas/dismiss`<br>`POST /v1/ideas/more` |
+| [`directives.js`](../server/routes/directives.js) | `GET POST /v1/directives`<br>`POST /v1/directives/plan`<br>`POST /v1/impact/answers`<br>`POST /v1/orders`<br>`POST /v1/handoff`<br>`GET /v1/directives/<id>`<br>`POST /v1/directives/<id>/cancel`<br>`POST /v1/systems/<id>/brief` |
+| [`map.js`](../server/routes/map.js) | `GET /v1/map`<br>`GET /v1/architecture`<br>`GET POST /v1/resources`<br>`GET /v1/resources/explain`<br>`POST /v1/components`<br>`GET POST /v1/relations`<br>`POST /v1/relations/explore`<br>`GET POST /v1/systems`<br>`POST /v1/systems/suggest`<br>`PUT DELETE /v1/resources/<id>`<br>`DELETE /v1/components/<id>`<br>`DELETE /v1/relations/<id>`<br>`PUT DELETE /v1/systems/<id>` |
+| [`archive.js`](../server/routes/archive.js) | `GET POST /v1/knowledge`<br>`GET /v1/knowledge/search`<br>`POST /v1/knowledge/import`<br>`GET /v1/knowledge/gaps`<br>`POST /v1/knowledge/generate`<br>`GET /v1/archive/schema`<br>`POST /v1/archive/items`<br>`GET /v1/archive/index`<br>`POST /v1/archive/reindex`<br>`GET /v1/suggestions`<br>`GET /v1/work-log`<br>`POST /v1/knowledge/gaps/<id>/resolve`<br>`POST /v1/knowledge/<id>/incorporate`<br>`POST /v1/knowledge/<id>/install`<br>`GET PUT PATCH DELETE /v1/knowledge/<id>`<br>`POST /v1/suggestions/<id>/approve`<br>`POST /v1/suggestions/<id>/discard`<br>`DELETE /v1/suggestions/<id>`<br>`DELETE /v1/work-log/<id>` |
+| [`experts.js`](../server/routes/experts.js) | `GET POST /v1/experts`<br>`GET /v1/experts/suggest`<br>`GET POST /v1/mine`<br>`GET /v1/mine/tools`<br>`PUT DELETE /v1/experts/<id>`<br>`POST /v1/experts/<id>/run`<br>`GET /v1/skills/<name>`<br>`PUT DELETE /v1/mine/<id>` |
+| [`loops.js`](../server/routes/loops.js) | `GET POST /v1/loops`<br>`POST /v1/loops/draft`<br>`POST /v1/loops/report`<br>`GET PUT DELETE /v1/loops/<id>`<br>`POST /v1/loops/<id>/pause`<br>`POST /v1/loops/<id>/resume`<br>`POST /v1/loops/<id>/skip`<br>`POST /v1/loops/<id>/tick`<br>`POST /v1/loops/<id>/criteria`<br>`POST /v1/loops/<id>/steps`<br>`POST /v1/loops/<id>/mark` |
+| [`plugins.js`](../server/routes/plugins.js) | `GET /v1/plugins`<br>`GET /v1/plugins/tools`<br>`GET POST /v1/works`<br>`GET /v1/works/next`<br>`PUT /v1/plugins/<id>`<br>`DELETE /v1/plugins/<id>/data`<br>`POST /v1/plugins/tools/<name>`<br>`GET POST /v1/plugins/<id>/personas`<br>`PUT DELETE /v1/plugins/<id>/personas/<slug>`<br>`GET PUT /v1/plugins/<id>/personas/<slug>/mine`<br>`POST /v1/plugins/<id>/brief`<br>`GET POST PUT PATCH DELETE /v1/plugins/<id>/api`<br>`GET POST PUT PATCH DELETE /v1/plugins/<id>/api/<rest>`<br>`GET /plugins/<id>/<file>`<br>`GET PATCH DELETE /v1/works/<id>`<br>`POST /v1/works/<id>/tell`<br>`POST /v1/works/<id>/deliver`<br>`POST /v1/works/<id>/answer`<br>`POST /v1/works/<id>/cancel`<br>`POST /v1/works/<id>/react`<br>`POST /v1/works/<id>/seen`<br>`GET /v1/works/<id>/files/<n>` |
+| [`crew.js`](../server/routes/crew.js) | `GET POST /v1/crew`<br>`GET /v1/crew/sdk`<br>`POST /v1/crew/cast`<br>`POST /v1/crew/try`<br>`GET POST /v1/bodies`<br>`GET DELETE /v1/crew/<id>`<br>`POST /v1/crew/<id>/hire`<br>`POST /v1/crew/<id>/rest`<br>`POST /v1/crew/<id>/work`<br>`POST /v1/crew/<id>/undo`<br>`POST /v1/crew/<id>/original`<br>`POST /v1/crew/<id>/run`<br>`PUT /v1/crew/<id>/body`<br>`POST /v1/alerts/<id>/done`<br>`POST /v1/alerts/<id>/accept`<br>`DELETE /v1/bodies/<id>`<br>`GET /bodies/<id>.glb` |
+| [`workshop.js`](../server/routes/workshop.js) | `GET /v1/drafts`<br>`POST /v1/drafts/<id>/build`<br>`POST /v1/drafts/<id>/on`<br>`DELETE /v1/drafts/<id>`<br>`PUT DELETE /v1/keys/<plugin>/<key>` |
+| [`sources.js`](../server/routes/sources.js) | `GET POST /v1/sources`<br>`GET /v1/antenna`<br>`GET PUT DELETE /v1/sources/<id>`<br>`POST /v1/sources/<id>/plug`<br>`POST /v1/sources/<id>/unplug`<br>`GET POST /v1/sources/<id>/read`<br>`POST /v1/antenna/requests/<id>/accept`<br>`POST /v1/antenna/requests/<id>/discard` |
+| [`models.js`](../server/routes/models.js) | `GET /v1/intelligence`<br>`POST /v1/intelligence/test`<br>`GET /v1/narrator`<br>`POST /v1/narrator/test`<br>`POST /v1/advise`<br>`POST /v1/triage` |
+| [`activity.js`](../server/routes/activity.js) | `GET POST /v1/activity` |
+| [`e2e.js`](../server/routes/e2e.js) | `GET POST /v1/e2e`<br>`GET DELETE /v1/e2e/<id>`<br>`GET /v1/e2e/<id>/<test>/frame\|video\|shot`<br>`GET /v1/e2e/<id>/<test>/frame\|video\|shot/<n>` |
+| [`addons.js`](../server/routes/addons.js) | `GET /v1/engines`<br>`POST /v1/engines/scan`<br>`GET /v1/themes`<br>`POST /v1/themes/scan`<br>`GET POST /v1/marketplaces`<br>`PUT /v1/engines/<id>`<br>`GET /engines/<id>/<file>`<br>`PUT /v1/themes/<id>`<br>`GET /themes/<id>/<file>`<br>`DELETE /v1/marketplaces/<id>`<br>`POST /v1/marketplaces/<id>/update`<br>`POST /v1/marketplaces/<id>/install` |
+| [`orgs.js`](../server/routes/orgs.js) | `GET POST /v1/organizations`<br>`GET PATCH DELETE /v1/organizations/<id>`<br>`POST /v1/organizations/<id>/members`<br>`PATCH DELETE /v1/organizations/<id>/members/<character>` |
+| [`guests.js`](../server/routes/guests.js) | `GET POST /v1/invitations`<br>`PATCH DELETE /v1/invitations/<id>`<br>`POST /v1/invitations/<id>/link`<br>`POST /v1/invitations/<id>/close`<br>`POST /v1/invitations/asks/<id>/accept\|decline`<br>`GET POST /g/<path>` |
+| [`peers.js`](../server/routes/peers.js) | `GET POST /v1/peers`<br>`PATCH DELETE /v1/peers/<id>` |
+| [`apps.js`](../server/routes/apps.js) | `GET POST /v1/apps`<br>`GET /v1/apps/sdk`<br>`POST /v1/apps/make`<br>`GET DELETE /v1/apps/<id>`<br>`POST /v1/apps/<id>/on`<br>`POST /v1/apps/<id>/off`<br>`POST /v1/apps/<id>/run`<br>`GET DELETE /v1/app-runs/<id>`<br>`POST /v1/app-runs/<id>/accept`<br>`POST /v1/app-runs/<id>/cancel`<br>`POST /v1/app-runs/<id>/again`<br>`POST /v1/app-runs/<id>/seen` |
+| [`screens.js`](../server/routes/screens.js) | `GET /v1/screens`<br>`GET PUT /v1/screens/<character>`<br>`POST /v1/screens/<character>/propose` |
+| [`space.js`](../server/routes/space.js) | `GET /v1/space` |
+
+**Mensajes del WebSocket (`type`):** `event`, `register`, `task_update`, `pipeline_update`, `task`, `task_cancel`, `order`, `brief`, `run`, `clarify_answer`, `clarify_cancel`, `directive`, `directive_cancel`, `pipeline_start`, `pipeline_cancel`, `standup`, `ask`, `chat`, `poke`, `command`, `view`, `prefs`, `client`.
+<!-- /routes -->
 
 ## Ejemplos
 

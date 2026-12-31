@@ -3,7 +3,9 @@
 import './es.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createSim, assignees, TECH, WORKERS, LINGER_MS, SPOT, TEAM, SKULL, PIZZA, CAFE, CAFE_SEATS, ARCHIVE_ROOM, ARCHIVE_SPOT, PARTITION, RACK, SOFA, TV, HOT_DESKS, ENTRANCE, TAG_MS, SAY, readMs } from '../public/sim.js';
+import { createSim, faceOf, assignees, TECH, WORKERS, LINGER_MS, SPOT, TEAM, SKULL, PIZZA, CAFE, CAFE_SEATS, ARCHIVE_ROOM, ARCHIVE_SPOT, PARTITION, RACK, SOFA, TV, HOT_DESKS, ENTRANCE, TAG_MS, SAY, readMs } from '../public/sim.js';
+import { ACTS } from '../character-sdk/index.js';
+import { buildScene } from '../public/scene.js';
 import { Screen } from '../tui/screen.js';
 import { computeLayout, drawFrame } from '../tui/view.js';
 
@@ -726,4 +728,94 @@ test('deliberate: la head of product va al manager, conversa y vuelve a su escri
   assert.ok(said.has('Quiero agregar pagos'), 'ella dice lo que necesita');
   assert.ok(said.has('Veamos la arquitectura'), 'el manager le contesta');
   assert.deepEqual([Math.round(g.x), Math.round(g.y), g.seated], [Math.round(home.x), Math.round(home.y), true], 'vuelve a su escritorio');
+});
+
+test('al abrir la página, quien estaba trabajando recuerda en qué y de qué sesión', () => {
+  const sim = createSim({ present: true, linger: Infinity });
+  sim.restore({ backend: { status: 'working', text: 'Leyendo pagos.js', session: 's1' }, qa: { status: 'idle', text: '' } }, []);
+  assert.deepEqual([sim.agents.backend.state, sim.agents.backend.text, sim.agents.backend.restored], ['working', 'Leyendo pagos.js', 's1']);
+  assert.equal(sim.agents.qa.restored, undefined);
+});
+
+test('lo que un personaje hace en la escena: cada acto del SDK lo mueve el juego, llega a la escena y vuelve a su escritorio', () => {
+  for (const what of ACTS) {
+    const { sim, run } = office(3);
+    sim.setResidents([{ id: 'crew:ana', look: { name: 'Ana', sex: 'f' } }]);
+    const a = sim.resident('crew:ana');
+    const home = { x: a.x, y: a.y };
+    assert.equal(sim.perform('crew:ana', { what, to: 'qa', text: 'hola' }), true, what);
+    let moved = false, spoke = false, hand = false;
+    run(60, () => { const v = buildScene(sim).visitors.concat(buildScene(sim).experts || []).find((x) => x.cfg.name === 'Ana'); if (!v) return; moved ||= Math.hypot(v.x - home.x, v.y - home.y) > 40; spoke ||= v.bubble?.text === 'hola'; hand ||= v.handUp; });
+    assert.equal(moved, what !== 'cheer', `${what}: camina`);
+    assert.equal(spoke, true, `${what}: habla`);
+    assert.equal(hand, what === 'come', `${what}: la mano`);
+    assert.deepEqual([Math.round(a.x), Math.round(a.y), a.handUp], [Math.round(home.x), Math.round(home.y), false], `${what}: vuelve`);
+  }
+  const { sim } = office(3);
+  assert.equal(sim.perform('crew:nadie', { what: 'come' }), false);
+  sim.setResidents([{ id: 'crew:ana', look: { name: 'Ana' } }]);
+  assert.equal(sim.perform('crew:ana', { what: 'volar' }), false);
+  sim.raise(['crew:ana']);
+  assert.equal(sim.resident('crew:ana').raised, true);
+});
+
+test('la mesa de reuniones ocupa su lugar: en la daily, la retro y una celebración nadie queda ni camina sobre ella, ni en una de sus sillas', () => {
+  const table = buildScene(office().sim, { now: 0 }).world.props.find((p) => p.id === 'meeting-table');
+  // (its top is an oval; a body is some 9 px wide)
+  const over = (a) => ((a.x - table.x) / (table.w / 2 + 4)) ** 2 + ((a.y - table.y) / (table.d / 2 + 4)) ** 2 < 1;
+  const chairs = [[-75, -40], [-25, -42], [25, -42], [75, -40], [-108, 0], [108, 0], [-100, 42], [100, 42]].map(([x, y]) => ({ x: table.x + x, y: table.y + y }));
+  const roles = Object.keys(TEAM), lines = roles.filter((r) => r !== 'manager').map((role) => ({ role, text: 'Dejó listo el carrito' }));
+  for (const seed of [3, 7, 21]) for (const ev of [{ kind: 'standup', text: 'La daily', lines }, { kind: 'retro', text: 'La retro', lines: ['Una cosa', 'Otra'] }, { kind: 'commit', text: 'feat: x' }]) {
+    const { sim, run } = office(seed);
+    run(4);
+    sim.handle(ev);
+    let gathered = 0;
+    run(60, () => {
+      const team = Object.values(sim.agents).filter((a) => !a.hidden);
+      for (const a of team) assert.ok(!over(a), `${ev.kind}: ${a.id} está en la mesa (${Math.round(a.x)}, ${Math.round(a.y)})`);
+      const here = team.filter((a) => !a.seated && !a.walking && Math.abs(a.x - table.x) < 130 && Math.abs(a.y - table.y) < 70);
+      gathered = Math.max(gathered, here.length);
+      for (const a of here) {
+        for (const c of chairs) assert.ok(Math.hypot(a.x - c.x, a.y - c.y) > 18, `${ev.kind}: ${a.id} está en una silla`);
+        for (const b of here) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > 30, `${a.id} y ${b.id}, uno encima del otro`);
+      }
+    });
+    if (ev.kind !== 'commit') assert.equal(gathered, roles.length, `${ev.kind}: están todos`);
+  }
+});
+
+test('un residente que se actualizó reaparece: se desvanece donde está y vuelve a su escritorio como es ahora; el idioma o su cuerpo no lo hacen reaparecer', async () => {
+  const { buildScene } = await import('../public/scene.js');
+  let t = 0;
+  const sim = createSim({ clock: () => t, random: () => 0.5, wall: () => t });
+  const run = (ms) => { for (let i = 0; i < ms / 50; i++) { t += 50; sim.step(0.05, t); } };
+  const ana = (rev, look = {}) => [{ id: 'crew:ana', rev, look: { name: 'Ana', shirt: '#111111', ...look } }];
+  const seen = () => buildScene(sim, { now: t }).visitors.find((v) => v.expert === 'crew:ana');
+  sim.setResidents(ana('a'));
+  run(500);
+  assert.equal(seen().respawn, null, 'llegar no es reaparecer');
+  sim.setResidents(ana('a', { title: 'Researcher', body: 'x' }));
+  assert.equal(seen().respawn, null);
+  sim.setResidents(ana('b', { shirt: '#222222' }));
+  run(400);
+  const going = seen();
+  assert.ok(going.fade < 1 && going.fade > 0 && going.respawn.at > t);
+  assert.equal(going.cfg.shirt, '#111111', 'se va la de antes');
+  sim.setResidents(ana('c', { shirt: '#333333' })); // changed again on the way
+  run(700);
+  assert.equal(seen().cfg.shirt, '#333333', 'y vuelve la última');
+  assert.deepEqual([seen().x, seen().y], [seen().cfg.seat.x, seen().cfg.seat.y]);
+  run(1500);
+  assert.deepEqual([seen().fade, seen().respawn], [1, null]);
+  assert.match(seen().bubble.text, /Volví/);
+  assert.equal(sim.journal.filter((j) => j.kind === 'respawn').length, 1);
+  sim.setResidents([]);
+  assert.equal(seen(), undefined);
+});
+
+test('de quien sólo se sabe el id sale siempre la misma cara, y no la misma para todos', () => {
+  assert.deepEqual(faceOf('peer:p-a.crew.lupe'), faceOf('peer:p-a.crew.lupe'));
+  const faces = Array.from({ length: 20 }, (_, i) => faceOf(`peer:p-a.crew.x${i}`));
+  assert.ok(faces.every((f) => [f.shirt, f.hair, f.skin].every((c) => /^#[0-9a-f]{6}$/i.test(c))));
+  assert.ok(new Set(faces.map((f) => JSON.stringify(f))).size > 10);
 });

@@ -107,7 +107,7 @@ test('en el juego la daily reúne en la mesa a quien trabajó y cada uno dice lo
   assert.ok(lines.some((l) => l.startsWith('manager: ¡Buenos días! Daily')), lines.join('\n'));
   assert.ok(lines.includes('backend: Ayer: editando el carrito (2 pasos).'));
   assert.ok(lines.includes('qa: Ayer: probando el pago (1 paso).'));
-  assert.ok(lines.some((l) => /^manager: 1 cosa\(s\) te esperan: ¿Pesos o dólares\?/.test(l)));
+  assert.ok(lines.some((l) => /^manager: Esperan tu respuesta: 1 cosa: ¿Pesos o dólares\?/.test(l)));
   assert.ok(sim.journal.some((j) => j.kind === 'standup'), 'queda en la bitácora de la oficina');
   // whoever already went home is not at the table: the manager tells what they did
   const away = createSim({ clock: () => t, random: () => 0.5, wall: () => new Date(2026, 9, 16, 10).getTime() + t });

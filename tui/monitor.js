@@ -12,8 +12,7 @@ import { t, timeOf, setLanguage } from '../public/i18n.js';
 import { AGENT_NAME } from '../public/targets.js';
 import { fit, strWidth } from './screen.js';
 import { activityLine } from './console.js';
-import { roleStatus } from '../server/office.js';
-import { ROLE_ICON } from '../server/subpanes.js';
+import { ROLE_ICON, roleStatus } from '../public/status.js';
 
 const ESC = '\x1b[';
 const ENTER = `${ESC}?1049h${ESC}?25l`;
@@ -242,6 +241,8 @@ export function renderMonitor(mon, { cols = 100, rows = 30, color = true, colorM
     if (narrow) askRows.push(row(['  ✋ ', paint(TONE.warn)], [who, B]), row(['     ', ''], [p.summary || '', paint(TONE.warn)]));
     else askRows.push(row(['  ✋ ', paint(TONE.warn)], [fit(who, 24).padEnd(25), B], [p.summary || '', paint(TONE.warn)]));
     if (m.answering === p.id) {
+      // a permission is given to exactly this: its text, whole, before the options
+      if (!p.pane) for (const l of String(p.question || '').split('\n').flatMap((x) => x.match(new RegExp(`.{1,${Math.max(20, cols - 8)}}`, 'gu')) || [''])) askRows.push(row(['      ', ''], [l, D]));
       p.options.forEach((o, i) => askRows.push(row([`      ${i + 1} `, B], [i === p.cursor ? '→ ' : '  ', paint(TONE.accent)], [o.label, ''], [o.detail && !narrow ? `  ${o.detail}` : '', D])));
     }
   }

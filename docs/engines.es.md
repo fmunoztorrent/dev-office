@@ -14,10 +14,8 @@ Hay un motor y un tema encendidos a la vez: encender uno apaga el otro. El juego
 | Tipo | Id | Qué es |
 |---|---|---|
 | Motor | `canvas` | **El base.** La oficina en pixel art, en vista frontal y en cenital isométrica |
-| Motor | `plan` | Un plano simple visto desde arriba. Es el de referencia del SDK: un motor nuevo puede partir de él |
-| Motor | `blocks` | La oficina en bloques 3D, con WebGL y dos cámaras |
 | Tema | `pixel` | **El base.** El equipo de siempre |
-| Tema | `anime` | Un equipo de mujeres adultas al estilo del anime japonés. El motor base las dibuja así; `plan` y `blocks` dibujan a la misma gente a su manera |
+| Tema | `anime` | Un equipo de mujeres adultas al estilo del anime japonés. El motor base las dibuja así; otro motor puede dibujar a la misma gente a su manera |
 
 ## Encenderlos y apagarlos
 
@@ -25,10 +23,9 @@ En **⚙ › Plugins › Motores gráficos y estilos** eliges el motor y el esti
 
 ```bash
 dev-team-office engines                   # cuáles hay, y el que está encendido
-dev-team-office engines on blocks
+dev-team-office engines on voxel
 dev-team-office engines off               # de vuelta al base
-dev-team-office engines uninstall blocks
-dev-team-office engines install blocks    # venía con la oficina: vuelve
+dev-team-office engines uninstall voxel
 dev-team-office themes on anime           # los mismos comandos, para los temas
 ```
 
@@ -110,7 +107,7 @@ La interfaz base es la del pixel art: siempre está, no se desinstala, y **lo qu
 | `portraits` | Los retratos (la ficha, los ajustes) | `portrait(canvas, cfg, options)` en su instancia |
 | `look` | Cómo se ven los diálogos y los ajustes, sin íconos en pixel art | Una hoja de estilos: `"look": "client/look.css"` |
 
-El juego esconde lo suyo mientras ese motor dibuja y lo muestra otra vez apenas se apaga o falla. **Lo que nunca se reemplaza:** lo que dice y hace un diálogo, las respuestas que esperan tus agentes, los ajustes y el teclado. El motor los pide (`host.ui.run`) y el juego abre los suyos. Los detalles, en [Rendering](rendering.es.md#la-interfaz-del-motor).
+El juego esconde lo suyo mientras ese motor dibuja y lo muestra otra vez apenas se apaga o falla. **Lo que nunca se reemplaza:** lo que dice y hace un diálogo, las respuestas que esperan tus agentes, los ajustes y el teclado. El motor los pide (`host.ui.run`) y el juego abre los suyos, donde diga el motor si tiene un lugar para ellos (`host.ui.frame`: una pantalla de su mundo). Los detalles, en [Rendering](rendering.es.md#la-interfaz-del-motor).
 
 ### La gente de un tema
 

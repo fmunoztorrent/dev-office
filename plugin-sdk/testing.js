@@ -2,6 +2,7 @@
 // `fakeContext({ manifest })` gives every port of index.d.ts; what the plugin did is kept in `ctx.calls` (what it
 // said, the prompts it sent to agents, the works it created) for the test to look at.
 
+import { TALK, checkMessage, newTalk } from '../character-sdk/talk.js';
 import { checkHooks } from './index.js';
 
 /** A request to a plugin's route, as the office makes it. */
@@ -9,7 +10,8 @@ export const request = (method, path = '', body = {}, query = '') => ({ method, 
 
 /**
  * @param manifest  its plugin.json (at least { id })
- * @param o         what the office around it has: { offices, agents, registered, knowledge, sources: { id: SourceRead }, texts }
+ * @param o         what the office around it has: { offices, agents, registered, knowledge, sources: { id: SourceRead }, texts, keys: { id: value },
+ *                  intent: (text) => { intent, certain }, answer: ({ target, text }) => { ok, answer | error } }
  */
 export function fakeContext(manifest, o = {}) {
   const id = manifest.id;
@@ -18,7 +20,7 @@ export function fakeContext(manifest, o = {}) {
     get: (k, fallback = null) => (kv.has(`${k}@${slug}`) ? structuredClone(kv.get(`${k}@${slug}`)) : fallback),
     set: (k, v) => { kv.set(`${k}@${slug}`, structuredClone(v)); return v; },
   });
-  const calls = { say: [], send: [], log: [], runs: [], works: [], changed: 0, resync: 0 };
+  const calls = { say: [], send: [], log: [], runs: [], answers: [], works: [], changed: 0, resync: 0, notified: [], every: [] };
   const knowledge = [...(o.knowledge || [])];
   const works = new Map();
   const offices = o.offices || [{ id: 'main', name: 'Main office', kind: 'dev' }];
@@ -38,11 +40,13 @@ export function fakeContext(manifest, o = {}) {
     agentOf: (office) => agents.find((a) => a.office === (office?.id || office)) || null,
     departments: () => offices.map((x) => x.id),
   });
+  const known = (k) => (manifest.needs?.keys || []).some((x) => x.id === k);
   let n = 0;
   const ctx = {
     id, dir: o.dir || '.', manifest, options: { ...(manifest.options || {}), ...(o.options || {}) },
     t: (key, vars) => text(`plugins.${id}.${key}`, vars), tr: text,
     state: state(''), dataDir: o.dataDir || null,
+    keys: { get: async (k) => (known(k) ? o.keys?.[k] ?? null : null), has: (k) => known(k) && !!o.keys?.[k] },
     db: o.db || { exec() { throw new Error('fakeContext: no database (give one in o.db)'); }, prepare() { throw new Error('fakeContext: no database'); } },
     personas: () => [{ slug: '', id: `plugin:${id}`, name: manifest.persona?.look?.name || id, look: lookOf(''), agent: null, departments: offices.map((x) => x.id) }, ...others.map((x) => structuredClone(x))],
     addPersona: (p = {}) => {
@@ -83,6 +87,8 @@ export function fakeContext(manifest, o = {}) {
       },
       run: (r) => { calls.runs.push(r); return { ok: true, task: { id: `t-test${calls.runs.length}` } }; },
       tasks: () => [],
+      intent: async (text) => o.intent?.(text) || { intent: /[?¿]/.test(text) ? 'ask' : 'do', certain: true },
+      answer: async (q) => { calls.answers.push(q); return o.answer ? o.answer(q) : { ok: true, answer: 'ok' }; },
     },
     sources: {
       list: () => Object.keys(o.sources || {}).map((sid) => ({ id: sid, kind: 'fake', name: sid, plugged: true })),
@@ -90,6 +96,8 @@ export function fakeContext(manifest, o = {}) {
     },
     resync: () => { calls.resync++; return []; },
     kit: o.kit || { cleanTool: (v) => ({ ok: true, tool: v }), toolOf: () => null, howTo: (tool) => JSON.stringify(tool) },
+    every: (minutes, fn) => { const job = { minutes, fn }; calls.every.push(job); return () => { calls.every.splice(calls.every.indexOf(job), 1); }; },
+    notify: (o) => { calls.notified.push(o); return true; },
     say: (t, extra) => calls.say.push({ text: t, ...extra }),
     send: (e) => calls.send.push(e),
     directives: o.directives || null,
@@ -100,6 +108,21 @@ export function fakeContext(manifest, o = {}) {
     calls,
   };
   return ctx;
+}
+
+/**
+ * Asks a plugin for one of its `own` actions, as the office does: { said: [what it told], out: how it ended }. `answers`: what
+ * you answer to each question, in order; without one left, it ends in the question. A message out of the contract throws.
+ */
+export async function askWith(live, { action = null, text = '', source = null, answers = [], by = { kind: 'you', id: 'you', name: 'You' }, office = 'main' } = {}) {
+  const said = [], given = [], signal = new AbortController().signal;
+  const held = (m) => { const c = checkMessage(m); if (!c.ok) throw new Error(c.errors.join('; ')); return m; };
+  const progress = (x) => { said.push(held({ say: 'progress', text: x }).text); };
+  for (let i = 0; ; i++) {
+    const out = held(await live.request({ v: newTalk(by).v, id: 'w-test', character: 'plugin:test', action, text, source, by, answers: structuredClone(given), office, at: Date.now() }, { progress, signal }));
+    if (out.say !== 'ask' || i >= answers.length || i >= TALK.asks) return { said, out };
+    given.push({ question: out.text, answer: answers[i] });
+  }
 }
 
 /** Runs a server part's setup with a fake context and checks what it returned: { ctx, live }. */

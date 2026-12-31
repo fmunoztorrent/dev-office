@@ -60,13 +60,14 @@ In both views (and in the terminal game):
 - **The bubbles say what each one is doing in words** ("Running the tests", "Reading cart.js"), never the command line. The `follow` viewer of a subagent shows the command too, dimmed, under the words.
 - **Each subagent is a newcomer:** a translucent extra of its role (another name, the same shirt) who comes in by the office's glass door, gets a desk of their own in the front row or in the office's wing (it appears with them and goes with them; when every one is taken, at the meeting table), does the subagent's work and leaves when it ends. Their desk's plate says who they are and which project they came for.
 - **The visiting specialists, Rafa (DevOps/SRE) and Inés (security),** have no desk either: when the agent's work is theirs (a deploy, a container, a CI workflow; an audit, a scanner, a key) they come in by the office's door the same way, solid and always the same person, and leave when the turn ends.
-- **The whiteboard with tickets** expands when clicked: the tasks as post-its in three columns. In the terminal, `t` or Enter there opens a new brief.
+- **The whiteboard with tickets** expands when clicked: the tasks as post-its in three columns. In the terminal, `t` or Enter there opens a new request.
 - **The context bar** (browser, small, next to the weather): how much context the focused session's agent has left, or the latest one that reports it, with the tokens used and a notch where it compacts by itself (⚙ › Models, 400k by default: the office asks the agent to compact when its turn ends).
 - **A badge over each character** says what their agent is doing, as small as it gets (`✏️ cart.js`, `🧪 tests`, `💾 commit`); it goes when the turn ends.
-- **The dock:** the activity, staff, loops and daily buttons float at the bottom center in a black box with the game's yellow border; **Prompt** floats alone just above it. Next to the office selector (top left) are the top-down view, full screen and settings buttons. Hovering a button shows a bubble saying what it does.
+- **The buttons (the dock):** four, at the bottom center, each with its name: **News** (what is going on, told as a story), **Contacts** (everyone there is, to write to them), **Ideas** ([recommended tasks](#not-sure-what-to-ask-for)) and **More**, with everything else the office can do, each with a line saying what it is for; what only a programmer needs comes last, under *For developers*. **Ask** floats just above them. The selector of offices and the settings (⚙) are at the top left, and a chip shows up beside them only when there is something behind it: the programs left running, the routines, a question for you, a proposal.
 - **The models in use** (bottom left, in the game's pixel font): only while work is running: each session mid-turn's model as its agent reports it, and the running tasks' and pipeline stages'. It goes away by itself when everything finishes (no stale session or active-profile line staying on screen).
 - **The status of each character is the agent's real one:** while its turn is open (a long command, a long think) it shows *working*, never *free*; a failing command is not *blocked* (that is for waiting on you, errors the agent reports and a blocked phase).
-- **The staff (👥, `w` or `p`):** everyone in the company in one list: the team, whoever came up now (newcomers, specialists, a second agent's character), the departments' personas and the experts. Each one with what they are on, **the agent doing it and how much context it has left** (the same meter shows when you hover them in the office). A click opens their sheet or their dialog; an expert's **📞 Call** opens the phone with their quick actions. Below, the work's details: the session, the tasks, the pipelines and the demos.
+- **On a phone, each dialog is a screen, as in an app:** a list opens what you pick over it, and ← (or Esc) comes back; the whiteboard has a tab for each column, and the contacts open each conversation over the list.
+- **Contacts (💬, `w`):** everyone in the company, as the chats of a phone: the team, whoever came up now (newcomers, specialists, a second agent's character), the departments' personas, the characters that work for you and the experts. Who waits for your answer comes first, then whoever you talked to last. Pick someone and write: they get to work, tell you how it goes, ask you what they need with its answers ready to press, and deliver there. The top of the conversation says what they are on, **the agent doing it and how much context it has left** (the same meter shows when you hover them in the office), and a button opens their card. On the computer the list starts with **Create a character** ([more](characters.md)).
 - **A prompt straight to an agent (⌨, or `k`):** what you write goes as it is to the agent you pick (any installed here; it remembers the last one), in a registered project's folder or **the office's own folder** (*🏢 La oficina — mejorar el juego*, the first choice: it works on this game's code, so you can ask for improvements straight from the office). Plugin personas' own folders (where their agents live) are not listed as destinations, and the office folder is not repeated. **The office decides whether it continues a context:** that agent's session open there (its extension takes it), or its last session there if it moved in the last 12 hours and is not mid-turn (Claude Code, OpenCode and Pi resume it by its id); otherwise a new session. The dialog says which before you send, and **Start a new session** skips it. The office only knows the sessions it saw since it started. Opened from the dock it has no article list; a plugin can hand it an input (the YouTube researcher's article, **Use as input for a prompt**): it shows attached (it cannot be removed) and its long title is clipped on one line, and its text (or, when it does not fit, its archive id) goes with your prompt. **The office reads whether you ask something or ask for work**, with an input attached or straight from the dock: first from the words, without a model (a question: a question mark, an interrogative, "explain…", "summarize…", "give me a table…"), and if the words are ambiguous it asks the intelligence model in ⚙ › Models (a lightweight one is best, such as Haiku, DeepSeek flash or Luna; `POST /v1/triage`), which only classifies (`ask` or `do`, with its confidence) and never runs anything; if the model is off, fails or is unsure, the words' criterion stands. A question goes to that agent and model, read-only and not counted as work, and **its answer shows in the game, in a thread modal** (with the article attached when there is one). There you can keep asking: each new input goes with the input when there is one and what was already asked and answered, and the thread keeps the conversation until you close it. When in doubt, a prompt with an input attached is a question, while one straight from the dock is work and goes to the agent at once. The box is multi-line: **Enter** starts a new line and **Cmd+Enter / Ctrl+Enter** sends. A request to do something (create, fix, publish, add to the archive…) leaves the thread and goes to work as a task right away: the dialog closes and the office takes the requirement (the manager and the team pick it up). **Every prompt you send is saved in the archive as a `prompt` entry** (with its agent, model, the session id that took it when there is one, and its result: the answer or the finished task's output); a new result updates the same entry. In the archive, **⌨ Use as input for a prompt** attaches any saved entry (a summary, a prompt result, a note or a document) to another prompt and session.
 - **The status card (⏱):** every 5 minutes a card appears for 30 seconds, with a countdown, listing what every agent connected to the office is working on (and the ones waiting for you). A click on ✕ closes it early.
 - **The sky has life:** birds in a V by day, a plane now and then (its contrail; at night, its lights), a hot-air balloon on calm days, bats at dusk, shooting stars and a satellite on clear nights. Nothing flies in the rain.
@@ -75,23 +76,40 @@ In both views (and in the terminal game):
 
 The same office can be seen in the browser at `http://127.0.0.1:4317`, **full screen**: everything goes inside the game.
 
-- **⚙** (top right, or `c`): settings. **⛶** (or `f`): the browser's full screen. **🏢** (top left, or `o`): which office to watch, if the company has more than one.
-- **📰** (bottom left, or `a`): the **activity**, a log you read over the office, told like a story: what the agents do in plain words, one line per person and stretch of work that grows as they go (“Diego reads 3 files, searches the code and runs the tests”), never a command or a tool’s name (hover a line for the detail; the terminal has it all) and, with *office life* checked (it is saved), the chit-chat, dreams, lunch and fires. Closed, a counter tells you what is new.
-- **📋** (bottom left, or `w`): the **work**: the session you follow, its task, its progress and its flow by role, the pipelines and tasks sent (with ✕ to cancel them), the demos, a new brief, and the team, each one with what they are doing (click one to open their sheet).
+- **⚙** (top left, or `c`): settings. **⛶** (or `f`): the browser's full screen. **🏢** (top left, or `o`): which office to watch, if the company has more than one.
+- **News** (in the dock, or `a`): the **activity**, a log you read over the office, told like a story: what the agents do in plain words, one line per person and stretch of work that grows as they go (“Diego reads 3 files, searches the code and runs the tests”), never a command or a tool’s name (hover a line for the detail; the terminal has it all) and, with *office life* checked (it is saved), the chit-chat, dreams, lunch and fires. Closed, a counter tells you what is new.
+- **Under way** (in *More*, or `p`): the **work**: the session you follow, its task, its progress and its flow by role, the pipelines and tasks sent (with ✕ to cancel them), the demos and a new request.
 - **Click a character, or a newcomer (a subagent):** **their sheet** opens on the right: who they are and what they are doing, *What they did lately* (told like the activity), and **what you can do with them**, one click each: the questions that make sense for them (the manager, how the team is doing, what is blocked and how the project is built; someone working, what they are doing and how much is left), the whiteboard, the daily or the architecture. Below, the box to write anything else (Enter sends, Shift+Enter is a new line); the conversation appears as soon as there is one. What they are doing, how much is left, how the team is going and whether anything is blocked are answered by the office itself, from what it already knows (the title of the requirement they are working on, what they do now, the activity, the session's plan, who waits for you): no agent runs, no tokens. Any other question is answered by their agent — a newcomer's, by their own subagent's session — and they say it in the office too (see [btw](#btw-a-side-question)). Someone who is not working has nothing to tell you: their sheet only shows what they did last. 👋 greets them.
-- **Click the whiteboard** (or `t`): a new brief. `esc` closes the sheet or the activity.
+- **Click the whiteboard** (or `t`): a new request. `esc` closes the sheet or the activity.
 - **Background services:** when an agent leaves a service running (a dev server with Claude Code's `run_in_background`, `npm run dev > dev.log 2>&1 &`…), a unit of the server rack lights up in cyan and the **▶** chip shows up in the HUD. **Click the rack** or the chip (or `l`): the list of services and a terminal with what the chosen one prints, live. Inside herdr, **⧉ Open in herdr** follows its log in a pane of its own (`tail -F`). The office only watches them: the agent starts and stops them.
+
+## The first time
+
+The first time you open the office in a browser, the manager shows you around in a minute: who is here, how to see what each one is doing, how to give them something, where the news are and which button asks for anything else. You learn it by doing it, with a **practice task** that spends nothing and changes nothing. **Skip** closes it at any point, and it comes back from **More › Tour**.
+
+If there are agents on this computer that do not tell the office what they do, a line at the top says so, and **See how** gives you the one line to paste in the terminal to connect them.
+
+## Not sure what to ask for
+
+**Ideas** (💡, in the dock) recommends tasks for whoever is free, each one with why it is worth it, and the same ones are on the card of anyone with nothing to do. **Assign** starts it right away; **Not interested** takes it off the list. Nothing starts until you assign it. They come from:
+
+- work that was cut halfway (a restart, for one) and can go on where it was;
+- a check-up of your projects' folders: keys that could be published, no automated tests, pages that are not ready for a phone, pictures without a description, no guide, notes left for later;
+- things that are always good to have done: trying it as a customer would, finding confusing words, explaining the project in plain words… These only look and tell you;
+- the plugins' personas.
+
+Making the list uses no model and spends nothing. **Find more ideas** does: an agent reads your projects and proposes new ones, so it asks you first.
 
 ## Asking the team for something
 
 | From | How |
 |---|---|
-| The game | Click the whiteboard (with tickets it first expands them as post-its: **✚ New brief** there), or `t`. You write only what you need, for the department you are watching: the manager decides where it goes (the repository you name, the ones your words reach, or asks you which) |
+| The game | Click the whiteboard (with tickets it first expands them as post-its: **✚ New request** there), or `t`. You write only what you need, for the department you are watching: the manager decides where it goes (the repository you name, the ones your words reach, or asks you which) |
 | The terminal | `dev-team-office task "Add pagination" --agent pi`, or `dev-team-office prompt <id> "…" --pipeline <entry>` |
 | Your agent | Directly in its session: the office sees it all the same |
 | Another agent (MCP) | The `send_task` tool |
 | The map room | **Your order**, as the CEO: click the map room (top right) or press `m`, tab 🏛 Orders, and write only what the company must do; the planning sees which areas it touches and routes it (`send_directive` over MCP). Tab 📜 Directives shows the company's directives (its standards), to read. See [The map room](work.md#the-map-room-orders-directives-and-the-archive) |
-| A product's PO | Each product (a folder and its agent) has its own product owner at her desk in Development: click her and write what it needs; it goes straight to that product's agent, without the manager's review. Martina, the head of product, lists them and adds new ones ([Plugins](plugins.md#product-owners)) |
+| A product's PO | Each product (a folder and its agent) has its own product owner at her desk in Development: click her and ask (she answers, without a task) or hand over work (it goes straight to that product's agent, without the manager's review). Martina, the head of product, lists them and adds new ones ([Plugins](plugins.md#product-owners)) |
 
 Each brief goes with its scope in front (a line starting with 📁): the agent works only inside its project's folder and only on what was asked. That line is not part of the request: the whiteboard's title is only what you wrote. OpenCode also gets a real rule (files outside the folder are denied).
 
@@ -99,7 +117,7 @@ Each brief goes with its scope in front (a line starting with 📁): the agent w
 
 The task arrives like this:
 
-- **To an open session:** Pi and OpenCode get it instantly. Claude Code gets it when its turn ends.
+- **To an open session:** Pi and OpenCode get it instantly. Claude Code gets it right away if it is free, or when its turn ends.
 - **Without an open session:**
   - Inside herdr, the agent opens in a new pane with the prompt.
   - Outside herdr, it runs in the background.
@@ -123,12 +141,16 @@ The subagent is still run by its harness; the pane only **shows** it, with `dev-
 
 ## When an agent asks you something
 
-An agent may stop to ask you: a permission ("Allow?"), a choice between options, a question. Inside herdr you answer without going to its pane:
+An agent may stop to ask you: a permission ("Allow?"), a choice between options, a question. You answer from the office: **Claude Code**, wherever it runs (any terminal or the desktop app); the others, inside herdr:
 
 - **In the game (browser):** the **✋** chip at the top left ("Pi is asking you") opens the question, with a button per option. Also `r`, or a click on the manager while he waits with his hand up. `1`–`9` choose, and "Cancel the question" presses Esc.
 - **In the monitor:** the **WAITING FOR YOU** section. `r` lists the options, `1`–`9` answer, `x` cancels and `esc` goes back.
 
-Your answer is pressed in the agent's pane, as if you were there: the arrows to the option, and Enter. If the question changed or was already answered in the pane, nothing is pressed and the office shows what the screen says now. The office reads the questions from the screen (Claude Code's permissions, Pi's and OpenCode's questions, an extension's "Allow?"), so it works with any agent. Outside herdr it cannot see the agents' screens: you answer in the agent's terminal.
+Your answer is pressed in the agent's pane, as if you were there: the arrows to the option, and Enter. If the question changed or was already answered in the pane, nothing is pressed and the office shows what the screen says now. The office reads the questions from the screen (Claude Code's permissions, Pi's and OpenCode's questions, an extension's "Allow?"), so it works with any agent. Outside herdr it cannot see the other agents' screens: you answer in their terminal.
+
+**Claude Code does not need herdr.** When it asks for a permission, asks you a question or finishes a plan, its dialog shows on the computer and in the office too, and whatever you answer first counts. You see exactly what it will run or change; you can say yes this time, yes for this session (it never writes a rule for good) or no. The office never decides for you: without an answer, the dialog stays where it was. A task the office runs in the background waits for you for hours (11 and a half), so you can answer from your phone when you see it; without an answer it goes on without that permission. The `PermissionRequest` hook brings it: run `dev-team-office setup --only claude-code` once. Writing an answer of your own is done on the computer.
+
+**A task in the background that ends with a question** («Shall I publish it?») calls you too: **Answer** shows what it said and a box to write in, and its agent goes on from there. Claude Code continues that same session; the others start one that is told what you had asked and what they answered. **No need** leaves it. Answering gives no permission the agent did not have.
 
 What the office cannot answer for you (a login the agent asks for, a question outside herdr) shows in the banner with **See what it needs**: it opens the sheet of whoever brings it (the manager, hand up), which says what the agent waits for, in which project, and that you answer it in its terminal; instead of their usual suggestions (how the team is doing, a daily), which have nothing to do with it. Once you answer, it goes away by itself.
 
@@ -142,6 +164,21 @@ What the office cannot answer for you (a login the agent asks for, a question ou
 - **Offices:** a company can have several (teams or domains), each one with its time zone, its city (its weather) and its characters. Create them in ⚙ › Company or with `dev-team-office offices add "Payments" --timezone Europe/Madrid`.
 - **Team packs:** `dev-team-office team skills --agent <pi|claude|opencode|codex> --project .` leaves the team's skills (what `join` does); `team remove` takes away the role subagents the office left before; `team install example` installs the team as subagents, one per role, if you want them.
 
+## Talking to someone
+
+In Contacts it is a chat; in the office you are in front of a person, as in a role-playing game. It is the same conversation: what you ask in one place goes on in the other.
+
+- **In Contacts, the last thing said is at the bottom,** and the chat opens there. Scroll up for what is older: it comes as you go up, and what arrives meanwhile does not move you. What you asked the team is still there after you reload the page.
+- **What they gave you, you can judge.** In Contacts, 👍 and 👎 under it; in person you answer «I liked it, thanks» or «Not what I wanted…». If you say what was wrong, they do it again, and either way they are reminded of it the next time.
+- **How to go on** comes as buttons: what they suggest for that very thing («Make it shorter»), or what usually helps. You can always write something else.
+- **In front of someone, everything happens there:** the whole answer, what you have said before, and what an agent of yours needs from you (the manager tells you). Nothing of the talk opens the phone, a dialog or Contacts.
+
+### Talking aloud
+
+Press 🎤 beside the box, talk, and what you said goes when you stop. Touch the box while you talk and your words stay there for you to change them. They answer you aloud when you talked to them; in ⚙ › General you choose that, always or never. 🔊 under a message says it once.
+
+It is free: it uses the voices of your device and the ears of your browser. **What you say is written on your device when the browser can.** If it needs its own service on the internet (in Chrome, Google's), the game tells you and asks first. A browser that cannot hear shows no 🎤.
+
 ## Who to talk to
 
 Each one in the office is there for something, and their sheet says so (the manager's, or `?`, has the whole guide):
@@ -150,6 +187,7 @@ Each one in the office is there for something, and their sheet says so (the mana
 |---|---|---|
 | To know how the team is doing, what is blocked, or something about the project: how it is built, which repositories a change touches, where each thing is | **the manager** | a question on his sheet (with `?`); he answers from the repositories |
 | To get something **done right now** | **the manager** | an order on his sheet (no `?`): it goes to work at once, to the repository you name |
+| Someone to **watch something and tell you** | **a character you create** | 💬 Contacts › Create a character: say what you need ([more](characters.md)) |
 | A **whole piece of work**, with its analysis, development and tests | **the whiteboard** | a brief (`t`, or click the whiteboard) |
 
 The others (frontend, backend, QA, the visitors and the newcomers) are asked about **what they are doing**. While they are not working on anything there is nothing to ask: their sheet only shows what they did last, and a question to them (from the log or the API) gets who to go to instead, without running any agent.
@@ -158,7 +196,7 @@ The others (frontend, backend, QA, the visitors and the newcomers) are asked abo
 
 From the game you can ask the **agent on duty** of the office you are watching something about the domain, the team or what they are doing, without interrupting its work: click a character and write your question on their sheet (on the manager's, you talk to the whole team), or press `b` in the terminal game. Also `dev-team-office btw "who is on the tests?"`.
 
-**Talk to a character directly:** click them and write on their sheet, like a chat. A question (ending in `?`) goes to the agent of the **project and task that character is working on**, and they answer you about it (someone who is not working on anything tells you [who to talk to](#who-to-talk-to) instead), in their bubble and on their sheet, which keeps the conversation; anything else is said out loud and they answer in their own words. With a session chosen in 📋 Work, that one answers. In the terminal game: pick them (`tab`) and `m` or `b`.
+**Talk to a character directly:** click them and write on their sheet, like a chat. A question (ending in `?`) goes to the agent of the **project and task that character is working on**, and they answer you about it (someone who is not working on anything tells you [who to talk to](#who-to-talk-to) instead), in their bubble and on their sheet, which keeps the conversation; anything else is **an order**: an agent gets to work right away, even if that character is free. It goes to the repository you name or the department's only one; with several, you pick one right there. With a session chosen in 📋 Work, that one answers. In the terminal game: pick them (`tab`) and `m` or `b`.
 
 It is Claude Code's `/btw` brought to every harness: the session that worked most recently in that office answers (or the one of the character asked), **forked and not saved** (`claude --resume … --fork-session`, `opencode run --session … --fork`), read-only; if it cannot fork (Pi, Codex) or there is no session, it answers with that session's project, task, plan and latest steps (or the office's registered agent, with a summary of what is going on). Whoever holds the turn stays thinking and answers out loud; the full answer shows on their sheet (or, if it is not open, in a card at the top), in the activity, and is saved.
 
@@ -170,7 +208,7 @@ It is Claude Code's `/btw` brought to every harness: the session that worked mos
 | `dev-team-office monitor` | The activity monitor (of the running office, or it starts one) |
 | `dev-team-office game` | Outside herdr it goes straight into the terminal game; inside herdr it opens the monitor (the game, with `g`) |
 | `dev-team-office serve` | Only the API and the log, no keys (in the background) |
-| `dev-team-office start` · `stop` · `restart` | Starts the office in the background (its log in `~/.dev-team-office/office.log`), stops the running one (in the background or in a terminal), or restarts it with the installed code |
+| `dev-team-office start` · `stop` · `restart` | Starts the office in the background (its log in `~/.dev-team-office/office.log`), stops the running one (in the background or in a terminal), or restarts it with the installed code. With work in progress, `stop` and `restart` wait for it; `--force` does not |
 | `dev-team-office watch` | Another terminal watching the same office's game |
 | `dev-team-office status` | Is it running? Version, port and socket |
 | `dev-team-office join [path] [--agent <cli>] [--office <office>] [--team <pack>\|--no-team] [--open]` | Adds a project to the game and completes its team with the office's (see above) |
@@ -204,4 +242,4 @@ It is Claude Code's `/btw` brought to every harness: the session that worked mos
 | Monitor | `o` browser · `g` game · `←→` office · `r` answer the agent's question · `1`–`9`/`l` a service's logs · `q` quit |
 | Log | `g` game · `o` browser · `h` help · `q` close |
 | Game (terminal) | `t` brief · click the whiteboard: its tasks (with tickets) or a brief · `c` settings · `o` office · `a` activity · `tab`/arrows pick · `m` message · `b` btw · `s` greet · `x` cancel · `l` services (or click the rack) · `d`/`p` demos · `r` restart · `q` back |
-| Game (browser) | `t` brief · `m` the map room (orders, directives, archive, map, the company's daily) · `c` settings · `o` next department · `PgUp`/`PgDn` department up or down · `a` activity · `w`/`p` staff (everyone, with their agent and context; the work's details below) · `k` a prompt straight to an agent · `d` the daily now (what is new since the last one) · `f` full screen · `v` front or top-down view · `l` services (or click the rack) · `n` data sources (or click the switch) · `i` loops (the 🔁 button or chip) · `e` the e2e tests (or click their screen) · `r` answer the agent's question (or the ✋ chip) · `?` who to talk to (your sheet) · `esc` close |
+| Game (browser) | `t` brief · `m` the map room (orders, directives, archive, map, the company's daily) · `c` settings · `o` next department · `PgUp`/`PgDn` department up or down · `a` activity · `w` contacts (everyone, to write to them) · `p` what is under way (the session, the tasks, the pipelines) · `k` a prompt straight to an agent · `d` the daily now (what is new since the last one) · `f` full screen · `v` front or top-down view · `l` services (or click the rack) · `n` data sources (or click the switch) · `i` loops (the 🔁 button or chip) · `e` the e2e tests (or click their screen) · `r` answer the agent's question (or the ✋ chip) · `?` who to talk to (your sheet) · `esc` close |

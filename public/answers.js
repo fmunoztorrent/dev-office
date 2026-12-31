@@ -5,39 +5,38 @@
 // problem it solves, how it is built, its risks) still go to an agent. No DOM here.
 
 import { t } from './i18n.js';
+import { goalOf, lower } from './goal.js';
 
 // the questions answered here (sheet.js: ui.act.<key>)
 export const LOCAL_ASKS = new Set(['doing', 'left', 'teamHow', 'blocked']);
 const STUCK = new Set(['blocked', 'waiting', 'red']);
 const BUSY = new Set(['working', 'thinking', 'red', 'blocked', 'waiting']);
 const itemText = (x) => String(x?.content || x?.text || x?.title || '').trim();
-// the requirement's title, one line and short: the answer is spoken, not a document
-const titleText = (title) => {
-  const s = String(title || '').replace(/\s+/g, ' ').trim();
-  return s.length > 90 ? `${s.slice(0, 89)}…` : s;
-};
 
 /**
  * The answer to one of the sheet's questions, or null when the office does not know it (then an agent is asked).
- *   person  { name, state, text }: who you asked (text: what they do now, in words)
+ *   person  { name, state, text, busy, goal }: who you asked (text: the tool they use now, in words; goal: a subagent's own task)
  *   lines   their latest story lines, newest first ([{ text }])
  *   session the session they work in ({ title, todos: [{ content, status }] })
- *   people  the office's people ([{ name, state, text, busy }])
+ *   people  the office's people ([{ name, state, text, busy, goal }]; goal: what they are working on)
  *   prompts how many questions of the agents wait for you
  */
 export function localAnswer(key, { person = null, lines = [], session = null, people = [], prompts = 0 } = {}) {
   const todos = (session?.todos || []).filter(itemText);
   const done = todos.filter((x) => x.status === 'completed').length;
   if (key === 'doing') {
-    const now = person && BUSY.has(person.state) ? String(person.text || '').trim() : '';
+    const busy = !!person && (person.busy ?? BUSY.has(person.state));
+    const now = busy ? String(person.text || '').trim() : '';
     const last = String(lines[0]?.text || '').trim();
-    if (!now && !last) return null;
-    if (!now) return t('answers.lately', { what: last });
-    const task = titleText(session?.title);
+    // what they are after, not the file they have open: the tool they use is the answer only when nobody said the goal
+    const goal = !busy ? null : person.goal ? { doing: '', step: person.goal, asked: '' } : goalOf(session);
+    if (!goal && !now) return last && !busy ? t('answers.lately', { what: last }) : null;
+    if (!goal) return [t('answers.doing', { what: lower(now) }), last && last !== now ? t('answers.before', { what: last }) : ''].filter(Boolean).join(' ');
+    if (!goal.step) return t('answers.task', { task: goal.asked });
     return [
-      task ? t('answers.task', { task }) : '',
-      t('answers.doing', { what: now }),
-      last && last !== now ? t('answers.before', { what: last }) : '',
+      goal.doing ? t('answers.doing', { what: goal.doing }) : t('answers.step', { what: goal.step }),
+      goal.total > 1 ? t('answers.nth', { n: goal.n, total: goal.total }) : '',
+      goal.asked && goal.asked !== goal.step ? t('answers.asked', { task: goal.asked }) : '',
     ].filter(Boolean).join(' ');
   }
   if (key === 'left') {
@@ -55,7 +54,11 @@ export function localAnswer(key, { person = null, lines = [], session = null, pe
   }
   if (key === 'teamHow') {
     const busy = people.filter((p) => p.busy ?? BUSY.has(p.state));
-    const head = busy.length ? t('answers.team', { n: busy.length, list: busy.slice(0, 5).map((p) => `${p.name}${p.text ? `, ${p.text}` : ''}`).join('; ') }) : t('answers.teamIdle');
+    // whoever is on the same thing goes together: «Diego y Andrés, arreglando el sitio»
+    const on = new Map();
+    for (const p of busy.slice(0, 5)) { const what = p.goal || p.text || ''; on.set(what, [...(on.get(what) || []), p.name]); }
+    const names = (l) => (l.length > 1 ? t('narrate.list', { first: l.slice(0, -1).join(', '), last: l.at(-1) }) : l[0]);
+    const head = busy.length ? t('answers.team', { n: busy.length, list: [...on].map(([what, who]) => `${names(who)}${what ? `, ${what}` : ''}`).join('; ') }) : t('answers.teamIdle');
     return [head, todos.length ? t('answers.board', { done, total: todos.length }) : ''].filter(Boolean).join(' ');
   }
   if (key === 'blocked') {

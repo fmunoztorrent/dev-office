@@ -77,7 +77,7 @@ export function keysFor(prompt, index) {
 }
 
 /** The same question (the cursor may have moved)? */
-export const samePrompt = (a, b) => !!a && !!b && a.question === b.question && a.options.map((o) => o.label).join('\n') === b.options.map((o) => o.label).join('\n');
+const samePrompt = (a, b) => !!a && !!b && a.question === b.question && a.options.map((o) => o.label).join('\n') === b.options.map((o) => o.label).join('\n');
 
 export class PromptHub extends EventEmitter {
   /**

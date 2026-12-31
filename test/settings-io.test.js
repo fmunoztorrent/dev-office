@@ -165,7 +165,7 @@ test('la CLI: config lee y escribe todos los ajustes generales, cada uno con su 
     const all = cli().stdout;
     const leaves = (o, p = '') => Object.entries(o).flatMap(([k, v]) => (v && typeof v === 'object' && !Array.isArray(v) ? leaves(v, `${p}${k}.`) : [`${p}${k}`]));
     const listed = all.split('\n').slice(1).map((l) => l.trim().split(/\s+/)[0]).filter(Boolean);
-    assert.deepEqual(leaves(DEFAULT_PREFS).filter((k) => !k.startsWith('models.') && k !== 'compact.unit').sort(), [...listed].sort());
+    assert.deepEqual(leaves(DEFAULT_PREFS).filter((k) => !k.startsWith('models.') && k !== 'compact.unit' && k !== 'kept').sort(), [...listed].sort());
     assert.match(all, /^ {2}theme {18}anime$/m);
     assert.match(all, /^ {2}compact\.at {13}300k$/m);
     assert.match(all, /^ {2}archive\.model {10}—$/m);

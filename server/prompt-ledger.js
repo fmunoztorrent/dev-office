@@ -81,6 +81,15 @@ export class PromptLedger {
     return entry;
   }
 
+  /** A task of before a restart: the entry it left open follows it again (how it was cut, and what comes if it is taken up). */
+  adopt(task) {
+    if (!this.archive?.store || !task?.id || this.byTask.has(task.id)) return null;
+    const e = this.archive.store.listKnowledge({ kind: 'prompt', limit: 200 }).find((x) => x.config?.taskId === task.id && x.config?.cwd === (task.cwd || ''));
+    if (!e || !['new', 'queued', 'sent', 'running', 'failed'].includes(e.config.status)) return null;
+    this.byTask.set(task.id, { id: e.id, prompt: e.config.prompt || '', title: e.title, source: e.source || sourceOf(task.from), mode: e.config.mode || 'prompt', origin: e.origin || this.#origin(), signature: '' });
+    return this.syncTask(task);
+  }
+
   /** Updates the entry of a tracked task when its session, status or result changed. */
   syncTask(task) {
     if (!this.archive || !task) return null;

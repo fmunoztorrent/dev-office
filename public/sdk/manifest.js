@@ -21,20 +21,21 @@ export const CAST_VISITORS = ['devops', 'security'];
 const COLOR = /^#[0-9a-f]{6}$/i;
 const VERSION = /^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/;
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const like = (v, re) => typeof v === 'string' && re.test(v); // (what comes in a file may be anything)
 const text = (v) => (typeof v === 'string' && v.trim().length > 0 && v.length <= 400);
 const localizedText = (v) => text(v) || (isObj(v) && text(v.en) && Object.values(v).every(text));
 
 function common(m, errors) {
   if (!isObj(m)) { errors.push('it must be an object'); return false; }
-  if (!ADDON_ID.test(String(m.id ?? ''))) errors.push('id: lowercase letters, digits and dashes, starting with a letter');
+  if (!like(m.id, ADDON_ID)) errors.push('id: lowercase letters, digits and dashes, starting with a letter');
   if (!Number.isInteger(m.sdk) || m.sdk < 1) errors.push('sdk: the version of the SDK it was written for (1)');
   else if (m.sdk > ADDON_SDK) errors.push(`sdk: it was written for SDK ${m.sdk}; this office has ${ADDON_SDK}`);
-  if (!VERSION.test(String(m.version ?? ''))) errors.push('version: like 1.0.0');
+  if (!like(m.version, VERSION)) errors.push('version: like 1.0.0');
   if (!localizedText(m.name)) errors.push('name: a text, or { en, es }');
   if (!localizedText(m.description)) errors.push('description: a text, or { en, es }');
   for (const k of ['icon', 'author', 'license']) if (m[k] !== undefined && !text(m[k])) errors.push(`${k}: a text`);
-  if (m.homepage !== undefined && !/^https?:\/\/\S+$/.test(String(m.homepage))) errors.push('homepage: an http(s) address');
-  if (m.preview !== undefined && !/^assets\/[\w./-]+\.(png|jpg|webp|svg)$/.test(String(m.preview))) errors.push('preview: an image in assets/');
+  if (m.homepage !== undefined && !like(m.homepage, /^https?:\/\/\S+$/)) errors.push('homepage: an http(s) address');
+  if (m.preview !== undefined && !like(m.preview, /^assets\/[\w./-]+\.(png|jpg|webp|svg)$/)) errors.push('preview: an image in assets/');
   return true;
 }
 
@@ -42,9 +43,9 @@ function common(m, errors) {
 export function checkEngineManifest(m) {
   const errors = [];
   if (common(m, errors)) {
-    if (!Array.isArray(m.views) || !m.views.length || m.views.some((v) => !ADDON_ID.test(String(v)))) errors.push('views: a list of ids (the first is its default)');
-    if (m.overrides !== undefined && (!Array.isArray(m.overrides) || m.overrides.some((o) => !Object.hasOwn(OVERRIDES, String(o))))) errors.push(`overrides: a list of ${Object.keys(OVERRIDES).join(', ')}`);
-    if (m.look !== undefined && !/^client\/[\w./-]+\.css$/.test(String(m.look))) errors.push('look: a stylesheet in client/');
+    if (!Array.isArray(m.views) || !m.views.length || m.views.some((v) => !like(v, ADDON_ID))) errors.push('views: a list of ids (the first is its default)');
+    if (m.overrides !== undefined && (!Array.isArray(m.overrides) || m.overrides.some((o) => typeof o !== 'string' || !Object.hasOwn(OVERRIDES, o)))) errors.push(`overrides: a list of ${Object.keys(OVERRIDES).join(', ')}`);
+    if (m.look !== undefined && !like(m.look, /^client\/[\w./-]+\.css$/)) errors.push('look: a stylesheet in client/');
     if (Array.isArray(m.overrides) && m.overrides.includes('look') !== (m.look !== undefined)) errors.push('look: the stylesheet and «look» in overrides go together');
     if (m.context !== undefined && !CONTEXTS.includes(m.context)) errors.push(`context: ${CONTEXTS.join(', ')}`);
   }
@@ -53,7 +54,7 @@ export function checkEngineManifest(m) {
 
 function checkLook(where, look, errors) {
   if (!isObj(look)) { errors.push(`${where}: an object`); return; }
-  for (const k of ['shirt', 'pants', 'hair', 'skin', 'eyes']) if (look[k] !== undefined && !COLOR.test(String(look[k]))) errors.push(`${where}.${k}: a color like #22a68e`);
+  for (const k of ['shirt', 'pants', 'hair', 'skin', 'eyes']) if (look[k] !== undefined && !like(look[k], COLOR)) errors.push(`${where}.${k}: a color like #22a68e`);
   for (const k of ['long', 'beard', 'glasses']) if (look[k] !== undefined && typeof look[k] !== 'boolean') errors.push(`${where}.${k}: true or false`);
   if (look.sex !== undefined && !['f', 'm'].includes(look.sex)) errors.push(`${where}.sex: f or m`);
   if (look.name !== undefined && (!text(look.name) || look.name.length > 40)) errors.push(`${where}.name: up to 40 characters`);

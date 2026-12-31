@@ -8,8 +8,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { startServer, DEFAULT_PORT, DEFAULT_HOST, VERSION, defaultSocketPath } from '../server/server.js';
-import { listTeams, installTeam, installTeamSkills, removeTeamAgents } from './team.js';
-import { openStore, dbFile } from '../server/store.js';
+import { listTeams, installTeam, installTeamSkills, removeTeamAgents } from '../server/team.js';
+import { openStore, savedLanguage, dbFile } from '../server/store.js';
+import { Bodies, bodyReport } from '../server/bodies.js';
 import { detectHarness } from '../integrations/common/devteam.mjs';
 import { t, has, setLanguage, getLanguage } from '../public/i18n.js';
 import { systemZone, countryName, zoneInfo } from '../public/clock.js';
@@ -17,7 +18,9 @@ import { exportCharacter, parseCharacter, changedLook, characterFile } from '../
 import { defaultLook } from '../public/sim.js';
 import { exportSettings, importSettings } from '../server/settings-io.js';
 import { normRole } from '../server/roles.js';
-import { compareVersions, installedVersion, officeMode, sameInstall, stopOffice, startOffice } from '../server/lifecycle.js';
+import { AgentHealth } from '../server/health.js';
+import { AGENT_LABEL } from '../server/tasks.js';
+import { compareVersions, installedVersion, openBrowser, officeMode, sameInstall, stopOffice, startOffice, officeWork, waitForWork } from '../server/lifecycle.js';
 import { setupDepartment } from '../server/departments.js';
 import { Archive } from '../server/archive.js';
 
@@ -56,8 +59,8 @@ const base = !args.port && !args.host && process.env.DEV_TEAM_OFFICE_URL ? proce
 const tilde = (p) => (p && p.startsWith(os.homedir()) ? `~${p.slice(os.homedir().length)}` : p);
 const str = (v) => (typeof v === 'string' ? v : undefined);
 
-// the CLI messages, in the office's language (the one saved in the database)
-try { const store = openStore(); setLanguage(store.getPrefs().lang); store.close(); } catch { /* no database yet: English */ }
+// the CLI messages, in the office's language (the one saved in the database, which this only reads)
+setLanguage(savedLanguage());
 
 function fail(msg) {
   console.error(msg);
@@ -104,14 +107,16 @@ async function cmdOpen({ game = false, notes: carried = [] } = {}) {
   let started = false;
   let server;
   try {
-    server = await startServer({ port, host, socket, log: (m) => { if (!started) notes.push(m); }, herdr: args.herdr !== false, claudeSettings: CLAUDE_SETTINGS, integrations: await INTEGRATIONS() });
+    server = await startServer({ port, host, socket, log: (m) => { if (!started) notes.push(m); }, herdr: args.herdr !== false, claudeSettings: CLAUDE_SETTINGS, integrations: await INTEGRATIONS(), health: AgentHealth.real() });
     started = true;
   } catch (err) {
     if (err.code !== 'EADDRINUSE') throw err;
     const other = await runningOffice();
     if (!other) fail(t('cli.portBusyOther', { port }));
     // an office left running with an older version (from before an update): this one replaces it
-    if (compareVersions(other.version, VERSION) < 0 && sameInstall(other) && (await stopOffice({ base })).stopped) {
+    if (compareVersions(other.version, VERSION) < 0 && sameInstall(other) && (await officeWork(base)).length) {
+      console.log(t('cli.busyKept', { old: other.version })); // never cut what its agents are doing: this one looks at it
+    } else if (compareVersions(other.version, VERSION) < 0 && sameInstall(other) && (await stopOffice({ base })).stopped) {
       notes.push(t('cli.replaced', { old: other.version, version: VERSION }));
       return cmdOpen({ game, notes });
     }
@@ -119,7 +124,7 @@ async function cmdOpen({ game = false, notes: carried = [] } = {}) {
     return cmdWatch(`ws://${new URL(base).host}/v1/ws`, t('console.attached'));
   }
   if (wantsMonitor()) {
-    const [{ runMonitor }, { localFeed }, { runTui }, { openBrowser }] = await Promise.all([import('../tui/monitor.js'), import('../tui/feeds.js'), import('../tui/app.js'), import('../tui/console.js')]);
+    const [{ runMonitor }, { localFeed }, { runTui }] = await Promise.all([import('../tui/monitor.js'), import('../tui/feeds.js'), import('../tui/app.js')]);
     const endpoints = [server.url, tilde(server.socket)].filter(Boolean);
     const feed = localFeed(server);
     setImmediate(() => { for (const n of notes) server.bus.emit('log', { ts: Date.now(), text: n }); });
@@ -150,7 +155,7 @@ async function cmdOpen({ game = false, notes: carried = [] } = {}) {
 async function cmdMonitorRemote() {
   if (!process.stdout.isTTY || !process.stdin.isTTY) fail(t('cli.needsTty'));
   const ws = `ws://${new URL(base).host}/v1/ws`;
-  const [{ runMonitor }, { remoteFeed }, { runTui }, { openBrowser }] = await Promise.all([import('../tui/monitor.js'), import('../tui/feeds.js'), import('../tui/app.js'), import('../tui/console.js')]);
+  const [{ runMonitor }, { remoteFeed }, { runTui }] = await Promise.all([import('../tui/monitor.js'), import('../tui/feeds.js'), import('../tui/app.js')]);
   const feed = remoteFeed(ws);
   await runMonitor({
     feed, colorMode: colorMode() || (process.env.COLORTERM ? 'truecolor' : '256'), info: { version: VERSION, url: base, local: false },
@@ -177,7 +182,7 @@ async function cmdServe() {
   let started = false;
   let server;
   try {
-    server = await startServer({ port, host, socket, log: (m) => { if (!started) notes.push(m); }, herdr: args.herdr !== false, mode: 'background', claudeSettings: CLAUDE_SETTINGS, integrations: await INTEGRATIONS() });
+    server = await startServer({ port, host, socket, log: (m) => { if (!started) notes.push(m); }, herdr: args.herdr !== false, mode: 'background', claudeSettings: CLAUDE_SETTINGS, integrations: await INTEGRATIONS(), health: AgentHealth.real() });
     started = true;
   } catch (err) {
     if (err.code === 'EADDRINUSE') fail(t('cli.portBusy', { port }));
@@ -209,13 +214,27 @@ async function cmdStart() {
   console.log(t('cli.started', { version: out.health.version, url: base, pid: out.health.pid }));
 }
 
+// Closing the office ends its agents in the background: with work in progress, it waits (unless --force).
+async function untilFree() {
+  if (args.force) return;
+  let told = false;
+  await waitForWork({ base, onWork: (tasks) => {
+    console.log(t('cli.working'));
+    for (const x of tasks) console.log(t('cli.workingOne', { agent: AGENT_LABEL[x.agent] || x.agent, title: x.text }));
+    if (!told) console.log(t('cli.waitingWork'));
+    told = true;
+  } });
+}
+
 async function cmdStop() {
+  await untilFree();
   const out = await stopOffice({ base });
   if (!out.ok) fail(t('cli.couldNot', { error: out.error }));
   console.log(out.stopped ? t('cli.stopped', { version: out.health.version, pid: out.health.pid }) : t('cli.notRunning', { base }));
 }
 
 async function cmdRestart() {
+  await untilFree();
   const out = await stopOffice({ base });
   if (!out.ok) fail(t('cli.couldNot', { error: out.error }));
   const up = await startOffice({ base, port: args.port || process.env.DEV_TEAM_OFFICE_PORT });
@@ -231,6 +250,7 @@ async function cmdRefresh() {
   const now = installedVersion() || VERSION;
   // --if-running (a git pull): the code changed even if the version did not
   if (!h || (!args['if-running'] && compareVersions(h.version, now) === 0) || !sameInstall(h)) return;
+  await untilFree();
   const mode = officeMode(h); // before stopping it: an older office is recognized by its process
   const out = await stopOffice({ base });
   if (!out.stopped) { console.log(t('cli.refreshFailed', { version: h.version, error: out.error || '' })); return; }
@@ -344,6 +364,37 @@ async function cmdAgents() {
   }
 }
 
+// The 3D bodies (server/bodies.js): `check` needs no office, only the contract.
+async function cmdBodies() {
+  const [, sub = 'list', ref] = args._, office = str(args.office) || 'main';
+  const live = await runningOffice();
+  const at = (what) => path.resolve(what || fail(t('body.cli.usage')));
+  const read = () => { try { return fs.readFileSync(at(ref)); } catch (err) { return fail(t('cli.couldNot', { error: err.message })); } };
+  const line = (b) => `${b.id}  ${b.name}${b.author ? ` · ${b.author}` : ''} · ${t(`body.use.${b.use || 'unknown'}`)} · ${t('body.weighs', { mb: (b.weight.bytes / 1048576).toFixed(1), triangles: b.weight.triangles })}`;
+  if (sub === 'check') {
+    const r = bodyReport(read());
+    console.log(r.ok ? t('body.cli.good', { name: r.about.name || path.basename(ref) }) : t('body.cli.bad'));
+    for (const e of [...r.errors, ...r.warnings.map((w) => `! ${w}`)]) console.log(`  ${e}`);
+    if (!r.ok) process.exitCode = 1;
+    return;
+  }
+  const store = openStore(), bodies = new Bodies(path.join(path.dirname(store.file), 'bodies'));
+  try {
+    if (sub === 'list') { const all = bodies.list(); console.log(all.length ? all.map(line).join('\n') : t('body.cli.none')); return; }
+    if (sub === 'rm' && ref) { if (!bodies.remove(ref)) fail(t('err.notFound')); console.log(t('body.removed', { name: ref })); return; }
+    if (sub !== 'add') fail(t('body.cli.usage'));
+    const role = args.role === undefined ? null : normRole(str(args.role)) || fail(t('cli.characterRole'));
+    const r = bodies.add(read(), path.basename(ref));
+    if (!r.ok) fail(`${t('body.cli.bad')} ${r.error}`);
+    console.log([t('body.added', { name: r.body.name }), line(r.body), ...r.warnings.map((w) => `! ${w}`)].join('\n'));
+    if (!role) { console.log(t('body.cli.wornBy')); return; }
+    const look = { ...(store.getAppearance(office)[role] || {}), body: r.body.id };
+    const out = live ? await api('/v1/settings', { office, appearance: { [role]: look } }, 'PUT') : store.setAppearance({ [role]: look }, office);
+    if (!out?.ok) fail(t('cli.couldNot', { error: out?.error || t('cli.noAnswer') }));
+    console.log(t('body.cli.worn', { name: look.name || defaultLook(role).name, role }));
+  } finally { store.close(); }
+}
+
 // A character as JSON, to share it (public/character.js): export one, or import one into a role.
 async function cmdCharacter() {
   const [, sub, ref] = args._;
@@ -444,7 +495,7 @@ async function cityLocation(name, timezone) {
 // The general settings (dev-team-office config [key] [value]).
 // Every setting `config` reads and writes: the general ones (⚙ in the game), one value each.
 const CONFIG_KEYS = [
-  'lang', 'engine', 'theme', 'timezone', 'city', 'weather', 'view.office', 'view.mode', 'log.life',
+  'lang', 'engine', 'theme', 'timezone', 'city', 'weather', 'view.office', 'view.mode', 'log.life', 'alerts.sound', 'alerts.notify', 'voice',
   'standards', 'capacity', 'autonomy.clarify', 'autonomy.autonomous', 'compact.auto', 'compact.at',
   'archive.push', 'archive.embeddings', 'archive.model', 'archive.url',
   'intelligence.provider', 'intelligence.harness', 'intelligence.model', 'intelligence.url', 'intelligence.timeout',
@@ -453,7 +504,7 @@ const CONFIG_KEYS = [
   'herdr.launch', 'herdr.subagents', 'herdr.direction', 'herdr.startAgent',
   'activity.record', 'activity.keep',
 ];
-const CONFIG_BOOLS = ['weather', 'log.life', 'autonomy.clarify', 'autonomy.autonomous', 'compact.auto', 'archive.push', 'herdr.launch', 'herdr.subagents', 'curation.enabled', 'curation.useModel', 'activity.record'];
+const CONFIG_BOOLS = ['weather', 'log.life', 'alerts.sound', 'alerts.notify', 'autonomy.clarify', 'autonomy.autonomous', 'compact.auto', 'archive.push', 'herdr.launch', 'herdr.subagents', 'curation.enabled', 'curation.useModel', 'activity.record'];
 const CONFIG_NUMBERS = ['capacity', 'activity.keep', 'intelligence.timeout', 'narrator.timeout', 'curation.interval', 'curation.minGaps'];
 /** A setting as `config` shows it: on/off, the limit with its unit, a long text cut. */
 function configShown(key, value, prefs) {
@@ -1151,9 +1202,9 @@ if (args.version) { console.log(VERSION); process.exit(0); }
 
 const commands = {
   open: () => cmdOpen({ game: !!args.game }), game: () => cmdOpen({ game: true }), monitor: () => cmdOpen(), serve: cmdServe, start: cmdStart, stop: cmdStop, restart: () => (args['if-outdated'] || args['if-running'] ? cmdRefresh() : cmdRestart()), watch: () => cmdWatch(args._[1]), status: cmdStatus,
-  demo: cmdDemo, send: cmdSend, task: cmdTask, tasks: cmdTasks, install: cmdSetup, setup: cmdSetup, uninstall: cmdUninstall, doctor: cmdDoctor, update: cmdUpdate, agents: cmdAgents, offices: cmdOffices, departments: cmdOffices, character: cmdCharacter, config: cmdConfig,
+  demo: cmdDemo, send: cmdSend, task: cmdTask, tasks: cmdTasks, install: cmdSetup, setup: cmdSetup, uninstall: cmdUninstall, doctor: cmdDoctor, update: cmdUpdate, agents: cmdAgents, offices: cmdOffices, departments: cmdOffices, character: cmdCharacter, bodies: cmdBodies, body: cmdBodies, config: cmdConfig,
   pane: cmdPane, follow: cmdFollow, join: cmdJoin, prompt: cmdPrompt, team: cmdTeam, mcp: cmdMcp, btw: cmdBtw, daily: cmdDaily, standup: cmdDaily, architecture: cmdArchitecture, map: cmdArchitecture, e2e: cmdE2e, plugins: cmdPlugins, plugin: cmdPlugins, engines: () => cmdAddons('engine'), engine: () => cmdAddons('engine'), marketplace: cmdMarketplace, marketplaces: cmdMarketplace, themes: () => cmdAddons('theme'), theme: () => cmdAddons('theme'), relay: cmdRelay, archive: cmdArchive, activity: cmdActivity, settings: cmdSettings, help: () => console.log(HELP()),
 };
 const cmd = commands[args._[0] || 'open'];
 if (!cmd) fail(`${t('cli.unknownCommand', { cmd: args._[0] })}\n\n${HELP()}`);
-cmd().catch((err) => fail(err.stack || err.message));
+cmd().catch((err) => fail(err.code === 'ERR_OFFICE_DB' ? err.message : err.stack || err.message));

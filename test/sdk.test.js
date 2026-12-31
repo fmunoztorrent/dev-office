@@ -1,7 +1,7 @@
 // The renderer SDK (public/sdk/index.js): the interfaces between the game (what moves and what is clicked)
 // and whatever draws it. A renderer registers itself, gets a host and each frame's scene, and answers what
-// is at a point of its canvas; the game turns that into an action. The game's own canvas and the reference
-// plan go through the same interfaces, and pass the same conformance kit (public/sdk/conformance.js).
+// is at a point of its canvas; the game turns that into an action. The game's own canvas and the
+// scaffold's engine go through the same interfaces, and pass the same conformance kit (public/sdk/conformance.js).
 import './es.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,9 +16,9 @@ import {
 import * as sdk from '../public/sdk/index.js';
 import { checkRenderer, fakeCanvas, sampleScenes } from '../public/sdk/conformance.js';
 import { createGame } from '../public/game.js';
-import planEngine from '../engines/plan/client/index.js';
+import voxel from './fixtures/engine.mjs';
 
-registerRenderer({ id: 'plan', label: 'Plan', views: ['default'], create: planEngine.create }); // as public/addons.js does with an engine that is on
+registerRenderer({ id: 'voxel', label: 'Voxel', views: ['default'], create: voxel.create }); // as public/addons.js does with an engine that is on
 
 /** An office with its own clock and people in it. */
 function office() {
@@ -80,7 +80,7 @@ test('un renderer se define con su id, su create y sus vistas; el SDK dice qué 
   assert.equal(got.world, WORLD);
   // the game's own canvas is one more renderer, with its two views
   assert.deepEqual(listRenderers().find((x) => x.id === 'canvas'), { id: 'canvas', label: 'Pixel art', views: ['flat', 'iso'], builtIn: true });
-  assert.ok(getRenderer('plan'));
+  assert.ok(getRenderer('voxel'));
 });
 
 test('lo que se apunta es una persona o un mueble del mundo, y el juego sabe qué hacer con cada uno', () => {
@@ -142,10 +142,10 @@ test('el SDK encuentra qué hay en un punto del piso, o de la pantalla con la pr
   assert.equal(pickWith({ draw() {} }, s, 0.5, 0.5), null, 'un renderer que no dice nada: nada');
 });
 
-test('el kit de conformidad: el canvas del juego (sus dos vistas) y el plano pasan; uno que rompe el contrato, no', () => {
+test('el kit de conformidad: el canvas del juego (sus dos vistas) y el motor del andamio pasan; uno que rompe el contrato, no', () => {
   const scenes = sampleScenes();
   assert.equal(scenes.length, 3);
-  for (const id of ['canvas', 'plan']) {
+  for (const id of ['canvas', 'voxel']) {
     const { ok, problems, passed } = checkRenderer(getRenderer(id), { scenes });
     assert.deepEqual(problems, [], id);
     assert.ok(ok && passed.length >= 9, id);
@@ -169,7 +169,6 @@ test('el kit de conformidad: el canvas del juego (sus dos vistas) y el plano pas
 test('scripts/check-renderer.mjs revisa los renderers del juego, o los que registra un módulo', () => {
   const out = execFileSync(process.execPath, ['scripts/check-renderer.mjs'], { cwd: new URL('..', import.meta.url), encoding: 'utf8' });
   assert.match(out, /✓ canvas/);
-  assert.match(out, /✓ plan/);
   assert.match(out, /✓ anime/);
 });
 

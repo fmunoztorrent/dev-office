@@ -1,4 +1,4 @@
-// The knowledge loop's proposals in the web view (server/curation.js): the 💡 chip in the HUD lists
+// The knowledge loop's proposals in the web view (server/curation.js): the 📥 chip in the HUD lists
 // the proposals the office made while it was idle. Each one: approve (it is saved: a knowledge entry,
 // or a guideline into the instructions) or discard (it is never asked again, even rephrased).
 

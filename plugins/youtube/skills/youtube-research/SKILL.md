@@ -1,6 +1,6 @@
 ---
 name: youtube-research
-description: "YouTube researcher: ONE article from the transcripts of a YouTube playlist's videos, for readers or to improve the company (its skills, its instructions, its standards), with its key conclusions. For any article, summary or lesson from YouTube videos."
+description: "YouTube researcher: ONE article from the transcripts of a YouTube playlist's videos, for readers or to improve the company (its skills, its instructions, its standards), with its key conclusions. Also finds videos about a topic in the user's playlists (all of YouTube only if they ask) and lets them pick. For any article, summary or lesson from YouTube videos, or to look for videos."
 ---
 
 # YouTube research
@@ -12,8 +12,26 @@ become a skill, a department's or project's instructions, or the company's stand
 
 | Action | What it does |
 |---|---|
+| Search | Videos about a topic in the user's playlists, for them to pick, and then what they choose to make |
 | Article | One article from the videos the brief lists |
 | Skill | A skill from an article of this floor (its key conclusions) |
+
+## Search
+1. **The topic comes from the user.** If the brief does not say it, ask for it first; do not guess it.
+2. **Look in the user's playlists.** `youtube_search` with the topic searches there. It compares words with the titles,
+   so call it again with synonyms and in the other language («animaciones con agentes» → "animated", "motion", "Claude
+   Code"), and keep what fits by meaning. If little comes, read the whole list of the playlist that fits best
+   (`youtube_videos`, then with its id). Never say there is nothing after a single try. Never invent a video, a channel
+   or a URL: only what the tool gave. If it fails, say why and stop.
+3. **All of YouTube is the user's decision.** Only if they asked for it in so many words («en todo YouTube», "outside my
+   playlists"), call `youtube_search` with `all_youtube: true`. «Videos de YouTube sobre X» is not asking for it. If their
+   playlists have nothing, tell them (with the closest ones) and ask whether to look in all of YouTube, and wait.
+4. Propose the best ones, 8 at most, numbered: title, channel, duration, the playlist it is in and, in a few words, why it
+   fits. Leave out the repeated and the off topic.
+5. **The user picks.** Ask which ones (their numbers) and what to make with them: an article, an executive summary, a
+   tutorial, a post for social media or a skill. Ask as the brief says questions are asked, and wait: do not pick for them.
+6. Load only the ones they picked with `import_youtube` (`videos`), and go on with **Article** (its direction: what they chose
+   to make) or, for a skill, first the article and then **Skill**. One without captions: as **Transcribe** says.
 
 ## Article
 1. The sources. The brief lists them: `[id] title (url)` are transcripts already in the archive: read each one

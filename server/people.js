@@ -33,7 +33,7 @@ export function namedRepos(store, text, { office = null } = {}) {
 }
 
 /** What the tech lead knows of a repository, in a few lines: what it is, what it uses and who uses it. */
-export function repoBrief(store, a) {
+function repoBrief(store, a) {
   const all = store.listAgents();
   const nameOf = (id) => all.find((x) => x.id === id)?.name || id;
   const rels = store.listRelations?.() || [];
@@ -68,5 +68,40 @@ export function orderTarget(store, registry, text, office) {
   if (here.length === 1) return { target: here[0] };
   const live = here.filter((x) => x.sessions?.some((s) => s.live));
   if (live.length === 1) return { target: live[0] };
-  return { error: here.length ? t('people.whichRepo', { list: here.map((x) => x.name).join(', ') }) : t('people.noRepo') };
+  return here.length ? { error: t('people.whichRepo', { list: here.map((x) => x.name).join(', ') }), repos: here.map((x) => ({ id: x.id, name: x.name })) } : { error: t('people.noRepo') };
+}
+
+/**
+ * A brief to a department (the whiteboard's «New brief»): only the text; the manager decides where it goes.
+ * The repo it names, the department's only one or the one at work; otherwise the ones its words reach (by the
+ * impact map, no model): one gets it as a brief, several as a directive to them, in order. Nothing reached:
+ * the manager asks you which. A brief to a repo passes the department's review first (clarify, its autonomy).
+ */
+export function briefDepartment({ store, registry, clarify, directives, officesChanged }, msg, office) {
+  const text = String(msg.text || '').trim();
+  if (!text) return { ok: false, error: t('brief.pWrite') };
+  const from = msg.from || t('events.you');
+  // who runs it: the agent you picked (msg.agent, msg.model: checked by the route), or each project's own
+  const who = msg.agent ? { agent: msg.agent, model: msg.model || null, bin: msg.bin || null } : {};
+  // to a repo: its open session if it has one (it goes on there), otherwise a new one
+  const toRepo = (x) => ({ ...clarify.review({ type: 'run', target: x.id, session: x.sessions?.find((s) => s.live)?.session ?? null, text, from, ...who }), target: x.name });
+  const all = registry.targets().filter((x) => (x.office || 'main') === office);
+  const to = orderTarget(store, registry, text, office);
+  if (to.target) return toRepo(all.find((x) => x.id === to.target.id) || to.target);
+  const here = all.filter((x) => x.registered);
+  if (!here.length) {
+    // nothing registered: an agent open in the department (its integration connected it) takes it
+    const open = all.filter((x) => x.sessions?.some((s) => s.live));
+    return open.length === 1 ? toRepo(open[0]) : { ok: false, error: to.error };
+  }
+  // nothing chosen by hand (it would count every project as reached); a whole department or its duties do not say which one
+  const plan = directives.plan({ text });
+  const reached = plan.ok ? plan.map.departments.flatMap((o) => o.projects).filter((p) => p.impacted && !['department', 'duty'].includes(p.why) && here.some((x) => x.id === p.id)) : [];
+  if (reached.length === 1) return toRepo(here.find((x) => x.id === reached[0].id));
+  if (reached.length > 1) {
+    const out = directives.create({ text, targets: reached.map((p) => p.id), exact: true, ask: false, from, ...who });
+    if (out.created?.length) officesChanged();
+    return out.ok ? { ok: true, directive: out.directive, target: reached.map((p) => p.name).join(', ') } : out;
+  }
+  return { ok: false, error: to.error };
 }

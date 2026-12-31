@@ -105,7 +105,7 @@ test('inglés por defecto; español al elegirlo (y uno desconocido vuelve al ing
   assert.equal(getLanguage(), 'en');
   assert.equal(t('conn.live'), 'live');
   assert.equal(t('err.noDir', { dir: '/x' }), 'the directory /x does not exist');
-  assert.equal(t('settings.offices.reposCount', { n: 0 }), '0 repo(s)', 'el 0 también se escribe');
+  assert.equal(t('settings.offices.reposCount', { n: 0 }), '0 repos', 'el 0 también se escribe');
   assert.equal(t('err.noDir', {}), 'the directory  does not exist', 'lo que falta queda vacío');
   assert.equal(listOf(['Ana', 'Leo', 'Sol']), 'Ana, Leo, and Sol');
   assert.equal(describe('Edit', { file_path: 'src/api.js' }), 'Editing api.js');
@@ -179,4 +179,19 @@ test('el idioma se guarda en la base y lo comparten todos: los errores de la API
     await server.close();
     setLanguage('en');
   }
+});
+
+test('«{n} tarea(s)» se dice en singular o en plural según el número, en los dos idiomas', () => {
+  const was = getLanguage();
+  try {
+    for (const [lang, key, one, many] of [['es', 'monitor.tasks', /1 tarea /, /3 tareas /], ['es', 'impact.ui.count', /1 nodo · 1 relación$/, /3 nodos · 3 relaciones$/], ['en', 'monitor.tasks', /1 task /, /3 tasks /]]) {
+      setLanguage(lang);
+      const say = (n) => t(key, { n, e: n });
+      assert.match(say(1), one); assert.match(say(3), many); assert.match(say(0), new RegExp(many.source.replace(/3/g, '0')));
+    }
+    setLanguage('es');
+    assert.equal(t('ideas.checkup.pictures.why', { n: 1 }).includes('(s)'), false);
+    // what someone wrote is never touched
+    assert.match(t('retro.title', { task: 'arreglar 2 cosa(s)', office: 'x' }), /2 cosa\(s\)/);
+  } finally { setLanguage(was); }
 });

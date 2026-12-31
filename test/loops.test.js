@@ -228,7 +228,7 @@ test('validación: proyecto, intervalo, pasos y nombre único', () => {
   assert.match(desk.create({ name: 'X', project: agent.id, steps: [''] }).error, /cada paso/);
   assert.match(desk.create({ name: '', project: agent.id }).error, /nombre/);
   assert.ok(desk.create({ name: 'X', project: agent.name, steps: ['a'], paused: true }).ok, 'el proyecto también por su nombre');
-  assert.match(desk.create({ name: 'x', project: agent.id, steps: ['a'] }).error, /ya hay un loop/);
+  assert.match(desk.create({ name: 'x', project: agent.id, steps: ['a'] }).error, /ya hay una rutina/);
   assert.equal(desk.list()[0].status, 'paused');
   assert.match(desk.tick('X').error, /en pausa/);
 });
@@ -333,7 +333,7 @@ test('el monitor de arquitectura: un loop de la oficina que explora los reposito
     assert.equal(ARCH_LOOP_INTERVAL, 720, 'por defecto cada 12 horas');
     assert.equal(l.interval, 720, 'el monitor nace con su intervalo de 12 horas');
     assert.deepEqual([l.arch.repos, l.arch.found, l.arch.added], [3, 2, 1]);
-    assert.match(l.detail, /1 relación\(es\) nueva/);
+    assert.match(l.detail, /1 relación nueva/);
     // a las 12 horas mira otra vez (no a los 11 minutos); pausado no mira; seguir mira ahora
     clock.t += 11 * 60_000; desk.tickAll();
     assert.equal(looks, 1, 'a los 11 minutos todavía no mira');

@@ -29,6 +29,11 @@ test('list: detecta los agentes instalados y los modelos de cada uno', async () 
   assert.ok(cc.models.some((m) => m.id === 'sonnet' && m.source === 'alias'));
 });
 
+test('installed: dice cuáles están sin preguntarle nada a ninguno', () => {
+  const l = new Launchers({ hub: fakeHub(), prefs: () => ({}), env: {}, find, run: () => { throw new Error('no tiene que correr nada'); } });
+  assert.deepEqual(l.installed(), ['pi', 'claude-code', 'opencode']);
+});
+
 test('list: un CLI que falla o se cuelga no se vuelve a preguntar, y las llamadas a la vez comparten una sola', async () => {
   let calls = 0;
   const l = new Launchers({ hub: fakeHub(), prefs: () => ({}), env: {}, find, run: async (exe) => { if (exe.endsWith('opencode')) calls++; await new Promise((r) => setTimeout(r, 20)); throw new Error('timeout'); } });

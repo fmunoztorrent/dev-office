@@ -7,8 +7,8 @@ import { t } from './i18n.js';
 const $ = (id) => document.getElementById(id);
 const P = (k, v) => t(`ui.pulse.${k}`, v);
 
-export const PULSE_EVERY_MS = 5 * 60_000;  // a new card every 5 minutes
-export const PULSE_SHOW_MS = 30_000;       // and it stays 30 seconds (a click closes it before)
+const PULSE_EVERY_MS = 5 * 60_000;  // a new card every 5 minutes
+const PULSE_SHOW_MS = 30_000;       // and it stays 30 seconds (a click closes it before)
 export const PULSE_ALIVE_MS = 10 * 60_000; // a session silent for longer than this is not "connected"
 
 const clip = (s, n) => { const x = String(s ?? '').replace(/\s+/g, ' ').trim(); return x.length > n ? `${x.slice(0, n - 1)}…` : x; };

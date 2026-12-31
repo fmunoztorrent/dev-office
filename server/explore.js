@@ -25,7 +25,7 @@ const SIZE_MAX = 200 * 1024;
 
 /** The text files of a folder worth reading: [{ rel, text }] (cached for a minute). */
 const cache = new Map();
-function filesOf(dir, { now = Date.now() } = {}) {
+export function filesOf(dir, { now = Date.now() } = {}) {
   const hit = cache.get(dir);
   if (hit && now - hit.at < 60_000) return hit.files;
   const files = [];

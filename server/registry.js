@@ -54,6 +54,8 @@ export class AgentRegistry extends EventEmitter {
   /** Open sessions: connected Pi/OpenCode and Claude Code sessions announced by their hook. */
   #sessions() {
     const live = this.hub.liveAgents().filter((c) => c.session).map((c) => ({ agent: c.agent, session: c.session, cwd: c.cwd, live: true }));
+    // the Claude Code sessions you have open: they take it when free, or when their turn ends (server/reach.js)
+    for (const s of this.hub.reach?.list() || []) if (!live.some((l) => l.session === s.session)) live.push({ agent: 'claude-code', session: s.session, cwd: s.cwd, live: true });
     const hooked = this.pipelines.hosts().filter((h) => !h.live && !live.some((l) => l.session === h.session)).map((h) => ({ agent: h.agent, session: h.session, cwd: h.cwd, live: false }));
     return [...live, ...hooked];
   }

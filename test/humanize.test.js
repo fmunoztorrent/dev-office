@@ -139,6 +139,9 @@ test('por qué falló la CLI de un agente: el error, no las advertencias que imp
   assert.equal(agentFailure('(node:12) ExperimentalWarning: x\n(Use `node --trace-warnings ...` to show where)\nError: no session found\nbye'), 'Error: no session found', 'la línea que dice el error, aunque no sea la última');
   assert.equal(agentFailure(`\x1b[33m${warn}\x1b[0m\nnpm warn deprecated x`), '', 'sólo advertencias: no hay error que mostrar');
   assert.equal(agentFailure('algo salió raro'), 'algo salió raro');
+  // without its session, it says where that is fixed; a provider's key keeps its own words
+  for (const said of ['Failed to authenticate: OAuth session expired and could not be refreshed', 'Invalid API key · Please run /login', 'Error: Not logged in. Run `codex login`']) assert.match(agentFailure(said), /inicia sesión una vez/, said);
+  assert.doesNotMatch(agentFailure('Error: please login to the registry'), /inicia sesión/);
 });
 
 test('un badge nunca es el nombre del programa: dice qué se está haciendo', () => {

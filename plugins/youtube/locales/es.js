@@ -1,5 +1,6 @@
 // The YouTube plugin's texts (Spanish): the host keeps them under plugins.youtube (server/plugins.js).
 export default {
+  "lang": "es",
   "desk": {
     "from": "la investigadora de YouTube de I+D",
     "presets": {
@@ -61,13 +62,14 @@ export default {
       "long": "{field}: como máximo {n} caracteres",
       "preset": "una plantilla de la galería no se cambia: duplícala",
       "template": "esa plantilla no existe",
-      "noVideos": "marca al menos un video de la playlist",
+      "noVideos": "marca al menos un video",
       "accept": "{n} video(s) no tienen subtítulos ({min} min): acepta transcribirlos o desmárcalos",
       "noTranscripts": "ninguno de esos videos tiene transcripción: no se encarga un artículo sin fuentes",
       "request": "ese pedido no existe"
     },
     "brief": {
       "head": "🎬 I+D · YouTube: escribe UN artículo con {n} video(s) de la playlist «{playlist}» ({url}). Usa la skill «youtube-research», acción «Article».",
+      "headTopic": "🎬 I+D · YouTube: escribe UN artículo con {n} video(s) que elegí sobre «{playlist}». Usa la skill «youtube-research», acción «Article».",
       "forCompany": "Sus conclusiones clave (proposals) son para los estándares de la empresa: cada una { target: \"company\", text }.",
       "forOffice": "Sus conclusiones clave (proposals) son para las indicaciones de «{name}»: cada una { target: \"{id}\", text }.",
       "forSkill": "Sus conclusiones clave (proposals) son la base de una skill para los agentes: escríbelas como reglas que una skill pueda llevar tal cual (target \"company\").",
@@ -92,11 +94,12 @@ export default {
       "skill": "🧩 Skill lista: «{text}»",
       "skillAsk": "Hago una skill con «{text}»"
     },
-    "hello": "Hola: soy la investigadora de YouTube. Tus playlists, la galería y los artículos están en mi escritorio.",
+    "hello": "Hola: soy la investigadora de YouTube. Pídeme videos de un tema: tus playlists, la galería y los artículos también están en mi escritorio.",
     "ui": {
       "title": "🎬 YouTube",
       "titleOf": "🎬 {name} · YouTube",
       "tabs": {
+        "search": "🔎 Buscar",
         "playlists": "🎞 Playlists",
         "gallery": "🗂 Galería",
         "articles": "📰 Artículos"
@@ -125,7 +128,28 @@ export default {
       "connectedNow": "Conectada: {channel}.",
       "loginTimeout": "No llegó el inicio de sesión. Vuelve a intentarlo.",
       "toSettings": "⚙ › YouTube",
+      "topic": "Tema",
+      "topicPh": "¿De qué quieres videos?",
+      "search": "Buscar",
+      "searching": "Buscando…",
+      "searchHint": "Escribe un tema: lo busco en tus playlists, eliges los videos que quieras y haces con ellos un artículo, un resumen, un post o una skill.",
+      "searchNone": "No encontré videos de «{topic}». Prueba con otras palabras.",
+      "searchNoneMine": "En tus playlists no encontré videos de «{topic}». Prueba con otras palabras, o pídemelo en Contactos: ahí busco por lo que significa.",
+      "searchSkipped": "No pude leer: {names}.",
+      "searchAll": "Buscar en todo YouTube",
+      "searchMine": "Buscar en mis playlists",
+      "fromMine": "De tus playlists",
+      "fromAll": "De todo YouTube",
+      "inPlaylist": "en {names}",
       "showHidden": "Mostrar ocultas",
+      "findVideo": "Buscar un video…",
+      "noMatch": "Ningún video con esas palabras.",
+      "moreVideos": "Ver más ({n})",
+      "chosen": "Elegidos: {n}",
+      "chooseHint": "Elige los videos",
+      "clearChosen": "Limpiar",
+      "askArticle": "✍ Crear contenido",
+      "backVideos": "← Videos",
       "newest": "Más nuevas primero",
       "oldest": "Más antiguas primero",
       "refresh": "↻ Actualizar",
@@ -177,7 +201,7 @@ export default {
       "quoteCost": "Cuesta: {cost}",
       "quoteNoTool": "No hay herramienta de transcripción (⚙ › Herramientas › Transcribir).",
       "accept": "Acepto transcribirlos",
-      "generate": "📰 Escribir el artículo ({n} videos)",
+      "generate": "📰 Escribir ({n})",
       "pick": "Marca los videos del artículo",
       "asked": "Encargado a {name}: el artículo llega a «Artículos» cuando termine.",
       "transcript": "Transcripción",
@@ -260,6 +284,9 @@ export default {
       "none": "«{title}» no tiene subtítulos",
       "captions": "no se pudieron leer sus subtítulos: {error}",
       "emptyTrack": "la pista llegó vacía",
+      "noTopic": "escribe un tema para buscar",
+      "longTopic": "el tema es muy largo: como máximo {n} caracteres",
+      "search": "YouTube no contestó la búsqueda ({error}). Prueba de nuevo en un rato.",
       "nothing": "pasa la URL de un video o de una playlist, o los videos",
       "tooMany": "como máximo {n} videos a la vez"
     },

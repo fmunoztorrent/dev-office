@@ -26,7 +26,7 @@ test('monitor: cifras, cada agente con su tarea y en qué está, sus subagentes 
     const text = lines.join('\n');
     assert.equal(lines.length, 30, 'llena la pantalla, ni más ni menos');
     assert.match(lines[0], /DEV TEAM OFFICE 0\.5\.0 {2}🏢 Desarrollo/);
-    assert.match(lines[1], /2 agente\(s\) activo\(s\).*1 esperándote.*1 subagente\(s\) corriendo/);
+    assert.match(lines[1], /2 agentes activos.*1 esperándote.*1 subagente corriendo/);
     assert.match(text, /✋ Claude · api +esperándote +Arregla el login +▸ Marco: Claude necesita tu permiso/);
     assert.match(text, /● Pi · tienda +en curso +Agrega discount\(\) al carrito/);
     assert.match(text, /└ 🧪 Andrés +ex-qa +🔴 RED: tests de discount +▸ Corriendo los tests/);
@@ -41,7 +41,7 @@ test('monitor: cifras, cada agente con su tarea y en qué está, sus subagentes 
     // the subagent finishes: it stays as finished for a while and no longer counts
     pi({ kind: 'tool_end', tool: 'subagent_run', toolUseId: 'c1', input: { agent: 'ex-qa' } });
     const after = renderMonitor(mon, { cols: 160, rows: 30, color: false }).join('\n');
-    assert.match(after, /0 subagente\(s\) corriendo/);
+    assert.match(after, /0 subagentes corriendo/);
     assert.match(after, /└ 🧪 Andrés .*✔ terminó/);
     // in a small terminal it gets trimmed, but the header, the figures and the footer remain
     const small = renderMonitor(mon, { cols: 60, rows: 12, color: false });
@@ -86,7 +86,7 @@ test('monitor: los servicios que quedaron corriendo, numerados para abrir sus lo
   ]);
   const lines = renderMonitor(mon, { cols: 170, rows: 24, color: false, now });
   const text = lines.join('\n');
-  assert.match(lines[1], /▶ 1 servicio\(s\) corriendo/);
+  assert.match(lines[1], /▶ 1 servicio corriendo/);
   assert.match(text, /SERVICIOS/);
   assert.match(text, /1 ▶ npm run dev +Lucía · Claude +corriendo · 2m +web/);
   assert.match(text, /2 ■ cargo watch +Diego · Pi +se detuvo hace 1m +api/);

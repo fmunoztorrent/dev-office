@@ -4,6 +4,8 @@
 // without changing it, one that changes meaning bumps it. test/sdk.test.js checks these fields against
 // what buildScene really produces, so this file never drifts from the game.
 
+import type { Card, Step } from './abilities';
+
 // ---------------------------------------------------------------- the world (it does not move)
 
 /** A rectangle of floor, in world units (x left → right, y back wall → front). */
@@ -75,7 +77,10 @@ export interface Actor {
   /** Their card: name, title and look (colors #rrggbb), what is on their desk and their chair. */
   cfg: {
     name?: string; title?: string; sex?: 'f' | 'm'; shirt?: string; pants?: string; hair?: string; skin?: string;
-    long: boolean; beard: boolean; glasses: boolean; prop: string | null; icon?: string | null; seat: { x: number; y: number } | null;
+    long: boolean; beard: boolean; glasses: boolean;
+    /** The 3D body they wear, for an engine that can draw one: `await host.kit.openBody(body)` (body.d.ts). Any other draws them from the rest. */
+    body: string | null;
+    prop: string | null; icon?: string | null; seat: { x: number; y: number } | null;
   };
   /** Where their feet are (seated: their chair), in world units. */
   x: number; y: number;
@@ -98,12 +103,18 @@ export interface Actor {
   bubble: { text: string; until: number; [k: string]: unknown } | null;
   tag: { text: string; until: number } | null;
   badge: string | null;
+  /** What that work is for: its epic or the task you asked for, up to 32 characters ('' when nobody said, or they are free). */
+  why: string;
+  /** What they are doing with you, wherever you talked to them: thinking about it (their bubble is then '…'), waiting for your answer, or ''. */
+  chat?: '' | 'thinking' | 'asking';
   dream: { kind: string; start: number; until: number; [k: string]: unknown } | null;
   /** How many subagents they have assigned. */
   subagents: number;
   ghost: boolean; specialist: boolean; expert: string | null;
   /** How visible (0–1). */
   fade: number;
+  /** They were updated: they dissolve until `at` and are back, as they are now, at `until` (`fade` already goes with it). */
+  respawn: { start: number; at: number; until: number } | null;
   leaving: boolean; gone: boolean;
   /** Their hot desk (-1: the meeting table). */
   desk: number;
@@ -183,6 +194,9 @@ export interface Host {
   kit: Readonly<Record<string, any>>;
   /** The game's interface, for an engine that brings its own (`overrides`). */
   ui: HostUI;
+  cast: HostCast;
+  /** What this engine remembers of how you like it. The office keeps it, so it is the same on every screen you open it on. */
+  keep: HostKeep;
   [extra: string]: unknown;
 }
 
@@ -197,7 +211,11 @@ export interface UIAction {
   label: string; hint: string;
   /** An emoji, and its key ('' without one). */
   icon: string; key: string;
-  group: 'work' | 'company' | 'machine' | 'screen';
+  group: 'work' | 'people' | 'company' | 'machine' | 'screen';
+  /** 'computer': it sets the office up, so it is done on the office's own computer. From somewhere else (`UIState.away`), run(id) says so instead of opening it. */
+  at: 'computer' | '';
+  /** Where it goes when there is little room (a phone): 'main' (one: the button that matters), 'sight' (three at most, next to it) or 'more' (behind one «More», with its hint). */
+  place: 'main' | 'sight' | 'more';
   /** How many are waiting there (0: none). */
   count: number;
   /** Nothing behind it now (nobody asks you anything): do not offer it. */
@@ -209,6 +227,8 @@ export interface UIAction {
 /** What the game's interface shows, as data. */
 export interface UIState {
   lang: string;
+  /** This page is not on the office's computer (a phone, another machine). */
+  away: boolean;
   actions: UIAction[];
   /** The company's departments, and the one you watch. */
   offices: Array<{ id: string; name: string }>; office: string | null;
@@ -220,8 +240,56 @@ export interface UIState {
   context: { agent: string; left: number; used: number; max: number; compacted: boolean } | null;
   /** The models in use: who, and which. */
   models: Array<{ who: string; model: string }>;
-  /** Who waits for your answer, the oldest first; run('answer', key) takes you to it. */
-  attention: Array<{ key: string; who: string; what: string; since: number; label: string }>;
+  /** Who waits for your answer, the oldest first; run('answer', key) takes you to it. `person`: who of the scene it is, when it is told in the conversation with them: next to them, use run('person', id). */
+  attention: Array<{ key: string; who: string; what: string; since: number; label: string; person: string | null }>;
+}
+
+/** A place on the canvas for what the game opens: a screen of the engine's world. At least 240 × 240. */
+export interface UIFrame {
+  /** Its size, in the pixels its text is written in. */
+  width: number; height: number;
+  /** Its corners: one radius, or up to four (from the top left, clockwise). */
+  radius?: number | number[];
+  /** Where it lies: a CSS transform from the canvas's top left corner (translate, scale, matrix3d…). */
+  transform?: string;
+}
+
+/** The memory of an engine: words, numbers and true/false, under short names (all of it up to 2 KB). Nothing personal: it is how you like to see it. */
+export interface HostKeep {
+  get<T extends string | number | boolean>(name: string, fallback?: T): T | null;
+  /** null forgets it. */
+  set(name: string, value: string | number | boolean | null): void;
+  /** Tells you when it changes, also from another screen or when the office says it for the first time; returns how to stop. */
+  on(fn: () => void): () => void;
+}
+
+/** Something asked to a character, as it goes. */
+export interface Job {
+  id: string; character: string; title: string;
+  status: 'working' | 'asking' | 'done' | 'failed' | 'cancelled';
+  /** The kind of result it leaves (Ability.makes). */
+  makes: string | null;
+  progress: string;
+  /** The job it went on from. */
+  from: string | null;
+}
+
+/** The characters: what each one can do and putting them to work, without knowing any of them (docs/capabilities.md). */
+export interface HostCast {
+  /** Everyone's card. Empty until the office answers: draw it again on `on`. */
+  list(): Card[];
+  refresh(): Promise<Card[]>;
+  /** Who can go on from a result of a kind. */
+  next(kind: string): Array<{ character: string; can: Ability }>;
+  /** Whether some steps can follow one another, before anything starts. */
+  check(steps: Step[]): { ok: boolean; errors: string[] };
+  /** Asks one of them, for real: an agent works and spends. Without `from`, only right after a press; with it, from a job that is done. */
+  ask(request: Step & { from?: string | null }): Promise<{ ok: true; id: string | null; door: 'work' | 'brief' } | { ok: false; error: string }>;
+  /** What was asked and how it goes, since the page opened. */
+  jobs(): Job[];
+  /** The game's own dialog of a job: their question, their result. false: there is no such job. */
+  open(id: string): boolean;
+  on(fn: () => void): () => void;
 }
 
 export interface HostUI {
@@ -230,8 +298,59 @@ export interface HostUI {
   state(): UIState;
   /** Tells you when something of the state changes; returns how to stop (disposing the renderer stops it too). */
   on(fn: () => void): () => void;
-  /** Does what a button of the game does ('answer' and 'office' too, with a key or an id). false: there is no such thing now. */
+  /** Does what a button of the game does ('answer', 'office' and 'person' too, with a key or an id). false: there is no such thing now. */
   run(id: string, arg?: string): boolean;
+  /** What is open over the office now, the last one on top: the dialogs' ids, 'sheet' (someone's card), 'feed' (the activity), 'settings'. */
+  opened(): string[];
+  /** Closes what is on top (with `all`, everything). true: there was something. */
+  close(all?: boolean): boolean;
+  /** Everything the game opens goes in this place of the engine's, with its layout for a phone; null, back to the page. false: it is not one. */
+  frame(place: UIFrame | null): boolean;
+  /** What the game opens, described: to dress it as something of the engine's world (public/dialogs.js). */
+  dialogs: {
+    /** The ones that are open, the last one on top. */
+    open(): Dialog[];
+    /** fn is told of the ones already open, of each one that opens, changes or closes. Returns how to stop (disposing the renderer stops it too). */
+    on(fn: (what: 'open' | 'change' | 'close', dialog: Dialog) => void): () => void;
+    /** Selectors: where the interface has its own words, and what in it is somebody's (never drawn over). */
+    words: { where: string; raw: string };
+  };
+}
+
+/**
+ * A dialog as it is now. An engine may add elements of its own (each says `data-engine`) and attributes; it never moves
+ * or removes what is there. In its stylesheet the parts are `[data-part="head"]`, `title`, `close`, `body` and `foot`.
+ */
+export interface Dialog {
+  id: string;
+  el: HTMLElement;
+  /** The action it belongs to (`state().actions`), and its group; '' when it is of none. */
+  app: string;
+  group: string;
+  /** Who of the team receives you, and what it is for in a line. */
+  who: string | null;
+  about: string;
+  title: string;
+  /** In a stylesheet, `[data-part="…"]`: these, and what there can be several of (`action`, with its `data-tone` main, quiet or danger; `tabs`; `choices`). */
+  parts: Record<'head' | 'title' | 'close' | 'body' | 'foot', HTMLElement | null>;
+  forms: DialogForm[];
+  /** As its own ✕. */
+  close(): void;
+}
+
+/** Fields that can be asked a few at a time. */
+export interface DialogForm {
+  el: HTMLElement;
+  /** Its buttons, the one that sends it and the one that leaves without sending. */
+  foot: HTMLElement;
+  send: HTMLElement;
+  leave: HTMLElement | null;
+  /** Each part is a question by itself · its other buttons are always there · it is drawn again while you fill it in. */
+  each: boolean;
+  keep: boolean;
+  stays: boolean;
+  /** What is in it, in order, without what tells how it went; `lead`: it talks about the next one (a label, a title). */
+  parts: { el: HTMLElement; lead: boolean }[];
 }
 
 /** A renderer at work. Only draw is required. */
@@ -331,6 +450,26 @@ export interface ThemeArt {
 }
 /** What the game lends to an add-on (host.kit). */
 export const KIT: Readonly<Record<string, any>>;
+
+/** A point of the floor, in the world's units. */
+export interface Point { x: number; y: number }
+export interface Box { x0: number; x1: number; y0: number; y1: number }
+/** Where one can walk (kit.groundOf(host.world)): the floor, what is in the way and how wide whoever walks is (a radius). */
+export interface Ground { floor: Box; blocks: Box[]; body: number }
+/** Walking and drawing at a good pace, for an engine that wants them (public/sdk/ways.js and pace.js): all of them in host.kit. */
+export interface MovingKit {
+  groundOf(world: World, options?: { body?: number }): Ground;
+  /** Whether somebody fits there. */
+  fits(point: Point, ground: Ground): boolean;
+  /** A step, sliding along what is in the way. */
+  stepOn(from: Point, dx: number, dy: number, ground: Ground): Point;
+  /** The points one goes by; null, there is no way. `others`: people nobody walks through. */
+  wayTo(from: Point, to: Point, ground: Ground, options?: { others?: Point[] }): Point[] | null;
+  /** Goes a distance along a way, taking out of it what was passed. `heading` in radians, 0 to the right; null, still. */
+  along(from: Point, way: Point[], distance: number): Point & { heading: number | null };
+  /** `quality` (1, every pixel) multiplies the engine's pixel ratio; `tick(ms)`, once a frame, says whether it changed. */
+  createPace(options?: { qualities?: readonly number[] }): { readonly quality: number; tick(ms: number): boolean };
+}
 export function registerThemeArt(id: string, art: ThemeArt): ThemeArt;
 export function themeArt(id: string): ThemeArt | null;
 export function dropThemeArt(id: string): boolean;

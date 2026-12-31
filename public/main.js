@@ -1,10 +1,12 @@
-import { createPan } from './pan.js';
+import { createPan, PHONE } from './pan.js';
 import { createGame, TEAM, personOf, phaseInfo } from './game.js';
-import { applyAppearance, DREAMS, teamNames, setExperts, expertPerson, setTheme } from './sim.js';
+import { applyAppearance, DREAMS, teamNames, setExperts, expertPerson, faceOf, setTheme } from './sim.js';
 import { AGENT_NAME, TASK_STATUS } from './targets.js';
 import { createSettings } from './settings-ui.js';
 import { createServices } from './services-ui.js';
 import { createSources } from './sources-ui.js';
+import { createCrew, crewOf } from './crew-ui.js';
+import { createRequests } from './request-ui.js';
 import { createBoardView } from './board-ui.js';
 import { createPrompts } from './prompts-ui.js';
 import { createDirectivesUi, createOrderUi, createArchiveUi } from './floors-ui.js';
@@ -22,17 +24,42 @@ import { createMapRoom } from './maproom.js';
 import { fillWho, installedOf } from './who.js';
 import { createActivity } from './activity.js';
 import { createAddons } from './addons.js';
-import { createInterface } from './interface.js';
-import { getRenderer } from './sdk/index.js';
+import { createStart } from './starting.js';
+import { ACTIONS, createInterface } from './interface.js';
+import { createFrame } from './frame.js';
+import { createDialogs } from './dialogs.js';
+import { getRenderer, PERSON } from './sdk/index.js';
 import { drawSprite, setPortraits } from './sprite.js';
 import { watchPixelIcons, selectIcons, setPixelIcons } from './pixel-icons.js';
 import { t, ta, setLanguage, onLanguage, getLanguage, timeOf } from './i18n.js';
 import { netError } from './net.js';
+import { watchPictures } from './picture.js';
 import { thresholdOf, kTokens } from './compact.js';
-import { createStory } from './story.js';
+import { createStory, sentence } from './story.js';
 import { sheetActions, waitHolder, ADVISORS } from './sheet.js';
 import { localAnswer, LOCAL_ASKS } from './answers.js';
+import { askKey, goalLine, lower } from './goal.js';
+import { whyOf } from './why.js';
+import { createCast } from './cast.js';
+import { waitingAsks, withPast } from './ask.js';
+import { createContacts } from './contacts-ui.js';
+import { createConversation } from './conversation.js';
+import { createFace } from './face-ui.js';
+import { createGuests } from './guests-ui.js';
+import { createPeers } from './peers-ui.js';
+import { createOrgs } from './orgs-ui.js';
+import { createSpace } from './space-ui.js';
+import { createScreens } from './screen-ui.js';
+import { createApps } from './apps-ui.js';
 import { modelsInUse } from './models-hud.js';
+import { createMore } from './more-ui.js';
+import { createIdeas } from './ideas-ui.js';
+import { createConnect } from './connect-ui.js';
+import { createWelcome } from './welcome.js';
+import { createCarried } from './carried.js';
+import { askOnce, createVoice, micButton } from './voice.js';
+import { createWhere, isAway } from './where.js';
+import { h, sheetDialog } from './dom.js';
 
 const $ = (id) => document.getElementById(id);
 const OFFICE_SESSION = 'office'; // chat, greetings and panes: not an agent session
@@ -55,17 +82,47 @@ let clarifications = []; // the analyst's reviews of your briefs (server/clarify
 let directives = [];
 let overview = [];
 let loops = []; // the projects' loops (server/loops.js): the 🔁 chip and its dialog
-let suggestions = []; // the office's own proposals (server/curation.js): the 💡 chip and its dialog
+let suggestions = []; // the office's own proposals (server/curation.js): the 📥 chip and its dialog
 
 // The interface as data, for an engine that brings its own (public/interface.js): every button of the game and what
 // it does. The parts an engine takes over are hidden while it draws, and come back when it goes or fails.
+/** Where this device keeps things, or null (a private window). */
+function storage() { try { return globalThis.localStorage; } catch { return null; } }
+/** The browser can only hear you with its service: you say yes or no, knowing it. */
+function askEars() {
+  const dialog = sheetDialog({ id: 'ears', app: 'contacts', who: 'manager', title: () => t('voice.web.title'), closeLabel: () => t('settings.close') });
+  return new Promise((done) => {
+    const say = (yes) => () => { done(yes); dialog.close(); };
+    dialog.body.replaceChildren(h('p', { text: t('voice.web.lead') }), h('p', { class: 'hint', text: t('voice.web.note') }));
+    dialog.foot.replaceChildren(h('button', { type: 'button', class: 'btn ghost', text: t('voice.web.no'), onclick: say(false) }), h('button', { type: 'button', class: 'btn', text: t('voice.web.yes'), onclick: say(true) }));
+    dialog.dlg.addEventListener('close', () => { done(false); dialog.dlg.remove(); }, { once: true });
+    dialog.open();
+  });
+}
 const running = () => services.filter((s) => s.status === 'running').length;
+/** Someone was pressed, by their id on the scene or in the contacts: you go and talk to them, also when they have a question of an agent for you. */
+const pressPerson = (id) => select(who(id) ? id : game.sim?.resident(id)?.id ?? id);
+const where = createWhere();
+// what you choose goes with you to the next screen (the office keeps it), and talking aloud
+const carried = createCarried({ store: storage(), save: (patch) => fetch('/v1/settings', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prefs: patch }) }).then((r) => r.ok) });
+const voice = createVoice({ mode: () => carried.get('voice'), lang: getLanguage, allow: askOnce({ store: storage(), ask: askEars }) });
 const gui = createInterface({
   t,
+  person: (id) => pressPerson(id),
+  panels: {
+    feed: { open: () => feed.open, close: () => toggleFeed(false) },
+    sheet: { open: () => !!selected && !$('sheet').hidden, close: () => select(null) },
+    settings: { open: () => !!settings?.isOpen(), close: () => settings.close() },
+  },
+  dialogs: createDialogs({ about: (app) => t(`interface.actions.${app}.1`) }),
+  frame: createFrame({ at: () => $('screen').getBoundingClientRect() }),
   actions: {
     prompt: { run: () => promptUi.open() },
+    ideas: { run: () => ideas.open() },
     brief: { run: () => openBrief() },
     board: { run: () => (boardView.hasTickets() ? boardView.open() : openBrief()) },
+    contacts: { run: (id) => contacts.open(id), count: () => everyone().filter((p) => p.waits).length },
+    apps: { run: () => appsUi.open(), count: () => appsUi.waiting },
     work: { run: () => openWork() },
     activity: { run: () => toggleFeed(), count: () => feed.unread, on: () => feed.open },
     daily: { run: () => openDaily() },
@@ -73,26 +130,34 @@ const gui = createInterface({
     loops: { run: () => loopsUi.open(), count: () => loopsUi.mine().filter((l) => l.status === 'blocked').length, on: () => loopsUi.mine().some((l) => l.status === 'running') },
     prompts: { run: () => promptsUi.open(), count: () => asking.length, hidden: () => !asking.length },
     suggestions: { run: () => curationUi.open(), count: () => curationUi.pending(), hidden: () => !suggestions.length },
-    experts: { run: () => phone.open(), hidden: () => !experts.length },
     orders: { run: () => orderUi.open() },
     directives: { run: () => directivesUi.open() },
     archive: { run: () => archiveUi.open({ kind: '' }) },
     map: { run: () => settings.open('architecture') },
     maproom: { run: () => mapRoom.open() },
+    space: { run: () => spaceUi.open() },
+    orgs: { run: () => orgsUi.open() },
+    invite: { run: () => guestsUi.open(), count: () => guestsUi.waiting },
+    peers: { run: () => peersUi.open() },
     departments: { run: () => openLift(), go: (id) => pickFloor(id) },
     services: { run: () => servicesUi.open(), count: running },
     sources: { run: () => sourcesUi.open() },
     e2e: { run: () => e2eUi.open(), hidden: () => !e2eUi.any },
+    welcome: { run: () => welcome.start() },
     guide: { run: () => select('manager') },
     view: { run: () => toggleView() },
     fullscreen: { run: () => toggleFullscreen(), hidden: () => !canFullscreen(), on: () => isFullscreen() },
     settings: { run: () => settings.open() },
   },
+  away: () => isAway(), elsewhere: ({ label }) => where({ label, path: [t('more.title'), label] }),
   read: () => ({
     lang: getLanguage(), offices: offices.map(({ id, name }) => ({ id, name })), office: office?.id || null, time: hhmm(Date.now()),
-    connected, context, models: inUse.map(([who, model]) => ({ who, model })), attention: attentionItems(),
+    connected, context, models: inUse.map(([who, model]) => ({ who, model })), 
+    // (who of this scene it is; somebody who is not on this floor is written to)
+    attention: attentionItems().map((x) => ({ ...x, person: !x.person ? null : game.person(x.person) ? x.person : game.sim?.resident(x.person)?.id ?? null })),
   }),
 });
+let lostAt = 0; // when the office stopped answering
 let connected = false, context = null, inUse = []; // what the bar at the top left and the counter say now
 /** The engine that draws now, and the parts of the interface it brings. */
 function handOver() {
@@ -106,12 +171,19 @@ function handOver() {
 
 // the whiteboard: with tickets it expands to show them as post-its; without them, a new brief
 // with a question pending, clicking the manager (hand up) opens the questions
+let castHears = null; // what tells the characters' port that a request moved
+// the characters, for an engine that puts them to work (its own apps): what each one can do, asking them, how it goes
+const cast = createCast({
+  t, office: () => office?.id || null,
+  requests: { listen: (fn) => { castHears = fn; }, open: (id) => requests.open(id) },
+  fetchJson: (method, path, body) => fetch(path, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }).then((r) => r.json(), (err) => ({ ok: false, error: netError(err) })),
+});
 const game = createGame($('office'), {
-  ui: gui,
+  ui: gui, cast, keep: (id) => carried.of(id),
   // the engine that was on failed: the base one draws again, and it is said (public/addons.js)
   onRendererError: (id, e) => addons.engineFailed(id, e),
   // a plugin's persona (the YouTube researcher) is the way in to what the plugin does: a click on her opens it
-  onSelect: (id) => (id === 'manager' && asking.length ? promptsUi.open() : personaAt(id) ? openPersona(id) : select(id)),
+  onSelect: (id) => pressPerson(id),
   onBoardClick: () => (boardView.hasTickets() ? boardView.open() : openBrief()),
   onRackClick: () => servicesUi.open(),
   // the meeting table's rug: a daily or a retro
@@ -143,6 +215,7 @@ const pan = createPan({
   },
 });
 // the engines that draw the office and the themes of its people: each one in its folder, loaded when it is on
+const starting = createStart($('screen')); // nothing is drawn until the one that is on is there
 const addons = createAddons({
   game,
   only: new URLSearchParams(location.search).get('renderer'), // another engine, only on this screen: ?renderer=plan
@@ -180,7 +253,6 @@ onLanguage(() => {
   renderSessions();
   renderContext();
   renderModelsHud();
-  renderTeam();
   renderOffices();
   onTasks(tasks);
   onRuns(runs);
@@ -204,7 +276,7 @@ function connect() {
     let msg;
     try { msg = JSON.parse(m.data); } catch { return; } // a frame that is not ours: nothing to do
     // the office was restarted with another version (an update): this page has the old code
-    if (msg.type === 'hello') { if (served && msg.version && msg.version !== served) location.reload(); served = msg.version || served; onUnconnected(msg.unconnected); }
+    if (msg.type === 'hello') { if (served && msg.version && msg.version !== served) location.reload(); served = msg.version || served; connectUi.set(msg.unconnected); }
     if (msg.type === 'snapshot') {
       const st = msg.state;
       addons.set(st); // the themes' casts, before the settings that name one
@@ -217,21 +289,46 @@ function connect() {
       onTargets(st.targets);
       onLoops(st.loops || []);
       onSuggestions(st.suggestions || []);
+      crewUi.set(st.crew || []);
+      guestsUi.refresh();
+      peersUi.refresh();
+      crewUi.setDrafts(st.drafts || []);
+      crewUi.setAlerts(st.alerts || []);
+      requests.set(st.works);
+      appsUi.set(st.appRuns);
+      contacts.again(); face.again();
+      for (const w of st.works || []) castHears?.(w);
+      cast.refresh();
       e2eUi.update(st.e2e || []);
       onExperts(st.experts || []);
       plugins.set(st.plugins || []);
+      plugins.again();
       onServices(st.services || []);
       onPrompts(st.prompts || []);
       clarifications = st.clarifications || [];
       renderAttention();
       onFloors(st);
+      screens.refresh();
+      ideas.stale();
+      starting.ready.then(greet);
     }
     if (msg.type === 'directives') onFloors({ directives: msg.directives });
     if (msg.type === 'overview') onFloors({ overview: msg.overview });
     if (msg.type === 'archive') onFloors({ archive: msg.archive });
     if (msg.type === 'floor') onFloorEvent(msg.event);
-    if (msg.type === 'plugins') { plugins.set(msg.plugins || []); settings?.pluginsChanged?.(); }
+    if (msg.type === 'plugins') { plugins.set(msg.plugins || []); settings?.pluginsChanged?.(); cast.refresh(); screens.refresh(); }
     if (msg.type === 'plugin') onPluginEvent(msg.id, msg.event);
+    if (msg.type === 'crew') { crewUi.set(msg.crew); cast.refresh(); }
+    if (msg.type === 'orgs') orgsUi.refresh();
+    if (msg.type === 'screens') screens.refresh();
+    if (msg.type === 'apps') appsUi.refresh();
+    if (msg.type === 'app-run') appsUi.hear(msg.run);
+    if (msg.type === 'guests') guestsUi.refresh();
+    if (msg.type === 'peers') peersUi.refresh();
+    if (msg.type === 'work') onWork(msg.work);
+    if (msg.type === 'drafts') crewUi.setDrafts(msg.drafts);
+    if (msg.type === 'alerts') crewUi.setAlerts(msg.alerts);
+    if (msg.type === 'crew-act' && (!msg.office || msg.office === office?.id)) game.sim.perform(`crew:${msg.id}`, msg);
     if (msg.type === 'addons') addons.set(msg);
     if (msg.type === 'prefs') onPrefs(msg.prefs);
     if (msg.type === 'offices') onOffices(msg.offices, msg.offices.find((o) => o.id === office?.id));
@@ -248,7 +345,7 @@ function connect() {
     if (msg.type === 'antenna') sourcesUi.setRequests(msg.requests);
     if (msg.type === 'prompts' && msg.office === office?.id) onPrompts(msg.prompts);
     if (msg.type === 'clarify' && msg.clarify?.office === office?.id) onClarify(msg.clarify);
-    if (msg.type === 'snapshot' || msg.type === 'appearance') { applyAppearance((msg.state || msg).appearance || {}); renderTeam(); renderSheet(true); settings?.appearanceChanged?.(); }
+    if (msg.type === 'snapshot' || msg.type === 'appearance') { applyAppearance((msg.state || msg).appearance || {}); renderSheet(true); settings?.appearanceChanged?.(); }
     if (msg.type === 'snapshot' || msg.type === 'weather') { game.sim.setWeather((msg.state ? msg.state.weather : msg.weather) || null); }
     if (msg.type === 'event') onEvent(msg.event, msg.session);
     if (msg.type === 'ask') onAsk(msg.ask);
@@ -264,6 +361,33 @@ const send = (obj) => ws?.readyState === 1 && ws.send(JSON.stringify(obj));
 // ---------------------------------------------------------------- the services in the background
 
 // the switch's cables: the data sources (the game draws one per source on the office's wall)
+// the characters made of data (server/kernel.js): creating them, hiring them and what they tell you
+// what you asked any character, while it goes on (server/works.js)
+const requests = createRequests({ onChange: () => { syncResidents(); renderAttention(); }, talk: (id) => !!everyone().some((x) => x.id === id) && (contacts.open(id), true) });
+/** One of them asks you something, or ended: whoever it is says it at their desk (a plugin's persona, in onPluginEvent). */
+function onWork(w) {
+  const news = requests.hear(w);
+  castHears?.(w);
+  if (news && crewOf(w.character)) game.sim.resident(w.character)?.say(t(`works.say.${news}`, { title: w.title }), 6000);
+  contacts.refresh(); face.refresh(); // (what each one is on)
+}
+voice.on(() => { contacts.refresh(); face.refresh(); }); // (the voices of this browser came: they can be heard)
+const peersUi = createPeers({ talk: (id) => contacts.open(id), onChange: () => contacts.refresh() });
+const guestsUi = createGuests({ onChange: () => renderAttention(), make: () => crewUi.talk() });
+const orgsUi = createOrgs({ invite: (org) => guestsUi.invite(org), people: () => fetch('/v1/characters').then((r) => r.json()).then((out) => out.characters || []).catch(() => []) });
+const spaceUi = createSpace({ make: () => crewUi.talk(), go: (what) => { const id = what.slice(what.indexOf(':') + 1); if (what.startsWith('app:')) appsUi.show(id); else if (what.startsWith('peer:')) peersUi.open(); else crewUi.open(id); } });
+const appsUi = createApps({
+  office: () => office?.id || 'main', onChange: () => renderAttention(),
+  make: { character: () => crewUi.talk(), source: () => sourcesUi.open(), models: () => settings.open('models') },
+});
+// how you want each character's screen: every screen they open passes through it
+const screens = createScreens();
+const crewUi = createCrew({
+  requests, screens,
+  getOffices: () => offices, office: () => office?.id || 'main', getSources: () => sourcesUi.list || [], openSources: () => sourcesUi.open(), openModels: () => settings.open('models'),
+  onChange: () => { syncResidents(); renderAttention(); contacts.refresh(); },
+  onHired: (id) => contacts.open(id), // (they are in the office, and this is where you talk to them)
+});
 const sourcesUi = createSources({ getOffices: () => offices, onChange: (list) => game.setSources(list) });
 const servicesUi = createServices({ getServices: () => services, getHerdr: () => herdr, who: (role) => personOf(role)?.name || '', hhmm: (ts) => hhmm(ts) });
 
@@ -335,22 +459,18 @@ const plugins = createPlugins({
   hhmm: (ts) => `${new Date(ts).toLocaleDateString(getLanguage())} ${hhmm(ts)}`,
   // ⚙ › Plugins too: its buttons («Configure», a persona's own page) are there once its browser part loaded
   onChange: () => { setExperts([...experts, ...plugins.allPersonas()]); syncResidents(); settings?.pluginsChanged?.(); },
+  onSeen: (w) => requests.seen(w),
+  screens,
   onError: (text) => sysLine(text),
   // a plugin may open the direct prompt with one of its things attached (the YouTube article)
   openPrompt: (opts) => promptUi.open(opts),
+  warningFor: (harness) => warningFor(harness),
 });
-/** The plugin whose persona a character of the game is (at their desk), or null. */
-function personaAt(id) {
-  const g = game.sim.ghosts.find((x) => x.id === id);
-  return g?.resident ? plugins.pluginOf(g.expert) : null;
-}
-/** Her dialog: which of its personas she is goes with it (her work goes to her agent). */
-function openPersona(id) {
-  const g = game.sim.ghosts.find((x) => x.id === id);
-  plugins.open(personaAt(id), { office: office?.id || null, persona: plugins.slugOf(g?.expert) });
-}
 /** The personas who work every day in the office you watch, at their desks. */
-function syncResidents() { game.sim.setResidents(plugins.personasFor(office?.id)); }
+function syncResidents() {
+  game.sim.setResidents([...plugins.personasFor(office?.id), ...crewUi.residents(office?.id || 'main')]);
+  game.sim.raise([...crewUi.raised(), ...requests.raised()]);
+}
 /** Something a plugin said: its persona says it on this floor, if she works here. */
 function onPluginEvent(id, ev = {}) {
   const out = plugins.event(id, ev);
@@ -368,20 +488,20 @@ function onLoops(list) {
   renderLoopChip();
   loopsUi.refresh();
 }
-// the knowledge loop's proposals (server/curation.js): the 💡 chip and its dialog
+// the knowledge loop's proposals (server/curation.js): the 📥 chip and its dialog
 const curationUi = createCuration({ getSuggestions: () => suggestions, office: () => office?.id || 'main' });
 function onSuggestions(list) {
   suggestions = Array.isArray(list) ? list : [];
   renderSugChip();
   curationUi.refresh();
 }
-/** The 💡 chip in the HUD: the office's proposals waiting for your answer (it shows up with the first one). */
+/** The 📥 chip in the HUD: the office's proposals waiting for your answer (it shows up with the first one). */
 function renderSugChip() {
   gui.changed();
   const n = curationUi.pending();
   const chip = $('sug-chip');
   chip.hidden = !suggestions.length;
-  chip.textContent = `💡 ${n}`;
+  chip.textContent = `📥 ${n}`;
   chip.classList.toggle('idle', !n);
   chip.title = t('suggestion.ui.chip', { n });
   chip.setAttribute('aria-label', chip.title);
@@ -402,25 +522,40 @@ function renderLoopChip() {
   chip.setAttribute('aria-label', chip.title);
 }
 $('loop-chip').onclick = () => loopsUi.open();
-$('open-loops-dock').onclick = () => loopsUi.open();
 // a prompt straight to an agent (⌨, `k`): it continues that agent's context there, or starts one; with an
 // input attached (the YouTube article), a question is answered in the ask modal's thread instead
 const askUi = createAsk();
-const promptUi = createPrompt({ getSessions: () => sessions, getLive: () => tasks.agents || [], defaultCwd: () => tasks.defaultCwd || '', hhmm, onAsk: (q) => askUi.open(q) });
+const promptUi = createPrompt({ getSessions: () => sessions, getLive: () => tasks.agents || [], defaultCwd: () => tasks.defaultCwd || '', hhmm, onAsk: (q) => askUi.open(q),
+  advised: () => crewUi.list.some((c) => c.status === 'working' && c.recipe?.wakes?.[0]?.on === 'prompt'),
+  onWay({ kind, id }, text) {
+    if (kind === 'character') contacts.open(id, text); else if (kind === 'app') appsUi.show(id);
+    else if (kind === 'new-character') crewUi.talk(null, null, text); else if (kind === 'new-app') appsUi.create(text);
+  } });
 
 // ---------------------------------------------------------------- what the agents ask you
 
 const promptsUi = createPrompts({
   getPrompts: () => asking,
   agentName: (a) => AGENT_NAME[a] || a,
-  answer: (id, choice) => fetch(`/v1/prompts/${encodeURIComponent(id)}/answer`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(choice) }).then((r) => r.json()),
+  answer: (id, choice) => answerPrompt(id, choice),
 });
+
+const answerPrompt = (id, choice) => fetch(`/v1/prompts/${encodeURIComponent(id)}/answer`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(choice) }).then((r) => r.json()).catch((err) => ({ ok: false, error: netError(err) }));
+/** The question of an agent as the manager tells it, with its answers. */
+function promptNote(p) {
+  const say = (choice) => () => answerPrompt(p.id, { rev: p.rev, ...choice }).then((out) => (out.ok ? '' : out.error || t('prompts.failed')));
+  return {
+    key: `prompt:${p.id}:${p.rev}`, now: true, title: t('prompts.asks', { agent: AGENT_NAME[p.agent] || p.agent || t('prompts.theAgent') }), items: [{ text: p.question || '' }].filter((x) => x.text),
+    acts: [...p.options.map((o, i) => ({ label: o.label, hint: o.detail || '', run: say({ option: i }) })), ...(p.no === false ? [] : [{ label: t(p.pane ? 'prompts.cancel' : 'prompts.perm.cancel'), run: say({ cancel: true }) }])],
+  };
+}
 
 function onPrompts(list) {
   asking = list || [];
   renderAskChip();
   promptsUi.refresh();
   renderAttention();
+  face.refresh(); contacts.refresh();
 }
 
 // ---------------------------------------------------------------- waiting for you
@@ -429,9 +564,7 @@ function onPrompts(list) {
 // (inside herdr) and the sessions that stopped to wait for you (a permission, their question tool).
 // It shows as a big pulsing banner at the top with the screen's edge lit up, in the tab's title, and
 // (if you want, in ⚙ › General) with a sound and a system notification. It stays until you answer.
-const ALERTS_KEY = 'dto.alerts';
-const alertPrefs = () => { try { return { sound: true, notify: false, ...JSON.parse(localStorage.getItem(ALERTS_KEY) || '{}') }; } catch { return { sound: true, notify: false }; } };
-function setAlertPrefs(patch) { try { localStorage.setItem(ALERTS_KEY, JSON.stringify({ ...alertPrefs(), ...patch })); } catch { /* private window: only for now */ } }
+const alertPrefs = () => carried.get('alerts');
 const announced = new Set();
 const baseTitle = document.title;
 
@@ -441,7 +574,28 @@ function attentionItems() {
     if (c.status !== 'asking') continue;
     items.push({ key: `c:${c.id}`, who: TEAM.manager.name, what: t('attention.clarify', { name: TEAM.manager.name, n: c.questions.length }), since: c.createdAt, label: t('attention.answer'), go: () => openClarify(c.id) });
   }
-  for (const p of asking) items.push({ key: `p:${p.id}:${p.rev}`, who: AGENT_NAME[p.agent] || p.agent || t('prompts.theAgent'), what: p.summary || '', since: p.since || Date.now(), label: t('attention.answer'), go: () => promptsUi.open() });
+  for (const p of asking) items.push({ key: `p:${p.id}:${p.rev}`, person: 'manager', who: AGENT_NAME[p.agent] || p.agent || t('prompts.theAgent'), what: p.summary || '', since: p.since || Date.now(), label: t('attention.answer'), go: () => promptsUi.open() });
+  // cut short by a restart: nothing starts again by itself (it spends tokens), so you say it
+  for (const x of tasks?.tasks || []) {
+    if (x.status !== 'failed' || x.cause !== 'restart') continue;
+    const say = async (what) => {
+      const out = await fetch(`/v1/tasks/${encodeURIComponent(x.id)}/${what}`, { method: 'POST' }).then((r) => r.json()).catch((err) => ({ ok: false, error: netError(err) }));
+      if (!out.ok) alertTask(out.error);
+    };
+    items.push({
+      key: `t:${x.id}:${x.updatedAt}`, who: x.text, what: t('attention.cut'), since: x.updatedAt, label: t('attention.see'), go: () => openInbox(),
+      acts: [{ label: t('attention.resume'), run: () => say('resume') }, { label: t('attention.drop'), quiet: true, run: () => say('cancel') }],
+    });
+  }
+  // it worked in the background and ended with a question: your answer makes it go on
+  for (const x of tasks?.tasks || []) {
+    if (!x.question) continue;
+    items.push({
+      key: `q:${x.id}`, who: AGENT_NAME[x.agent] || x.agent, what: t('attention.asked', { text: x.question.replace(/\s+/g, ' ') }), since: x.updatedAt, label: t('attention.answer'), go: () => openReply(x),
+      acts: [{ label: t('attention.answer'), run: () => { $('inbox').close(); openReply(x); } }, { label: t('attention.noNeed'), quiet: true, run: () => replyTask(x.id, { dismiss: true }).then((out) => { if (!out.ok) alertTask(out.error); }) }],
+    });
+  }
+  items.push(...crewUi.attention(), ...requests.attention(), ...appsUi.attention(), ...guestsUi.attention());
   for (const w of sessionWaits()) {
     items.push({
       key: `s:${w.session}:${w.since}`, who: w.who, what: w.what, since: w.since,
@@ -462,7 +616,7 @@ function sessionWaits() {
   const out = [];
   for (const s of sessions.values()) {
     const w = s.status === 'waiting' && s.waiting;
-    if (!w || Date.now() - w.since > 6 * 3600_000 || asking.some((p) => p.cwd && s.cwd && p.cwd === s.cwd)) continue;
+    if (!w || Date.now() - w.since > 6 * 3600_000 || asking.some((p) => (p.session ? p.session === s.id : p.cwd && s.cwd && p.cwd === s.cwd))) continue;
     const agent = AGENT_NAME[s.source] || s.source || t('prompts.theAgent');
     out.push({
       session: s.id, agent, project: projectOf(s.id), since: w.since,
@@ -509,31 +663,6 @@ setInterval(renderAttention, 15_000); // the "for N min" grows
 const OVERLAYS = ['attention', 'tour', 'setup-note', 'dock', 'sheet', 'feed', 'e2e-mini', 'open-prompt', 'models-hud'];
 const overlayEls = () => [...OVERLAYS.map((id) => $(id)), ...document.querySelectorAll('.screen .hud-tl')].filter(Boolean);
 const shownEl = (el) => !el.hidden && el.getClientRects().length > 0;
-// ---------------------------------------------------------------- agents that are not connected
-
-// An agent installed on this machine whose integration is missing works without the office seeing it:
-// the office says so at the top, with the command that connects it, until it is connected or you hide
-// it (for that same list of agents). While it shows, it looks again every minute.
-let setupGaps = [];
-let setupTimer = null;
-const setupKey = (list) => list.map((a) => a.id).sort().join(',');
-function onUnconnected(list) {
-  setupGaps = Array.isArray(list) ? list.filter((a) => a?.id && a?.label) : [];
-  const note = $('setup-note');
-  const show = setupGaps.length > 0 && localStorage.getItem('dto.setupNoteHidden') !== setupKey(setupGaps);
-  note.hidden = !show;
-  clearInterval(setupTimer);
-  if (!show) return;
-  const labels = setupGaps.map((a) => a.label);
-  $('setup-note-text').textContent = labels.length === 1 ? t('ui.setupOne', { agent: labels[0] }) : t('ui.setupMany', { agents: t('narrate.list', { first: labels.slice(0, -1).join(', '), last: labels.at(-1) }) });
-  $('setup-note-cmd').textContent = setupGaps.length === 1 ? setupGaps[0].fix : `dev-team-office setup --only ${setupGaps.map((a) => a.id).join(',')}`;
-  setupTimer = setInterval(() => fetch('/v1/health').then((r) => r.json()).then((h) => onUnconnected(h.unconnected)).catch(() => {}), 60_000);
-}
-$('setup-note-copy').onclick = () => {
-  navigator.clipboard?.writeText($('setup-note-cmd').textContent).then(() => { $('setup-note-copy').textContent = t('ui.setupCopied'); setTimeout(() => { $('setup-note-copy').textContent = t('ui.setupCopy'); }, 1500); }).catch(() => {});
-};
-$('setup-note-x').onclick = () => { localStorage.setItem('dto.setupNoteHidden', setupKey(setupGaps)); onUnconnected(setupGaps); };
-onLanguage(() => onUnconnected(setupGaps));
 
 function trackOverlays() {
   const bar = $('attention'), dock = $('dock');
@@ -566,11 +695,58 @@ function renderInbox(items = attentionItems()) {
     const text = el('div', 'inbox-text');
     text.append(el('b', '', x.who), el('span', '', x.what));
     const li = el('li');
-    li.append(text, el('span', 'inbox-since', min >= 1 ? t('attention.since', { min }) : t('attention.now')), go);
+    li.append(text, el('span', 'inbox-since', min >= 1 ? t('attention.since', { min }) : t('attention.now')));
+    if (x.acts) {
+      const acts = el('div', 'inbox-acts');
+      for (const a of x.acts) {
+        const b = el('button', a.quiet ? 'btn ghost' : 'btn', a.label);
+        b.type = 'button';
+        b.onclick = async () => { for (const y of acts.children) y.disabled = true; await a.run(); for (const y of acts.children) y.disabled = false; };
+        acts.append(b);
+      }
+      li.append(acts);
+    } else li.append(go);
     ol.append(li);
   }
 }
-$('attention-all').onclick = () => { renderInbox(); if (!$('inbox').open) $('inbox').showModal(); };
+const replyTask = (id, what) => fetch(`/v1/tasks/${encodeURIComponent(id)}/reply`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(what) }).then((r) => r.json()).catch((err) => ({ ok: false, error: netError(err) }));
+/** Your answer to a task that ended asking you something: what it said, and a box to write in. */
+function openReply(task) {
+  let dlg = $('task-reply');
+  if (!dlg) { dlg = el('dialog', 'brief retro task-reply'); dlg.id = 'task-reply'; dlg.setAttribute('aria-labelledby', 'task-reply-title'); document.body.append(dlg); }
+  const form = el('form');
+  const x = el('button', 'brief-x', '✕');
+  x.type = 'button'; x.setAttribute('aria-label', t('settings.close')); x.onclick = () => dlg.close();
+  const title = el('h2', '', `${t('attention.replyTitle')} · ${AGENT_NAME[task.agent] || task.agent}`);
+  title.id = 'task-reply-title';
+  const head = el('header', 'brief-head');
+  head.append(el('span', 'pin', ''), title, x);
+  const said = el('pre', 'pr-q', task.question);
+  const text = el('textarea');
+  text.rows = 4; text.maxLength = 3000; text.required = true; text.placeholder = t('attention.replyLabel'); text.setAttribute('aria-label', t('attention.replyLabel'));
+  const note = el('p', 'b-problem', '');
+  const body = el('div', 'brief-body');
+  body.append(el('p', 'hint', task.text), said, text, note);
+  const ok = el('button', 'btn', t('attention.replySend'));
+  ok.type = 'submit';
+  const foot = el('footer', 'brief-foot');
+  foot.append(el('span', 'muted', t('attention.replyHint')), ok);
+  form.append(head, body, foot);
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    if (!text.value.trim()) return;
+    ok.disabled = true;
+    const out = await replyTask(task.id, { text: text.value });
+    ok.disabled = false;
+    if (out.ok) dlg.close(); else note.textContent = out.error || '✖';
+  };
+  dlg.replaceChildren(form);
+  if (!dlg.open) dlg.showModal();
+  // all it said, not only the question
+  fetch(`/v1/tasks/${encodeURIComponent(task.id)}`).then((r) => r.json()).then((r) => { const all = (r.task || r).said; if (all && said.isConnected) { said.textContent = all; said.scrollTop = said.scrollHeight; } }).catch(() => {});
+}
+function openInbox() { renderInbox(); if (!$('inbox').open) $('inbox').showModal(); }
+$('attention-all').onclick = openInbox;
 
 /**
  * 🗣 (or d): the daily on demand, to be told the latest. In an office, its daily (the team also gathers
@@ -602,7 +778,7 @@ function rugMenu(at) {
 async function openRetro() {
   const id = office?.id || 'main';
   let dlg = $('retro');
-  if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'retro'; dlg.className = 'brief retro'; document.body.append(dlg); }
+  if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'retro'; dlg.dataset.app = 'retro'; dlg.dataset.who = 'manager'; dlg.className = 'brief retro'; document.body.append(dlg); }
   const r = await fetch(`/v1/offices/${encodeURIComponent(id)}/retro`).then((x) => x.json()).catch((err) => ({ ok: false, error: netError(err) }));
   const text = document.createElement('textarea');
   text.rows = 7; text.maxLength = 4000; text.placeholder = t('ui.retro.ph');
@@ -677,14 +853,13 @@ function dailyBlock(r, company) {
   }
   return box;
 }
-$('open-daily').onclick = () => openDaily();
 $('daily-again').onclick = () => openDaily();
 $('daily-close').onclick = () => $('daily').close();
 $('inbox-close').onclick = () => $('inbox').close();
 
 function announce(item) {
   const p = alertPrefs();
-  if (p.sound) chime();
+  if (p.sound && !item.quiet) chime();
   if (p.notify && 'Notification' in window && Notification.permission === 'granted' && document.visibilityState !== 'visible') {
     try { new Notification(t('attention.notifyTitle'), { body: `${item.who}: ${item.what}`, tag: item.key }); } catch { /* not allowed here */ }
   }
@@ -755,9 +930,8 @@ $('ask-chip').onclick = () => promptsUi.open();
 
 /** The view of the settings: the front one or the isometric one (another engine has its own). */
 const viewOf = (p) => (p.view?.mode === 'iso' ? 'iso' : 'flat');
-/** The view button and the page, as the view that is on. */
+/** The page, as the view that is on. */
 function showView() {
-  $('view-mode').setAttribute('aria-pressed', String(game.view === 'iso'));
   $('screen').dataset.view = game.view;
   $('screen').toggleAttribute('data-fluid', game.fluid);
   pan.allow(!game.fluid);
@@ -765,14 +939,15 @@ function showView() {
 }
 function onPrefs(p) {
   prefs = p;
+  carried.take(p);
   // the company's directives (its standards): in the map room
   directivesUi.refresh();
-  addons.use(p); // the engine that draws and the art of the theme
+  starting.until(addons.use(p).then(() => gui.dressed)); // the engine that draws and the art of the theme
   // the graphic theme: another cast, and another drawing of the people
   if (setTheme(p.theme) || game.theme !== (p.theme || 'pixel')) {
     game.setTheme(p.theme);
    
-    renderTeam(); renderSheet(true);
+    renderSheet(true);
     settings?.appearanceChanged?.();
   }
   feed.life = !!p.log?.life;
@@ -944,8 +1119,11 @@ function onHerdr(st) {
 function setConn(on) {
   connected = on;
   gui.changed();
-  $('conn').className = `conn ${on ? 'on' : 'off'}`;
-  $('conn').textContent = t(on ? 'conn.live' : 'conn.offline');
+  if (on) lostAt = 0; else lostAt ||= Date.now();
+  // a moment without it is the office restarting; more, and it is said since when, and what to look at
+  const long = !on && Date.now() - lostAt > 10_000;
+  $('conn').className = `conn ${on ? 'on' : 'off'}${long ? ' long' : ''}`; // (long: it is seen whatever an engine draws by itself)
+  $('conn').textContent = long ? t('conn.since', { at: hhmm(lostAt) }) : t(on ? 'conn.live' : 'conn.offline');
   $('conn').dataset.i18n = on ? 'conn.live' : 'conn.offline';
   $('conn').hidden = on;
 }
@@ -959,11 +1137,11 @@ function onSnapshot(state) {
   $('log').querySelectorAll('li[data-ev]').forEach((li) => li.remove()); // the events arrive again with the snapshot
   story.clear();
   state.log.forEach((ev) => addLog(ev, { quiet: true }));
+  catchUpAsks(state.asks);
   if (focus && !sessions.has(focus)) focus = null;
   renderSessions();
   renderContext();
   renderModelsHud();
-  renderTeam();
   renderSheet(true);
 }
 
@@ -980,7 +1158,6 @@ function onEvent(ev, session) {
   renderSessions();
   renderContext();
   renderModelsHud();
-  renderTeam();
   if (ev.kind === 'waiting' || session?.status === 'waiting' || $('screen').classList.contains('waiting')) renderAttention();
   if (selected === ev.role) renderSheet();
 }
@@ -1189,9 +1366,10 @@ function talk(role, line) {
   const list = talks.get(role) || [];
   const entry = { ts: Date.now(), ...line };
   list.push(entry);
-  while (list.length > 30) list.shift();
+  while (list.length > 400) list.shift();
   talks.set(role, list);
   if (selected === role) renderTalk();
+  contacts.refresh(); face.refresh();
   return entry; // the one in the chat: changing it changes the chat
 }
 
@@ -1231,24 +1409,29 @@ function askAck(msg) {
   const line = askRefs.get(msg.id);
   if (!line) return false;
   askRefs.delete(msg.id);
+  queueMicrotask(() => { contacts.refresh(); face.refresh(); });
   if (line.status !== 'asking') return true;
   Object.assign(line, msg.code === 'idle' ? { status: undefined, text: msg.error, guide: true, ask: undefined } : { status: 'failed', text: t('ui.btwFailed', { error: msg.error || '' }), ask: undefined });
   renderTalk();
   return true;
 }
-function say(text) {
+/** What you say to someone, from their card or their conversation (contacts-ui.js). */
+function say(text, id = selected, after = null) {
   const q = String(text || '').trim();
-  if (!q || !selected) return;
-  if (ws?.readyState !== 1) { talk(selected, { who: 'them', text: t('conn.offline'), status: 'failed' }); return; }
-  talk(selected, { who: 'you', text: q });
-  const p = who();
-  if (isQuestion(q)) {
-    const line = talk(selected, { who: 'them', text: '', status: 'asking', ask: 'pending', question: q });
-    asked.set(q, selected);
+  if (!q || !id) return;
+  if (ws?.readyState !== 1) { talk(id, { who: 'them', text: t('conn.offline'), status: 'failed' }); return; }
+  // «¿qué estás haciendo?» written by hand is the same as its button: the office knows, nobody is interrupted
+  const known = askKey(q);
+  if (known && !after && !idleWorker(id) && answerHere(known, q, id)) return;
+  talk(id, { who: 'you', text: q });
+  const p = who(id);
+  if (after || isQuestion(q)) { // (going on from an answer is asking them again)
+    const line = talk(id, { who: 'them', text: '', status: 'asking', ask: 'pending', question: q });
+    asked.set(q, id);
     const ref = `ask:${++askSeq}`;
     askRefs.set(ref, line);
     // a newcomer answers from their own session (their subagent's), as one of their role
-    return p.ghost ? askBtw(q, p.role, p.session, p.subId, ref) : askBtw(q, selected, focus, undefined, ref);
+    return p?.ghost ? askBtw(q, p.role, p.session, p.subId, ref, after) : askBtw(q, id, focus, undefined, ref, after);
   }
   if (p?.ghost) {
     // a newcomer is only in this office's game: they answer here, in their own words
@@ -1258,23 +1441,40 @@ function say(text) {
     setTimeout(() => talk(p.id, { who: 'them', text: line, by: p.id }), 300);
     return;
   }
-  // the manager: what is not a question is an order, and it goes to work right away
-  if (selected === 'manager') {
-    fetch('/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'order', text: q, office: office?.id || 'main' }) })
-      .then((r) => r.json()).catch((err) => ({ ok: false, error: netError(err) }))
-      .then((r) => { const line = r?.ok ? r.said : r?.error || '✖'; talk('manager', { who: 'them', text: line, by: 'manager', status: r?.ok ? undefined : 'failed' }); game.agents.manager?.say(line, 4000); });
-    return;
-  }
-  send({ type: 'chat', text: q, role: selected });
+  // what is not a question is an order, whoever you tell it to: it goes to work right away
+  giveOrder(q, id);
+}
+
+/** An order said to someone of the team: an agent does it. Several repositories and none named: you pick one there. */
+function giveOrder(text, role, target) {
+  fetch('/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'order', text, role, target, session: focus || undefined, office: office?.id || 'main' }) })
+    .then((r) => r.json()).catch((err) => ({ ok: false, error: netError(err) }))
+    .then((r) => {
+      const pick = !r?.ok && r?.repos?.length ? r.repos.map((x) => ({ label: x.name, run: () => giveOrder(text, role, x.id) })) : null;
+      const line = r?.ok ? r.said : pick ? t('ui.whichRepo') : r?.error || '✖';
+      talk(role, { who: 'them', text: line, by: role, status: r?.ok || pick ? undefined : 'failed', pick });
+      game.agents[role]?.say(line, 4000);
+    });
 }
 
 // btw: a side question to the agent on duty (about the domain, the team or the office). It answers
 // in a forked session, without interrupting it; the answer shows on that character's sheet (or, if
 // it is not open, in a card at the top) and in the log.
 let btwTimer = null;
-function askBtw(question, role = selected, session = focus, subId, id) {
+function askBtw(question, role = selected, session = focus, subId, id, after) {
   // the character you asked answers, from the project and the task it is working on (or the chosen session)
-  send({ type: 'ask', text: question, role: role || undefined, session: session || undefined, subId: subId || undefined, id });
+  send({ type: 'ask', text: question, role: role || undefined, session: session || undefined, subId: subId || undefined, after: after || undefined, id });
+}
+/** Back after being away (a phone in your pocket): what was answered meanwhile goes to the chat that was waiting for it. */
+function catchUpAsks(asks) {
+  for (const [role, lines] of [...talks]) {
+    for (const [line, a] of waitingAsks(lines, asks)) {
+      line.ask = a.id;
+      asked.set(a.id, role);
+      if (asked.get(a.question) === role) asked.delete(a.question);
+      if (a.status !== 'asking') onAsk({ ...a, role });
+    }
+  }
 }
 function onAsk(a) {
   if (!a || (office && a.office !== office.id)) return;
@@ -1289,8 +1489,9 @@ function onAsk(a) {
     line.status = a.status;
     line.text = a.status === 'answered' ? a.answer : a.status === 'failed' ? t('ui.btwFailed', { error: a.error || '' }) : '';
     if (selected === role) renderTalk();
+    contacts.refresh(); face.refresh();
   }
-  if (selected === role && !$('sheet').hidden) { $('btw-card').hidden = true; return; } // it is already on their sheet
+  if (contacts.with(role) || (selected === role && !$('sheet').hidden)) { $('btw-card').hidden = true; return; } // it is already on their sheet, or in their conversation
   const card = $('btw-card');
   clearTimeout(btwTimer);
   card.hidden = false;
@@ -1315,13 +1516,14 @@ function heardReply(ev) {
 
 // What you can do with someone, one click each (sheet.js): a question they can answer (it is sent as
 // if you wrote it) or a place to go. Someone of the team who is not working has nothing to tell you:
-// no actions, no box to write in, just what they did last.
+// no actions, just what they did last and the box to give them work.
 const GO = {
   board: () => { select(null); openBrief(); },
   daily: () => { select(null); openDaily(); },
   architecture: () => { select(null); settings.open('architecture'); },
 };
 function actionsFor(id = selected) {
+  if (who(id)?.resident) return []; // (what they can be asked is in the conversation)
   const waiting = !isNewcomer(id) && sessionWaits().some((w) => w.holder === id);
   return sheetActions(id, { idle: idleWorker(id), waiting, present: (r) => !!who(r) }).map((a) => {
     if (a.ask) return { ask: true, label: `💬 ${t(`ui.act.${a.ask}`)}`, run: () => (LOCAL_ASKS.has(a.ask) && answerHere(a.ask)) || say(t(`ui.act.${a.ask}`)) };
@@ -1330,21 +1532,51 @@ function actionsFor(id = selected) {
   });
 }
 
+/** A subagent's own task (what it was sent to do), or ''. */
+const ownTask = (p) => (p?.subId ? String(sessions.get(p.session)?.subagents?.find((x) => x.id === p.subId)?.desc || '').trim() : '');
+/** What someone is working on, in a few words (goal.js), or '' when nobody said: never the file they have open. */
+function goalNow(p) {
+  if (!busyNow(p)) return '';
+  return ownTask(p) || goalLine(sessions.get(sessionOfActor(p)));
+}
+
+/** What someone's work is for (why.js): its epic or what you asked for, in a few words; '' when they are free or nobody said. */
+function whyNow(p) {
+  const id = p.expert || p.id, mine = requests.of(id)[0];
+  if (!mine && !busyNow(p)) return '';
+  return whyOf({ work: mine, works: requests.list(), session: sessions.get(sessionOfActor(p)), directives, loops })?.text || '';
+}
+/** The same on a card, next to `now` (what they are on): '' when that already says it. */
+function whyLine(p, now = '') {
+  const why = whyNow(p);
+  return why && !now.toLowerCase().includes(why.replace(/…$/, '').toLowerCase()) ? t('cast.forWhat', { what: lower(why) }) : '';
+}
+/** … over their heads, for whatever draws the office. */
+function tellWhy() {
+  game.setWhy(Object.fromEntries([...Object.values(game.agents), ...game.sim.ghosts].map((p) => [p.id, whyNow(p)]).filter(([, text]) => text)));
+}
+setInterval(tellWhy, 700);
+/** … and who is thinking about what you told them, or waits for you, wherever you did. */
+setInterval(() => {
+  const withYou = (p) => conversation.mood(p.resident ? { id: p.expert, via: 'work' } : { id: p.id, via: 'talk' });
+  game.setChat(Object.fromEntries([...Object.values(game.agents), ...game.sim.ghosts].map((p) => [p.id, withYou(p)]).filter(([, mood]) => mood)));
+}, 300);
+
 /** A sheet question the office knows the answer to (answers.js): answered here, without an agent's tokens. */
-function answerHere(key) {
-  const p = who();
-  if (!p || !selected) return false;
-  const people = [...Object.values(game.agents), ...game.sim.ghosts.filter((g) => !g.gone)].map((x) => ({ name: x.cfg?.name || x.role, state: x.state, text: x.text, busy: busyNow(x) }));
+function answerHere(key, question = t(`ui.act.${key}`), id = selected) {
+  const p = who(id);
+  if (!p || !id) return false;
+  const people = [...Object.values(game.agents), ...game.sim.ghosts.filter((g) => !g.gone)].map((x) => ({ name: x.cfg?.name || x.role, state: x.state, text: x.text, busy: busyNow(x), goal: goalNow(x) }));
   // the session they are working in now (its title is the requirement their answer names), or the latest one
   const session = sessions.get(sessionOfActor(p)) || (p.session && sessions.get(p.session)) || currentSession();
-  const text = localAnswer(key, { person: { name: p.cfg.name, state: p.state, text: p.text }, lines: story.recent(p.ghost ? { subId: p.subId } : { role: selected }, 2), session, people, prompts: asking.length });
+  const text = localAnswer(key, { person: { name: p.cfg.name, state: p.state, text: p.text, busy: busyNow(p), goal: ownTask(p) }, lines: story.recent(p.ghost ? { subId: p.subId } : { role: id }, 2), session, people, prompts: asking.length });
   if (!text) return false;
-  talk(selected, { who: 'you', text: t(`ui.act.${key}`) });
-  talk(selected, { who: 'them', text, by: selected });
+  talk(id, { who: 'you', text: question });
+  talk(id, { who: 'them', text, by: id });
   return true;
 }
 
-let talkIdle = false; // they are not working: no actions and nothing to write (it changes when they start)
+let talkIdle = false; // they are not working: nothing to ask them, but work to give (it changes when they start)
 function renderActions() {
   const box = $('sheet-actions');
   talkIdle = idleWorker();
@@ -1358,7 +1590,8 @@ function renderActions() {
     card.append(el('b', '', t('ui.wait.title', { agent: w.agent })), el('q', '', w.what || t('ui.wait.nothing')), el('p', '', t('ui.wait.how', { agent: w.agent, where: w.project ? t('ui.wait.where', { project: w.project }) : '' })));
     box.append(card);
   }
-  if (talkIdle && !waits.length) box.append(el('p', 'sheet-idle', t('ui.talkIdle', { name: who().cfg.name })));
+  // free: what they could do, ready to be given (and the box below, to write it yourself)
+  if (talkIdle && !waits.length) box.append(ideas.forPerson(selected, who().cfg.name));
   for (const a of actionsFor()) {
     const b = el('button', `act${a.ask ? ' ask' : ''}`, a.label);
     b.type = 'button';
@@ -1366,7 +1599,6 @@ function renderActions() {
     b.onclick = a.run;
     box.append(b);
   }
-  $('sheet-say').hidden = talkIdle;
 }
 
 function renderTalk() {
@@ -1382,15 +1614,33 @@ function renderTalk() {
     li.append(name, el('span', '', x.status === 'asking' ? t('ui.btwThinking') : x.text));
     ol.append(li);
     if (x.guide) ol.append(routes());
+    if (x.pick) {
+      const row = el('div', 'routes');
+      for (const p of x.pick) {
+        const b = el('button', 'route', p.label);
+        b.type = 'button';
+        b.onclick = () => { x.pick = null; renderTalk(); p.run(); };
+        row.append(b);
+      }
+      const li = el('li', 'talk-guide');
+      li.append(row);
+      ol.append(li);
+    }
   }
   ol.scrollTop = ol.scrollHeight;
 }
-$('sheet-say').onsubmit = (e) => {
-  e.preventDefault();
+const micOfCard = micButton({ voice, box: $('say-text'), send: () => sayIt(true), fail: (text) => (face.who ? face.fail(text) : text && alertTask(text)) });
+if (micOfCard) $('say-go').before(micOfCard);
+$('sheet-say').onsubmit = (e) => { e.preventDefault(); sayIt(); };
+function sayIt(aloud = false) {
   const text = $('say-text').value;
   $('say-text').value = '';
-  say(text);
-};
+  fitSay();
+  if (!face.who) { say(text); return; }
+  const to = face.who;
+  // (what could not be sent is not lost: it goes back to the box)
+  if (text.trim()) face.write(text.trim(), aloud).then((went) => { if (!went && face.who === to && !$('say-text').value) { $('say-text').value = text; fitSay(); } });
+}
 
 // ---------------------------------------------------------------- the work (📋): the session, its task and its flow
 
@@ -1452,7 +1702,7 @@ function moodOf(a) {
 /** The context left of a session (0–1), or null when its agent does not report it. */
 const ctxLeft = (session) => { const c = session && sessions.get(session)?.context; return c?.max > 0 && !c.compacted ? Math.max(0, Math.min(1, 1 - c.used / c.max)) : null; };
 /** A person's session now: the turn they are on, their badge's, or their own (a newcomer's). */
-const sessionOfActor = (a) => a?.session || a?.openTurn?.session || a?.tag?.session || null;
+const sessionOfActor = (a) => a?.session || a?.openTurn?.session || a?.tag?.session || a?.restored || null;
 /** "with Claude · ▮▮▮▯ 62%": which agent a session is and how much context it has left. */
 function agentLine(session, harness = null) {
   const box = el('span', 'r-agent');
@@ -1472,60 +1722,149 @@ function agentLine(session, harness = null) {
   return box;
 }
 
+/** Which agent someone works with, and how much context it has left; nothing when there is none to tell of. */
+const agentOf = (session, harness = null) => ((session && sessions.has(session)) || harness ? agentLine(session, harness) : null);
 /**
- * The roster (👥 in the dock, `w`): everyone in the company with what they are on, the agent doing it and how much
- * context it has left: the team, whoever came up now (newcomers, a second agent's character, specialists), the
- * departments' personas and the experts (a call away).
+ * Everyone you can write to, for the contacts (contacts-ui.js): the team, whoever came up now (newcomers, a second
+ * agent's character, specialists), the departments' personas, the characters that work for you and the experts.
+ * How each one is written to is decided here; the conversation is the same for all of them.
  */
-function renderTeam() {
-  const ul = $('team');
-  ul.innerHTML = '';
-  const row = (cfg, { actor = null, what, session, harness = null, onclick, sel = false, action = null }) => {
-    const li = document.createElement('li');
-    li.className = sel ? 'sel' : '';
-    if (onclick) li.onclick = onclick;
-    const dot = el('span', 'dot'); dot.style.background = cfg.shirt; dot.style.color = cfg.shirt;
-    const who = el('div');
-    const name = el('span', 'who', `${cfg.icon ? `${cfg.icon} ` : ''}${cfg.name} · ${cfg.title || ''}`.replace(/ · $/, ''));
-    name.style.color = cfg.shirt;
-    who.append(name, el('span', 'what', what || t('ui.noActivity')), agentLine(session, harness));
-    li.append(dot, who, action || el('span', `pill ${actor?.state || 'idle'}`, actor ? moodOf(actor) : t('ui.roster.idle')));
-    return li;
+function everyone() {
+  const here = office?.id || 'main', all = [];
+  const lastSaid = (id) => { const x = talks.get(id)?.at(-1); return x ? { text: x.status === 'asking' ? t('ui.btwThinking') : x.text, ts: x.ts } : null; };
+  // what you asked someone and is not over (their question first) is what they are on, wherever its agent is
+  const askedOf = (id) => { const list = requests.of(id), w = list.find((x) => x.status === 'asking') || list[0]; return w ? { waits: w.status === 'asking', busy: w.status === 'working', last: { text: w.question?.text || w.progress || w.title, ts: w.updatedAt } } : {}; };
+  const waits = sessionWaits();
+  // the last thing they did, as they tell it (what the log told of them or, before any, what the game saw)
+  const didOf = (id, a) => () => {
+    const [line, ...older] = story.recent(a.ghost ? { subId: a.subId } : { role: id }, 4), seen = a.history.slice(0, 4).map((x) => x.text);
+    if (line) return { ts: line.ts, kind: 'worked', text: sentence(line.verbs, 'did'), more: [...line.details.slice(-5), ...older.map((x) => sentence(x.verbs, 'did'))].filter(Boolean) };
+    return seen.length ? { ts: a.history[0].ts, kind: 'seen', text: seen[0], more: seen.slice(1) } : null;
   };
-  const head = (key) => { const h = el('li', 'r-head', t(`ui.roster.${key}`)); h.setAttribute('role', 'presentation'); return h; };
-  ul.append(head('team'));
-  for (const [id, cfg] of Object.entries(TEAM)) {
-    const a = game.agents[id];
-    ul.append(row(cfg, { actor: a, what: a.text, session: sessionOfActor(a), sel: selected === id, onclick: () => { $('work').close(); select(id); } }));
-  }
-  const guests = (game.sim?.ghosts || []).filter((g) => !g.leaving && !g.gone && !g.resident);
-  if (guests.length) {
-    ul.append(head('guests'));
-    for (const g of guests) ul.append(row(g.cfg, { actor: g, what: g.text, session: g.session, sel: selected === g.id, onclick: () => { $('work').close(); select(g.id); } }));
-  }
-  const personas = plugins.personasFor(office?.id || 'main');
-  // which agent each persona works with (her plugin's worker, a registered agent)
+  const inPerson = (id, a) => {
+    const notes = waits.filter((w) => w.holder === id).map((w) => ({ ts: w.since, title: t('ui.wait.title', { agent: w.agent }), items: [{ text: w.what || t('ui.wait.nothing') }], acts: [] }));
+    // what an agent asks on its screen is told and answered here, one at a time (`now`: before anything else)
+    if (id === 'manager' && asking.length) notes.unshift(promptNote(asking[0]));
+    all.push({
+      id, look: a.cfg, name: a.cfg.name, title: (a.ghost && personOf(a.role)?.title) || a.cfg.title || '', now: busyNow(a) ? goalNow(a) || a.text || moodOf(a) : '', why: busyNow(a) ? whyLine(a, goalNow(a)) : '', busy: busyNow(a), waits: notes.length > 0, notes, last: lastSaid(id),
+      did: didOf(id, a), via: 'talk', can: true, agent: () => agentOf(sessionOfActor(a)), about: { label: t('contacts.see'), run: () => { contacts.close(); select(id, { card: true }); } },
+    });
+  };
+  for (const id of Object.keys(TEAM)) inPerson(id, game.agents[id]);
+  for (const g of game.sim?.ghosts || []) if (!g.leaving && !g.gone && !g.resident) inPerson(g.id, g);
   const workerOf = (p) => plugins.list.find((x) => x.id === plugins.pluginOf(p.id))?.personas?.find((x) => x.id === p.id)?.worker;
-  const harnessOf = (id) => targets.find((x) => x.id === id)?.harness || null;
-  if (personas.length) {
-    ul.append(head('personas'));
-    for (const p of personas) {
-      const g = (game.sim?.ghosts || []).find((x) => x.resident && x.expert === p.id);
-      const cfg = { ...(p.look || {}), title: p.title || p.look?.title || '' };
-      ul.append(row(cfg, { actor: g || null, what: g?.text || p.topic || '', session: sessionOfActor(g), harness: harnessOf(workerOf(p)), onclick: () => { $('work').close(); plugins.open(plugins.pluginOf(p.id), { office: office?.id || null, persona: plugins.slugOf(p.id) }); } }));
-    }
+  for (const p of plugins.personasFor(here)) {
+    const g = game.sim?.resident(p.id), harness = targets.find((x) => x.id === workerOf(p))?.harness || null;
+    all.push({ id: p.id, look: g?.cfg || p.look || {}, name: p.look?.name || p.title, title: p.title || p.look?.title || '', now: g?.text || '', why: g ? whyLine(g, g.text || '') : '', busy: !!sessionOfActor(g), ...askedOf(p.id), did: g ? didOf(p.id, g) : null, via: 'work', can: true, agent: () => agentOf(sessionOfActor(g), harness), about: { label: t('contacts.open'), run: () => { contacts.close(); plugins.open(plugins.pluginOf(p.id), { office: here, persona: plugins.slugOf(p.id) }); } } });
   }
-  if (experts.length) {
-    ul.append(head('experts'));
-    for (const x of experts) {
-      const cfg = expertPerson(x) || { name: x.skill, title: '' };
-      const call = el('button', 's-mini', t('ui.roster.call'));
-      call.type = 'button';
-      call.onclick = (e) => { e.stopPropagation(); $('work').close(); phone.open(x.id); };
-      ul.append(row(cfg, { what: x.topic || x.skill, session: null, action: call }));
-    }
+  for (const c of crewUi.people(here)) { const mine = askedOf(c.id); all.push({ ...c, look: game.sim?.resident(c.id)?.cfg || c.look, ...mine, waits: c.waits || !!mine.waits, last: mine.last || c.last, via: 'work', about: { label: t('contacts.see'), run: () => { contacts.close(); crewUi.open(crewOf(c.id)); } } }); }
+  // whoever another office lends you: the same conversation, with their work done there
+  for (const c of peersUi.people()) all.push({ ...c, look: faceOf(c.id), ...askedOf(c.id), via: 'work', about: { label: t('contacts.see'), run: () => { contacts.close(); peersUi.open(); } } });
+  for (const x of experts) {
+    const look = expertPerson(x) || { name: x.skill, title: '' }, id = `expert:${x.id}`;
+    all.push({ id, look, name: look.name, title: look.title || x.topic || x.skill, now: '', busy: false, waits: false, last: lastSaid(id), via: 'talk', can: true, about: { label: t('contacts.open'), run: () => { contacts.close(); phone.open(x.id); } } });
   }
+  return all;
 }
+/** An expert is called: a project's agent that knows their skill takes it (POST /v1/experts/<id>/run). */
+async function callExpert(id, text) {
+  talk(id, { who: 'you', text });
+  const x = experts.find((e) => `expert:${e.id}` === id), line = talk(id, { who: 'them', text: '', status: 'asking' });
+  const out = await phone.call(x, text);
+  Object.assign(line, { status: out.ok ? undefined : 'failed', text: out.text });
+  contacts.refresh();
+}
+/** What you asked someone of the team before this page opened: the office keeps it. */
+async function pastTalk(id) {
+  const out = await fetch(`/v1/asks?office=${encodeURIComponent(office?.id || 'main')}&limit=200`).then((r) => r.json()).catch(() => null);
+  const list = talks.get(id) || [], next = withPast(list, out?.asks, id, (error) => t('ui.btwFailed', { error }));
+  if (next !== list) { talks.set(id, next); for (const x of next) if (x.ask && x.ask !== 'pending') asked.set(x.ask, id); if (selected === id) renderTalk(); }
+  return '';
+}
+// what was said with each one: the same conversation in the contacts and in front of them
+const conversation = createConversation({
+  find: (id) => everyone().find((p) => p.id === id) || null, requests, office: () => office?.id || 'main',
+  lines: (id) => talks.get(id) || [], past: pastTalk, say: (id, text, after) => (id.startsWith('expert:') ? callExpert(id, text) : say(text, id, after)), voice,
+  mark: (id, body) => fetch(`/v1/asks/${encodeURIComponent(id)}/react`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json()).catch((err) => ({ ok: false, error: netError(err) })),
+  open: (id) => contacts.open(id),
+  ways: () => [
+    { label: t('ui.route.now', { name: who('manager').cfg.name }), run: () => { contacts.close(); select('manager'); } },
+    { label: t('ui.route.board'), run: () => { contacts.close(); select(null); openBrief(); } },
+  ],
+});
+/** Someone of the game as the contacts know them: whoever works here every day has their own id there. */
+const contactOf = (id) => { const p = who(id); return p?.resident ? p.expert : id; };
+const face = createFace({
+  sheet: $('sheet'), talk: conversation, find: (id) => everyone().find((p) => p.id === id) || null,
+  voice, card: (p) => { if (who(p.id)) select(p.id, { card: true }); else { select(null); p.about.run(); } },
+  leave: () => select(null),
+  aloud(id, text) { const p = who(id) || game.sim.resident(id); if (p && !(p.bubble?.until > performance.now())) p.say(text.length > 90 ? `${text.slice(0, 89).trimEnd()}…` : text, 3500); },
+});
+// everyone, as the chats of a phone (💬 in the dock, `w`)
+const contacts = createContacts({
+  people: everyone, talk: conversation, voice,
+  more: () => [
+    { icon: '+', label: t('contacts.make'), hint: t('contacts.makeHint'), run: () => { contacts.close(); crewUi.talk(); } },
+    ...(crewUi.drafts.length ? [{ icon: '🛠', label: t('contacts.drafts'), hint: t('contacts.draftsHint', { n: crewUi.drafts.length }), run: () => { contacts.close(); crewUi.open(crewUi.drafts[0].id); } }] : []),
+    ...(crewUi.list.some((c) => c.status === 'candidate') ? [{ icon: '👋', label: t('contacts.free'), hint: t('contacts.freeHint', { n: crewUi.list.filter((c) => c.status === 'candidate').length }), run: () => { contacts.close(); crewUi.open(); } }] : []),
+  ],
+});
+$('open-contacts').onclick = () => contacts.open();
+
+// ---------------------------------------------------------------- what to do, everything else and the first time
+
+const drawFace = (canvas, role, P = 4) => drawSprite(canvas, who(role)?.cfg || personOf(role) || personOf('manager'), { P, bg: '#c9b48a', id: role });
+// the agents of this computer that the office cannot see yet (connect-ui.js)
+const connectUi = createConnect({ note: $('setup-note'), look: () => fetch('/v1/health').then((r) => r.json()).then((h) => h.unconnected) });
+// the recommended tasks: 💡 and on the card of whoever is free (ideas-ui.js)
+const ideas = createIdeas({
+  office: () => office?.id || 'main', board: () => matchMedia(PHONE).matches,
+  person: (role) => who(role)?.cfg || personOf(role) || null, face: (canvas, role) => drawFace(canvas, role, 3),
+  addProject: () => settings.open('repos'),
+  onGiven(role, said) {
+    if (welcome.on) { welcome.given(role); return; }
+    if (who(role)) { select(role); talk(role, { who: 'them', text: said, by: role }); }
+  },
+});
+$('open-ideas').onclick = () => ideas.open();
+// everything that has no button of its own in sight, explained (more-ui.js)
+const more = createMore({ away: () => isAway(), actions: () => gui.state().actions, run: (id) => gui.run(id), shown: [...ACTIONS.filter((a) => a.place).map((a) => a.id), 'settings'] });
+$('open-more').onclick = () => more.open();
+
+const cardOpened = new Set(); // who wants to know that someone's card opened
+/** Where something of the office is on the page: someone, the whole team or a part of the interface; null if it cannot be pointed at. */
+function rectOf({ person: id, team, talking, el: selector }) {
+  if (selector) { const e = document.querySelector(selector); return e && !e.hidden && e.getClientRects().length ? e.getBoundingClientRect() : null; }
+  const c = $('office').getBoundingClientRect();
+  const boxes = (team ? [...Object.values(game.agents), ...game.sim.ghosts.filter((g) => g.resident && !g.gone)] : [who(id)]).filter(Boolean).map((p) => {
+    const feet = game.project(p.x, p.y, 0), head = game.project(p.x, p.y, PERSON.height);
+    if (!feet || !head) return null;
+    const h = Math.abs(feet.y - head.y) * c.height, x = c.left + feet.x * c.width;
+    const w = talking ? 1.6 : 0.75; // (what they say goes over their head)
+    return { left: x - h * w, right: x + h * w, top: c.top + Math.min(feet.y, head.y) * c.height - h * (talking ? 0.8 : 0.12), bottom: c.top + Math.max(feet.y, head.y) * c.height + h * 0.35 }; // (their desk and its name, too)
+  }).filter(Boolean);
+  if (!boxes.length) return null;
+  const left = Math.min(...boxes.map((b) => b.left)), right = Math.max(...boxes.map((b) => b.right)), top = Math.min(...boxes.map((b) => b.top)), bottom = Math.max(...boxes.map((b) => b.bottom));
+  return { left, top, right, bottom, width: right - left, height: bottom - top };
+}
+const welcome = createWelcome({
+  root: $('screen'), rectOf, ideas, connect: connectUi, face: (canvas, role) => drawFace(canvas, role),
+  manager: () => TEAM.manager,
+  free: () => { const p = ['frontend', 'backend', 'qa'].map((role) => ({ role, p: who(role) })).find((x) => x.p && !busyNow(x.p)); return p ? { role: p.role, name: p.p.cfg.name } : null; },
+  show: (role) => { const p = who(role); if (p) pan.show(game.project(p.x, p.y, 24)); },
+  open: (role) => { toggleFeed(false); select(role, { card: true }); },
+  opened: (fn) => { cardOpened.add(fn); return () => cardOpened.delete(fn); },
+  play: (ev) => game.handle(ev),
+  say(role, text, { quiet = false } = {}) { const p = who(role); if (!quiet) p?.say?.(text, 4000); sysLine(`${p?.cfg.name || ''}: ${text}`); },
+});
+let greeted = false;
+/** The first time on this device: the welcome, once the office is drawn and if nobody waits for an answer. */
+function greet() {
+  if (greeted) return;
+  greeted = true;
+  setTimeout(() => { if (!settings.isOpen() && $('attention').hidden) welcome.first(); }, 1500);
+}
+onLanguage(() => { connectUi.refresh(); ideas.stale(); });
 
 // ---------------------------------------------------------------- the selected character's sheet
 
@@ -1534,21 +1873,27 @@ let portraitOf = null;
 const who = (id = selected) => (id ? game.person(id) : null);
 const isNewcomer = (id = selected) => !!who(id)?.ghost;
 
-function select(id) {
+/** You go to someone (null: to nobody): you talk to them, face to face (face-ui.js), or, with `card`, you read who they are. */
+function select(id, { card = false } = {}) {
   if (id && !who(id)) id = null;
-  const changed = id !== selected;
+  const changed = id !== selected || card === !!face.who;
   selected = id;
   game.select(id);
-  renderTeam();
   renderSheet(true);
   renderActions();
   renderTalk();
+  // (a newcomer is here for one task: there is nobody to arrange a screen for)
+  if (id) screens.dress($('sheet'), isNewcomer() ? null : id);
+  if (changed) face.open(id && !card ? contactOf(id) : null);
   if (id && changed) {
     const p = who(id);
-    $('say-text').placeholder = t(`ui.${{ manager: 'talkManagerPh' }[id] || 'talkPh'}`, { name: p.cfg.name });
+    $('say-text').placeholder = !card ? t('contacts.tell', { name: p.cfg.name }) : t(`ui.${{ manager: 'talkManagerPh' }[id] || 'talkPh'}`, { name: p.cfg.name });
     $('say-text').value = '';
     fitSay();
+    // (with a finger, the keyboard comes when you touch where you write)
+    if (face.who && matchMedia('(hover: hover)').matches) $('say-text').focus({ preventScroll: true });
   }
+  if (id && changed) for (const fn of [...cardOpened]) fn(id);
   // on a phone, their card covers part of the office: they stay in sight
   if (changed) requestAnimationFrame(() => { const p = who(); pan.show(p ? game.project(p.x, p.y, 24) : null); });
 }
@@ -1564,13 +1909,17 @@ function renderSheet(full) {
   if (full || portraitOf !== look) {
     portraitOf = look;
     drawSprite($('sheet-portrait'), cfg, { P: 4, bg: a.ghost ? '#c7d6e6' : '#c9b48a', id: a.expert || a.role || a.id });
-    $('sheet-name').textContent = `${cfg.icon ? `${cfg.icon} ` : ''}${cfg.name}`;
+    $('sheet-name').textContent = `${cfg.icon && !a.resident ? `${cfg.icon} ` : ''}${cfg.name}`;
     $('sheet-name').style.color = cfg.shirt;
-    const role = a.ghost ? t(a.specialist ? 'ui.visitorOf' : 'ui.newcomerOf', { role: (a.expert && cfg.title) || personOf(a.role)?.title || a.role, project: a.project || '' }).replace(/ · $/, '') : cfg.title;
+    const role = a.ghost && !a.resident ? t(a.specialist ? 'ui.visitorOf' : 'ui.newcomerOf', { role: (a.expert && cfg.title) || personOf(a.role)?.title || a.role, project: a.project || '' }).replace(/ · $/, '') : cfg.title;
     $('sheet-role').textContent = `${role}${a.badges.size ? ` · ${t('ui.subagents', { n: a.badges.size })}` : ''}`;
   }
   renderSheetSkill(a);
-  $('sheet-mood').textContent = `${moodOf(a)}${a.text && ['working', 'thinking', 'red'].includes(a.state) ? `: ${a.text}` : ''}`;
+  // what they are working on; the tool they use right now is below, in what they did lately
+  const on = ['working', 'thinking', 'red'].includes(a.state) ? goalNow(a) || a.text : '';
+  $('sheet-mood').textContent = `${moodOf(a)}${on ? `: ${on}` : ''}`;
+  $('sheet-mood').title = a.text || '';
+  $('sheet-why').textContent = whyLine(a, on);
   narrateSheet(a);
   renderLately(a, full);
 }
@@ -1605,6 +1954,7 @@ function renderLately(a, full) {
 /** What they did lately, in one sentence (server/narrator.js): asked again only when they did something new. */
 let didFor = '';
 function narrateSheet(a) {
+  if (face.who) return; // (it is not in sight: a model is not asked for nothing)
   const key = `${office?.id || 'main'}:${selected}:${a.history[0]?.ts || 0}`;
   if (key === didFor) return;
   didFor = key;
@@ -1621,7 +1971,7 @@ function narrateSheet(a) {
 }
 setInterval(() => {
   renderSheet();
-  if ($('work').open) renderTeam();
+  contacts.refresh();
   if (selected && idleWorker() !== talkIdle) renderActions();
 }, 500);
 $('sheet-close').onclick = () => select(null);
@@ -1664,6 +2014,7 @@ function deskTip(id, at) {
   tip.replaceChildren(...[
     el('b', '', `${cfg.icon ? `${cfg.icon} ` : ''}${cfg.name}`), el('span', 'tip-role', ` · ${role}`),
     el('div', `tip-now${busy ? ' busy' : ''}`, `${busy ? '●' : '○'} ${now}`),
+    whyLine(a, now) ? el('div', 'tip-why', whyLine(a, now)) : null,
     doing,
     extra.length ? (() => { const ul = el('ul', 'tip-plugin'); ul.append(...extra.map((x) => el('li', '', x))); return ul; })() : null,
     (() => { const ul = el('ul', 'tip-acts'); ul.append(...acts.map((x) => el('li', '', x))); return ul; })()].filter(Boolean));
@@ -1684,6 +2035,27 @@ function onTasks(snap) {
   $('agents-count').textContent = tasks.agents.length ? t('ui.connected', { n: tasks.agents.length }) : '';
   renderTasks();
   renderModelsHud();
+  renderAttention();
+  renderWarnings();
+}
+
+/** Why an agent (claude-code, pi…) cannot take work as it is, or '' (server/health.js). */
+function warningFor(harness) { return tasks?.warnings?.find((x) => x.agent === harness)?.text || ''; }
+/** The same for whatever you write to this office: only when none of its agents can take it. */
+function officeWarning() {
+  const mine = [...new Set(targets.filter((x) => x.registered && (x.office || 'main') === (office?.id || 'main')).map((x) => x.harness))];
+  if (tasks?.warnings?.some((x) => x.open)) return ''; // a session of it is open: it takes what you send
+  return mine.length && mine.every(warningFor) ? warningFor(mine[0]) : '';
+}
+function renderWarnings() {
+  const text = officeWarning();
+  // in the box where you write (it stays in sight on a phone), and before the brief's own messages
+  for (const at of [$('say-text'), $('b-problem')]) {
+    let p = at.parentElement.querySelector(':scope > .agent-warning');
+    if (!text) { p?.remove(); continue; }
+    if (!p) { p = el('p', 'agent-warning'); at.before(p); }
+    p.textContent = `⚠ ${text}`;
+  }
 }
 
 function renderTasks() {
@@ -1698,7 +2070,20 @@ function renderTasks() {
       b.title = t('ui.cancel');
       b.onclick = () => send({ type: 'task_cancel', id: task.id });
       li.append(b);
-    } else li.append(el('span', `st-${task.status}`, t(`taskStatus.${task.status}`)));
+    } else {
+      li.append(el('span', `st-${task.status}`, t(`taskStatus.${task.status}`)));
+      if (task.status === 'failed') {
+        const b = el('button', '', '↻');
+        b.title = t('ui.resumeTask');
+        b.setAttribute('aria-label', b.title);
+        b.onclick = async () => {
+          b.disabled = true;
+          const out = await fetch(`/v1/tasks/${encodeURIComponent(task.id)}/resume`, { method: 'POST' }).then((r) => r.json()).catch((err) => ({ ok: false, error: netError(err) }));
+          if (!out.ok) { b.disabled = false; alertTask(out.error); }
+        };
+        li.append(b);
+      }
+    }
     const sub = task.status === 'running' && task.output?.length ? task.output.at(-1) : ['failed', 'queued'].includes(task.status) || task.pane ? task.detail : '';
     if (sub) li.append(el('span', 'sub', sub));
     ul.append(li);
@@ -1762,6 +2147,7 @@ function onRuns(list) {
 
 function onTargets(list) {
   targets = list || [];
+  renderWarnings();
   settings.refresh?.();
 }
 
@@ -1791,7 +2177,7 @@ const settings = createSettings({
   onView: (id) => viewOffice(id),
   // the departments a save just brought: redrawn from the answer, not from the WebSocket's message
   onOffices: (list) => onOffices(list, list.find((o) => o.id === office?.id)),
-  alerts: { get: alertPrefs, set: setAlertPrefs },
+  carried, voice, away: () => isAway(), elsewhere: where,
   plugins, addons,
 });
 $('open-settings').onclick = () => settings.open();
@@ -1821,16 +2207,13 @@ $('standup').onclick = () => { $('work').close?.(); openDaily(); };
 $('demo').onclick = () => send({ type: 'command', action: 'demo' });
 $('demo-pi').onclick = () => send({ type: 'command', action: 'demo-pi' });
 $('reset').onclick = () => send({ type: 'command', action: 'reset' });
-setInterval(() => { if (!$('work').open) renderTeam(); }, 2000); // statuses expire on the client
 
-/** 📋 (or w): the work — the session's task, its flow, the pipelines, the tasks, the demos and the team. */
+/** 📋 (or p): the work: the session's task, its flow, the pipelines, the tasks and the demos. */
 function openWork() {
   const dlg = $('work');
   if (!dlg.open) dlg.showModal();
   renderSessions();
-  renderTeam();
 }
-$('open-work').onclick = () => openWork();
 $('work-close').onclick = () => $('work').close();
 
 // ---------------------------------------------------------------- full screen and shortcuts
@@ -1843,7 +2226,6 @@ function toggleFullscreen() {
   if (isFullscreen()) (doc.exitFullscreen || doc.webkitExitFullscreen).call(doc);
   else { const root = doc.documentElement; (root.requestFullscreen || root.webkitRequestFullscreen)?.call(root); }
 }
-$('fullscreen').onclick = toggleFullscreen;
 // front or top-down: it switches right away and stays in the settings (the other viewers see it too). With
 // another engine, the next of its views, only on this screen
 function toggleView() {
@@ -1853,8 +2235,7 @@ function toggleView() {
   showView();
   if (game.view === 'flat' || game.view === 'iso') send({ type: 'prefs', prefs: { view: { mode: game.view } } });
 }
-$('view-mode').onclick = toggleView;
-const onFs = () => { $('fullscreen').setAttribute('aria-pressed', String(isFullscreen())); gui.changed(); };
+const onFs = () => gui.changed();
 document.addEventListener('fullscreenchange', onFs);
 document.addEventListener('webkitfullscreenchange', onFs);
 
@@ -1877,7 +2258,7 @@ document.addEventListener('keydown', (e) => {
   if (typing) return;
   const k = e.key.toLowerCase();
   if (k === 'a') { e.preventDefault(); toggleFeed(); }
-  else if (k === 'w') { e.preventDefault(); openWork(); }
+  else if (k === 'w') { e.preventDefault(); contacts.open(); }
   else if (k === 'd') { e.preventDefault(); openDaily(); }
   else if (k === 'p') { e.preventDefault(); openWork(); }
   else if (k === 'k') { e.preventDefault(); promptUi.open(); }
@@ -1900,6 +2281,7 @@ document.addEventListener('keydown', (e) => {
 applyI18n();
 // the interface's emoji as pixel icons (public/pixel-icons.js): now and whenever something in it changes
 watchPixelIcons(document.body);
-const welcome = sysLine(t('ui.welcome'));
-onLanguage(() => { welcome.textContent = t('ui.welcome'); });
+watchPictures();
+const hello = sysLine(t('ui.welcome'));
+onLanguage(() => { hello.textContent = t('ui.welcome'); });
 connect();

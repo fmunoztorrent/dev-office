@@ -24,7 +24,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { t } from '../public/i18n.js';
 import { checkSource } from '../plugin-sdk/index.js';
 
-export const SOURCE_ID = /^[a-z][a-z0-9-]{1,39}$/;
+const SOURCE_ID = /^[a-z][a-z0-9-]{1,39}$/;
 /** What one read gives at most: the rest is cut (truncated: true). */
 export const LIMITS = { bytes: 256 * 1024, rows: 500, ms: 15_000 };
 const SECRET_NAME = /(auth|token|key|secret|pass(word)?|cookie|credential|session)/i;
@@ -58,7 +58,7 @@ export function literalSecrets(config = {}) {
 }
 
 /** The variables a config needs from the environment. */
-export const varsOf = (config) => [...new Set([...JSON.stringify(config ?? {}).matchAll(VAR)].map((m) => m[1]))];
+const varsOf = (config) => [...new Set([...JSON.stringify(config ?? {}).matchAll(VAR)].map((m) => m[1]))];
 
 /** The config with each ${VARIABLE} replaced from `env`; throws naming the first that is missing. */
 export function expand(config, env = process.env) {
@@ -313,11 +313,12 @@ const relay = {
   },
 };
 
-export const DRIVERS = [sqlite, http, command, mcp, file, relay];
+const DRIVERS = [sqlite, http, command, mcp, file, relay];
 
 // ---------------------------------------------------------------- the switch
 
-const clip = (s, n) => String(s ?? '').trim().slice(0, n);
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const clip = (s, n) => (typeof s === 'object' ? '' : String(s ?? '')).trim().slice(0, n); // (what comes from outside may be anything)
 const slug = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 
 export class Sources extends EventEmitter {
@@ -326,10 +327,11 @@ export class Sources extends EventEmitter {
    * @param drivers  () => the drivers the plugins bring (besides DRIVERS)
    * @param env      where ${VARIABLE}s come from (the tests give their own)
    * @param fetch    for HTTP and MCP over HTTP (the tests give a fake)
+   * @param ms       how long a read may take, whatever its driver (a little more than the drivers' own limit)
    */
-  constructor({ store, drivers = () => [], env = process.env, fetch: f = globalThis.fetch } = {}) {
+  constructor({ store, drivers = () => [], env = process.env, fetch: f = globalThis.fetch, ms = LIMITS.ms + 1000 } = {}) {
     super();
-    Object.assign(this, { store, extra: drivers, env, fetch: f });
+    Object.assign(this, { store, extra: drivers, env, fetch: f, ms });
     this.last = new Map(); // id → { at, ok, error, bytes } of its last read (the cable's LED)
   }
 
@@ -355,30 +357,32 @@ export class Sources extends EventEmitter {
   get(id) { return this.list().find((s) => s.id === id) || null; }
 
   #clean(input, prev = null) {
-    const kind = String(input.kind ?? prev?.kind ?? '');
+    const kind = clip(input.kind ?? prev?.kind, 60);
     const d = this.driver(kind);
     if (!d) return { error: t('sources.err.kind', { kind, kinds: this.drivers().map((x) => x.kind).join(', ') }) };
     const config = input.config !== undefined ? input.config : prev?.config || {};
     if (!config || typeof config !== 'object' || Array.isArray(config)) return { error: t('sources.err.config') };
-    const bad = d.check?.(config);
+    let bad;
+    try { bad = d.check?.(config); } catch { bad = 'config'; } // (a driver may be a plugin's)
     if (bad) return { error: t('sources.err.field', { field: bad }) };
     const secrets = literalSecrets(config);
     if (secrets.length) return { error: t('sources.err.secret', { field: secrets[0] }) };
     if (JSON.stringify(config).length > 20_000) return { error: t('sources.err.config') };
     const name = clip(input.name ?? prev?.name ?? kind, 60);
-    const office = input.office !== undefined ? (input.office ? String(input.office) : null) : prev?.office ?? null;
+    const office = input.office !== undefined ? clip(input.office, 60) || null : prev?.office ?? null;
     if (office && !this.store.getOffice(office)) return { error: t('sources.err.office', { office }) };
     const share = { agents: true, plugins: true, ...(prev?.share || {}), ...(input.share && typeof input.share === 'object' ? input.share : {}) };
     return { source: { kind, name, config, office, share: { agents: !!share.agents, plugins: !!share.plugins }, note: clip(input.note ?? prev?.note ?? '', 300), plugged: input.plugged !== undefined ? !!input.plugged : prev?.plugged ?? true } };
   }
 
-  create(input = {}) {
-    const preset = input.preset ? PRESETS[input.preset] : null;
+  create(input) {
+    input = isObj(input) ? input : {};
+    const preset = typeof input.preset === 'string' && Object.hasOwn(PRESETS, input.preset) ? PRESETS[input.preset] : null;
     if (input.preset && !preset) return { ok: false, status: 400, error: t('sources.err.preset', { presets: Object.keys(PRESETS).join(', ') }) };
     const { source, error } = this.#clean({ ...(preset || {}), ...input, config: input.config || preset?.config });
     if (error) return { ok: false, status: 400, error };
     const all = this.#all();
-    let id = SOURCE_ID.test(String(input.id || '')) ? input.id : slug(source.name) || source.kind;
+    let id = typeof input.id === 'string' && SOURCE_ID.test(input.id) ? input.id : slug(source.name) || source.kind;
     if (!SOURCE_ID.test(id)) id = `src-${id}`.slice(0, 40);
     if (all.some((s) => s.id === id)) { if (input.id) return { ok: false, status: 409, error: t('sources.err.exists', { id }) }; let n = 2; while (all.some((s) => s.id === `${id}-${n}`)) n++; id = `${id}-${n}`; }
     const s = { id, ...source, created: Date.now() };
@@ -387,7 +391,8 @@ export class Sources extends EventEmitter {
     return { ok: true, source: this.get(id) };
   }
 
-  update(id, patch = {}) {
+  update(id, patch) {
+    patch = isObj(patch) ? patch : {};
     const all = this.#all();
     const prev = all.find((s) => s.id === id);
     if (!prev) return { ok: false, status: 404, error: t('sources.err.unknown', { id }) };
@@ -422,15 +427,17 @@ export class Sources extends EventEmitter {
     const d = this.driver(s.kind);
     if (!d) return { ok: false, status: 400, error: t('sources.err.kind', { kind: s.kind, kinds: this.drivers().map((x) => x.kind).join(', ') }) };
     const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), LIMITS.ms + 1000);
+    // (a driver that does not listen to the signal is left behind: nobody waits for it)
+    const late = new Promise((_, no) => { ctl.signal.addEventListener('abort', () => no(new Error('timeout')), { once: true }); });
+    const timer = setTimeout(() => ctl.abort(), this.ms);
     const at = Date.now();
     let out;
     try {
       const config = expand(s.config, this.env);
-      out = await d.read(config, query && typeof query === 'object' ? query : {}, { env: this.env, fetch: this.fetch, signal: ctl.signal, limit: LIMITS });
+      out = await Promise.race([d.read(config, query && typeof query === 'object' ? query : {}, { env: this.env, fetch: this.fetch, signal: ctl.signal, limit: LIMITS }), late]);
       out = out && typeof out === 'object' ? out : { ok: false, error: 'no answer' };
     } catch (err) {
-      out = { ok: false, error: ctl.signal.aborted ? t('sources.err.timeout', { s: LIMITS.ms / 1000 }) : err.message };
+      out = { ok: false, error: ctl.signal.aborted ? t('sources.err.timeout', { s: Math.round(this.ms / 1000) }) : err.message };
     } finally { clearTimeout(timer); }
     const bytes = out.ok ? Buffer.byteLength(typeof out.data === 'string' ? out.data : JSON.stringify(out.data ?? '')) : 0;
     this.last.set(id, { at, ms: Date.now() - at, ok: !!out.ok, error: out.ok ? null : String(out.error || '').slice(0, 300), bytes, by: as });

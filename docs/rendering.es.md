@@ -20,10 +20,8 @@ El juego y lo que lo dibuja están separados, y sólo se hablan a través del **
 | Id | Qué es | Cómo contesta al puntero |
 |---|---|---|
 | `canvas` | El pixel art del juego (`engines/canvas`), en dos vistas: frontal (`flat`) y cenital isométrica (`iso`). **El base**: siempre está, y dibuja cuando no hay otro motor encendido o el que está encendido falla | Su propio `pick` (la gente por su sprite, los escritorios, la pizarra, el rack, la alfombra, la puerta, el archivo, el switch), y además `project` y `toWorld` |
-| `plan` | El de referencia (`engines/plan`): un plano simple visto desde arriba, dibujado sólo con la escena. Desde donde puede partir un renderer nuevo. | Sin pick: `project` y `toWorld`, y el SDK encuentra lo que hay |
-| `blocks` | Uno en 3D con WebGL puro (`engines/blocks`): el mundo y la gente como bloques iluminados, con dos cámaras, `orbit` y `top` (la tecla `v`). | Sin pick: `project` (con su cámara) y `toWorld` (un rayo hasta el piso) |
 
-Cada uno es una carpeta que se instala, se enciende y se apaga como un plugin: [Motores y temas](engines.es.md). `public/addons.js` carga el que está encendido y lo registra.
+Cada uno es una carpeta que se instala, se enciende y se apaga como un plugin: [Motores y temas](engines.es.md). `public/addons.js` carga el que está encendido y lo registra. Al abrir el juego, la pantalla queda cubierta hasta que ese motor dibujó (`public/starting.js`): nadie ve otro antes. Si falla, o nada contesta en 15 segundos, se ve el base.
 
 La terminal (`tui/view.js`) dibuja la misma escena en una pantalla de caracteres; no es un renderer de canvas, pero sigue la misma regla: sólo la escena.
 
@@ -54,8 +52,10 @@ Lo que recibe `create(host)`:
 | `theme` | El id del tema encendido (`pixel`, `anime`…): cómo se ve la gente ([abajo](#los-temas)) |
 | `world` | `WORLD`: el mundo que no se mueve (abajo) |
 | `sdk` | La versión del SDK |
-| `kit` | Lo que presta el juego, para que un motor no importe nada: los ayudantes del SDK (`peopleOf`, `layoutLabels`, `pickAt`, `themeArt`…), el mapa de la oficina, cómo camina la gente, lo que muestran las pantallas y la tele, el cielo, `t(clave)` y los íconos en pixel art (`public/sdk/kit.js`) |
+| `kit` | Lo que presta el juego, para que un motor no importe nada: los ayudantes del SDK (`peopleOf`, `layoutLabels`, `pickAt`, `themeArt`…), el mapa de la oficina, cómo camina la gente, lo que muestran las pantallas y la tele, el cielo, [caminar y el ritmo](#caminar-y-dibujar-a-buen-ritmo), `t(clave)` y los íconos en pixel art (`public/sdk/kit.js`) |
 | `ui` | La interfaz del juego, para un motor que trae la suya ([abajo](#la-interfaz-del-motor)) |
+| `cast` | Los personajes: qué puede hacer cada uno, pedírselo y cómo va, para las apps que arme un motor ([capacidades](capabilities.es.md#desde-un-motor-hostcast)) |
+| `keep` | Lo que tu motor recuerda de cómo le gusta a cada quien (una cámara, el sonido): `get(nombre, primero)`, `set(nombre, valor)` con una palabra, un número o verdadero/falso (`null` lo olvida) y `on(fn)`. Lo guarda la oficina, así que está en su próxima pantalla. Hasta 2.000 caracteres en total; úsalo en vez de `localStorage` |
 
 ### La interfaz del motor
 
@@ -64,11 +64,47 @@ Un motor que trae su interfaz (`overrides` en su `engine.json`: [las partes](eng
 | Campo | Qué es |
 |---|---|
 | `root` | Una capa sobre el canvas para su HTML (`null` sin página). Deja pasar el puntero: lo que se aprieta dice `pointer-events: auto`. El juego la quita con el motor |
-| `state()` | Cómo está todo ahora, como datos: `lang`, `actions`, `offices`, `office`, `time`, `connected`, `context`, `models` y `attention` |
+| `state()` | Cómo está todo ahora, como datos: `lang`, `actions`, `offices`, `office`, `time`, `connected`, `context`, `models` y `attention`. `away`: esta pantalla no está en el computador de la oficina; entonces cada acción con `at: 'computer'` sólo dice dónde se hace. `attention[].person`: quién de la escena es, para oírlo ahí con `run('person', id)` si estás a su lado |
 | `on(fn)` | Avisa cuando algo del estado cambia. Devuelve cómo dejar de escuchar |
-| `run(id, arg)` | Hace una acción, como su botón. También `'answer'` (con la `key` de quien te espera) y `'office'` (ir a una). Contesta si había una |
+| `run(id, arg)` | Hace una acción, como su botón. También `'answer'` (con la `key` de quien te espera) `'office'` (ir a una) y `'person'` (lo que hace un clic en alguien). Contesta si había una |
+| `opened()` | Qué hay abierto sobre la oficina, lo último arriba: los ids de los diálogos, `'sheet'` (la ficha de alguien), `'feed'` (la actividad) y `'settings'` |
+| `close(all?)` | Cierra lo de más arriba, como su ✕ (con `all`, todo). Contesta si había algo |
+| `frame(place)` | Todo lo que abre el juego va en un lugar del motor, con su forma de celular: `{ width, height, radius?, transform? }` en píxeles del canvas (al menos 240 × 240), donde `transform` es una de CSS desde su esquina de arriba a la izquierda. Se llama otra vez para moverlo, y con `null` vuelve a la página. El juego lo recupera cuando el motor se va |
+| `dialogs` | Lo que abre el juego, descrito, para vestirlo como algo del mundo del motor ([abajo](#vestir-un-diálogo)) |
 
-`state().actions` son **todos** los botones del juego (`ACTIONS`), cada uno con su `id`, `icon`, `key`, `group`, `label`, `hint`, `count`, `hidden` y `on`. Un botón nuevo del juego aparece ahí solo, así que un motor que recorre la lista nunca queda corto. `test/interface.test.js` revisa que no falte ninguno.
+`state().actions` son **todos** los botones del juego (`ACTIONS`), cada uno con su `id`, `icon`, `key`, `group`, `place`, `label`, `hint`, `count`, `hidden` y `on`. `place` dice dónde va cuando hay poco lugar: `main` (uno, el que importa), `sight` (tres, a su lado) o `more` (el resto, tras un solo «Más» con su `hint`); [por qué](contracts.es.md#que-sea-simple-de-usar). Un botón nuevo del juego aparece ahí solo, así que un motor que recorre la lista nunca queda corto. `test/interface.test.js` revisa que no falte ninguno.
+
+#### Vestir un diálogo
+
+`dialogs.on(fn)` avisa con `fn('open' | 'change' | 'close', diálogo)`, y `dialogs.open()` da los que están abiertos. Cada diálogo trae:
+
+| Campo | Qué es |
+|---|---|
+| `id`, `el`, `title` | Cuál es, su elemento y su título |
+| `app`, `group` | La acción a la que pertenece (la de `state().actions`), para su ícono y su color. `''`: ninguna |
+| `who`, `about` | Quién del equipo te recibe, y para qué es, en una línea |
+| `parts` | `head`, `title`, `close`, `body` y `foot`: sus elementos, o `null` |
+| `forms` | Lo que se puede preguntar de a poco: sus campos en orden (`parts`), el botón que envía (`send`) y el que sale sin enviar (`leave`) |
+| `close()` | Lo cierra como su propia ✕ |
+
+- **En su hoja de estilos**, las partes son `[data-part="head"]`, `title`, `close`, `body` y `foot`. Lo que puede haber varias veces también tiene nombre: `action` (un botón, con `data-tone`: `main`, `quiet` o `danger`), `tabs` y `choices`. Las clases de la página son del juego y pueden cambiar: quien use alguna para un detalle la revisa con un test.
+- **Un motor puede agregar elementos suyos** (cada uno con `data-engine`) y atributos. Nunca mueve ni quita lo que hay, y al irse deja todo como estaba.
+- **`dialogs.words`** son dos selectores: dónde están las palabras de la interfaz (`where`) y lo que escribió alguien (`raw`), que no se redibuja.
+
+**Un diálogo nuevo, también el de un plugin,** se describe donde se crea: `data-app` y `data-who` en el `<dialog>`, `data-form` en lo que lleva los campos y `data-form-foot` en la fila de sus botones si no es el pie del diálogo ([`public/dialogs.js`](../public/dialogs.js)). Lo que alguien escribió lleva `data-raw`.
+
+### Caminar, y dibujar a buen ritmo
+
+Un motor donde alguien camina, o que dibuja demasiado para un celular, tiene esto en `host.kit`. Son cuentas simples en las unidades del mundo, sin nada de 2D ni de 3D ([`ways.js`](../public/sdk/ways.js), [`pace.js`](../public/sdk/pace.js); los tipos, `MovingKit`).
+
+| Nombre | Qué hace |
+|---|---|
+| `groundOf(host.world)` | Por dónde se puede caminar: el piso y lo que estorba |
+| `fits(punto, ground)` | Si alguien cabe ahí |
+| `stepOn(desde, dx, dy, ground)` | Un paso, resbalando por los muebles y rodeando una esquina que está cerca |
+| `wayTo(desde, hasta, ground, { others })` | Los puntos por donde ir, sin atravesar muebles ni personas; `null`, no hay camino |
+| `along(desde, camino, distancia)` | Dónde quedas después de avanzar eso por el camino, y hacia dónde vas |
+| `createPace()` | `tick(ms)` una vez por cuadro, y `quality` (de 1 a 0.6) multiplica la densidad de píxeles: baja cuando los cuadros llegan tarde, y vuelve a subir cuando hay holgura |
 
 ### Una instancia
 
@@ -144,7 +180,7 @@ export default {
 };
 ```
 
-1. **Créalo** con `dev-team-office engines new mio`: una carpeta que ya dibuja, en tu carpeta de datos. Ese código sirve para partir; `engines/plan` también.
+1. **Créalo** con `dev-team-office engines new mio`: una carpeta que ya dibuja, en tu carpeta de datos. Ese código sirve para partir.
 2. **Enciéndelo** con `dev-team-office engines on mio` (o en ⚙ › Plugins). El HUD, los diálogos, la bitácora y los clics son del juego; tu motor sólo dibuja y contesta. Si falla, dibuja el base y el juego dice por qué.
 3. **Revísalo** contra el contrato:
 
@@ -187,7 +223,7 @@ Los tipos (`Scene`, `Actor`, `World`, `Prop`, `Host`, `RendererInstance`, `Rende
 | Campo | Qué es |
 |---|---|
 | `id`, `role`, `kind` | Quién: `kind` es `team`, `newcomer`, `visitor`, `expert` o `extra` (alguien del edificio en su descanso: la vida de la oficina cuando está tranquila, nunca el trabajo de nadie) |
-| `cfg` | Su ficha: `name`, `title`, `sex`, `shirt`, `pants`, `hair`, `skin` (colores `#rrggbb`), `long`, `beard`, `glasses`, `prop` (lo que tiene en su escritorio) y `seat` (su silla: `{ x, y }`) |
+| `cfg` | Su ficha: `name`, `title`, `sex`, `shirt`, `pants`, `hair`, `skin` (colores `#rrggbb`), `long`, `beard`, `glasses`, `body` (el cuerpo 3D que lleva, o `null`: `await kit.openBody(body)`, [más](bodies.es.md)), `prop` (lo que tiene en su escritorio) y `seat` (su silla: `{ x, y }`) |
 | `x`, `y` | Dónde están sus pies, en el piso (sentado: su silla) |
 | `pose` | `stand`, `walk`, `sit`, `perch` (en una silla que no es la suya: el almuerzo), `back` (de espaldas: en el sillón) o `hidden` (fuera de la vista) |
 | `face`, `sideways` | Hacia dónde mira (`-1` izquierda, `1` derecha) y si camina de lado |
@@ -198,8 +234,11 @@ Los tipos (`Scene`, `Actor`, `World`, `Prop`, `Host`, `RendererInstance`, `Rende
 | `jumpUntil`, `shakeUntil`, `handUp` | Un salto, un temblor, una mano arriba (tiene una pregunta para ti) |
 | `carry`, `food`, `cafeSeat` | Qué lleva (`true`: una tarjeta; `'ext'`: el extintor), qué come, dónde almuerza |
 | `bubble`, `tag`, `badge` | Lo que dice (`{ text, until, … }`), lo que está haciendo su agente (`{ text, until }`) y ese badge si está vigente (`🎓 pci-dss`, `✏️ cart.js`) |
+| `why` | Para qué es ese trabajo: su épica o la tarea que pediste, 32 letras como máximo (`''`: nadie lo dijo, o está libre). Va bajo el badge |
+| `chat` | Qué hacen contigo, donde sea que les hablaste: `'thinking'`, piensan lo que dijiste (su globo es `…`); `'asking'`, esperan tu respuesta; o `''` |
 | `dream`, `subagents` | Lo que imagina (`{ kind, start, until }`), cuántos subagentes tiene asignados |
 | `ghost`, `specialist`, `expert`, `fade`, `leaving`, `gone`, `desk`, `project`, `session` | Para los que van y vienen: qué tan visibles (`fade` 0–1), si son una persona (`specialist`), qué experto (`expert`: su id), su escritorio libre (`-1`: la mesa de reuniones), el proyecto y la sesión por los que vinieron |
+| `respawn` | Se actualizó y vuelve a aparecer (`{ start, at, until }`, o `null`): se desvanece hasta `at`, y de ahí a `until` está de vuelta, ya con su `cfg` nuevo. `fade` lo acompaña, así que un motor que respeta `fade` lo muestra sin hacer nada más; dibuja encima tu propio efecto si quieres |
 
 ## El mundo
 
@@ -215,7 +254,7 @@ Los tipos (`Scene`, `Actor`, `World`, `Prop`, `Host`, `RendererInstance`, `Rende
 | `props` | Los muebles: `{ id, kind, x, y, w, d, h, action?, … }` — el centro de su huella en el piso, su huella, su altura y, si un clic hace algo, su `action`. Un escritorio por personaje (`owner`), los escritorios libres (`index`), la pizarra (`face`: la parte donde se escribe en píxeles de la vista frontal; `surface`: lo mismo en el mundo, el plano `y` desde la altura `z0` hasta `z1`), el reloj, la alarma, el letrero, la tele, el sillón (`seats`), el rack, el extintor, la mesa de reuniones y su alfombra, la alfombra del living, las plantas, la sala del archivo, sus estanterías, sus archiveros y su mesa de lectura, el switch (`ports`), el mesón, el refrigerador y la cafetera de la cafetería, su mesa larga (`seats`), las jardineras y la puerta de la oficina |
 | `spots` | Adónde va la gente: `board`, `coffee`, `table`, `sofa`, `entrance` |
 
-**Coordenadas:** el piso es `x` (izquierda → derecha) por `y` (fondo → frente), en unidades del mundo; la altura (`z`) sube desde el piso. Un renderer en 3D las lleva a su propio espacio, por ejemplo `X = x`, `Y = z`, `Z = y` (como `blocks.js`), dividiendo por `perMeter` para trabajar en metros.
+**Coordenadas:** el piso es `x` (izquierda → derecha) por `y` (fondo → frente), en unidades del mundo; la altura (`z`) sube desde el piso. Un renderer en 3D las lleva a su propio espacio, por ejemplo `X = x`, `Y = z`, `Z = y`, dividiendo por `perMeter` para trabajar en metros.
 
 ## Versiones
 

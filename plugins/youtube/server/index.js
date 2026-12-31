@@ -2,7 +2,7 @@
 // (the Google sign-in), your playlists and their videos, each video's transcript into the archive, the gallery of
 // templates and the articles her department's agent writes (./desk.js). The office lends it what it works with
 // (ctx, server/plugins.js); everything of its own is here: its routes (/v1/plugins/youtube/api/…), its MCP tools
-// (youtube_videos, import_youtube), its settings and its state (its table plugin_youtube_state) and your tokens
+// (youtube_search, youtube_videos, import_youtube), its settings and its state (its table plugin_youtube_state) and your tokens
 // (youtube.json in its folder).
 
 import fs from 'node:fs';
@@ -165,6 +165,8 @@ export function setup(ctx) {
     if (method === 'DELETE' && (m = p.match(/^\/articles\/([^/]+)$/))) return ok(desk.discardArticle(decodeURIComponent(m[1])));
     if (method === 'POST' && (m = p.match(/^\/articles\/([^/]+)\/skill$/))) return ok(desk.skillFrom(decodeURIComponent(m[1]), await body()), 202);
     if (method === 'GET' && p === '/playlists') return caught(async () => ok({ ok: true, playlists: await desk.playlists({ hidden: q('hidden') === '1' }) }));
+    // videos about a topic, to pick from: in your playlists, or in all of YouTube if you ask for it (where=youtube)
+    if (method === 'GET' && p === '/search') return caught(async () => { const out = await desk.search(q('q'), { where: q('where'), lang: ctx.t('lang') }); return ok({ ...out, quote: desk.quote(out.videos.filter((v) => v.state === 'no')) }); });
     if (method === 'GET' && p === '/videos') {
       return caught(async () => {
         // each one with its transcript's entry in the archive and its state (yes, no, likely, unknown)
@@ -178,6 +180,19 @@ export function setup(ctx) {
 
   // its MCP tools (the office's MCP server offers them while the plugin is on)
   const tools = [
+    {
+      name: 'youtube_search',
+      title: "Search the user's playlists for videos about a topic",
+      description: "Videos about a topic IN THE USER'S OWN PLAYLISTS, the closest first: title, channel, duration, when, the playlist it is in, URL and whether its transcript is already in the archive (entry). It compares words with the titles, so call it again with synonyms and in the other language. All of YouTube is the user's decision: all_youtube only when they asked for it in so many words. Show them to the user and let them pick before loading any (import_youtube).",
+      inputSchema: { type: 'object', properties: { topic: { type: 'string', description: 'What the videos are about, in the words of a search' }, all_youtube: { type: 'boolean', description: 'Search all of YouTube instead of their playlists (no account needed). ONLY if the user asked for that in so many words, or said yes when you asked them' } }, required: ['topic'], additionalProperties: false },
+      async run({ topic = '', all_youtube: all } = {}) {
+        const out = await desk.search(topic, { where: all === true ? 'youtube' : 'mine', lang: ctx.t('lang') });
+        const from = out.where === 'youtube' ? 'From all of YouTube:' : `From the user's playlists${out.skipped ? ` (could not read: ${out.skipped.join(', ')})` : ''}:`;
+        const line = (v, n) => `${n + 1}. "${v.title}" · ${[v.channel, v.duration, v.ago, v.playlists && `in ${v.playlists.map((x) => `"${x}"`).join(', ')}`].filter(Boolean).join(' · ')} · ${v.url}${v.entry ? ` · in the archive: ${v.entry}` : ''}`;
+        const none = `No videos about "${out.playlist.topic}".${out.where === 'mine' ? " Try synonyms and the other language. If there is still nothing, tell the user and ask whether to search all of YouTube; do not do it on your own." : ''}`;
+        return { text: `${from}\n${out.videos.length ? out.videos.map(line).join('\n') : none}`, data: out };
+      },
+    },
     {
       name: 'youtube_videos',
       title: "A YouTube playlist's videos",

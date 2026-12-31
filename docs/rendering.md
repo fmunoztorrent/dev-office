@@ -20,10 +20,8 @@ The game and what draws it are separate, and they only talk through the **render
 | Id | What it is | How it answers the pointer |
 |---|---|---|
 | `canvas` | The game's own pixel art (`engines/canvas`), in two views: front (`flat`) and isometric top-down (`iso`). **The base**: it is always there, and draws when no other engine is on or the one that is on fails | Its own `pick` (people by their sprite, desks, the whiteboard, the rack, the rug, the door, the archive, the switch), plus `project` and `toWorld` |
-| `plan` | The reference (`engines/plan`): a plain top-down plan drawn only from the scene. Where a new renderer can start from. | No pick: `project` and `toWorld`, and the SDK finds what is there |
-| `blocks` | A 3D one in plain WebGL (`engines/blocks`): the world and the people as lit blocks, with two cameras, `orbit` and `top` (the `v` key). | No pick: `project` (through its camera) and `toWorld` (a ray onto the floor) |
 
-Each one is a folder you install, turn on and off like a plugin: [Engines and themes](engines.md). `public/addons.js` loads the one that is on and registers it.
+Each one is a folder you install, turn on and off like a plugin: [Engines and themes](engines.md). `public/addons.js` loads the one that is on and registers it. When the game starts, the screen stays covered until that engine has drawn (`public/starting.js`): nobody sees another one first. If it fails, or nothing answers in 15 seconds, the base one shows.
 
 The terminal (`tui/view.js`) draws the same scene into a screen of characters; it is not a canvas renderer, but it follows the same rule: only the scene.
 
@@ -54,8 +52,10 @@ What `create(host)` gets:
 | `theme` | The id of the theme that is on (`pixel`, `anime`…): how the people look ([below](#themes)) |
 | `world` | `WORLD`: the world that does not move (below) |
 | `sdk` | The SDK's version |
-| `kit` | What the game lends, so an engine imports nothing: the SDK's helpers (`peopleOf`, `layoutLabels`, `pickAt`, `themeArt`…), the map of the office, how people walk, what the screens and the TV show, the sky, `t(key)` and the pixel-art icons (`public/sdk/kit.js`) |
+| `kit` | What the game lends, so an engine imports nothing: the SDK's helpers (`peopleOf`, `layoutLabels`, `pickAt`, `themeArt`…), the map of the office, how people walk, what the screens and the TV show, the sky, [walking and pace](#walking-and-drawing-at-a-good-pace), `t(key)` and the pixel-art icons (`public/sdk/kit.js`) |
 | `ui` | The game's interface, for an engine that brings its own ([below](#the-engines-interface)) |
+| `cast` | The characters: what each one can do, asking them for it and how it goes, for the apps an engine makes ([capabilities](capabilities.md#from-an-engine-hostcast)) |
+| `keep` | What your engine remembers of how each person likes it (a camera, the sound): `get(name, first)`, `set(name, value)` with a word, a number or true/false (`null` forgets it) and `on(fn)`. The office keeps it, so it is there on their next screen. Up to 2,000 characters in all; use it instead of `localStorage` |
 
 ### The engine's interface
 
@@ -64,11 +64,47 @@ An engine that brings its interface (`overrides` in its `engine.json`: [the part
 | Field | What it is |
 |---|---|
 | `root` | A layer over the canvas for its HTML (`null` without a page). It lets the pointer through: what is pressed says `pointer-events: auto`. The game removes it with the engine |
-| `state()` | How everything is now, as data: `lang`, `actions`, `offices`, `office`, `time`, `connected`, `context`, `models` and `attention` |
+| `state()` | How everything is now, as data: `lang`, `actions`, `offices`, `office`, `time`, `connected`, `context`, `models` and `attention`. `away`: this screen is not at the office's computer; then each action with `at: 'computer'` only says where it is done. `attention[].person`: who of the scene it is, to be told there with `run('person', id)` if you are next to them |
 | `on(fn)` | Tells when something of the state changes. Returns how to stop listening |
-| `run(id, arg)` | Does an action, as its button would. Also `'answer'` (with the `key` of who waits for you) and `'office'` (go to one). Answers whether there was one |
+| `run(id, arg)` | Does an action, as its button would. Also `'answer'` (with the `key` of who waits for you) `'office'` (go to one) and `'person'` (what a click on them does). Answers whether there was one |
+| `opened()` | What is open over the office now, the last one on top: the dialogs' ids, `'sheet'` (someone's card), `'feed'` (the activity) and `'settings'` |
+| `close(all?)` | Closes what is on top, as its ✕ would (with `all`, everything). Answers whether there was something |
+| `frame(place)` | Everything the game opens goes in a place of the engine's, with its layout for a phone: `{ width, height, radius?, transform? }` in pixels of the canvas (at least 240 × 240), `transform` being a CSS one from its top left corner. Call it again to move it, and with `null` to give it back to the page. The game takes it back when the engine leaves |
+| `dialogs` | What the game opens, described, to dress it as something of the engine's world ([below](#dressing-a-dialog)) |
 
-`state().actions` are **all** the game's buttons (`ACTIONS`), each with its `id`, `icon`, `key`, `group`, `label`, `hint`, `count`, `hidden` and `on`. A new button of the game shows up there by itself, so an engine that goes through the list never falls short. `test/interface.test.js` checks that none is missing.
+`state().actions` are **all** the game's buttons (`ACTIONS`), each with its `id`, `icon`, `key`, `group`, `place`, `label`, `hint`, `count`, `hidden` and `on`. `place` says where it goes when there is little room: `main` (one, the button that matters), `sight` (three, next to it) or `more` (the rest, behind a single «More» with its `hint`); [why](contracts.md#make-it-simple-to-use). A new button of the game shows up there by itself, so an engine that goes through the list never falls short. `test/interface.test.js` checks that none is missing.
+
+#### Dressing a dialog
+
+`dialogs.on(fn)` tells `fn('open' | 'change' | 'close', dialog)`, and `dialogs.open()` gives the ones that are open. Each dialog brings:
+
+| Field | What it is |
+|---|---|
+| `id`, `el`, `title` | Which one, its element and its title |
+| `app`, `group` | The action it belongs to (the one of `state().actions`), for its icon and its color. `''`: none |
+| `who`, `about` | Who of the team receives you, and what it is for, in a line |
+| `parts` | `head`, `title`, `close`, `body` and `foot`: their elements, or `null` |
+| `forms` | What can be asked a little at a time: its fields in order (`parts`), the button that sends (`send`) and the one that leaves without sending (`leave`) |
+| `close()` | Closes it as its own ✕ |
+
+- **In its stylesheet**, the parts are `[data-part="head"]`, `title`, `close`, `body` and `foot`. What there can be several of has a name too: `action` (a button, with `data-tone`: `main`, `quiet` or `danger`), `tabs` and `choices`. The page's classes are the game's and may change: whoever uses one for a detail checks it with a test.
+- **An engine may add elements of its own** (each with `data-engine`) and attributes. It never moves or removes what is there, and leaves everything as it was when it goes.
+- **`dialogs.words`** are two selectors: where the interface's words are (`where`) and what somebody wrote (`raw`), which is not redrawn.
+
+**A new dialog, a plugin's too,** is described where it is made: `data-app` and `data-who` on the `<dialog>`, `data-form` on what holds the fields and `data-form-foot` on the row of its buttons when it is not the dialog's foot ([`public/dialogs.js`](../public/dialogs.js)). What somebody wrote says `data-raw`.
+
+### Walking, and drawing at a good pace
+
+An engine where somebody walks, or whose drawing is too much for a phone, has this in `host.kit`. It is plain arithmetic in the world's units, with nothing of 2D or 3D in it ([`ways.js`](../public/sdk/ways.js), [`pace.js`](../public/sdk/pace.js); the types, `MovingKit`).
+
+| Name | What it does |
+|---|---|
+| `groundOf(host.world)` | Where one can walk: the floor and what is in the way |
+| `fits(point, ground)` | Whether somebody fits there |
+| `stepOn(from, dx, dy, ground)` | A step, sliding along the furniture and going around a corner that is near |
+| `wayTo(from, to, ground, { others })` | The points to go by, without crossing furniture or people; `null`, there is no way |
+| `along(from, way, distance)` | Where you are after going that far along the way, and where you are heading |
+| `createPace()` | `tick(ms)` once a frame, and `quality` (1 to 0.6) multiplies the pixel ratio: it goes down when the frames are late, and back up when there is room |
 
 ### An instance
 
@@ -102,7 +138,7 @@ The game asks the renderer about the pointer in **fractions** of the canvas, and
 | Target | Action | What the game does |
 |---|---|---|
 | a person, or a desk (`desk:<role>`) | `{ type: 'select', person }` | Their card (a desk is its owner's) |
-| `whiteboard` | `{ type: 'board' }` | The expanded whiteboard, or a new brief |
+| `whiteboard` | `{ type: 'board' }` | The expanded whiteboard, or a new request |
 | `rack` | `{ type: 'services' }` | The services left running |
 | `entrance` | `{ type: 'lift' }` | The panel of the building's floors |
 | `archive`, `shelf:<n>`, `cabinet:<n>`, `reading-table` | `{ type: 'archive' }` | The archive |
@@ -144,7 +180,7 @@ export default {
 };
 ```
 
-1. **Create it** with `dev-team-office engines new mine`: a folder that already draws, in your data folder. The scaffold's code is a good place to start; `engines/plan` is another.
+1. **Create it** with `dev-team-office engines new mine`: a folder that already draws, in your data folder. The scaffold's code is a good place to start.
 2. **Turn it on** with `dev-team-office engines on mine` (or in ⚙ › Plugins). The HUD, the dialogs, the log and the clicks are the game's; your engine only draws and answers. If it fails, the base one draws and the game says why.
 3. **Check it** against the contract:
 
@@ -187,7 +223,7 @@ The types (`Scene`, `Actor`, `World`, `Prop`, `Host`, `RendererInstance`, `Rende
 | Field | What it is |
 |---|---|
 | `id`, `role`, `kind` | Who: `kind` is `team`, `newcomer`, `visitor`, `expert` or `extra` (someone of the building on a break: office life when it is quiet, never anyone's work) |
-| `cfg` | Their card: `name`, `title`, `sex`, `shirt`, `pants`, `hair`, `skin` (colors `#rrggbb`), `long`, `beard`, `glasses`, `prop` (what is on their desk) and `seat` (their chair: `{ x, y }`) |
+| `cfg` | Their card: `name`, `title`, `sex`, `shirt`, `pants`, `hair`, `skin` (colors `#rrggbb`), `long`, `beard`, `glasses`, `body` (the 3D body they wear, or `null`: `await kit.openBody(body)`, [more](bodies.md)), `prop` (what is on their desk) and `seat` (their chair: `{ x, y }`) |
 | `x`, `y` | Where their feet are, on the floor (seated: their chair) |
 | `pose` | `stand`, `walk`, `sit`, `perch` (on a chair that is not theirs: lunch), `back` (from behind: on the sofa) or `hidden` (out of sight) |
 | `face`, `sideways` | Which way they look (`-1` left, `1` right) and whether they walk sideways |
@@ -198,8 +234,11 @@ The types (`Scene`, `Actor`, `World`, `Prop`, `Host`, `RendererInstance`, `Rende
 | `jumpUntil`, `shakeUntil`, `handUp` | A jump, shaking, a hand up (they have a question for you) |
 | `carry`, `food`, `cafeSeat` | What they carry (`true`: a card; `'ext'`: the extinguisher), what they eat, where they have lunch |
 | `bubble`, `tag`, `badge` | What they say (`{ text, until, … }`), what their agent is doing (`{ text, until }`) and that badge if it is current (`🎓 pci-dss`, `✏️ cart.js`) |
+| `why` | What that work is for: its epic or the task you asked for, 32 letters at most (`''`: nobody said, or they are free). It goes under the badge |
+| `chat` | What they are doing with you, wherever you talked to them: `'thinking'` about what you said (their bubble is `…`), `'asking'` (they wait for your answer) or `''` |
 | `dream`, `subagents` | What they imagine (`{ kind, start, until }`), how many subagents they have assigned |
 | `ghost`, `specialist`, `expert`, `fade`, `leaving`, `gone`, `desk`, `project`, `session` | For the ones who come and go: how visible (`fade` 0–1), whether they are a person (`specialist`), which expert (`expert`: their id), their hot desk (`-1`: the meeting table), the project and session they came for |
+| `respawn` | They were updated and appear again (`{ start, at, until }`, or `null`): they dissolve until `at`, and from there to `until` they are back, already with their new `cfg`. `fade` goes with it, so an engine that honors `fade` shows it with nothing else; draw your own effect over it if you like |
 
 ## The world
 
@@ -215,7 +254,7 @@ The types (`Scene`, `Actor`, `World`, `Prop`, `Host`, `RendererInstance`, `Rende
 | `props` | The furniture: `{ id, kind, x, y, w, d, h, action?, … }` — the middle of its footprint on the floor, its footprint, its height and, if clicking it does something, its `action`. A desk per character (`owner`), the hot desks (`index`), the whiteboard (`face`: its writable part in the front view's pixels; `surface`: the same in the world, the plane `y` from height `z0` to `z1`), the clock, the alarm, the sign, the TV, the sofa (`seats`), the rack, the extinguisher, the meeting table and its rug, the living room's rug, the plants, the archive's room, bookcases, filing cabinets and reading table, the switch (`ports`), the café's counter, fridge and espresso machine, its long table (`seats`), the planters and the office's door |
 | `spots` | Where people go: `board`, `coffee`, `table`, `sofa`, `entrance` |
 
-**Coordinates:** the floor is `x` (left → right) by `y` (back → front), in world units; height (`z`) goes up from the floor. A 3D renderer maps them to its own space, for example `X = x`, `Y = z`, `Z = y` (as `blocks.js` does), dividing by `perMeter` to work in meters.
+**Coordinates:** the floor is `x` (left → right) by `y` (back → front), in world units; height (`z`) goes up from the floor. A 3D renderer maps them to its own space, for example `X = x`, `Y = z`, `Z = y`, dividing by `perMeter` to work in meters.
 
 ## Versions
 

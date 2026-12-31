@@ -5,6 +5,9 @@
 //   the map     where things are, for a 2D engine that draws them its own way (a 3D one has enough with host.world)
 //   the people  how they walk, what their screens show, their icons and phases
 //   the sky     what is seen through the glass, by hour, season and weather
+//   the bodies  the 3D ones people bring, checked and ready to draw: openBody(cfg.body) (./body.js, docs/bodies.md)
+//   the ways    walking without going through anything, and the way from one place to another (./ways.js)
+//   the pace    how sharp to draw so it keeps moving: createPace() (./pace.js)
 //   the texts   t(key), in the game's language; the interface's pixel-art icons
 //
 // A name can be added without changing SDK_VERSION; taking one away, or changing what it means, bumps it.
@@ -16,4 +19,15 @@ export {
 } from '../sim.js';
 export { outdoor, lightning, colorHex, weatherIcon } from '../sky.js';
 export { t } from '../i18n.js';
+export { groundOf, fits, stepOn, wayTo, along } from './ways.js';
+export { createPace } from './pace.js';
+import { readBody } from './body.js';
+export { readBody };
+/** The 3D body of a character (their `cfg.body`), read and checked: null if this office does not have it. Whoever asks keeps it. */
+export async function openBody(id) {
+  try {
+    const r = /^[0-9a-f]{16}$/.test(String(id)) ? await fetch(`/bodies/${id}.glb`) : null, body = r?.ok ? readBody(await r.arrayBuffer()) : null;
+    return body?.ok ? body : null;
+  } catch { return null; }
+}
 export { drawIcon, iconOf, leadingIcon } from '../pixel-icons.js';

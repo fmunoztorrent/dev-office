@@ -1,5 +1,6 @@
 // The YouTube plugin's texts (English): the host keeps them under plugins.youtube (server/plugins.js).
 export default {
+  "lang": "en",
   "desk": {
     "from": "R&D's YouTube researcher",
     "presets": {
@@ -61,13 +62,14 @@ export default {
       "long": "{field}: {n} characters at most",
       "preset": "a gallery template cannot be changed: duplicate it",
       "template": "there is no such template",
-      "noVideos": "tick at least one of the playlist's videos",
+      "noVideos": "tick at least one video",
       "accept": "{n} video(s) have no captions ({min} min): accept transcribing them or untick them",
       "noTranscripts": "none of those videos has a transcript: an article is not asked for without sources",
       "request": "there is no such request"
     },
     "brief": {
       "head": "🎬 R&D · YouTube: write ONE article from {n} video(s) of the playlist \"{playlist}\" ({url}). Use the «youtube-research» skill, action «Article».",
+      "headTopic": "🎬 R&D · YouTube: write ONE article from {n} video(s) I picked about \"{playlist}\". Use the «youtube-research» skill, action «Article».",
       "forCompany": "Its key conclusions (proposals) are for the company's standards: each one { target: \"company\", text }.",
       "forOffice": "Its key conclusions (proposals) are for the instructions of \"{name}\": each one { target: \"{id}\", text }.",
       "forSkill": "Its key conclusions (proposals) are the base of a skill for the agents: write them as rules a skill can carry as they are (target \"company\").",
@@ -92,11 +94,12 @@ export default {
       "skill": "🧩 Skill ready: \"{text}\"",
       "skillAsk": "Making a skill from \"{text}\""
     },
-    "hello": "Hi: I am the YouTube researcher. Your playlists, the gallery and the articles are on my desk.",
+    "hello": "Hi: I am the YouTube researcher. Ask me for videos about a topic: your playlists, the gallery and the articles are on my desk too.",
     "ui": {
       "title": "🎬 YouTube",
       "titleOf": "🎬 {name} · YouTube",
       "tabs": {
+        "search": "🔎 Search",
         "playlists": "🎞 Playlists",
         "gallery": "🗂 Gallery",
         "articles": "📰 Articles"
@@ -125,7 +128,28 @@ export default {
       "connectedNow": "Connected: {channel}.",
       "loginTimeout": "The sign-in did not arrive. Try again.",
       "toSettings": "⚙ › YouTube",
+      "topic": "Topic",
+      "topicPh": "What do you want videos about?",
+      "search": "Search",
+      "searching": "Searching…",
+      "searchHint": "Write a topic: I look for it in your playlists, you pick the videos you want and make an article, a summary, a post or a skill with them.",
+      "searchNone": "I found no videos about “{topic}”. Try other words.",
+      "searchNoneMine": "I found no videos about “{topic}” in your playlists. Try other words, or ask me in Contacts: there I search by meaning.",
+      "searchSkipped": "I could not read: {names}.",
+      "searchAll": "Search all of YouTube",
+      "searchMine": "Search my playlists",
+      "fromMine": "From your playlists",
+      "fromAll": "From all of YouTube",
+      "inPlaylist": "in {names}",
       "showHidden": "Show hidden",
+      "findVideo": "Find a video…",
+      "noMatch": "No video with those words.",
+      "moreVideos": "Show more ({n})",
+      "chosen": "Chosen: {n}",
+      "chooseHint": "Choose the videos",
+      "clearChosen": "Clear",
+      "askArticle": "✍ Create content",
+      "backVideos": "← Videos",
       "newest": "Newest first",
       "oldest": "Oldest first",
       "refresh": "↻ Refresh",
@@ -177,7 +201,7 @@ export default {
       "quoteCost": "It costs: {cost}",
       "quoteNoTool": "There is no transcription tool (⚙ › Tools › Transcribe).",
       "accept": "I accept transcribing them",
-      "generate": "📰 Write the article ({n} videos)",
+      "generate": "📰 Write it ({n})",
       "pick": "Tick the article's videos",
       "asked": "Given to {name}: the article lands in \"Articles\" when it is done.",
       "transcript": "Transcript",
@@ -260,6 +284,9 @@ export default {
       "none": "«{title}» has no captions",
       "captions": "could not read its captions: {error}",
       "emptyTrack": "the track came empty",
+      "noTopic": "write a topic to search for",
+      "longTopic": "the topic is too long: {n} characters at most",
+      "search": "YouTube did not answer the search ({error}). Try again in a while.",
       "nothing": "pass a video's or a playlist's URL, or the videos",
       "tooMany": "at most {n} videos at once"
     },

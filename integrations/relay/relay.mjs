@@ -13,15 +13,25 @@
 //   /e/<events key>/v1/…        what a remote session's hooks post (DEV_TEAM_OFFICE_URL=https://…/e/<events key>)
 //   /o/<office key>/…           the office: next (long poll), status (what it is doing), answer (a request's fate)
 //
+//   /g/…                        your guests' page and what it asks for, only while the office says somebody is invited.
+//                               It has no key here: theirs goes in a header, and only the office knows whether it is good.
+//                               Each call is handed to the office and its answer handed back; nothing of it is kept.
+//
 // A request (office_request) never runs by itself: the office shows it and you accept or discard it.
 
 import http from 'node:http';
 
 export const RELAY_VERSION = '1';
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
-const LIMITS = { body: 256 * 1024, queue: 500, ttlMs: 24 * 3600_000, waitMs: 25_000, text: 4000 };
+const LIMITS = { body: 256 * 1024, queue: 500, ttlMs: 24 * 3600_000, waitMs: 25_000, text: 4000, call: 16_000, reply: 8 * 1024 * 1024, calls: 30, callMs: 15_000, awayMs: 60_000 };
 /** The hook routes a remote session may post (the rest of the office's API stays on your machine). */
 const EVENT_ROUTE = /^\/v1\/(events(\/[\w.-]{1,40})?|hooks\/claude-code)$/;
+
+/** What goes with everything a guest gets: nothing from elsewhere runs there, and their address is told to nobody. */
+const GUEST_HEADERS = {
+  'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff', 'x-robots-tag': 'noindex',
+  'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+};
 
 /** Compares two keys in constant time (a wrong key takes as long as a right one). */
 function same(a, b) {
@@ -82,6 +92,9 @@ export function createRelay({ keys = {}, now = () => Date.now(), limits = {} } =
   let status = null;              // { at, text, data }: what the office last told
   let officeSeen = 0;             // when the office last asked
   const requests = new Map();     // id → { id, at, text, project, from, status, note, decidedAt }
+  let guests = false;             // whether the office takes guests now
+  let calls = [];                 // what guests asked for that the office has not taken yet
+  const held = new Map();         // call id → its answer's way back
   const clients = new Map();      // MCP session id → client name
 
   const prune = () => {
@@ -90,19 +103,19 @@ export function createRelay({ keys = {}, now = () => Date.now(), limits = {} } =
     for (const [id, r] of requests) if (r.at < old) requests.delete(id);
     if (clients.size > 200) clients.delete(clients.keys().next().value);
   };
+  const wake = () => { const w = waiters; waiters = []; for (const resolve of w) resolve(); };
   const push = (item) => {
     queue.push({ seq: ++seq, at: now(), ...item });
     prune();
-    const w = waiters; waiters = [];
-    for (const resolve of w) resolve();
+    wake();
     return seq;
   };
 
-  async function readBody(req) {
+  async function readBody(req, most = L.body) {
     const len = Number(req.headers.get('content-length') || 0);
-    if (len > L.body) return { error: 413 };
+    if (len > most) return { error: 413 };
     const text = await req.text();
-    if (text.length > L.body) return { error: 413 };
+    if (text.length > most) return { error: 413 };
     if (!text.trim()) return { value: {} };
     try { return { value: JSON.parse(text) }; } catch { return { error: 400 }; }
   }
@@ -110,12 +123,13 @@ export function createRelay({ keys = {}, now = () => Date.now(), limits = {} } =
   // ---- the office's side: what arrived after `after`, waiting up to `wait` seconds for something
   async function next(url) {
     officeSeen = now();
+    guests = url.searchParams.get('guests') === '1';
     const after = Number(url.searchParams.get('after') || 0);
     const wait = Math.min(Math.max(Number(url.searchParams.get('wait') ?? 25), 0), L.waitMs / 1000) * 1000;
     // the relay restarted (its seq went back): everything it has is new
     const from = after > seq ? 0 : after;
     let items = queue.filter((x) => x.seq > from);
-    if (!items.length && wait > 0) {
+    if (!items.length && !calls.length && wait > 0) {
       await new Promise((resolve) => {
         const timer = setTimeout(() => { waiters = waiters.filter((w) => w !== done); resolve(); }, wait);
         const done = () => { clearTimeout(timer); resolve(); };
@@ -123,7 +137,28 @@ export function createRelay({ keys = {}, now = () => Date.now(), limits = {} } =
       });
       items = queue.filter((x) => x.seq > from);
     }
-    return json(200, { ok: true, seq, items, restarted: after > seq });
+    officeSeen = now();
+    const taken = calls; calls = [];
+    return json(200, { ok: true, seq, items, restarted: after > seq, guests, calls: taken });
+  }
+
+  // ---- a guest's side: their call goes to the office and waits here for its answer
+  async function guest(req, sub) {
+    const no = (status, en, es) => (sub === '/' ? new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Dev Team Office</title><p style="font:18px/1.5 system-ui;max-width:28em;margin:20vh auto;padding:0 24px">${en}<br>${es}`, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } })
+      : json(status, { ok: false, offline: true, error: `${en} ${es}` }));
+    if (now() - officeSeen > L.awayMs) return no(503, 'The office is closed now. Try again later.', 'La oficina está cerrada ahora. Prueba más tarde.');
+    if (held.size >= L.calls) return no(503, 'Too many people at once. Try again in a moment.', 'Hay mucha gente a la vez. Prueba en un momento.');
+    let body = '';
+    if (req.method === 'POST') { body = await req.text(); if (body.length > L.call) return json(413, { ok: false, error: 'too large' }); }
+    const id = crypto.randomUUID(), token = clip(/^Bearer (\S+)$/.exec(req.headers.get('authorization') || '')?.[1], 100);
+    const out = await new Promise((resolve) => {
+      const timer = setTimeout(() => { held.delete(id); calls = calls.filter((c) => c.id !== id); resolve(null); }, L.callMs);
+      held.set(id, (r) => { clearTimeout(timer); held.delete(id); resolve(r); });
+      calls.push({ id, method: req.method, path: sub, token, body });
+      wake();
+    });
+    if (!out) return no(504, 'The office did not answer. Try again.', 'La oficina no contestó. Prueba otra vez.');
+    return new Response(Uint8Array.from(atob(out.body), (c) => c.charCodeAt(0)), { status: out.status, headers: { ...GUEST_HEADERS, 'content-type': out.type } });
   }
 
   // ---- MCP (Streamable HTTP, JSON answers only)
@@ -211,7 +246,9 @@ export function createRelay({ keys = {}, now = () => Date.now(), limits = {} } =
       push({ type: 'event', route: sub, payload: b.value });
       return json(200, { ok: true, accepted: 1, relayed: true });
     }
-    // the office: /o/<key>/next, /o/<key>/status, /o/<key>/answer
+    // a guest: /g/… (with nobody invited there is no such thing)
+    if (area === 'g' && guests && ['GET', 'POST'].includes(req.method)) return key || url.pathname.endsWith('/') ? guest(req, url.pathname.slice(2)) : new Response(null, { status: 308, headers: { location: `${url.pathname}/` } });
+    // the office: /o/<key>/next, …/status, …/answer, and for the guests …/guests and …/reply
     if (area === 'o' && same(key, keys.office)) {
       if (sub === '/next' && req.method === 'GET') return next(url);
       if (sub === '/status' && req.method === 'POST') {
@@ -219,6 +256,21 @@ export function createRelay({ keys = {}, now = () => Date.now(), limits = {} } =
         if (b.error) return json(b.error, { ok: false });
         officeSeen = now();
         status = { at: now(), text: clip(b.value.text, 8000) || 'The office is on, with nothing to tell.' };
+        return json(200, { ok: true });
+      }
+      if (sub === '/guests' && req.method === 'POST') {
+        const b = await readBody(req);
+        if (b.error) return json(b.error, { ok: false });
+        guests = b.value.open === true;
+        return json(200, { ok: true });
+      }
+      if (sub === '/reply' && req.method === 'POST') {
+        const b = await readBody(req, L.reply), r = b.value;
+        if (b.error) return json(b.error, { ok: false });
+        const back = held.get(String(r.id || ''));
+        if (!back) return json(404, { ok: false, error: 'no such call' });
+        const good = Number.isInteger(r.status) && r.status >= 200 && r.status < 600 && typeof r.type === 'string' && /^[\w/+.-]+(; charset=utf-8)?$/.test(r.type) && typeof r.body === 'string' && /^[A-Za-z0-9+/]*={0,2}$/.test(r.body);
+        back(good ? r : { status: 502, type: 'application/json', body: btoa('{"ok":false}') });
         return json(200, { ok: true });
       }
       if (sub === '/answer' && req.method === 'POST') {
@@ -235,17 +287,19 @@ export function createRelay({ keys = {}, now = () => Date.now(), limits = {} } =
     return json(404, { ok: false, error: 'not found' });
   }
 
-  return { fetch, state: () => ({ seq, queue: [...queue], status, requests: [...requests.values()], waiting: waiters.length }) };
+  return { fetch, state: () => ({ seq, queue: [...queue], status, requests: [...requests.values()], waiting: waiters.length, held: held.size }) };
 }
 
 /** The relay as a Node server. Returns { server, url, close() }. */
 export function serveRelay({ port = 8787, host = '0.0.0.0', keys, log = () => {} } = {}) {
   const relay = createRelay({ keys });
+  // (only the office's own answers to a guest may be big: an image)
+  const most = (url) => (same(url, `/o/${encodeURIComponent(keys.office)}/reply`) ? LIMITS.reply : LIMITS.body);
   const server = http.createServer(async (req, res) => {
     try {
       const chunks = [];
       let size = 0;
-      for await (const c of req) { size += c.length; if (size > LIMITS.body + 1) break; chunks.push(c); }
+      for await (const c of req) { size += c.length; if (size > most(req.url) + 1) break; chunks.push(c); }
       const proto = req.headers['x-forwarded-proto'] || 'http';
       const request = new Request(`${proto}://${req.headers.host || 'relay'}${req.url}`, {
         method: req.method, headers: Object.entries(req.headers).filter(([, v]) => typeof v === 'string'),

@@ -7,6 +7,8 @@
 //   - what Claude Duet (or any MCP client of the relay) tells it: a line in the log;
 //   - what it asks for: a request you accept or discard (the switch's dialog). Nothing runs by itself: accepted,
 //     it goes to the manager like the whiteboard's «New brief».
+//   - what your guests ask, when you invited somebody (`guests`): each call goes to their door (server/guest-door.js)
+//     and its answer back. With nobody invited the relay has no door either.
 //
 // Every 30 s it also tells the relay what the office is doing (office_status), in English: it is for an agent.
 //
@@ -27,10 +29,11 @@ export class Antenna extends EventEmitter {
    * `sources`: the switch (server/sources.js). `local(route, body)`: posts to this office's own API (the replayed
    * hook events). `brief({ text, office, from })`: an accepted request (the whiteboard's «New brief»).
    * `status()`: what the office is doing, in words. `say(text)`: a line in the log.
+   * `guests`: { any(): somebody is invited, door(call) } (null: nobody comes in this way).
    */
-  constructor({ sources, local, brief, status = () => '', say = () => {}, env = sources?.env || process.env, fetch: f = globalThis.fetch, wait = WAIT_S, every = 30_000, backoff = BACKOFF } = {}) {
+  constructor({ sources, local, brief, status = () => '', say = () => {}, guests = null, env = sources?.env || process.env, fetch: f = globalThis.fetch, wait = WAIT_S, every = 30_000, backoff = BACKOFF } = {}) {
     super();
-    Object.assign(this, { sources, local, brief, status, say, env, fetch: f, wait, every, backoff });
+    Object.assign(this, { sources, local, brief, status, say, guests, env, fetch: f, wait, every, backoff });
     this.loops = new Map();     // source id → { ctl, seq, fails, config }
     this.pending = new Map();   // `${source}:${id}` → { key, source, id, text, project, from, at }
     this.stopped = false;
@@ -67,12 +70,15 @@ export class Antenna extends EventEmitter {
       while (!l.ctl.signal.aborted && !this.stopped) {
         const { base, key } = this.#config(s);
         try {
-          const res = await this.fetch(`${base}/o/${key}/next?after=${l.seq}&wait=${this.wait}`, { signal: AbortSignal.any([l.ctl.signal, AbortSignal.timeout((this.wait + 15) * 1000)]) });
+          const res = await this.fetch(`${base}/o/${key}/next?after=${l.seq}&wait=${this.wait}&guests=${this.guests?.any() ? 1 : 0}`, { signal: AbortSignal.any([l.ctl.signal, AbortSignal.timeout((this.wait + 15) * 1000)]) });
           if (!res.ok) throw new Error(res.status === 404 ? t('antenna.err.key') : `HTTP ${res.status}`);
           const body = await res.json();
           const first = l.fails > 0 || !l.connected;
           l.fails = 0; l.connected = true;
           if (first) this.sources.note(s.id, { ok: true, by: 'antenna' });
+          l.guestDoor = body.guests !== undefined;
+          // (never waited for: a guest does not stop what else arrives, nor the other way round)
+          for (const call of body.calls || []) this.#answer(s, call);
           for (const item of body.items || []) await this.#take(s, item);
           if (body.items?.length) this.sources.note(s.id, { ok: true, bytes: JSON.stringify(body.items).length, by: 'antenna' });
           l.seq = body.seq ?? l.seq;
@@ -85,6 +91,32 @@ export class Antenna extends EventEmitter {
       }
     };
     run();
+  }
+
+  #tellRelay(s, what, body) {
+    const { base, key } = this.#config(s);
+    return this.fetch(`${base}/o/${key}/${what}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(20_000) }).catch(() => {});
+  }
+
+  /** A guest's call: what their door says, back to the relay that holds them. */
+  #answer(s, call) {
+    if (!this.guests || typeof call?.id !== 'string') return;
+    const { method, path: at, token, body } = call;
+    let out;
+    try { out = this.guests.door({ method, path: at, token, body: String(body ?? '') }); } catch { out = { status: 500, type: 'application/json', body: '{"ok":false}' }; } // (it never stops what else arrives)
+    this.#tellRelay(s, 'reply', { id: call.id, status: out.status, type: out.type, body: Buffer.from(out.body).toString('base64') });
+  }
+
+  /** Somebody was invited, or nobody is any more: the relay opens its door, or closes it, right away. */
+  guestsChanged() { for (const id of this.loops.keys()) { const s = this.sources.get(id); if (s && this.loops.get(id).guestDoor) this.#tellRelay(s, 'guests', { open: !!this.guests?.any() }); } }
+
+  /** Where a guest comes in from the internet: the address of a connected relay with a door (never one that sends their key in the clear). */
+  guestBase() {
+    for (const [id, l] of this.loops) {
+      const s = l.connected && !l.fails && l.guestDoor && this.sources.get(id), base = s && this.#config(s).base;
+      if (base && /^(https:\/\/|http:\/\/(127\.0\.0\.1|localhost)(:|$))/.test(base)) return base;
+    }
+    return null;
   }
 
   async #take(s, item) {

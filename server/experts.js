@@ -71,7 +71,7 @@ export function pluginSkillDirs(home) {
 }
 
 /** The skills in a folder of skills: [names] (each one a folder with its SKILL.md). */
-function skillsIn(dir) {
+export function skillsIn(dir) {
   try {
     return fs.readdirSync(dir, { withFileTypes: true }).filter((d) => (d.isDirectory() || d.isSymbolicLink()) && fs.existsSync(path.join(dir, d.name, 'SKILL.md'))).map((d) => skillName(d.name));
   } catch { return []; }

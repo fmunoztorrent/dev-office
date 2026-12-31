@@ -36,12 +36,21 @@
 // shared with another persona of the same plugin), her departments (null: the plugin's) and, only if she needs it,
 // settings of her own (the plugin's state under her slug: ctx.as(slug).state; a plugin's tool falls back to its
 // own persona's). Her tools file is tools/<id>.<slug>.md (her own's, tools/<id>.md).
+//
+// A character that changes while the office is open is brought up to date by itself (`look`): its folder, or the skill
+// in its agent's folder, is another one, so its code is loaded again, the browsers get its new `rev` and the game shows
+// it appear again.
+//
+// What you change of a character is yours, apart from what it brings (server/domain/own.js: the three layers), and kept
+// in a repository (`own`). A skill in an agent's folder is only the two put together: what is changed there (by you, or
+// by its agent when you ask it to be another way) is taken to yours, and no update of the plugin touches it.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { t, addLocales, getLanguage } from '../public/i18n.js';
+import { t, addLocales } from '../public/i18n.js';
+import { localized, preflight } from './preflight.js';
 import { SKILL_DIR, installConnector, connectorEntry, MCP_FILE } from './archive.js';
 import { toolConnector, toolAllows, agyAllows, cleanTool, toolOf, howTo } from '../public/tool-kit.js';
 import { Works, WORK_KIND } from './works.js';
@@ -49,11 +58,14 @@ import { departmentsDir } from './departments.js';
 import { insideDir } from './paths.js';
 import { LOOK_PALETTES } from '../public/sim.js';
 import { ANTIGRAVITY_ALLOW_FILE } from '../integrations/common/devteam.mjs';
+import { digest, glance, codeCopy, dropCopy, noteOf, writeNote, changedSince, readFiles, writeFiles } from './plugin-files.js';
+import { changeOwn, backOwn, compose, split, ownRev, printOf, checkFiles } from './domain/own.js';
 import { checkManifest, checkHooks, PLUGIN_ID as SDK_ID } from '../plugin-sdk/index.js';
 
 export const BUILTIN_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'plugins');
 export const PLUGIN_ID = SDK_ID;
 // an agent CLI installed on this machine, picked for a plugin's persona: `cli:<harness>` (pi, claude-code…)
+const LOOK_MS = 2000; // how often the folders are looked at
 const CLI_AGENT = /^cli:(claude-code|opencode|pi|codex|antigravity)$/;
 const PERSONA_KEYS = ['name', 'sex', 'style', 'shirt', 'hair', 'glasses', 'skin', 'beard', 'personality', 'title', 'icon'];
 const TOOL_NAME = /^[a-z][a-z0-9_]{1,63}$/;
@@ -63,7 +75,7 @@ const SERVED = /^(client|locales|assets)\/[\w./-]+\.(js|css|png|svg|jpg|webp|jso
 /** The mark of a skill a plugin installed: its folder can be taken away (and only then). */
 export const skillMark = (id) => `<!-- dev-team-office plugin: ${id} -->`;
 /** A persona's slug (the plugin's own is ''). */
-export const PERSONA_SLUG = /^[a-z0-9][a-z0-9-]{0,23}$/;
+const PERSONA_SLUG = /^[a-z0-9][a-z0-9-]{0,23}$/;
 /** Another persona's own look, the same every time for her slug (her shirt, hair, skin and glasses). */
 function variantOf(slug) {
   let h = 2166136261;
@@ -72,7 +84,7 @@ function variantOf(slug) {
   return { shirt: pick(LOOK_PALETTES.shirt, 0), hair: pick(LOOK_PALETTES.hair, 5), skin: pick(LOOK_PALETTES.skin, 10), glasses: ((h >>> 15) & 3) === 0 };
 }
 /** Where a persona's tools file goes, in her agent's folder. */
-export const toolsFile = (id, slug = '') => `${id}${slug ? `.${slug}` : ''}.md`;
+const toolsFile = (id, slug = '') => `${id}${slug ? `.${slug}` : ''}.md`;
 const ARCHIVE_MARK = 'dev-team-office archive';
 
 /** A SKILL.md with the plugin's mark after its front matter (so we know it is ours to update or take away). */
@@ -82,8 +94,14 @@ export function markSkill(text, id) {
   return m ? `${m[0]}\n${skillMark(id)}\n${src.slice(m[0].length)}` : `${skillMark(id)}\n\n${src}`;
 }
 
-const localized = (v) => (v && typeof v === 'object' ? v[getLanguage()] ?? v.en ?? Object.values(v)[0] ?? '' : String(v ?? ''));
+/** A module's address. One of yours may have been written again since (the workshop fixes it): the time it was, so it is read again. */
+const fresh = (p, file) => `${pathToFileURL(file).href}${p.builtin ? '' : `?t=${Math.round(fs.statSync(file).mtimeMs)}`}`;
+/** A skill's files, but for the blank lines the mark and yours leave around. */
+const tidy = (files) => ({ ...files, 'SKILL.md': files['SKILL.md'].replace(/\n{2,}/g, '\n\n').trim() });
 const ls = (dir) => { try { return fs.readdirSync(dir, { withFileTypes: true }); } catch { return []; } };
+
+/** Its code (what runs in the office and in the browser), apart from what is only data (its plugin.json, its skills). */
+const digestCode = (dir) => ['server', 'client', 'locales'].map((x) => digest(path.join(dir, x))).join('.');
 
 /** Reads a plugin's folder: { ok, manifest } or { ok: false, error }. */
 export function readManifest(dir) {
@@ -115,11 +133,15 @@ export class PluginHost extends EventEmitter {
     this.services = services;
     this.options = options;
     this.log = log;
+    this.keys = services.keys || null; // server/keys.js
+    this.given = new Map();   // id → the values of its keys that it asked for (they never go out: #hide)
     this.found = new Map();   // id → { id, dir, manifest, builtin, error, module, locales }
     this.live = new Map();    // id → what its setup returned (it is on)
+    this.own = services.own || store.records('own'); // what is yours of each one (server/domain/repository.js)
+    this.edited = new Map();  // id → the installed skills somebody is changing, as they were in the last look
     // its persona's work, and how it passes to the next one
     this.works = new Works({ store, host: this, hub: services.hub || null });
-    this.works.on('change', (w) => this.#workChanged(w));
+    this.works.on('change', (w, extra) => this.#workChanged(w, extra));
   }
 
   // ---------------------------------------------------------------- finding them
@@ -129,35 +151,132 @@ export class PluginHost extends EventEmitter {
     this.found.clear();
     for (const [i, root] of this.dirs.entries()) {
       for (const d of ls(root).filter((x) => x.isDirectory()).sort((a, b) => a.name.localeCompare(b.name))) {
-        const dir = path.join(root, d.name);
-        if (!fs.existsSync(path.join(dir, 'plugin.json'))) continue;
-        const r = readManifest(dir);
-        const id = r.ok ? r.manifest.id : d.name;
-        if (this.found.has(id)) continue;
-        const p = { id, dir, manifest: r.manifest || { id }, builtin: i === 0 && root === this.dirs[0] && path.resolve(root) === path.resolve(BUILTIN_DIR), error: r.ok ? null : r.error, module: null };
-        if (r.ok) await this.#loadLocales(p);
-        this.found.set(id, p);
+        await this.#meet(path.join(root, d.name), i === 0 && path.resolve(root) === path.resolve(BUILTIN_DIR));
       }
     }
     return [...this.found.keys()];
   }
 
+  async #meet(dir, builtin) {
+    if (!fs.existsSync(path.join(dir, 'plugin.json'))) return;
+    const r = readManifest(dir);
+    const id = r.ok ? r.manifest.id : path.basename(dir);
+    if (this.found.has(id)) return;
+    const p = { id, dir, manifest: r.manifest || { id }, builtin, error: r.ok ? null : r.error, module: null, rev: digest(dir), code: digestCode(dir), seen: glance(dir), from: dir };
+    if (r.ok) await this.#loadLocales(p);
+    this.found.set(id, p);
+  }
+
+  /** Where yours are (null, with a database in memory). */
+  get home() { return this.dirs.find((d) => path.resolve(d) !== path.resolve(BUILTIN_DIR)) || null; }
+  /** One that has just arrived in your folder (server/workshop.js): known from now on, and off. */
+  async adopt(dir) { await this.#meet(dir, false); this.emit('change', path.basename(dir)); }
+  /** …and one that goes back: it was never on. */
+  forget(id) { if (this.live.has(id)) return; this.found.delete(id); this.emit('change', id); }
+  /** One of its keys was given or taken away. */
+  keysChanged(id) { this.given.delete(id); this.emit('change', id); }
+
+  /** What it needs of the computer, and what is missing (server/preflight.js). */
+  needs(id) { return preflight(this.found.get(id)?.manifest?.needs, { has: (k) => !!this.keys?.has(id, k), find: this.services.find }); }
+
   async #loadLocales(p) {
     const dicts = {};
     for (const lang of ['en', 'es']) {
-      const file = path.join(p.dir, 'locales', `${lang}.js`);
+      const file = path.join(p.from, 'locales', `${lang}.js`);
       if (!fs.existsSync(file)) continue;
-      try { dicts[lang] = (await import(pathToFileURL(file).href)).default; } catch (err) { p.error = `locales/${lang}.js: ${err.message}`; }
+      try { dicts[lang] = (await import(fresh(p, file))).default; } catch (err) { p.error = `locales/${lang}.js: ${err.message}`; }
     }
     addLocales(`plugins.${p.id}`, dicts);
   }
 
   async #module(p) {
     if (p.module) return p.module;
-    const file = path.join(p.dir, 'server', 'index.js');
-    p.module = fs.existsSync(file) ? (await import(pathToFileURL(file).href)).default || {} : {};
+    const file = path.join(p.from, 'server', 'index.js');
+    p.module = fs.existsSync(file) ? (await import(fresh(p, file))).default || {} : {};
     return p.module;
   }
+
+  // ---------------------------------------------------------------- when one changes with the office open
+
+  /** Which one of itself a persona is: another folder, or something else of yours, and she is not the same. */
+  #revOf(id, slug = '') { return [this.found.get(id)?.rev, ownRev(this.ownOf(id, slug))].filter(Boolean).join('.'); }
+
+  /** The skills somebody changed in its agents' folders since the office wrote them ('' when none). */
+  #touched(id) {
+    return [...this.#folders(id).keys()].filter(changedSince).map((dir) => `${dir}|${glance(dir)}`).join('\n');
+  }
+
+  /**
+   * Looks at the folders once: a plugin that is another one (and stopped being written: the same in two looks) is
+   * loaded again. One that comes with the office, by itself; one of yours with other code waits until you turn it off
+   * and on, because the office does not run code nobody accepted. Returns the ids that changed.
+   */
+  async look() {
+    if (this.looking || this.stopped) return [];
+    this.looking = true;
+    const out = [];
+    try {
+      for (const p of [...this.found.values()]) {
+        if (this.stopped) break;
+        const seen = glance(p.dir);
+        if (seen && seen !== p.seen) {
+          if (p.next !== seen) { p.next = seen; continue; } // still being written, maybe
+          p.seen = seen;
+          p.next = null;
+          if (digest(p.dir) !== p.rev && await this.#renew(p, { ask: !p.builtin })) { out.push(p.id); this.emit('change', p.id); continue; }
+        }
+        const touched = this.live.has(p.id) ? this.#touched(p.id) : '';
+        if (touched && this.edited.get(p.id) !== touched) { this.edited.set(p.id, touched); continue; } // still being written, maybe
+        this.edited.delete(p.id);
+        if (!touched || this.stopped) continue;
+        const was = printOf(this.#owns(p.id));
+        this.syncSkills(p.id);
+        if (printOf(this.#owns(p.id)) !== was) { out.push(p.id); this.#tellOf(p, 'plugin.mine.taken', { name: localized(p.manifest.name) || p.id }); this.emit('change', p.id); }
+      }
+    } catch (err) { this.log(`plugins: ${err.message}`); } finally { this.looking = false; }
+    return out;
+  }
+
+  /** Keeps looking, while the office is open. */
+  watch(ms = LOOK_MS) {
+    clearInterval(this.timer);
+    this.timer = setInterval(() => this.look(), ms);
+    this.timer.unref?.();
+  }
+
+  /** A plugin as its folder is now. What does not load (it is half written, it has an error) leaves the one there was. */
+  async #renew(p, { ask = false } = {}) {
+    const name = localized(p.manifest?.name) || p.id, r = readManifest(p.dir), rev = digest(p.dir);
+    if (!r.ok) { this.#tellOf(p, 'plugin.notRenewed', { name, error: r.error }); return false; }
+    const code = digestCode(p.dir);
+    if (ask && code !== p.code) { if (this.state(p.id).enabled) this.#tellOf(p, 'plugin.codeWaits', { name }); return false; }
+    const next = { ...p, manifest: r.manifest, error: null, module: null, rev, code };
+    next.from = codeCopy(p.dir);
+    const was = this.live.has(p.id), on = was || (!!p.error && this.state(p.id).enabled); // (one that failed gets another try)
+    try {
+      await this.#loadLocales(next);
+      if (next.error) throw new Error(next.error);
+      if (on) await this.#module(next);
+      if (this.stopped) throw new Error('closing');
+      if (was) await this.#deactivate(p.id);
+      this.found.set(p.id, next);
+      if (on) { const out = await this.#activate(next, { first: false }); if (!out.ok) throw new Error(next.error); }
+    } catch (err) {
+      dropCopy(next.from);
+      this.found.set(p.id, p);
+      if (this.stopped) return false;
+      await this.#loadLocales(p);
+      if (was && !this.live.has(p.id)) await this.#activate(p, { first: false });
+      this.#tellOf(p, 'plugin.notRenewed', { name, error: err.message });
+      return false;
+    }
+    if (p.from !== p.dir) dropCopy(p.from);
+    this.#tellOf(next, 'plugin.renewed', { name });
+    return true;
+  }
+
+  /** Said in the office's log, for whoever is looking. */
+  #tellOf(p, key, vars) { const text = t(key, vars); this.log(text); this.services.say?.(text); }
 
   // ---------------------------------------------------------------- its state (the host's table)
 
@@ -224,7 +343,7 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
     const icon = P.icon || p?.manifest?.icon || '';
     // another persona is someone else at her own desk: unless you gave her a look, hers comes from her slug
     const look = { ...(icon ? { icon } : {}), ...(P.look || {}), ...(other ? variantOf(slug) : {}), title: T('title') === `plugins.${id}.persona.title` ? '' : T('title'), ...own };
-    return { id: slug ? `plugin:${id}:${slug}` : `plugin:${id}`, plugin: id, slug, skill: P.skill || null, topic: T('topic') === `plugins.${id}.persona.topic` ? '' : T('topic'), look, actions: this.actions(id) };
+    return { id: slug ? `plugin:${id}:${slug}` : `plugin:${id}`, plugin: id, slug, rev: this.#revOf(id, slug), skill: P.skill || null, topic: T('topic') === `plugins.${id}.persona.topic` ? '' : T('topic'), look, actions: this.actions(id) };
   }
 
   /**
@@ -234,11 +353,12 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
   personasOf(id) {
     if (!this.found.has(id)) return [];
     return ['', ...this.store.listPluginPersonas(id).map((x) => x.slug)].map((slug) => {
+      const agent = this.workerOf(id, null, slug).agent;
       const x = this.persona(id, slug);
       const chosen = slug ? this.store.getPluginPersona(id, slug).agent : this.state(id).agent;
       return {
         slug, id: x?.id || (slug ? `plugin:${id}:${slug}` : `plugin:${id}`), name: x?.look?.name || '', look: x?.look || {}, agent: chosen || null,
-        worker: this.workerOf(id, null, slug).agent?.id || null, departments: this.departmentsOf(id, slug).map((o) => o.id),
+        mine: this.mineOf(id, slug), worker: agent?.id || null, harness: agent?.harness || null, departments: this.departmentsOf(id, slug).map((o) => o.id),
       };
     });
   }
@@ -248,11 +368,16 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
    * makes, count }. `takes`: the kinds of work it can start from (another persona's: an article, a post…); `makes`:
    * the kind of work it gives; `count`: { max, prompt } when you say how many ("{n}" in its prompt).
    */
+  /** The blocks of the screen it draws itself (plugin.json `screen`, public/sdk/screen.js), in your language; null: the game's own. */
+  screen(id) {
+    const blocks = this.found.get(id)?.manifest?.screen?.blocks;
+    return Array.isArray(blocks) ? blocks.map((b) => ({ ...b, label: localized(b.label) || b.id })) : null;
+  }
   actions(id) {
     const list = this.found.get(id)?.manifest?.actions;
     const kinds = (v) => (Array.isArray(v) ? v : v ? [v] : []).map(String).filter((k) => WORK_KIND.test(k));
     return (Array.isArray(list) ? list : []).filter((a) => a && /^[a-z][\w-]{0,39}$/.test(String(a.id || ''))).map((a) => ({
-      id: a.id, label: localized(a.label) || a.id, prompt: localized(a.prompt), takes: kinds(a.takes), makes: kinds(a.makes)[0] || 'work',
+      id: a.id, label: localized(a.label) || a.id, prompt: localized(a.prompt), own: !!a.own, takes: kinds(a.takes), makes: kinds(a.makes)[0] || 'work',
       count: a.count && Number(a.count.max) > 1 ? { max: Math.min(10, Math.round(Number(a.count.max))), prompt: localized(a.count.prompt) || '{n}' } : null,
     }));
   }
@@ -420,15 +545,20 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
    * another persona. { ok, work, task, agent, office } or { ok: false, status, error }.
    */
   brief(id, { action = '', text = '', office = null, from, source = null, count = null, persona = '' } = {}) {
-    return this.works.create({ plugin: id, persona, action, text, office, by: from, from: source, count });
+    // no action picked: asked in words, the same as from their chat
+    const character = action ? '' : `plugin:${id}${persona ? `:${persona}` : ''}`;
+    return this.works.create({ character, plugin: id, persona, action, text, office, by: from, from: source, count });
   }
 
   /** A work changed: its plugin hears it (`onWork`) and the browsers get it. */
-  #workChanged(w) {
+  #workChanged(w, { said, seen } = {}) {
     if (!w) return;
+    const work = w.removed ? { id: w.id, plugin: w.plugin, removed: true } : this.works.view(this.store.getWork(w.id));
+    this.services.broadcast?.({ type: 'work', work });
+    if (seen || w.plugin.includes(':')) return; // you saw it (the work is the same), or it is not a plugin's: whoever it is of hears it in server.js
     const live = this.live.get(w.plugin);
     if (live && typeof live.onWork === 'function') this.#safe(w.plugin, () => live.onWork(w));
-    this.services.broadcast?.({ type: 'plugin', id: w.plugin, event: { kind: 'work', work: w.removed ? { id: w.id, removed: true } : this.works.view(this.store.getWork(w.id)) } });
+    this.services.broadcast?.({ type: 'plugin', id: w.plugin, event: { kind: 'work', work, said } });
   }
 
   /** What the clients see of each plugin. */
@@ -438,7 +568,7 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
       const m = p.manifest;
       const on = this.live.has(p.id);
       return {
-        id: p.id, version: m.version || '0.0.0', icon: m.icon || '🧩', name: localized(m.name) || p.id, description: localized(m.description),
+        id: p.id, version: m.version || '0.0.0', rev: p.rev, icon: m.icon || '🧩', name: localized(m.name) || p.id, description: localized(m.description),
         builtin: p.builtin, enabled: !!st.enabled, running: on, error: p.error || null,
         departments: this.departmentsOf(p.id).map((o) => o.id), chosen: Array.isArray(st.departments), kinds: m.departments?.kinds || [],
         // workers: who does its own persona's work (each other persona's is in `personas`)
@@ -446,8 +576,8 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
         persona: this.persona(p.id), personas: p.error ? [] : this.personasOf(p.id),
         // the other personas as the game draws them, each with the departments she works in (her desk is there)
         others: p.error ? [] : this.store.listPluginPersonas(p.id).map((x) => ({ ...this.persona(p.id, x.slug), offices: this.departmentsOf(p.id, x.slug).map((o) => o.id), worker: this.workerOf(p.id, null, x.slug).agent?.id || null })).filter((x) => x.id),
-        client: fs.existsSync(path.join(p.dir, 'client', 'index.js')),
-        skills: this.#skills(p).map((s) => s.name), tables: this.tables(p.id),
+        client: fs.existsSync(path.join(p.dir, 'client', 'index.js')), needs: m.needs && !p.error ? this.needs(p.id) : null,
+        skills: [...this.#skills(p).keys()], tables: this.tables(p.id),
         state: on ? this.#safe(p.id, () => this.live.get(p.id).snapshot?.()) ?? null : null,
       };
     });
@@ -493,9 +623,13 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
 
   /** Turns a plugin on or off. { ok, plugin } or { ok: false, status, error }. */
   async setEnabled(id, on) {
-    const p = this.found.get(id);
+    let p = this.found.get(id);
     if (!p) return { ok: false, status: 404, error: t('plugin.err.unknown', { id }) };
+    // it changed while it was on, or off: turning it on is accepting it as it is now
+    if (on && !this.live.has(id) && digest(p.dir) !== p.rev) { await this.#renew(p); p = this.found.get(id); }
     if (on && p.error) return { ok: false, status: 400, error: p.error };
+    const { missing } = on && !this.live.has(id) ? this.needs(id) : { missing: [] };
+    if (missing.length) return { ok: false, status: 409, error: t('plugin.err.needs', { list: missing.map((x) => x.label).join(', ') }), missing };
     this.store.savePlugin(id, { enabled: !!on });
     if (on && !this.live.has(id)) { const r = await this.#activate(p, { first: false }); if (!r.ok) { this.store.savePlugin(id, { enabled: false }); return r; } }
     if (!on) await this.#deactivate(id);
@@ -557,6 +691,7 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
     const dir = this.dataDir && path.join(this.dataDir, id);
     if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
     this.store.savePlugin(id, { enabled: false, departments: null, persona: null });
+    this.keys?.drop(id); // (it says nothing back: what is not there is already gone)
     for (const x of this.store.listPluginPersonas(id)) this.store.deletePluginPersona(id, x.slug);
     this.emit('change', id);
     return { ok: true, dropped: tables };
@@ -570,7 +705,7 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
       const live = (typeof mod.setup === 'function' ? await mod.setup(ctx) : null) || {};
       const hooks = checkHooks(live);
       if (!hooks.ok) throw new Error(hooks.errors.join('; '));
-      this.live.set(p.id, live);
+      this.live.set(p.id, p.manifest.needs?.keys?.length ? this.#discreet(p.id, live) : live);
       p.error = null;
       this.syncSkills(p.id);
       return { ok: true };
@@ -581,15 +716,39 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
     }
   }
 
+  /** What a plugin says, without the values of its keys: it may put one in a text by mistake, or a service in its error. */
+  #hide(id, v) {
+    const values = [...(this.given.get(id) || [])];
+    if (!values.length || v === undefined || v === null) return v;
+    const text = JSON.stringify(v);
+    const clean = values.reduce((s, x) => s?.split(JSON.stringify(x).slice(1, -1)).join('•••'), text);
+    return clean === text || clean === undefined ? v : JSON.parse(clean);
+  }
+
+  /** The hooks of one that has keys, with everything that comes out of them looked at (#hide). */
+  #discreet(id, live) {
+    const hide = (v) => this.#hide(id, v);
+    const over = (fn) => async (...a) => { try { return hide(await fn(...a)); } catch (err) { throw Object.assign(new Error(hide(String(err?.message ?? err))), { status: err?.status }); } };
+    return {
+      ...live,
+      ...(live.route ? { route: over((q) => live.route(q)) } : {}),
+      ...(live.request ? { request: over((q, line) => live.request(q, { ...line, progress: (x) => line.progress(hide(x)) })) } : {}),
+      ...(live.snapshot ? { snapshot: () => hide(live.snapshot()) } : {}),
+      ...(live.stop ? { stop: () => live.stop() } : {}),
+      ...(live.tools ? { tools: live.tools.map((x) => ({ ...x, run: over((...a) => x.run(...a)) })) } : {}),
+    };
+  }
+
   async #deactivate(id) {
     const live = this.live.get(id);
     if (!live) return;
     this.live.delete(id);
+    this.services.kernel?.drop(id);
     try { await live.stop?.(); } catch (err) { this.log(`plugin ${id}: ${err.message}`); }
     this.syncSkills(id);
   }
 
-  async stop() { this.stopped = true; this.works.close(); for (const id of [...this.live.keys()]) { const live = this.live.get(id); this.live.delete(id); try { await live.stop?.(); } catch { /* closing */ } } }
+  async stop() { this.stopped = true; clearInterval(this.timer); for (const p of this.found.values()) if (p.from !== p.dir) dropCopy(p.from); this.works.close(); for (const id of [...this.live.keys()]) { const live = this.live.get(id); this.live.delete(id); try { await live.stop?.(); } catch { /* closing */ } } }
 
   // ---------------------------------------------------------------- what it lends a plugin
 
@@ -612,11 +771,23 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
       const k = (key) => (slug ? `${key}@${slug}` : String(key));
       return {
         get(key, fallback = null) { kv(); const r = host.store.db.prepare(`SELECT value FROM "${table}" WHERE key = ?`).get(k(key)); if (!r) return fallback; try { return JSON.parse(r.value); } catch { return fallback; } },
-        set(key, value) { kv(); host.store.db.prepare(`INSERT INTO "${table}" (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`).run(k(key), JSON.stringify(value)); return value; },
+        set(key, value) { kv(); host.store.db.prepare(`INSERT INTO "${table}" (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`).run(k(key), JSON.stringify(host.#hide(id, value))); return value; },
       };
     };
+    const mine = (key) => !!p.manifest.needs?.keys?.some((x) => x.id === key);
+    const out = (fn) => (...a) => fn(...a.map((x) => this.#hide(id, x)));
     return {
-      id, dir: p.dir, manifest: p.manifest, options: { ...(p.manifest.options || {}), ...(this.options[id] || {}) },
+      id, dir: p.dir, manifest: p.manifest,
+      /** The keys it named in `needs.keys`: what you typed on the computer (server/keys.js), or null. */
+      keys: {
+        has: (key) => mine(key) && !!this.keys?.has(id, key),
+        get: async (key) => {
+          const v = mine(key) ? await this.keys?.get(id, key) ?? null : null;
+          if (v && v.length >= 6) this.given.set(id, (this.given.get(id) || new Set()).add(v));
+          return v;
+        },
+      },
+      options: { ...(p.manifest.options || {}), ...(this.options[id] || {}) },
       /** Its texts (plugins.<id>.…) and the office's. */
       t: (key, vars) => t(`plugins.${id}.${key}`, vars), tr: t,
       /** The database: its own tables are plugin_<id>_… (purge drops them). */
@@ -645,7 +816,7 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
       // ---- the SDK's ports (plugin-sdk/index.d.ts, PluginContext): what a plugin uses of the office, and nothing else
       /** The archive: what the company knows. */
       knowledge: {
-        save: (entry, opts) => S.archive.save(entry, opts),
+        save: out((entry, opts) => S.archive.save(entry, opts)),
         get: (eid) => this.store.getKnowledge(eid),
         list: (q = {}) => this.store.listKnowledge(q),
         byOrigin: (origin) => this.store.findKnowledgeByOrigin(origin),
@@ -656,11 +827,23 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
       /**
        * The agents: the registered projects (a folder and the agent that works there), registering one, a prompt to
        * one (`registry.run`: straight to it, without the manager's review) and the tasks the office is following.
+       * `intent`: whether a text asks something or asks for work; `answer`: a project's agent answers it, read-only and
+       * in its folder, without a task.
        */
       agents: {
         list: () => S.registry.targets().filter((x) => x.registered).map(({ id, name, path: dir, harness, office, exists, available, sessions }) => ({ id, name, path: dir, harness, office, exists, available, live: sessions.some((s) => s.live) })),
         register: (o = {}) => (S.register ? S.register({ name: o.name, path: o.path, harness: o.harness, office: o.office }) : { ok: false, error: 'no registry' }),
-        run: (o) => S.registry.run(o),
+        run: out((o) => S.registry.run(o)),
+        intent: async (text) => {
+          const out = await S.triage?.classify({ text, attached: false }).catch(() => null);
+          return out?.ok ? { intent: out.intent, certain: out.confidence > 0 } : { intent: 'ask', certain: false };
+        },
+        answer: out(async ({ target, text, title, from, timeout } = {}) => {
+          const a = this.store.listAgents().find((x) => x.id === target);
+          if (!a || !S.launchers) return { ok: false, error: t('err.targetUnknown') };
+          const out = await S.launchers.answer({ text, agent: a.harness, cwd: a.path, title, from, timeout }, { bin: a.bin || undefined });
+          return out.ok ? { ok: true, answer: out.answer } : { ok: false, error: out.error };
+        }),
         tasks: () => S.hub?.snapshot?.()?.tasks || [],
       },
       /** The data sources you plugged in (server/sources.js): read one as raw input for an action. */
@@ -677,7 +860,7 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
       agentOf: (office) => this.workerOf(id, office?.id || office || null).agent || null,
       /** Its personas' work (server/works.js): a brief of its own as a work (`persona`: whose), and the ones it has. */
       works: {
-        create: (o = {}) => this.works.create({ ...o, plugin: id }),
+        create: (o = {}) => this.works.create({ ...this.#hide(id, o), character: '', plugin: id, by: o.by ? String(o.by) : { kind: 'character', id: `plugin:${id}`, name: this.persona(id)?.look?.name || id } }),
         // any work (a post's images are the designer's): the works pass from one persona to the next
         get: (wid) => this.works.get(wid),
         list: (o = {}) => this.works.list({ plugin: id, ...o }),
@@ -687,13 +870,17 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
       resync: () => (this.live.has(id) ? this.syncSkills(id) : []),
       /** The tool kit (public/tool-kit.js): a tool of its own, checked and told to its agent. */
       kit: { cleanTool, toolOf, howTo },
+      /** Its clock: fn every so many minutes while the plugin is on (the kernel's). Returns what stops it. */
+      every: (minutes, fn) => S.kernel?.every(id, minutes, fn) || (() => {}),
+      /** Tells you something: it waits for you in the office until you see it ({ title, items: [{ text, link }], urgent }). */
+      notify: out(({ title, items = [], urgent = false, office = null } = {}) => { const who = this.persona(id)?.look?.name || p.manifest.id; return !!S.kernel?.notify({ crew: `plugin:${id}`, who, icon: p.manifest.icon || '🧩', title, items, urgent, office }); }),
       /** Its persona says something on its floors (and it goes to the log with `log`). */
-      say: (text, extra = {}) => S.broadcast?.({ type: 'plugin', id, event: { kind: 'say', text, ts: Date.now(), ...extra } }),
+      say: out((text, extra = {}) => S.broadcast?.({ type: 'plugin', id, event: { kind: 'say', text, ts: Date.now(), ...extra } })),
       /** Anything for its browser part. */
-      send: (event) => S.broadcast?.({ type: 'plugin', id, event }),
+      send: out((event) => S.broadcast?.({ type: 'plugin', id, event })),
       /** Its state changed: the browsers get its snapshot again. */
       changed: () => S.broadcast?.({ type: 'plugin', id, event: { kind: 'state', state: this.#safe(id, () => this.live.get(id)?.snapshot?.()) ?? null } }),
-      log: (text) => S.say?.(text),
+      log: out((text) => S.say?.(text)),
       floor: (where, kind, extra) => S.floor?.(where, kind, extra),
       /** An address of its own on this office (its routes: /v1/plugins/<id>/api…). */
       url: (sub = '') => `${S.base?.() || 'http://127.0.0.1'}/v1/plugins/${id}/api${sub}`,
@@ -704,47 +891,129 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
 
   // ---------------------------------------------------------------- its skills, in its departments' folders
 
+  /** The ones it brings: name → its files. */
   #skills(p) {
     const root = path.join(p.dir, 'skills');
-    return ls(root).filter((d) => d.isDirectory() && fs.existsSync(path.join(root, d.name, 'SKILL.md'))).map((d) => ({ name: d.name, dir: path.join(root, d.name) }));
+    return new Map(ls(root).filter((d) => d.isDirectory() && fs.existsSync(path.join(root, d.name, 'SKILL.md'))).map((d) => [d.name, readFiles(path.join(root, d.name))]));
+  }
+
+  /** What is yours of a persona, or null. */
+  ownOf(id, slug = '') { return this.own.get(slug ? `${id}.${slug}` : id); }
+  /** Whether something of it is as you wanted it, over what it brings. */
+  changedOf(id) { return this.#owns(id).some(([, own]) => ownRev(own)); }
+  #owns(id) { return ['', ...this.store.listPluginPersonas(id).map((x) => x.slug)].map((slug) => [slug, this.ownOf(id, slug)]).filter(([, own]) => own); }
+
+  /** The same, as it is shown: { instructions, skills: [{ name, news }], at, undo }. `news`: the one it brings changed since. */
+  mineOf(id, slug = '') {
+    const own = this.ownOf(id, slug), brings = this.found.has(id) ? this.#skills(this.found.get(id)) : new Map();
+    return {
+      instructions: own?.instructions || '', at: own?.at || 0, undo: !!own?.before?.length,
+      skills: Object.entries(own?.skills || {}).map(([name, x]) => ({ name, news: brings.has(name) && printOf(brings.get(name)) !== x.from })),
+    };
   }
 
   /**
-   * Puts its skills in the folders of the agents that do its work (on: `workers`), and takes them away from every
-   * other agent's folder (off, a department it left, another agent chosen). Only a skill folder with its mark (or
-   * the archive's: the one the office installed before plugins) is written over; only one with its mark is taken
-   * away. One of the project's own is left alone.
+   * You change what is yours of a persona: { instructions } (what you want of her, over what she brings), { undo: true }
+   * (as it was before the last change) or { original: true } (as she comes; what was yours can still be brought back).
+   */
+  setMine(id, slug = '', b = {}) {
+    if (!this.found.has(id)) return { ok: false, status: 404, error: t('plugin.err.unknown', { id }) };
+    if (slug && !this.store.getPluginPersona(id, slug)) return { ok: false, status: 404, error: t('plugin.err.personaUnknown', { slug }) };
+    if (this.live.has(id)) this.syncSkills(id); // what was changed in the folders meanwhile, first
+    const key = slug ? `${id}.${slug}` : id, own = this.ownOf(id, slug);
+    if (b?.undo) {
+      const back = backOwn(own, Date.now());
+      if (!back) return { ok: false, status: 409, error: t('plugin.mine.noBefore') };
+      this.own.save(back);
+    } else {
+      if (!b?.original && typeof b?.instructions !== 'string') return { ok: false, status: 400, error: t('plugin.mine.nothing') };
+      const r = changeOwn(own, key, b.original ? { instructions: '', skills: {} } : { instructions: b.instructions.trim() }, Date.now());
+      if (!r.ok) return { ok: false, status: 400, error: r.errors[0], errors: r.errors };
+      if (r.changed) this.own.save(r.own);
+    }
+    if (this.live.has(id)) this.syncSkills(id);
+    this.emit('change', id);
+    return { ok: true, mine: this.mineOf(id, slug) };
+  }
+
+  /** What you want of a persona whose plugin brings no skill to say it in (it goes in her briefs). */
+  wants(id, slug = '') {
+    const own = this.ownOf(id, slug), p = this.found.get(id);
+    return own?.instructions && p && !this.#skills(p).size && !Object.keys(own.skills).length ? own.instructions : '';
+  }
+
+  /** Every folder where a skill of its may be, in any agent: folder → { name, agent }. */
+  #folders(id) {
+    const p = this.found.get(id), out = new Map();
+    const names = new Set([...this.#skills(p).keys(), ...this.#owns(id).flatMap(([, own]) => Object.keys(own.skills))]);
+    for (const a of this.store.listAgents()) {
+      const base = SKILL_DIR[a.harness];
+      if (base) for (const name of names) { const dir = path.join(a.path, base, name); if (!out.has(dir)) out.set(dir, { name, agent: a.id }); }
+    }
+    return out;
+  }
+
+  /** A skill that was changed where it is installed is yours from now on. False when it cannot be kept (it stays there as it is). */
+  #take(p, dir, name) {
+    const note = noteOf(dir), key = String(note?.who || p.id), had = this.own.get(key);
+    const now = readFiles(dir);
+    if (typeof now['SKILL.md'] !== 'string') return true; // taken away: it comes back
+    now['SKILL.md'] = now['SKILL.md'].replace(`\n${skillMark(p.id)}\n`, '');
+    const { files, instructions } = split(now), brings = this.#skills(p).get(name);
+    if (!checkFiles(files).ok) return false;
+    const skills = { ...(had?.skills || {}) };
+    const same = (x) => !!x && printOf(tidy(x)) === printOf(tidy(files));
+    if (same(brings)) delete skills[name];
+    else if (!same(skills[name]?.files)) skills[name] = { from: brings ? printOf(brings) : '', files };
+    const r = changeOwn(had, key, { skills, ...(instructions === null ? {} : { instructions }) }, Date.now());
+    if (r.ok && r.changed) this.own.save(r.own);
+    return r.ok;
+  }
+
+  /**
+   * Leaves in the folders of the agents that do its work (on: `workers`) its skills as they are for each persona: what
+   * the plugin brings and what is yours, together. It takes them away from every other agent's folder (off, a
+   * department it left, another agent chosen). What was changed in one of them is taken to yours first. Only a skill
+   * folder with its mark (or the archive's: the one the office installed before plugins) is written over; only one with
+   * its mark is taken away. One of the project's own is left alone.
    */
   syncSkills(id) {
     const p = this.found.get(id);
     if (!p) return [];
     const seats = this.live.has(id) ? this.seats(id) : [];
-    // by folder: two agents of one folder (one Claude Code, one OpenCode) share what is in it
-    const skillDirs = new Set(seats.flatMap(({ agent: a }) => (SKILL_DIR[a.harness] ? this.#skills(p).map((s) => path.join(a.path, SKILL_DIR[a.harness], s.name)) : [])));
     const files = new Map(seats.map(({ agent: a, slug }) => [path.join(a.path, 'tools', toolsFile(id, slug)), { a, slug }]));
-    const out = [], done = new Set();
-    for (const a of this.store.listAgents()) {
-      const base = SKILL_DIR[a.harness];
-      if (!base) continue;
-      for (const s of this.#skills(p)) {
-        const to = path.join(a.path, base, s.name);
-        if (done.has(to)) continue;
-        done.add(to);
-        const on = skillDirs.has(to);
-        const file = path.join(to, 'SKILL.md');
-        const cur = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
-        const ours = cur !== null && (cur.includes(skillMark(id)) || cur.includes(ARCHIVE_MARK));
-        try {
-          if (on) {
-            if (cur !== null && !ours) { out.push({ agent: a.id, skill: s.name, ok: false, reason: 'exists' }); continue; }
-            copySkill(s.dir, to, id);
-            out.push({ agent: a.id, skill: s.name, ok: true, action: 'installed' });
-          } else if (ours && cur.includes(skillMark(id))) {
-            fs.rmSync(to, { recursive: true, force: true });
-            out.push({ agent: a.id, skill: s.name, ok: true, action: 'removed' });
-          }
-        } catch (err) { out.push({ agent: a.id, skill: s.name, ok: false, reason: 'error', error: err.message }); }
+    const out = [], stuck = new Set();
+    for (const [dir, { name }] of this.#folders(id)) {
+      try { if (changedSince(dir) && !this.#take(p, dir, name)) stuck.add(dir); } catch (err) { stuck.add(dir); this.log(`plugin ${id}: ${err.message}`); }
+    }
+    // (by folder: two agents of one folder, one Claude Code and one OpenCode, share what is in it)
+    const brings = this.#skills(p), want = new Map();
+    for (const { agent: a, slug } of seats) {
+      const own = this.ownOf(id, slug), base = SKILL_DIR[a.harness];
+      if (base) for (const name of new Set([...brings.keys(), ...Object.keys(own?.skills || {})])) {
+        const dir = path.join(a.path, base, name);
+        if (!want.has(dir)) want.set(dir, { who: slug ? `${id}.${slug}` : id, files: compose(brings.get(name), own, name, t('plugin.mine.heading')) });
       }
+    }
+    for (const [to, { name, agent }] of this.#folders(id)) {
+      const file = path.join(to, 'SKILL.md'), say = (x) => out.push({ agent, skill: name, ...x });
+      try {
+        const cur = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
+        const marked = !!cur?.includes(skillMark(id)), ours = marked || !!cur?.includes(ARCHIVE_MARK), w = want.get(to);
+        if (stuck.has(to)) { say({ ok: true, action: 'kept' }); continue; }
+        if (w) {
+          if (cur !== null && !ours) { say({ ok: false, reason: 'exists' }); continue; }
+          const from = printOf(w.files), note = noteOf(to);
+          if (cur === null || note?.from !== from || note.who !== w.who) {
+            writeFiles(to, { ...w.files, 'SKILL.md': markSkill(w.files['SKILL.md'], id) });
+            writeNote(to, w.who, from);
+          }
+          say({ ok: true, action: 'installed' });
+        } else if (marked) {
+          fs.rmSync(to, { recursive: true, force: true });
+          say({ ok: true, action: 'removed' });
+        }
+      } catch (err) { say({ ok: false, reason: 'error', error: err.message }); }
     }
     // each persona's tools file in her agent's folder; a marked one nobody wants any more goes
     for (const { agent: a, slug } of seats) { const f = this.#syncFolder(id, a, slug); if (f) out.push(f); }
@@ -909,6 +1178,20 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
   /** The data source drivers the plugins that are on bring (their `sources` hook). */
   sourceDrivers() { return [...this.live.values()].flatMap((live) => (Array.isArray(live?.sources) ? live.sources : [])); }
 
+  /**
+   * What the plugins that are on propose to do in a department (their `ideas` hook), for the office's own list
+   * (server/ideas): given, it is a work of its persona, like one of her actions.
+   */
+  ideas(office) {
+    return [...this.live].flatMap(([id, live]) => {
+      if (typeof live?.ideas !== 'function' || !this.departmentsOf(id).some((o) => o.id === office)) return [];
+      return (this.#safe(id, () => live.ideas({ office })) || []).filter((x) => x?.id && x.title && x.text).slice(0, 5).map((x) => ({
+        id: `${id}:${x.id}`, who: this.persona(id, x.persona || '')?.look?.name || '', title: String(x.title), why: String(x.why || ''), check: !!x.check, weight: 40,
+        action: { type: 'work', plugin: id, action: x.action || '', text: String(x.text), persona: x.persona || '' },
+      }));
+    });
+  }
+
   /** The personas of the plugins that are on, with the departments they work in. */
   personas() {
     return [...this.live.keys()].map((id) => { const x = this.persona(id); return x && { ...x, offices: this.departmentsOf(id).map((o) => o.id) }; }).filter(Boolean);
@@ -967,9 +1250,12 @@ ${t('plugin.agentFolder', { plugin: localized(this.found.get(id)?.manifest?.name
   /** An archive entry was saved: the plugins that listen hear it. */
   knowledge(entry, created) { for (const [id, live] of this.live) if (typeof live.onKnowledge === 'function') this.#safe(id, () => live.onKnowledge(entry, created)); }
 
-  /** A file of a plugin the browser may load (its client, its texts, its assets), or null. */
-  file(id, rel) {
-    const p = this.found.get(id);
+  /**
+   * A file of a plugin the browser may load (its client, its texts, its assets), or null. `@<rev>/…` is the same file:
+   * another address for each revision, so the browser reads all of its modules again when it changes.
+   */
+  file(id, path_) {
+    const p = this.found.get(id), rel = String(path_).replace(/^@[\w.-]*\//, '');
     if (!p || p.error || !SERVED.test(rel) || rel.includes('..')) return null;
     const file = path.resolve(p.dir, rel);
     return file.startsWith(path.resolve(p.dir) + path.sep) && fs.existsSync(file) ? file : null;
@@ -1008,16 +1294,4 @@ function allowIn(dir, allow) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, `${JSON.stringify(data, null, 2)}\n`);
   return missing;
-}
-
-/** Copies a skill's folder, with the plugin's mark in its SKILL.md. */
-function copySkill(from, to, id) {
-  fs.rmSync(to, { recursive: true, force: true });
-  fs.mkdirSync(to, { recursive: true });
-  for (const d of ls(from)) {
-    const src = path.join(from, d.name), dst = path.join(to, d.name);
-    if (d.isDirectory()) copySkill(src, dst, id);
-    else if (d.name === 'SKILL.md') fs.writeFileSync(dst, markSkill(fs.readFileSync(src, 'utf8'), id));
-    else fs.copyFileSync(src, dst);
-  }
 }

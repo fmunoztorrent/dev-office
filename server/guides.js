@@ -29,7 +29,7 @@ import { artifactLine } from './systems.js';
 import { splitPurpose } from '../public/purpose.js';
 
 export const GUIDE_MARK = '📋 ';
-export const GUIDE_LINE = '│';
+const GUIDE_LINE = '│';
 
 /**
  * For a folder (and, if it is not a registered project's, the office it works for): the company's

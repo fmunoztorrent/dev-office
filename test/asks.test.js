@@ -60,6 +60,7 @@ test('btw al agente de turno: su sesión de Claude Code, bifurcada; la respuesta
   const [call] = readLog(log);
   assert.deepEqual(call.args.slice(2), ['--resume', 'sess-1111', '--fork-session', '--no-session-persistence', '--permission-mode', 'plan']);
   assert.match(call.args[1], /\[btw\][\s\S]*¿en qué está el equipo\?[\s\S]*en Español/);
+  assert.match(call.args[1], /cuenta el objetivo[\s\S]*No nombres archivos/, 'contesta con su objetivo, no con el archivo que tiene abierto');
   assert.equal(call.cwd, dir);
   assert.equal(call.btw, '1', 'las integraciones no reportan la consulta como trabajo');
 
@@ -69,7 +70,7 @@ test('btw al agente de turno: su sesión de Claude Code, bifurcada; la respuesta
   assert.equal(server.company.get('main').roles.backend.text, 'POST /payments/qr', 'una pregunta al margen no cambia en qué está el rol');
   // guardada
   const saved = (await fetch(`${server.url}/v1/asks`).then((r) => r.json())).asks;
-  assert.deepEqual(saved.map((a) => [a.question, a.status]), [['¿en qué está el equipo?', 'answered']]);
+  assert.deepEqual(saved.map((a) => [a.question, a.status, a.role, a.mark]), [['¿en qué está el equipo?', 'answered', 'backend', null]], 'con a quién se le preguntó: su conversación sigue ahí');
 }));
 
 test('sin sesión abierta contesta el agente registrado de esa oficina (con el contexto en el texto); sin ninguno, avisa', () => withServer(async (server, log) => {
@@ -216,6 +217,10 @@ test('una orden al manager va a trabajo de inmediato, al repositorio que nombra 
   let r = await post({ type: 'order', office: 'loyalty', text: 'Agrega un endpoint de canje' });
   assert.equal(r.ok, false);
   assert.match(r.error, /¿Cuál repositorio\? Nómbralo: loyalty-bff, loyalty-core/, 'con dos, pregunta cuál');
+  assert.deepEqual(r.repos.map((x) => x.name), ['loyalty-bff', 'loyalty-core'], 'y dice cuáles, para elegir uno');
+  const picked = await post({ type: 'order', office: 'loyalty', text: 'Agrega un endpoint de canje', role: 'backend', target: r.repos[0].id });
+  assert.equal(picked.target, 'loyalty-bff', 'el que eliges, sin nombrarlo');
+  assert.equal((await post({ type: 'order', office: 'loyalty', text: 'x', target: 'no-existe' })).ok, false);
   r = await post({ type: 'order', office: 'loyalty', text: 'Agrega en loyalty-core un endpoint de canje' });
   assert.equal(r.target, 'loyalty-core', 'el que nombra');
   assert.match(r.error, /\/nonexistent\/claude/, 'y fue a lanzarlo de inmediato (aquí su CLI no existe)');

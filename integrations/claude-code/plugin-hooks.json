@@ -8,6 +8,12 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/integrations/claude-code/hook.mjs\" --plugin",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "DEV_TEAM_OFFICE_WAIT=1 node \"${CLAUDE_PLUGIN_ROOT}/integrations/claude-code/hook.mjs\" --plugin",
+            "timeout": 43200,
+            "asyncRewake": true
           }
         ]
       }
@@ -31,6 +37,18 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/integrations/claude-code/hook.mjs\" --plugin",
             "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/integrations/claude-code/hook.mjs\" --plugin",
+            "timeout": 43200
           }
         ]
       }
@@ -110,6 +128,12 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/integrations/claude-code/hook.mjs\" --plugin",
             "timeout": 3600
+          },
+          {
+            "type": "command",
+            "command": "DEV_TEAM_OFFICE_WAIT=1 node \"${CLAUDE_PLUGIN_ROOT}/integrations/claude-code/hook.mjs\" --plugin",
+            "timeout": 43200,
+            "asyncRewake": true
           }
         ]
       }

@@ -23,6 +23,7 @@ import { RESOURCE_KINDS, RESOURCE_LINKS } from '../public/impact.js';
 import { guideFor, guideText } from './guides.js';
 import { spawnOffice } from './lifecycle.js';
 import { KNOWLEDGE_KINDS } from './store.js';
+import { TALK } from '../character-sdk/talk.js';
 import { toolSpec, toolNamed, runTool } from './mine.js';
 import { setupDepartment } from './departments.js';
 import { Archive } from './archive.js';
@@ -57,7 +58,7 @@ export function harnessOfClient(name = '') {
 const expand = (p) => String(p || '').trim().replace(/^~(?=$|\/)/, os.homedir());
 
 /** The office API: through the Unix socket if it exists, otherwise over HTTP. null if it does not answer. */
-export function officeApi({ base, socket }) {
+function officeApi({ base, socket }) {
   // `timeout`: how long to wait for the answer (longer for what asks a model)
   return async function api(route, body, method = body === undefined ? 'GET' : 'POST', { timeout = 4000 } = {}) {
     const data = body === undefined ? undefined : JSON.stringify(body);
@@ -254,14 +255,14 @@ const TOOLS = [
   {
     name: 'list_characters',
     title: 'Who is who in the office',
-    description: "Every character of the office and what each one does: the team (manager, backend, frontend, QA), the visiting specialists (DevOps/SRE, security), the plugins' personas (the designer, the community manager, the YouTube researcher, the product owners…) and the experts in a skill; and what makes each one show up. For a persona, also the actions you can ask for with ask_character, what each one can start from (takes) and gives (makes), and whether an agent does the work now. Use it when the user asks what a character is for.",
+    description: "Every character of the office and what each one does: the team (manager, backend, frontend, QA), the visiting specialists (DevOps/SRE, security), the plugins' personas (the designer, the community manager, the YouTube researcher, the product owners…) and the experts in a skill; and what makes each one show up. For one of the user's own characters (crew:…), what they can be asked (asks; words: it goes with what the user wants) with ask_character. For a persona, also the actions you can ask for with ask_character, what each one can start from (takes) and gives (makes), and whether an agent does the work now. Use it when the user asks what a character is for.",
     inputSchema: { type: 'object', properties: { office: { type: 'string', description: 'Only who works in this department (id or name)' } }, additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: false },
   },
   {
     name: 'send_brief',
-    title: 'Send a new brief to the office',
-    description: "The whiteboard's New brief: what the user needs, in words, for a department. The manager decides which project it goes to (the first one it names, the only one, or, naming none, the ones its words reach: several become a directive) and may ask questions before it goes to work. It starts an agent that changes that project's files: send only work the user asked for, and never the task you are doing yourself. For several projects by name, send_directive; when you already know the project, send_task; when you want to pick the agent and a folder, relay_instruction. Returns an id: follow_request tells how it goes and brings the questions.",
+    title: 'Send a new request to the office',
+    description: "The whiteboard's New request: what the user needs, in words, for a department. The manager decides which project it goes to (the first one it names, the only one, or, naming none, the ones its words reach: several become a directive) and may ask questions before it goes to work. It starts an agent that changes that project's files: send only work the user asked for, and never the task you are doing yourself. For several projects by name, send_directive; when you already know the project, send_task; when you want to pick the agent and a folder, relay_instruction. Returns an id: follow_request tells how it goes and brings the questions.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -277,19 +278,19 @@ const TOOLS = [
   },
   {
     name: 'ask_character',
-    title: "Ask a plugin's persona for work",
-    description: "Asks a persona of the office for one of the actions list_characters shows: images from the designer, a post from the community manager… Their agent does it in the background and delivers a work (w-…): follow it with follow_request. To chain, pass in `from` a finished work (w-…) or an archive entry (k…) that the action takes: a post from an article, the images from that post. Their tools can spend the user's credits, and the community manager's can queue or publish on the user's real networks: ask only for what the user asked for, and never for something to be published unless they said so.",
+    title: 'Ask a character for something',
+    description: "Asks a character of the office for something. What the user wants goes in text, whoever it is. A persona (plugin:…) also has actions (list_characters): images from the designer, a post from the community manager… name one when it fits. It is done in the background and delivered as a work (w-…): follow it with follow_request, which also brings their question if they have one. To chain, pass in `from` a finished work (w-…) or an archive entry (k…) that the action takes: a post from an article, the images from that post. Their tools can spend the user's credits, and the community manager's can queue or publish on the user's real networks: ask only for what the user asked for, and never for something to be published unless they said so.",
     inputSchema: {
       type: 'object',
       properties: {
-        character: { type: 'string', description: 'The persona: id (plugin:graphic-design) or name (Valentina)' },
-        action: { type: 'string', description: 'One of the persona\'s actions, by id (image, draft…)' },
+        character: { type: 'string', description: 'Who: id (plugin:graphic-design, crew:translator) or name (Valentina)' },
+        action: { type: 'string', description: 'For a persona, optional: one of her actions, by id (image, draft…)' },
         text: { type: 'string', description: 'What it is about, and any detail the user gave' },
         from: { type: 'string', description: 'What it starts from: a finished work (w-…) or an archive entry (k…)' },
         count: { type: 'integer', minimum: 1, maximum: 10, description: 'How many, for the actions that make several (max in list_characters)' },
         office: { type: 'string', description: 'Department (id or name), when the persona works in several' },
       },
-      required: ['character', 'action'],
+      required: ['character'],
       additionalProperties: false,
     },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
@@ -307,11 +308,11 @@ const TOOLS = [
   },
   {
     name: 'answer_questions',
-    title: "Answer the manager's questions about a brief",
-    description: "The manager's questions before a brief goes to work (follow_request shows them, status asking). Answer with what the user said: ask the user, do not make the answers up. One answer per question, in order (\"\" for one left open), or skip: true when the user says the team should decide. The brief goes to work then.",
+    title: "Answer what is asked about a request",
+    description: "The manager's questions before a brief goes to work, or the one question of a character about their work (follow_request shows them, status asking). Answer with what the user said: ask the user, do not make the answers up. One answer per question, in order (\"\" for one left open), or skip: true when the user says the team should decide. It goes to work then.",
     inputSchema: {
       type: 'object',
-      properties: { id: { type: 'string', description: 'The brief under review (c…)' }, answers: { type: 'array', items: { type: 'string' }, description: 'One per question, in order' }, skip: { type: 'boolean', description: 'Let the team decide' } },
+      properties: { id: { type: 'string', description: 'The brief under review (c…) or the work (w-…)' }, answers: { type: 'array', items: { type: 'string' }, description: 'One per question, in order' }, skip: { type: 'boolean', description: 'Let the team decide' } },
       required: ['id'],
       additionalProperties: false,
     },
@@ -468,6 +469,23 @@ const TOOLS = [
     annotations: { readOnlyHint: false, openWorldHint: false },
   },
   {
+    name: 'tell_office',
+    title: 'Tell the office how your work goes, or ask',
+    description: 'When your brief brings a 💬 with a work id (w-…), you are one of the office\'s characters, and this is how you talk with the office while you work, whatever you do inside. progress: how it is going, in a few plain words for someone who does not program, each time you start something different (never a command, a path or a tool\'s name). ask: one question only the user can answer, with 2 to 4 options when you can; then end your turn: you are called again with the answer. fail: it cannot be done, and why. The result goes with deliver_work.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        work: { type: 'string', description: 'The work id, as the brief says (w-…)' },
+        say: { type: 'string', enum: ['progress', 'ask', 'fail'] },
+        text: { type: 'string', description: 'In the user\'s language' },
+        options: { type: 'array', items: { type: 'string' }, description: 'Only for ask: the answers to pick from (2 to 4, a few words each)' },
+      },
+      required: ['work', 'say', 'text'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, openWorldHint: false },
+  },
+  {
     name: 'deliver_work',
     title: "Deliver a persona's work to the office",
     description: 'When your brief ends with 📦 and a work id (w-…), it is the work of one of the office\'s personas (a plugin: the graphic designer, the community manager, the YouTube researcher…). As you finish, deliver it: its text (the whole result in Markdown: what the next persona will use, e.g. each network\'s copy of a post), its files (absolute paths inside your folder: the images you made) and, if the brief asks for it, its data (a JSON object). The user sees it in the office and passes it on to the next persona.',
@@ -479,6 +497,22 @@ const TOOLS = [
         text: { type: 'string', description: 'The whole result, in Markdown' },
         files: { type: 'array', items: { type: 'string' }, description: 'Absolute paths of the files you made, inside your folder' },
         data: { type: 'object', description: 'What the brief asks for as data (a JSON object), if anything' },
+        next: { type: 'array', items: { type: 'string' }, maxItems: 3, description: 'Up to 3 things the user may want to ask you next about this, as they would say them, in their language and up to 40 characters each ("Make it shorter"): they are buttons under your answer' },
+        character: {
+          type: 'object', description: 'Only when the user asked you to make a character (an expert, an assistant…): the office adds them right away, and the user can write to them. Never leave it as a step for the user',
+          properties: {
+            name: { type: 'string', description: 'Their first name (up to 30 characters)' },
+            does: { type: 'string', description: 'What they do, in a few words (up to 60 characters)' },
+            job: { type: 'string', description: `How they do what they are asked and what they deliver, told to them (up to ${TALK.job} characters). Longer: save it with save_knowledge and give its id in knowledge` },
+            description: { type: 'string', description: 'One sentence for the user' },
+            action: { type: 'string', description: 'The text of their button, starting with a verb (up to 28 characters)' },
+            icon: { type: 'string', description: 'One emoji' },
+            sex: { type: 'string', enum: ['f', 'm'] },
+            knowledge: { type: 'string', description: 'The id of the archive entry with all they know' },
+          },
+          required: ['name', 'does', 'job'],
+          additionalProperties: false,
+        },
       },
       required: ['work'],
       additionalProperties: false,
@@ -792,7 +826,7 @@ export function createMcp({ base = 'http://127.0.0.1:4317', socket = null, versi
       if (String(pack || '').toLowerCase() !== 'none') {
         const ask = pack ? { team: String(pack) } : {};
         if (h) given = okOr(await api(`/v1/agents/${encodeURIComponent(reg.data.id)}/team`, ask));
-        else { const { provisionTeam } = await import('../bin/team.js'); given = provisionTeam({ dir, harness: reg.data.harness, ...ask }); }
+        else { const { provisionTeam } = await import('./team.js'); given = provisionTeam({ dir, harness: reg.data.harness, ...ask }); }
         if (given.installed) d = detectHarness(dir);
         else if (!['has-team', 'kept'].includes(given.reason)) throw new ToolError(`could not give it the team "${pack || 'example'}": ${given.reason}`);
       }
@@ -806,7 +840,7 @@ export function createMcp({ base = 'http://127.0.0.1:4317', socket = null, versi
       const session = env.DEV_TEAM_OFFICE_SESSION || (harnessOfClient(client.name) === 'claude-code' ? env.CLAUDE_CODE_SESSION_ID : undefined);
       const roles = Object.fromEntries(team.filter((x) => x.role).map((x) => [x.name.toLowerCase(), x.role]));
       if (h && session && Object.keys(roles).length) await api('/v1/events/generic', { session, cwd: dir, kind: 'agent_roles', roles });
-      if (h && open) { const { openBrowser } = await import('../tui/console.js'); openBrowser(h.url); }
+      if (h && open) { const { openBrowser } = await import('./lifecycle.js'); openBrowser(h.url); }
       const line = (x) => `  ${x.name}${x.scope === 'project' ? '' : ' (global)'} → ${x.role ? `${x.character} (${ROLE_NAME[x.role] || x.role})${x.how === 'declared' ? '' : ` · by its ${x.how}`}` : 'no role: add `role:` to its file'}`;
       const text = [
         h ? `🏢 Dev Team Office ${started ? 'started at' : 'is running at'} ${h.url}` : `🏢 Dev Team Office is not running: ${reg.data.registered ? 'registered' : 'saved'} for when it opens (dev-team-office)`,
@@ -846,7 +880,7 @@ export function createMcp({ base = 'http://127.0.0.1:4317', socket = null, versi
       const { h, started } = await ensureRunning();
       if (!h) throw new ToolError('the office did not start: see ~/.dev-team-office/office.log');
       if (open) {
-        const { openBrowser } = await import('../tui/console.js');
+        const { openBrowser } = await import('./lifecycle.js');
         openBrowser(h.url);
       }
       return { text: `${started ? 'Started' : 'Already running'}: ${h.url}${open ? ' (opened in the browser)' : ''}`, data: { running: true, started, url: h.url } };
@@ -1002,7 +1036,7 @@ export function createMcp({ base = 'http://127.0.0.1:4317', socket = null, versi
       ].filter(Boolean).join('\n');
       const group = (kind, title) => { const l = out.characters.filter((c) => c.kind === kind); return l.length ? `${title}\n${l.map(line).join('\n')}` : ''; };
       const others = `Nobody in particular\n${out.others.map((x) => `- ${x.name}: ${x.does}`).join('\n')}`;
-      return { text: [group('team', 'The team'), group('visitor', 'Visiting specialists'), group('persona', "The plugins' personas"), group('expert', 'Experts in a skill'), others].filter(Boolean).join('\n\n'), data: { characters: out.characters, others: out.others } };
+      return { text: [group('team', 'The team'), group('visitor', 'Visiting specialists'), group('persona', "The plugins' personas"), group('crew', 'Characters the user hired (they watch something and tell the user)'), group('peer', "Characters of the user's other offices, or lent by someone else's (peer:…): what you ask goes to that office, on another computer. Only when the user asked for it"), group('expert', 'Experts in a skill'), others].filter(Boolean).join('\n\n'), data: { characters: out.characters, others: out.others } };
     },
 
     async send_brief({ text, office, agent, model } = {}) {
@@ -1019,22 +1053,21 @@ export function createMcp({ base = 'http://127.0.0.1:4317', socket = null, versi
     },
 
     async ask_character({ character, action, text = '', from, count, office } = {}) {
-      need(character && action, 'character and action are required (list_characters shows them)');
+      need(character, 'character is required (list_characters shows them)');
       need(!from || /^(w-[\w-]+|k[\w-]+)$/.test(from), 'from is a finished work (w-…) or an archive entry (k…)');
       need(await running(), 'the office is not running: start it with office_start');
-      const all = okOr(await api('/v1/characters')).characters.filter((c) => c.kind === 'persona');
+      const all = okOr(await api('/v1/characters')).characters.filter((c) => c.kind === 'persona' || (c.kind === 'crew' && c.asks));
       const key = String(character).trim().toLowerCase();
-      const byId = all.filter((c) => c.id.toLowerCase() === key || c.id.toLowerCase() === `plugin:${key}`);
+      const byId = all.filter((c) => c.id.toLowerCase() === key || c.id.toLowerCase() === `plugin:${key}` || c.id.toLowerCase() === `crew:${key}`);
       const hits = byId.length ? byId : all.filter((c) => String(c.name).toLowerCase() === key);
-      need(hits.length, `no persona "${character}". There are: ${all.map((c) => `${c.name} [${c.id}]`).join(', ') || 'none'}`);
-      need(hits.length === 1, `several personas are called "${character}": use the id (${hits.map((c) => c.id).join(', ')})`);
+      need(hits.length, `nobody called "${character}" can be asked. There are: ${all.map((c) => `${c.name} [${c.id}]`).join(', ') || 'none'}`);
+      need(hits.length === 1, `several characters are called "${character}": use the id (${hits.map((c) => c.id).join(', ')})`);
       const who = hits[0];
-      const names = who.actions.map((a) => a.id);
-      need(names.length, `${who.name} has no actions to ask for with this tool: look for the plugin's own tools in the list`);
-      need(names.includes(action), `${who.name} has no action "${action}": ${names.join(', ')}`);
+      const names = (who.actions || []).map((a) => a.id);
+      need(!action || names.includes(action), names.length ? `${who.name} has no action "${action}": ${names.join(', ')}, or none: what the user wants, in text` : `${who.name} takes no action: say what the user wants in text`);
       const id = await findOffice(office);
       const source = from ? (from.startsWith('w-') ? { work: from } : { knowledge: from }) : null;
-      const out = okOr(await api('/v1/works', { plugin: who.plugin, persona: who.persona, action, text, source, ...(count ? { count } : {}), ...(id ? { office: id } : {}), from: sender() }));
+      const out = okOr(await api('/v1/works', { character: who.id, action, text, source, ...(count ? { count } : {}), ...(id ? { office: id } : {}), from: sender() }));
       return { text: `${who.name} is on it: ${out.work.id} "${out.work.title}" (${out.work.status}). Follow it with follow_request.`, data: { id: out.work.id, kind: out.work.kind, status: out.work.status, title: out.work.title, agent: out.agent, office: out.office } };
     },
 
@@ -1075,9 +1108,14 @@ export function createMcp({ base = 'http://127.0.0.1:4317', socket = null, versi
     },
 
     async answer_questions({ id, answers = [], skip = false } = {}) {
-      need(requestKind(id) === 'review', 'id is the brief under review (c…)');
+      const kind = requestKind(id);
+      need(['review', 'work'].includes(kind), 'id is the brief under review (c…) or a character\'s work (w-…)');
       need(skip || (Array.isArray(answers) && answers.some((a) => String(a || '').trim())), 'give the answers, or skip: true if the user says the team should decide');
       need(await running(), 'the office is not running');
+      if (kind === 'work') {
+        const w = okOr(await api(`/v1/works/${encodeURIComponent(id)}/answer`, skip ? { skip: true } : { text: answers.map((a) => String(a || '').trim()).filter(Boolean).join('\n') })).work;
+        return { text: `${w.who} goes on with it: ${w.id} ${w.status}`, data: { id: w.id, status: w.status } };
+      }
       const c = need(okOr(await api('/v1/clarifications')).clarifications.find((x) => x.id === id), `unknown request ${id}`);
       need(skip || answers.length <= c.questions.length, `it has ${c.questions.length} question(s) and you gave ${answers.length} answers`);
       const out = okOr(await api(`/v1/clarifications/${encodeURIComponent(id)}/answer`, skip ? { skip: true } : { answers }));
@@ -1087,13 +1125,9 @@ export function createMcp({ base = 'http://127.0.0.1:4317', socket = null, versi
     async cancel_request({ id } = {}) {
       const kind = requestKind(id);
       need(await running(), 'the office is not running');
-      let ref = id, at = { review: 'clarifications', directive: 'directives', task: 'tasks' }[kind];
-      if (kind === 'work') {
-        const w = okOr(await api(`/v1/works/${encodeURIComponent(id)}`)).work;
-        need(w.status === 'working' && w.taskId, `${id} is not in progress (${w.status})`);
-        [ref, at] = [w.taskId, 'tasks'];
-      }
-      okOr(await api(`/v1/${at}/${encodeURIComponent(ref)}/cancel`, {}));
+      const at = { review: 'clarifications', directive: 'directives', task: 'tasks', work: 'works' }[kind];
+      if (kind === 'work') { const w = okOr(await api(`/v1/works/${encodeURIComponent(id)}`)).work; need(w.open, `${id} is not in progress (${w.status})`); }
+      okOr(await api(`/v1/${at}/${encodeURIComponent(id)}/cancel`, {}));
       return { text: `Cancelled: ${id}`, data: { id, kind } };
     },
 
@@ -1198,13 +1232,21 @@ export function createMcp({ base = 'http://127.0.0.1:4317', socket = null, versi
       return { text: `🤝 Handoff left for ${out.for?.length ? out.for.join(', ') : 'the artifacts that use yours'} (directive ${out.directive}).`, data: out };
     },
 
-    async deliver_work({ work, title, text, files, data } = {}) {
+    async tell_office({ work, say, text, options } = {}) {
+      need(/^w-[\w-]+$/.test(String(work || '')), 'work is required: the id the brief gives (w-…)');
+      need(await running(), 'the office is not running: go on, and end your answer with the whole result');
+      const out = await api(`/v1/works/${encodeURIComponent(work)}/tell`, { say, text, ...(options?.length ? { options } : {}) });
+      if (!out?.ok) throw new ToolError(out?.error || 'no answer from the office');
+      return { text: say === 'ask' ? 'Asked. End your turn now, without doing anything else: you will be called again with the answer.' : say === 'fail' ? 'Noted. End your turn.' : 'Noted. Go on.', data: { work, status: out.work.status } };
+    },
+
+    async deliver_work({ work, title, text, files, data, next, character } = {}) {
       need(/^w-[\w-]+$/.test(String(work || '')), 'work is required: the id the brief gives (w-…)');
       need(await running(), 'the office is not running');
-      const out = await api(`/v1/works/${encodeURIComponent(work)}/deliver`, { title, text, files, data });
+      const out = await api(`/v1/works/${encodeURIComponent(work)}/deliver`, { title, text, files, data, next, character });
       if (!out?.ok) throw new ToolError(out?.error || 'no answer from the office');
       const w = out.work;
-      return { text: `📦 Delivered "${w.title}" (${w.kind}${w.files.length ? `, ${w.files.length} file${w.files.length > 1 ? 's' : ''}` : ''}). The user sees it in the office and chooses who goes on with it.`, data: { work: w.id, status: w.status } };
+      return { text: `📦 Delivered "${w.title}" (${w.kind}${w.files.length ? `, ${w.files.length} file${w.files.length > 1 ? 's' : ''}` : ''}). The user sees it in the office and chooses who goes on with it.${w.made ? ` ${w.made.name} (${w.made.character}) is in the office now and can be asked for things: nothing is left to do.` : ''}`, data: { work: w.id, status: w.status } };
     },
 
     async get_work({ work } = {}) {
@@ -1212,7 +1254,7 @@ export function createMcp({ base = 'http://127.0.0.1:4317', socket = null, versi
       need(await running(), 'the office is not running');
       const w = okOr(await api(`/v1/works/${encodeURIComponent(work)}`)).work;
       const kids = (w.children || []).map((c) => `- ${c.id} ${c.kind} "${c.title}" (${c.who}, ${c.status})${c.files.length ? `: ${c.files.map((f) => f.path).join(', ')}` : ''}`);
-      return { text: [`${w.id} · ${w.kind} "${w.title}" by ${w.who} (${w.status})`, w.text || '(no text)', w.files.length ? `Files:\n${w.files.map((f) => `- ${f.path}`).join('\n')}` : '', kids.length ? `Made from it:\n${kids.join('\n')}` : ''].filter(Boolean).join('\n\n'), data: w };
+      return { text: [`${w.id} · ${w.kind} "${w.title}" by ${w.who} (${w.status})${w.progress ? `: ${w.progress}` : ''}`, w.question ? `Question for the user (answer_questions):\n${w.question.text}${w.question.options ? `\n${w.question.options.map((x) => `- ${x}`).join('\n')}` : ''}` : '', w.error ? `It failed: ${w.error}` : '', w.text || (w.open ? '' : '(no text)'), w.files.length ? `Files:\n${w.files.map((f) => `- ${f.path}`).join('\n')}` : '', kids.length ? `Made from it:\n${kids.join('\n')}` : ''].filter(Boolean).join('\n\n'), data: w };
     },
 
     async loop_report({ results, loop, step } = {}) {
@@ -1358,13 +1400,13 @@ export function createMcp({ base = 'http://127.0.0.1:4317', socket = null, versi
     },
 
     async list_teams() {
-      const { listTeams } = await import('../bin/team.js');
+      const { listTeams } = await import('./team.js');
       const teams = listTeams();
       return { text: teams.map((t) => `${t.name}: ${Object.entries(t.roles || {}).map(([r, x]) => `${r}=${x.agent}`).join(', ')}`).join('\n') || 'No team packs.', data: { teams } };
     },
 
     async install_team({ team, harness, project } = {}) {
-      const { installTeam } = await import('../bin/team.js');
+      const { installTeam } = await import('./team.js');
       const out = installTeam({ team, harness, project: project ? where(project) : undefined });
       if (!out.ok) throw new ToolError(out.error);
       return { text: out.lines.join('\n'), data: out };

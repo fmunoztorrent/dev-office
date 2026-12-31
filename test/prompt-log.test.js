@@ -136,3 +136,17 @@ test('POST /v1/prompt: guarda el prompt con el id de sesión del agente que lo t
     assert.equal(all.length, 1, 'un prompt enviado es una sola entrada');
   } finally { try { ws.close(); } catch { /* closed */ } await server.close(); }
 });
+
+test('la foto del archivo no lleva el texto entero de los prompts; la entrada sí', () => {
+  const store = openStore(':memory:');
+  try {
+    const archive = new Archive({ store, registry: {} });
+    const long = 'x'.repeat(5000);
+    new PromptLedger({ archive }).track({ id: 't1', status: 'running', agent: 'pi', model: 'm', session: 's', cwd: '/p', output: [], detail: '' }, { prompt: long, title: 'Largo', from: 'you', mode: 'prompt' });
+    const [e] = archive.snapshot().recent;
+    assert.equal(e.config.prompt, undefined);
+    assert.equal(e.config.agent, 'pi');
+    assert.ok(JSON.stringify(archive.snapshot()).length < 2000);
+    assert.equal(archive.get(e.id).config.prompt, long);
+  } finally { store.close(); }
+});

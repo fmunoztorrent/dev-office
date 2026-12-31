@@ -68,7 +68,8 @@ test('prompt sin sesión abierta: la oficina abre el CLI del agente en su ruta c
     const run = JSON.parse(fs.readFileSync(log, 'utf8'));
     // `claude -p "/task bug: …"` in the agent's path: Errementari is the one running its pipeline
     // the harness command as is, and the office's own tools allowed (nobody approves them in -p)
-    assert.deepEqual(run.args, ['-p', '/task bug: el SSE no reconecta', '--permission-mode', 'acceptEdits', ...officeAllows('claude-code')]);
+    assert.match(run.args[3], /^[\da-f-]{36}$/, 'su sesión lleva un id que la oficina conoce: para seguirla cuando le contestas');
+    assert.deepEqual(run.args, ['-p', '/task bug: el SSE no reconecta', '--session-id', run.args[3], '--permission-mode', 'acceptEdits', ...officeAllows('claude-code')]);
     assert.equal(fs.realpathSync(run.cwd), fs.realpathSync(dir));
     assert.equal(run.launched, '1');
     // it stays in the agent's history
@@ -172,7 +173,7 @@ test('un encargo con perfil: Claude abre con el modelo del perfil, en su carpeta
     await until(() => server.hub.snapshot().tasks.find((x) => x.status === 'done'));
     const run = JSON.parse(fs.readFileSync(log, 'utf8'));
     assert.match(run.args[1], /^📁 Trabaja sólo dentro de .*\n📋 Modo autónomo: .*\n🧭 [^\n]*\n(?:│[^\n]*\n)+\narregla el SSE$/);
-    assert.deepEqual(run.args.slice(2, 4), ['--model', 'claude-sonnet-5-5']);
+    assert.deepEqual(run.args.slice(run.args.indexOf('--model')).slice(0, 2), ['--model', 'claude-sonnet-5-5']);
     // a profile not made for the agent (OpenCode's for Claude): the agent's own model
     assert.equal(server.registry.profileFor('opencode', 'claude-code'), null);
   } finally { delete process.env.FAKE_CLAUDE_LOG; }

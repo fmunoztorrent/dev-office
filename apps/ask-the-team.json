@@ -1,0 +1,14 @@
+{
+  "sdk": 1, "id": "ask-the-team", "version": "1.0.0", "icon": "🛠️",
+  "name": { "en": "Ask the team", "es": "Pedido al equipo" },
+  "description": { "en": "Tell it in a few words and it is written so the team understands it. You read it before anybody starts.", "es": "Cuéntalo en pocas palabras y queda escrito para que el equipo lo entienda. Lo lees antes de que alguien empiece." },
+  "action": { "en": "Prepare it", "es": "Prepararlo" },
+  "asks": [
+    { "id": "what", "type": "long", "label": { "en": "What do you need?", "es": "¿Qué necesitas?" }, "hint": { "en": "The home page takes long to open", "es": "La página de inicio tarda en abrir" } },
+    { "id": "done", "type": "text", "label": { "en": "How will you know it is done?", "es": "¿Cómo sabrás que quedó listo?" }, "optional": true }
+  ],
+  "does": [
+    { "do": "write", "ask": { "en": "Write this as clear work for a software team: the goal in one sentence, what has to be there, and how to check it. Keep to what is said; what is missing, leave it as a question for the team. What is needed: {what}. How to know it is done: {done}", "es": "Escribe esto como un trabajo claro para un equipo de software: el objetivo en una frase, qué tiene que quedar y cómo comprobarlo. Quédate con lo que se dice; lo que falte, déjalo como pregunta para el equipo. Lo que se necesita: {what}. Cómo saber que está listo: {done}" } },
+    { "do": "team", "text": "{last}" }
+  ]
+}

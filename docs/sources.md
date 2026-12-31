@@ -49,9 +49,10 @@ An **antenna** (📡, kind `relay`) is a cable to a small **relay on the interne
 - **Claude Duet** (or any MCP client) connects to the relay as a **remote MCP connector**, with four tools:
   - `office_status`: what the office is doing (the office tells the relay every 30 s);
   - `office_report`: Duet tells the office what it did ("I answered the client's email"), and it shows in the log;
-  - `office_request`: Duet asks the office for a piece of work. **Nothing runs by itself**: the request waits in the switch, its port blinks amber, and you **accept** it (the manager sends it where it goes, like the whiteboard's «New brief») or **discard** it;
+  - `office_request`: Duet asks the office for a piece of work. **Nothing runs by itself**: the request waits in the switch, its port blinks amber, and you **accept** it (the manager sends it where it goes, like the whiteboard's «New request») or **discard** it;
   - `office_request_status`: whether you accepted or discarded it.
 - **Remote Claude Code sessions** (in the cloud) send their hooks' events to the relay, and the office shows them like any local session.
+- **The people you invite** come in here to the page of the characters you picked ([inviting](guests.md)). With nobody invited, the relay has no such door.
 
 **Set it up:**
 

@@ -1,0 +1,9 @@
+{
+  "sdk": 1, "id": "archivist", "version": "1.0.0", "icon": "🗂",
+  "name": { "en": "Archivist", "es": "Archivista" },
+  "description": { "en": "Each morning, brings you what the office learned and proposes to keep in the archive.", "es": "Cada mañana te trae lo que la oficina aprendió y propone guardar en el archivo." },
+  "action": { "en": "See what is worth keeping", "es": "Ver qué vale guardar" },
+  "look": { "name": "Amaro", "sex": "m", "style": "explanatory", "shirt": "#a0703f", "hair": "#c9cfdb", "glasses": true },
+  "wakes": [{ "at": "10:00", "days": [1, 2, 3, 4, 5] }],
+  "does": [{ "do": "office", "what": "proposals" }, { "do": "new", "key": "id", "first": "all" }, { "do": "notify", "title": { "en": "{count} thing(s) worth keeping", "es": "{count} cosa(s) que vale la pena guardar" }, "line": "{title}" }]
+}

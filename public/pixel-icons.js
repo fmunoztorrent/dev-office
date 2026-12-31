@@ -87,6 +87,62 @@ export const ICONS = {
     'kkkk.kkkk...',
     '............',
   ],
+  thumbsdown: [
+    'kkkk.kkkk...',
+    'kBkksssssk..',
+    'kBkkkkkkksk.',
+    'kBkksssssk..',
+    'kBkkkkkkksk.',
+    'kBkksssssk..',
+    '.kkksskkkk..',
+    '...kssk.....',
+    '....kssk....',
+    '....kssk....',
+    '.....kk.....',
+    '............',
+  ],
+  mic: [
+    '....kkkk....',
+    '...kwwwwk...',
+    '...kwllwk...',
+    '...kwwwwk...',
+    '...kwllwk...',
+    '.k.kwwwwk.k.',
+    '.k.kwwwwk.k.',
+    '.kk.kkkk.kk.',
+    '..kk....kk..',
+    '...kkkkkk...',
+    '.....kk.....',
+    '...kkkkkk...',
+  ],
+  sound: [
+    '.....kk.....',
+    '....kwk..k..',
+    '...kwwk...k.',
+    'kkkwwwk.k.k.',
+    'kwwwwwk..kk.',
+    'kwwwwwk..kk.',
+    'kwwwwwk..kk.',
+    'kwwwwwk..kk.',
+    'kkkwwwk.k.k.',
+    '...kwwk...k.',
+    '....kwk..k..',
+    '.....kk.....',
+  ],
+  target: [
+    '....kkkk....',
+    '..kkrrrrkk..',
+    '.krrwwwwrrk.',
+    '.krwwrrwwrk.',
+    'krwwrwwrwwrk',
+    'krwrwrrwrwrk',
+    'krwrwrrwrwrk',
+    'krwwrwwrwwrk',
+    '.krwwrrwwrk.',
+    '.krrwwwwrrk.',
+    '..kkrrrrkk..',
+    '....kkkk....',
+  ],
   write: [
     '.........kk.',
     '........kyyk',
@@ -1892,7 +1948,7 @@ export const EXTRA = new Set(['cursor', 'grab']);
 
 /** Each emoji the interface uses → its icon (the emoji's variation selector is ignored). */
 export const EMOJI = {
-  '⚙': 'gear', '✋': 'hand', '👋': 'wave', '👉': 'point', '👍': 'thumbsup', '✍': 'write', '🤝': 'handshake',
+  '⚙': 'gear', '✋': 'hand', '👋': 'wave', '👉': 'point', '👍': 'thumbsup', '👎': 'thumbsdown', '🎤': 'mic', '🔊': 'sound', '✍': 'write', '🤝': 'handshake',
   '▶': 'play', '⏭': 'next', '⏮': 'prev', '⏸': 'pause', '⏹': 'stop', '⬆': 'up', '⬇': 'down', '↔': 'both',
   '✖': 'cross', '✔': 'check', '♥': 'heart', '✅': 'ok', '❌': 'no', '❓': 'question', '❔': 'maybe', '❗': 'bang',
   'ℹ': 'info', '⚠': 'warn', '🔁': 'loop', '🔄': 'refresh', '🧠': 'brain', '🏛': 'pillars', '📚': 'books',
@@ -1910,7 +1966,7 @@ export const EMOJI = {
   '📌': 'pushpin', '🧐': 'monocle', '📑': 'tabs', '🔓': 'unlock', '📐': 'ruler', '♻': 'recycle', '🟢': 'greendot',
   '🐞': 'bug', '🔬': 'microscope', '🔧': 'wrench', '🎨': 'palette', '🏗': 'crane', '🛡': 'shield', '⛔': 'noentry',
   '📱': 'mobile', '📊': 'chart', '📣': 'megaphone', '⚡': 'zap', '🪣': 'bucket', '⏰': 'alarmclock',
-  '📰': 'newspaper', '💸': 'money',
+  '📰': 'newspaper', '💸': 'money', '🎯': 'target',
 };
 
 /** An emoji or symbol, as the interface writes it (with or without its variation selector, a skin tone…). */
@@ -2009,7 +2065,7 @@ let pixels = true;   // off: another engine's look is on, and the interface's em
 let watched = null;  // what watchPixelIcons looks after
 
 /** Turns the emoji of the interface's texts under `root` into pixel icons (the ones it knows). */
-export function pixelize(root) {
+function pixelize(root) {
   if (!pixels || !root || typeof document === 'undefined') return 0;
   let n = 0;
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {

@@ -4,7 +4,7 @@
 
 > **Does your project already bring its pipeline?** If you use a harness like [Errementari](https://github.com/fmunoztorrent/errementari) (`/task` → spec → architect → qa → backend → qa → close), Claude/OpenCode commands or Pi prompts, you need none of this: register the path in ⚙ › Repositories and the prompt starts your harness's pipeline (see the README, "Agents"). This document is for defining your own pipelines in `.devteam/`.
 
-A **pipeline** is a task that goes through several stages, each one in the hands of a team character, with its own agent and its own model. What the agent does inside shows up in the game. You start one with `dev-team-office prompt <repo> "…" --pipeline <entry>` (or `POST /v1/run` with its `entry`); the whiteboard's **New brief** only takes the text and the manager sends it on ([how](work.md#briefs-click-the-whiteboard)).
+A **pipeline** is a task that goes through several stages, each one in the hands of a team character, with its own agent and its own model. What the agent does inside shows up in the game. You start one with `dev-team-office prompt <repo> "…" --pipeline <entry>` (or `POST /v1/run` with its `entry`); the whiteboard's **New request** only takes the text and the manager sends it on ([how](work.md#briefs-click-the-whiteboard)).
 
 ## The game is the frontend, the agent is the backend
 

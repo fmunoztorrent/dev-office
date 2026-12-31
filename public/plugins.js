@@ -34,6 +34,9 @@ export const pluginOf = (expertId) => PERSONA_ID.exec(String(expertId ?? ''))?.[
 /** Which of its personas an expert id is ('' its own, 'clara' another one). */
 export const slugOf = (expertId) => PERSONA_ID.exec(String(expertId ?? ''))?.[2] || '';
 
+/** The way back: the expert id of a persona. */
+const idOf = (plugin, slug = '') => `plugin:${plugin}${slug ? `:${slug}` : ''}`;
+
 /** The personas of the plugins that are on and work in an office (their look, title and skill): its own and its others. */
 export function personasFor(list, officeId) {
   return (Array.isArray(list) ? list : []).filter((p) => p.running && p.persona).flatMap((p) => [
@@ -41,6 +44,10 @@ export function personasFor(list, officeId) {
     ...(p.others || []).filter((x) => x.offices?.includes(officeId)),
   ]);
 }
+
+/** Which one of itself a plugin is (`rev`: its folder's fingerprint), and where its files are for that one: all its modules are read again when it changes. */
+const verOf = (p) => p?.rev || p?.version || '';
+const baseOf = (p) => `/plugins/${p.id}/@${encodeURIComponent(verOf(p))}`;
 
 /** All the personas of the plugins that are on (the game knows their looks). */
 export const allPersonas = (list) => (Array.isArray(list) ? list : []).filter((p) => p.running && p.persona).flatMap((p) => [p.persona, ...(p.others || [])]);
@@ -50,9 +57,11 @@ export const allPersonas = (list) => (Array.isArray(list) ? list : []).filter((p
  * @param hhmm       (ts) => a date and time in the office's zone
  * @param onChange   () => the list changed (the game redraws its residents, ⚙ › Plugins its cards)
  * @param onError    (text) => a plugin that did not load, said where you see it
+ * @param onSeen     (work) => you opened one of her works
+ * @param screens    how you want each character's screen (screen-ui.js)
  * @param openPrompt (opts) => the office's direct prompt dialog, with an input attached ({ input })
  */
-export function createPlugins({ getOffices = () => [], hhmm = (ts) => new Date(ts).toLocaleString(), onChange = () => {}, onError = () => {}, openPrompt = () => {} } = {}) {
+export function createPlugins({ getOffices = () => [], hhmm = (ts) => new Date(ts).toLocaleString(), onChange = () => {}, onError = () => {}, openPrompt = () => {}, warningFor = () => '', onSeen = () => {}, screens = null } = {}) {
   let list = [];
   let shown = null; // the persona dialog's works, while it is open ({ refresh })
   const loaded = new Map(); // id → { live, links: [<link>], version }
@@ -78,9 +87,16 @@ export function createPlugins({ getOffices = () => [], hhmm = (ts) => new Date(t
         /** What the office last said of it (its snapshot). */
         state: () => list.find((x) => x.id === p.id)?.state || null,
         hhmm,
+        /** Its screen as you want it (plugin.json `screen`): its elements with data-block, in your order. */
+        screen: {
+          dress: (root, slug = '') => screens?.dress(root, idOf(p.id, slug)),
+          blocks: (slug = '') => screens?.blocksOf(idOf(p.id, slug)) || null,
+        },
+        /** Why an agent (claude-code, pi…) cannot take work as it is, in words, or '' (server/health.js). */
+        warning: (harness) => warningFor(harness),
         /** A stylesheet of its browser part (client/<file>): it goes when the plugin does. */
         css(file) {
-          const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: `/plugins/${p.id}/client/${file}?v=${encodeURIComponent(p.version)}` });
+          const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: `${baseOf(p)}/client/${file}` });
           link.dataset.plugin = p.id;
           document.head.append(link);
           links.push(link);
@@ -93,13 +109,12 @@ export function createPlugins({ getOffices = () => [], hhmm = (ts) => new Date(t
     if (loaded.has(p.id)) return loaded.get(p.id);
     if (loading.has(p.id)) return loading.get(p.id);
     const job = (async () => {
-      const v = encodeURIComponent(p.version);
-      const texts = await Promise.all(['en', 'es'].map((l) => import(`/plugins/${p.id}/locales/${l}.js?v=${v}`).then((m) => [l, m.default]).catch(() => null)));
+      const texts = await Promise.all(['en', 'es'].map((l) => import(`${baseOf(p)}/locales/${l}.js`).then((m) => [l, m.default]).catch(() => null)));
       addLocales(`plugins.${p.id}`, Object.fromEntries(texts.filter(Boolean)));
-      const mod = (await import(`/plugins/${p.id}/client/index.js?v=${v}`)).default || {};
+      const mod = (await import(`${baseOf(p)}/client/index.js`)).default || {};
       const { ctx, links } = context(p);
       const live = (typeof mod.activate === 'function' ? await mod.activate(ctx) : null) || {};
-      const entry = { live, links, version: p.version };
+      const entry = { live, links, version: verOf(p) };
       loaded.set(p.id, entry);
       return entry;
     })();
@@ -119,7 +134,7 @@ export function createPlugins({ getOffices = () => [], hhmm = (ts) => new Date(t
   async function set(next) {
     list = Array.isArray(next) ? next : [];
     const on = new Set(list.filter((p) => p.running && p.client).map((p) => p.id));
-    for (const id of [...loaded.keys()]) if (!on.has(id) || loaded.get(id).version !== list.find((p) => p.id === id)?.version) unload(id);
+    for (const id of [...loaded.keys()]) if (!on.has(id) || loaded.get(id).version !== verOf(list.find((p) => p.id === id))) unload(id);
     onChange();
     await Promise.all(list.filter((p) => on.has(p.id)).map(load));
     for (const p of list) if (on.has(p.id) && p.state) loaded.get(p.id)?.live.onState?.(p.state);
@@ -139,29 +154,33 @@ export function createPlugins({ getOffices = () => [], hhmm = (ts) => new Date(t
     const el = (tag, attrs = {}, ...kids) => { const n = Object.assign(document.createElement(tag), attrs); n.append(...kids.flat().filter((k) => k !== null && k !== undefined)); return n; };
     document.getElementById('plugin-brief')?.remove();
     const here = (slug ? who.offices || [] : p.departments).includes(office) ? office : null;
-    let action = '';
-    const text = el('textarea', { rows: 4, maxLength: 8000, placeholder: B('placeholder') });
+    // the action you want first comes first, and picked
+    const first = screens?.mainOf(idOf(p.id, slug)) || '', actions = [...who.actions].sort((a, b) => (b.id === first) - (a.id === first));
+    let action = actions[0]?.id === first ? first : '';
+    const text = el('textarea', { rows: 4, maxLength: 8000, placeholder: action ? `${actions[0].label}…` : B('placeholder') });
     const msg = el('p', { className: 'b-problem', role: 'status' });
-    const acts = who.actions.map((a) => {
+    const acts = actions.map((a) => {
       const b = el('button', { type: 'button', className: 's-mini', textContent: a.label });
       b.onclick = () => { action = action === a.id ? '' : a.id; for (const x of acts) x.setAttribute('aria-pressed', String(x === b && !!action)); text.focus(); };
-      b.setAttribute('aria-pressed', 'false');
+      b.setAttribute('aria-pressed', String(a.id === action));
       return b;
     });
     const send = el('button', { type: 'submit', className: 'btn', textContent: B('send') });
     const close = el('button', { type: 'button', className: 'brief-x', textContent: '✕' });
     close.setAttribute('aria-label', t('settings.close'));
     // what she did, and who goes on from it (a work's plugin may add its own part: the community manager's networks)
-    const works = el('section', { className: 'pw' });
+    const block = (id, n) => { n.dataset.block = id; return n; };
+    const works = block('works', el('section', { className: 'pw' })), now = block('now', el('div', { className: 'rq-opens' }));
     const sent = (out, step) => onError(t('works.ui.sent', { name: step?.name || name, title: out.work?.title || '' }), true);
-    shown = worksList(works, { plugin: p.id, persona: slug, office: here, hhmm, onSent: sent, extra: (w) => { const e = loaded.get(w.plugin); return e?.live.work ? (box, x) => e.live.work(box, x) : null; } });
+    shown = worksList(works, { plugin: p.id, persona: slug, office: here, hhmm, onSent: sent, onSeen, now, extra: (w) => { const e = loaded.get(w.plugin); return e?.live.work ? (box, x) => e.live.work(box, x) : null; } });
     const dlg = el('dialog', { id: 'plugin-brief', className: 'brief floors-dlg' },
       el('form', { method: 'dialog' },
         el('header', { className: 'brief-head' }, el('span', { className: 'pin' }), el('h2', { textContent: `${p.icon} ${name} · ${who.look?.title || p.name}` }), close),
         el('div', { className: 'brief-body' },
+          now,
           here ? null : el('p', { className: 'fl-dim', textContent: B('none') }),
-          el('div', { className: 's-row' }, acts),
-          el('label', { className: 'note' }, text),
+          block('actions', el('div', { className: 's-row' }, acts)),
+          block('words', el('label', { className: 'note' }, text)),
           msg,
           works),
         el('footer', { className: 'brief-foot' }, send)));
@@ -189,6 +208,9 @@ export function createPlugins({ getOffices = () => [], hhmm = (ts) => new Date(t
       };
       dlg.querySelector('.brief-body').prepend(box);
     }
+    // her agent cannot work as it is: said before you write anything
+    const warned = warningFor((p.personas || []).find((x) => x.slug === slug)?.harness);
+    if (warned) dlg.querySelector('.brief-body').prepend(el('p', { className: 'agent-warning', textContent: `⚠ ${name}: ${warned}` }));
     close.onclick = () => dlg.close();
     dlg.addEventListener('close', () => { dlg.remove(); shown = null; });
     dlg.querySelector('form').onsubmit = async (e) => {
@@ -203,7 +225,9 @@ export function createPlugins({ getOffices = () => [], hhmm = (ts) => new Date(t
         shown?.refresh();
       } catch (err) { msg.textContent = netError(err); } finally { send.disabled = false; }
     };
+    dlg.dataset.app = 'brief';
     document.body.append(dlg);
+    screens?.dress(dlg, idOf(p.id, slug));
     dlg.showModal();
     text.focus();
   }
@@ -211,6 +235,8 @@ export function createPlugins({ getOffices = () => [], hhmm = (ts) => new Date(t
   return {
     set,
     get list() { return list; },
+    /** The connection came back: what you are looking at may have ended meanwhile. */
+    again: () => shown?.refresh(),
     personasFor: (officeId) => personasFor(list, officeId),
     allPersonas: () => allPersonas(list),
     pluginOf,
@@ -248,7 +274,7 @@ export function createPlugins({ getOffices = () => [], hhmm = (ts) => new Date(t
         try { e?.live.onWork?.(event.work); } catch { /* hers */ }
         const w = event.work;
         // the persona who made it says it (another one of its personas: at her own desk)
-        if (w && !w.removed && (w.status === 'done' || w.status === 'failed') && !HOUSEKEEPING.has(w.kind)) return { say: t(`works.say.${w.status}`, { title: w.title }), ms: 6000, persona: w.persona || '' };
+        if (w && !w.removed && ['asking', 'done', 'failed'].includes(w.status) && !HOUSEKEEPING.has(w.kind)) return { say: t(`works.say.${w.status}`, { title: w.title }), ms: 6000, persona: w.persona || '' };
         return null;
       }
       try { return e?.live.onEvent?.(event) || null; } catch { return null; }

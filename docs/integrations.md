@@ -37,7 +37,7 @@ To connect any other harness (or understand the role contract), see [docs/connec
 
 `setup` copies [`hook.mjs`](../integrations/claude-code/hook.mjs) to `~/.dev-team-office/claude-code/` and adds its hooks to `~/.claude/settings.json`, next to yours (the template is [`settings.example.json`](../integrations/claude-code/settings.example.json)). As a **plugin** ([`.claude-plugin/`](../.claude-plugin/plugin.json)) it brings the same, plus the MCP and the skills; if both are present, the plugin's hook stays quiet so events are not duplicated.
 
-The hook forwards each event (through the Unix socket if it exists, otherwise over HTTP) with its office and its herdr pane if it has them, announces the project and, at `Stop`, delivers tasks and runs the pipelines. It never writes anything on stdout except the `Stop` decision, and always exits with 0. For another URL or socket, use `DEV_TEAM_OFFICE_URL` or `DEV_TEAM_OFFICE_SOCKET`.
+The hook forwards each event (through the Unix socket if it exists, otherwise over HTTP) with its office and its herdr pane if it has them, announces the project and, at `Stop`, delivers tasks and runs the pipelines. It never writes anything on stdout except the `Stop` decision, and always exits with 0. A second entry of `SessionStart` and `Stop` (`DEV_TEAM_OFFICE_WAIT=1`, with `asyncRewake`) waits in the background while the session is free, and exits with 2 to wake it when you send it something. For another URL or socket, use `DEV_TEAM_OFFICE_URL` or `DEV_TEAM_OFFICE_SOCKET`.
 
 Parallel tasks are identified by `tool_use_id`/`agent_id`, so each one lands on its character and none is duplicated.
 

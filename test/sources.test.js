@@ -140,3 +140,12 @@ test('la API del switch, la línea 🔌 en un encargo y el tipo de fuente que tr
     assert.equal((await call('DELETE', '/v1/sources/eco')).status, 200);
   } finally { await s.close(); }
 });
+
+test('una fuente que nunca contesta tiene su tiempo, aunque su tipo lo haya traído un plugin que no escucha la señal', async () => {
+  const src = new Sources({ store: openStore(':memory:'), ms: 20, drivers: () => [{ kind: 'mute', read: () => new Promise(() => {}) }] });
+  const { source } = src.create({ name: 'Muda', kind: 'mute', config: {} });
+  const out = await src.read(source.id, {}, { as: 'plugins' });
+  assert.equal(out.ok, false);
+  assert.match(out.error, /no contestó/);
+  assert.equal(src.last.get(source.id).ok, false, 'y su cable lo muestra');
+});

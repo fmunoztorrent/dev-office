@@ -4,8 +4,7 @@
 import './es.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { EventEmitter } from 'node:events';
-import { openStore, MAIN_OFFICE } from '../server/store.js';
+import { openStore } from '../server/store.js';
 import { ConclusionLog } from '../server/conclusions.js';
 import { CurationDesk, fingerprintOf, similar, normalizeTarget } from '../server/curation.js';
 import { Archive } from '../server/archive.js';
@@ -63,12 +62,15 @@ test('al terminar una tarea en la API, la oficina deja su conclusión en la bit�
   ws.close();
 }));
 
-test('las propuestas salen de las reglas: un vacío repetido → doc, una tarea fallida → nota', async () => {
+test('las propuestas salen de las reglas: un vacío repetido → doc, una falla que se repite → nota', async () => {
   const { store, desk } = setup({ minGaps: 2 });
   store.recordGap({ query: 'cómo se hace el deploy', office: null, source: 'agent' });
   store.recordGap({ query: 'cómo se hace el deploy', office: null, source: 'agent' });
   store.recordGap({ query: 'cómo se hace el deploy', office: null, source: 'agent' });
-  store.saveWorkLog({ id: 'w1', office: 'main', agent: 'pi', task: 'Arreglar el carrito', status: 'failed', detail: 'no compila' });
+  store.saveWorkLog({ id: 'w1', office: 'main', agent: 'pi', task: 'Arreglar el carrito', status: 'failed', detail: 'no compila', cause: 'agent' });
+  store.saveWorkLog({ id: 'w2', office: 'main', agent: 'pi', task: 'Arreglar el pago', status: 'failed', detail: 'no compila', cause: 'agent' });
+  // what is of the machine or the account is not a lesson, however many times it happens
+  for (const id of ['w3', 'w4']) store.saveWorkLog({ id, office: 'main', agent: 'pi', task: `Subir ${id}`, status: 'failed', detail: 'Not logged in', cause: 'signin' });
   await desk.tick();
   const list = store.listSuggestions();
   const doc = list.find((s) => s.kind === 'doc');
@@ -76,8 +78,10 @@ test('las propuestas salen de las reglas: un vacío repetido → doc, una tarea 
   assert.ok(doc, 'propone un doc por el vacío');
   assert.equal(doc.title, 'cómo se hace el deploy');
   assert.match(doc.rationale, /3 veces/);
-  assert.ok(note, 'propone una nota por la tarea fallida');
-  assert.equal(note.title, 'Arreglar el carrito');
+  assert.ok(note, 'propone una nota por la falla repetida');
+  assert.match(note.title, /no compila/);
+  assert.match(note.body, /Arreglar el carrito[\s\S]*Arreglar el pago|Arreglar el pago[\s\S]*Arreglar el carrito/);
+  assert.equal(list.length, 2);
 });
 
 test('aprobar guarda en el archivo; descartar no se vuelve a pedir, ni con otras palabras', async () => {

@@ -222,7 +222,7 @@ export function createSources({ getOffices = () => [], onChange = () => {} } = {
       el('label', { class: 'src-field', for: 'src-f-office' }, el('span', {}, S('department')), offices),
       el('div', { class: 'src-shares' }, el('span', {}, S('shareWith')), check('agents'), check('plugins')),
       el('label', { class: 'src-field', for: 'src-f-note' }, el('span', {}, S('note')), el('input', { id: 'src-f-note', type: 'text', value: f.note, placeholder: S('notePlaceholder'), oninput: (e) => { f.note = e.target.value; } })),
-      el('div', { class: 'src-actions' },
+      el('div', { class: 'src-actions', 'data-form-foot': '' },
         el('button', { type: 'button', onclick: () => { st.editing = null; render(); } }, S('cancel')),
         el('button', { type: 'button', class: 'primary', onclick: save }, S(f.id ? 'save' : 'plugIn'))));
   }

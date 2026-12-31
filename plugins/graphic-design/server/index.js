@@ -174,7 +174,7 @@ export function setup(ctx) {
           if (recheck.delete(p.slug) && tool(p)) readBalance({ persona: p.slug, office: w.office || null, from: ctx.tr('events.office') });
           return;
         }
-        if (w.status === 'failed') p.state.set('balance', { ...b, error: w.error || ctx.t('balance.none'), work: null });
+        if (['failed', 'cancelled'].includes(w.status)) p.state.set('balance', { ...b, error: w.error || ctx.t('balance.none'), work: null });
         else return;
       } else if (w.kind === 'image' && w.status === 'done') {
         const told = w.data?.credits ?? w.data?.balance;

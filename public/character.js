@@ -18,6 +18,7 @@ export function exportCharacter(role, look = {}) {
   for (const k of APPEARANCE_KEYS) {
     const v = look[k] ?? defaultLook(role)?.[k];
     if (k === 'title' && (!v || v === defaultLook(role)?.title)) continue;
+    if (k === 'body' && !v) continue;
     if (v !== undefined) out[k] = v;
   }
   return out;
@@ -36,14 +37,16 @@ export function parseCharacter(input) {
   for (const k of APPEARANCE_KEYS) {
     const v = c[k];
     if (v === undefined || v === null) continue;
+    if (typeof v === 'object') continue; // (none of them is one)
     if (COLORS.has(k)) { if (/^#[0-9a-f]{6}$/i.test(String(v))) look[k] = String(v).toLowerCase(); }
     else if (FLAGS.has(k)) look[k] = !!v;
+    else if (k === 'body') { if (/^[0-9a-f]{16}$/.test(String(v))) look[k] = v; } // (its file does not travel: docs/bodies.md)
     else if (k === 'sex') { if (SEXES.includes(v)) look[k] = v; }
     else if (k === 'personality') { if (Object.hasOwn(PERSONALITIES, v)) look[k] = v; }
     else if (k === 'style') { if (STYLES.includes(v)) look[k] = v; }
     else if (typeof v === 'string' && v.trim()) look[k] = v.trim().slice(0, k === 'name' ? 20 : 30);
   }
-  return { ok: true, role: defaultLook(c.role) ? c.role : null, look };
+  return { ok: true, role: typeof c.role === 'string' && defaultLook(c.role) ? c.role : null, look };
 }
 
 /** What of `look` differs from the role's original (what is saved as its appearance). */

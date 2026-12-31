@@ -6,6 +6,7 @@
 // browser uses it and the tests do too.
 
 import { t } from './i18n.js';
+import { askKey } from './goal.js';
 
 export const ASK_MAX = 80_000; // POST /v1/instructions mode "answer" takes up to 100,000 characters
 
@@ -28,6 +29,8 @@ const WANT_ANSWER_NP = new RegExp(String.raw`^${LEAD}${WANT}\s+(?:un|una|unos|un
 const WANT_WORK_NP = new RegExp(String.raw`^${LEAD}${WANT}\s+(?:un|una|unos|unas|el|la|los|las|otro|otra|some|a|an)\b`);
 const WANT_TO_KNOW = new RegExp(String.raw`^${LEAD}(?:${WANT}|me ayudas a|ayudame a|podrias|puedes|puede)\s+(?:(?:me\s+)?(?:ayudas|ayude|ayudar(?:me|nos))|(?:a|to))?\s*(?:saber|entender|conocer|averiguar|descubrir|explicar\w*|expliqu\w*|decir\w*|contar\w*|resumir\w*|mostrar\w*|know|understand|learn|see|find out)\b`);
 const WANT_ASK_ME = new RegExp(String.raw`^${LEAD}${WANT}\s+que\s+(?:me\s+)?(?:explic\w*|expliqu\w*|digas|cuentes|describ\w*|resum\w*|muestres|indiques|aclares)\b`);
+// "Quiero que el sistema distinga…": what you want to happen is work, unless it is to be told something.
+const WANT_THAT = new RegExp(String.raw`^${LEAD}${WANT}\s+que\s+(?!(?:me|nos)\s+(?:ayud|ensen|respond|contest|confirm|recomiend|orient|dig|cuent))`);
 const ASK_VERBS = String.raw`(?:explic(?:a|ar)\w*|expliqu\w*|me\s+(?:explic\w*|expliqu\w*|dices|cuentas|muestras|describ\w*|resum\w*|indicas)|dime|decime|digame|dame|denme|cuentame|contame|describ\w*|resum\w*|enumera\w*|compara\w*|muestrame|ensename|indicame|aclara\w*|detalla\w*|valora\w*|opina\w*|respond\w*|contest\w*|explain|tell me|give me|describe|summari[sz]e|compare|show me|walk me through|answer\w*|reply\w*)`;
 const ASK_VERB_START = new RegExp(String.raw`^${LEAD}${POLITE}?${ASK_VERBS}\b`);
 const QUESTION_START = new RegExp(String.raw`^${LEAD}(?:que|como|cuando|donde|quien|quienes|cual|cuales|cuanto|cuanta|cuantos|cuantas|por que|para que|what|how|when|where|who|whom|whose|which|why|does|did|is|are|was|were|can|could|should|would|will|do you|have you|has|whats)\b`);
@@ -44,6 +47,7 @@ const SMALLTALK = /^(?:hola|hi|hello|hey|buenas|buenos dias|buenas tardes|buenas
 export function readIntent(text, { attached = true } = {}) {
   const raw = String(text ?? '').trim();
   if (!raw) return { intent: 'ask', certain: true };
+  if (askKey(raw)) return { intent: 'ask', certain: true }; // «en qué vas», without its question mark
   const s = plain(raw);
   if (SUMMARY.test(s)) return { intent: 'ask', certain: true };
   if (WANT_ANSWER_NP.test(s)) return { intent: 'ask', certain: true };
@@ -51,9 +55,11 @@ export function readIntent(text, { attached = true } = {}) {
   if (WANT_ASK_ME.test(s)) return { intent: 'ask', certain: true };
   if (ASK_VERB_START.test(s)) return { intent: 'ask', certain: true };
   if (ANCHORED_DO.test(s)) return { intent: 'do', certain: true };
-  if (WANT_WORK_NP.test(s)) return { intent: 'do', certain: true };
+  if (WANT_WORK_NP.test(s) || WANT_THAT.test(s)) return { intent: 'do', certain: true };
   // "Con esto crea un post", "using this make a post": an instruction, not a question
   if (!/[?¿]/.test(raw) && WITH_DO.test(s)) return { intent: 'do', certain: true };
+  // «Cuando pregunto algo, …» tells what happens; «¿cuándo…?» asks: without accent or question mark, it is not clear
+  if (!/[?¿]/.test(raw) && /^cuando\s/i.test(raw)) return { intent: 'ask', certain: false };
   if (/[?¿]/.test(raw) || QUESTION_START.test(s)) return { intent: 'ask', certain: true };
   if (SMALLTALK.test(s)) return { intent: 'ask', certain: true };
   return { intent: attached ? 'ask' : 'do', certain: false };
@@ -63,7 +69,7 @@ export function intentOf(text, { attached = true } = {}) {
   return readIntent(text, { attached }).intent;
 }
 
-export const TRIAGE_TIMEOUT_MS = 5500;
+const TRIAGE_TIMEOUT_MS = 5500;
 
 export async function triageIntent(text, { attached = true, fallback = null, fetch: fetchFn = globalThis.fetch, timeoutMs = TRIAGE_TIMEOUT_MS } = {}) {
   const base = fallback || readIntent(text, { attached }).intent;
@@ -148,4 +154,40 @@ export function composeAsk(question, input = null, { history = [], max = ASK_MAX
 
   const out = [intro, inputText, histText, qBlock].filter(Boolean).join(SEP);
   return out.length <= max ? out : null;
+}
+
+const SKEW_MS = 60_000; // the page's clock and the office's are not the same one (a phone)
+
+/**
+ * The conversation with someone and, in its place, what you asked them before this page opened. The same list if there is nothing
+ * new. `failed(error)`: how an answer that did not come is told.
+ */
+export function withPast(lines, asks, role, failed = (e) => e) {
+  const have = new Set(lines.map((x) => x.ask).filter(Boolean)), waiting = new Set(lines.filter((x) => x.ask === 'pending').map((x) => x.question));
+  const past = (Array.isArray(asks) ? asks : []).filter((a) => a.role === role && !have.has(a.id) && !waiting.has(a.question)).flatMap((a) => [
+    { who: 'you', text: a.question, ts: a.createdAt },
+    { who: 'them', ask: a.id, question: a.question, status: a.status, text: a.status === 'answered' ? a.answer : a.status === 'failed' ? failed(a.error || '') : '', mark: a.mark || null, ts: a.status === 'asking' ? a.createdAt : a.updatedAt || a.createdAt },
+  ]);
+  return past.length ? [...lines, ...past].sort((a, b) => a.ts - b.ts) : lines;
+}
+
+/**
+ * The questions still waiting for their answer (`lines`, the chat's) and what the office says of them (`asks`, its
+ * snapshot's): → [[line, ask]]. A page that was away when the answer came learns it on coming back. A line knows its
+ * ask by its id; one whose confirmation was lost too, by its words, among the asks no other line has.
+ */
+export function waitingAsks(lines, asks) {
+  const list = Array.isArray(asks) ? asks : [];
+  const taken = new Set(lines.map((x) => x.ask).filter((id) => id && id !== 'pending'));
+  const out = [];
+  for (const line of lines) {
+    if (line.status !== 'asking') continue;
+    const a = line.ask === 'pending'
+      ? list.filter((x) => !taken.has(x.id) && x.question === line.question && x.createdAt >= line.ts - SKEW_MS).sort((x, y) => x.createdAt - y.createdAt)[0]
+      : list.find((x) => x.id === line.ask);
+    if (!a) continue;
+    taken.add(a.id);
+    out.push([line, a]);
+  }
+  return out;
 }

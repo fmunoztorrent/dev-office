@@ -15,14 +15,14 @@ export const IMPORT_MARK = '.dev-team-office-import.json';
 // the office's own skills (bin/skills.js, installed by setup): they come with the office, not with you
 const OFFICE_MARK = '.dev-team-office.json';
 
-export const SKILLS_MAX = 60;          // skills in one file
+const SKILLS_MAX = 60;          // skills in one file
 const FILE_MAX = 256 * 1024;           // bytes of one file
 const SKILL_MAX = 1024 * 1024;         // bytes of one skill
 const FILES_MAX = 80;                  // files of one skill
 const SKIP_DIRS = new Set(['node_modules', '.git', '__pycache__', '.venv', 'venv', 'dist', 'build']);
 
 /** A skill's folder name: lowercase letters, digits, dots, dashes and underscores. */
-export const validSkillName = (n) => typeof n === 'string' && /^[a-z0-9][a-z0-9._-]{0,63}$/i.test(n) && !n.includes('..');
+const validSkillName = (n) => typeof n === 'string' && /^[a-z0-9][a-z0-9._-]{0,63}$/i.test(n) && !n.includes('..');
 
 /** A relative path inside a skill that is safe to write: no absolute path, no `..`, no hidden folder tricks. */
 export function safeRel(rel) {

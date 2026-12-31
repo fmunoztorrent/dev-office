@@ -38,7 +38,7 @@ import { Mine, mineSkillFile, personalSkillDirs } from './mine.js';
 import { collectSkills, installSkills, repoSkillDir } from './skill-bundle.js';
 
 export const SETTINGS_KIND = 'dev-team-office/settings';
-export const SETTINGS_VERSION = 2;
+const SETTINGS_VERSION = 2;
 // the general settings that are the user's (not where they are looking right now)
 const PREF_KEYS = Object.keys(DEFAULT_PREFS);
 

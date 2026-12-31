@@ -7,6 +7,7 @@
 //       | service_start | service_stop (a service left running in the background: server/services.js)
 
 import { t } from '../public/i18n.js';
+import { personWords } from './envelope.js';
 
 function isError(resp) {
   if (!resp || typeof resp !== 'object') return false;
@@ -30,18 +31,21 @@ function fromClaudeCode(p) {
   switch (p.hook_event_name) {
     case 'SessionStart': return { ...b, kind: 'session_start', text: p.source };
     case 'UserPromptSubmit': {
+      const prompt = typeof p.prompt === 'string' ? personWords(p.prompt) : p.prompt;
       // a subagent that ran in the background hands its work back as a message to the session: it
       // ended (it is not a new brief)
-      const back = typeof p.prompt === 'string' && p.prompt.match(/^\s*<agent-message\b[^>]*\bfrom="([^"]+)"[^>]*>([\s\S]*?)(?:<\/agent-message>|$)/);
+      const back = typeof prompt === 'string' && prompt.match(/^\s*<agent-message\b[^>]*\bfrom="([^"]+)"[^>]*>([\s\S]*?)(?:<\/agent-message>|$)/);
       if (back) return { ...b, kind: 'subagent_end', agentId: back[1], output: back[2].trim(), exact: true };
       // …or as the notice of a background task that finished (<task-notification>, with its tool_use_id)
-      const note = typeof p.prompt === 'string' && /^\s*<task-notification>/.test(p.prompt) ? p.prompt : null;
+      const note = typeof prompt === 'string' && /^\s*<task-notification>/.test(prompt) ? prompt : null;
       if (note) {
         const tag = (name) => note.match(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`))?.[1]?.trim() || undefined;
         return { ...b, kind: 'subagent_end', agentId: tag('task-id'), toolUseId: tag('tool-use-id'), output: tag('result') || tag('summary'), exact: true }; // never another subagent's (a background command's notice too)
       }
+      // an automatic notice with nothing of yours in it: not a brief (only its context counts)
+      if (prompt === '' && p.prompt.trim()) return { ...b, kind: 'context' };
       // pasted text (herdr pastes the office's briefs) comes wrapped: <pasted_content id="…">…</pasted_content>
-      return { ...b, kind: 'task', text: typeof p.prompt === 'string' ? p.prompt.replace(/<\/?pasted_content\b[^>]*>\s*/g, '').trim() : p.prompt };
+      return { ...b, kind: 'task', text: typeof prompt === 'string' ? prompt.replace(/<\/?pasted_content\b[^>]*>\s*/g, '').trim() : prompt };
     }
     case 'PreToolUse':
       return { ...b, kind: 'tool_start', tool: p.tool_name, input: p.tool_input, toolUseId: p.tool_use_id };
@@ -63,6 +67,7 @@ function fromClaudeCode(p) {
       if (/\bAskUserQuestion\b/.test(p.message || '')) return null;
     // falls through
     case 'PermissionRequest':
+      if (p.tool_name === 'AskUserQuestion') return null;
       return { ...b, kind: 'waiting', text: p.message || (p.tool_name ? t('events.permission', { tool: p.tool_name }) : undefined) };
     case 'SubagentStart': return { ...b, kind: 'subagent_start', agentType: p.agent_type, agentId: p.agent_id };
     case 'SubagentStop': return { ...b, kind: 'subagent_end', agentType: p.agent_type, agentId: p.agent_id };
@@ -179,7 +184,7 @@ function fromGeneric(p) {
   return Array.isArray(p) ? p : [p];
 }
 
-export const ADAPTERS = {
+const ADAPTERS = {
   'claude-code': fromClaudeCode,
   claude: fromClaudeCode,
   codex: fromCodex,

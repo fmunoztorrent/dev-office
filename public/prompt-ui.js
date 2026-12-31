@@ -6,6 +6,9 @@
 // may hand it an input (an article from the YouTube researcher's desk: { kind, id, title, body… }): it shows attached
 // (it cannot be removed) and goes with the prompt (what does not fit whole is named with its archive id). Opened from
 // the dock it has no input and no article list.
+//
+// If someone of yours advises you (server/advice.js), they read a work request before it goes. Only when there is something
+// worth stopping for, their sentence stays here with what you could do instead; sending again sends it as it is.
 
 import { t } from './i18n.js';
 import { netError } from './net.js';
@@ -14,7 +17,8 @@ import { readIntent, triageIntent } from './ask.js';
 
 const $ = (id) => document.getElementById(id);
 const P = (k, v) => t(`ui.prompt.${k}`, v);
-const LAST = 'dto.prompt.agent';
+const LAST = 'dto.prompt.agent', LAST_WHERE = 'dto.prompt.where';
+const ADVICE_MS = 7000;
 const RECENT_MS = 12 * 3600_000;
 export const PROMPT_MAX = 4000; // matches server/tasks.js TEXT_MAX: one task's text
 const opt = (value, text) => Object.assign(document.createElement('option'), { value, textContent: text });
@@ -73,13 +77,16 @@ export function promptTargets(agents = [], officeDir = '') {
  * @param getLive      () => the agents connected now ([{ agent, session, cwd }])
  * @param defaultCwd   () => the office's folder
  * @param hhmm         (ts) => a time in the office's zone
+ * @param advised      () => someone advises you (asked only then: without one, nothing waits)
+ * @param onWay        ({ kind, id }, text) => you take what they offer: someone, an app, making one of them
  * @param onAsk        ({ input, text, agent, model, cwd, fresh }) => opens the answer thread when a
  *                     question is asked (about an attached input, or straight from the dock)
  */
-export function createPrompt({ getSessions = () => new Map(), getLive = () => [], defaultCwd = () => '', hhmm = (ts) => new Date(ts).toLocaleTimeString(), onAsk = null } = {}) {
+export function createPrompt({ getSessions = () => new Map(), getLive = () => [], defaultCwd = () => '', hhmm = (ts) => new Date(ts).toLocaleTimeString(), onAsk = null, advised = () => false, onWay = () => {} } = {}) {
   const dlg = $('prompt');
   const agent = $('dp-agent'), where = $('dp-where'), text = $('dp-text'), fresh = $('dp-fresh'), note = $('dp-note'), ctx = $('dp-context'), go = $('dp-send'), inputBox = $('dp-input');
-  let installed = [], projects = [], input = null, who = () => ({ agent: agent.value, model: '' }), sending = false;
+  const summary = $('dp-summary');
+  let installed = [], projects = [], input = null, who = () => ({ agent: agent.value, model: '' }), sending = false, heard = ''; // (heard: the text they already had their say about)
 
   /** The input attached to the prompt (an article): its name. It stays attached; none from the dock. */
   function paintInput() {
@@ -92,9 +99,42 @@ export function createPrompt({ getSessions = () => new Map(), getLive = () => []
     inputBox.append(label, name);
   }
 
+  const advice = $('dp-advice');
+  /** What they have to say, with what you could do instead; nothing (null) takes it away. */
+  function tell(out) {
+    advice.hidden = !out;
+    go.textContent = out ? t('advice.anyway') : P('send');
+    advice.replaceChildren(...(out ? [el('b', '', [out.who.name, out.who.title].filter(Boolean).join(' · ')), el('p', '', out.say), ...(out.ways.length ? [ways(out.ways)] : [])] : []));
+  }
+  function ways(list) {
+    const row = el('div', 'dp-ways');
+    row.append(...list.map((w) => {
+      const b = el('button', 'btn ghost', w.label);
+      b.type = 'button';
+      b.onclick = () => {
+        const said = text.value.trim();
+        if (w.kind === 'agent') { agent.value = w.id; agent.dispatchEvent(new Event('change')); tell(null); send(); return; }
+        dlg.close(); text.value = ''; onWay(w, typeof w.text === 'string' && w.text ? w.text : said);
+      };
+      return b;
+    }));
+    return row;
+  }
+  /** Whether it is worth stopping: they are asked once for each text, and you never wait long for it. */
+  async function counsel(body) {
+    if (input || heard === body || !advised()) return false;
+    heard = body;
+    const out = await fetch('/v1/advise', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: body, agent: agent.value }), signal: AbortSignal.timeout?.(ADVICE_MS) }).then((r) => r.json()).catch(() => null);
+    if (!out?.ok || !out.say || !out.who || !dlg.open || text.value.trim() !== body) return false;
+    tell({ ...out, ways: Array.isArray(out.ways) ? out.ways.filter((w) => w.kind !== 'agent' || installed.some((x) => x.id === w.id)) : [] });
+    return true;
+  }
+
   const dir = () => where.value || defaultCwd();
   /** What sending now would do: go on in its open session, continue its last one there, or start one. */
   function preview() {
+    const picked = agent.selectedOptions[0]?.textContent || '';
+    summary.textContent = agent.value && where.options.length ? P('summary', { agent: picked, where: where.selectedOptions[0]?.dataset.name || '' }) : picked || P('none');
     if (!agent.value) { ctx.textContent = P('none'); return; }
     if (fresh.checked) { ctx.textContent = P('newOne'); return; }
     const live = getLive().find((c) => c.agent === agent.value && c.session && sameDir(c.cwd, dir()));
@@ -122,17 +162,20 @@ export function createPrompt({ getSessions = () => new Map(), getLive = () => []
       projects = promptTargets(a.agents || [], defaultCwd());
     } catch (err) { note.textContent = netError(err); }
     who = fillWho(agent, $('dp-model'), installed, { keep: { agent: agent.value || localStorage.getItem(LAST) || '', model: $('dp-model').value }, onChange: preview });
-    const was = where.value;
+    const first = !where.options.length, was = where.value;
     const base = defaultCwd().split('/').filter(Boolean).pop() || defaultCwd();
-    where.replaceChildren(Object.assign(opt('', `${P('office')} (${base})`), { title: defaultCwd() }), ...projects.map((p) => Object.assign(opt(p.path, p.name || p.id), { title: p.path })));
-    if (projects.some((p) => p.path === was)) where.value = was;
+    const place = (value, text, name, title) => { const o = opt(value, text); o.title = title; o.dataset.name = name; return o; };
+    where.replaceChildren(place('', `${P('office')} (${base})`, P('officeShort'), defaultCwd()), ...projects.map((p) => place(p.path, p.name || p.id, p.name || p.id, p.path)));
+    // where: what you had picked; the first time, where you sent the last one, or your project (the office's own folder is to improve the game)
+    const last = localStorage.getItem(LAST_WHERE), has = (path) => projects.some((p) => p.path === path);
+    if (!first) { if (has(was)) where.value = was; } else if (last !== '') where.value = has(last) ? last : projects[0]?.path || '';
     go.disabled = !installed.length;
     preview();
     text.focus();
   }
 
   async function send(e) {
-    e.preventDefault();
+    e?.preventDefault();
     if (sending) return;
     const body = text.value.trim();
     if (!body) { note.textContent = P('empty'); return; }
@@ -158,6 +201,7 @@ export function createPrompt({ getSessions = () => new Map(), getLive = () => []
         onAsk(asked);
         return;
       }
+      if (await counsel(body)) { note.textContent = ''; return; }
       const said = composePrompt(body, input, {
         head: input ? P('inputHead', { kind: input.label || input.kind || '', title: input.title || '', id: input.id ?? '' }) : '',
         more: input ? P('inputMore', { id: input.id ?? '' }) : '',
@@ -167,8 +211,8 @@ export function createPrompt({ getSessions = () => new Map(), getLive = () => []
       const r = await fetch('/v1/prompt', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: said, title: body, ...who(), cwd: dir(), fresh: fresh.checked }) });
       const out = await r.json();
       if (!out.ok) { note.textContent = out.error || '?'; return; }
-      localStorage.setItem(LAST, agent.value);
-      text.value = '';
+      localStorage.setItem(LAST, agent.value); localStorage.setItem(LAST_WHERE, where.value);
+      text.value = ''; heard = '';
       fresh.checked = false;
       input = null;
       paintInput();
@@ -181,7 +225,8 @@ export function createPrompt({ getSessions = () => new Map(), getLive = () => []
     }
   }
 
-  dlg.addEventListener('close', () => { input = null; paintInput(); });
+  dlg.addEventListener('close', () => { input = null; heard = ''; paintInput(); tell(null); });
+  text.addEventListener('input', () => { if (!advice.hidden) tell(null); });
   where.onchange = fresh.onchange = preview;
   $('dp-form').onsubmit = send;
   text.onkeydown = (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send(e); };

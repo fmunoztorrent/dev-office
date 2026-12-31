@@ -18,7 +18,9 @@
 // Its address is the page's hash: #settings/<section>. A section that keeps a draft (Characters, Models)
 // saves with the button at the bottom; the rest saves each change as you make it.
 
+import { needsForm } from './keys-ui.js';
 import { personOf, defaultLook, VISITORS, APPEARANCE_KEYS, LOOK_PALETTES, SEXES, PERSONALITIES, STYLES, randomLook, lookForSex, currentTheme } from './sim.js';
+import { bodyField } from './bodies-ui.js';
 import { exportCharacter, parseCharacter, characterFile } from './character.js';
 import { drawSprite } from './sprite.js';
 import { t, LANGUAGES, getLanguage, onLanguage } from './i18n.js';
@@ -27,6 +29,7 @@ import { parsePlace } from './sky.js';
 import { MODEL_ROLES, PROFILE_HARNESSES } from './models.js';
 import { tildeHome as tilde } from './targets.js';
 import { createArchitecture } from './architecture-ui.js';
+import { VOICE_MODES } from './voice.js';
 import { SETTINGS_GROUPS, SETTINGS_SECTIONS, SETTINGS_MOVED, partsOf } from './settings-sections.js';
 import { RESOURCE_ICON as RICON, RESOURCE_KINDS as RKINDS, RESOURCE_LINKS as RHOWS, KIND_ICON } from './impact.js';
 
@@ -135,9 +138,11 @@ function cityInput({ value, timezone, placeholder, label, onPick }) {
  * @param onOffices             (list) => the company's offices, as the API returns them (to redraw them now,
  *                              without waiting for the WebSocket's `offices` message)
  * @param getPrefs/getHerdr     the general settings and herdr's state (they arrive over WebSocket)
+ * @param carried               what you choose and goes with you to every screen (carried.js); `voice`: talking aloud
+ * @param away/elsewhere        this page is not on the office's computer: what is set up there says so (where.js)
  * @param onView                (id) => watch another office
  */
-export function createSettings({ getTargets = () => [], getOffices = () => [], getOffice = () => null, getPrefs = () => null, getHerdr = () => null, onView, onSaved, onOffices, onSection, alerts, plugins = null, addons = null } = {}) {
+export function createSettings({ getTargets = () => [], getOffices = () => [], getOffice = () => null, getPrefs = () => null, getHerdr = () => null, onView, onSaved, onOffices, onSection, carried = null, voice = null, away = () => false, elsewhere = () => {}, plugins = null, addons = null } = {}) {
   const st = { tab: 'general', open: false, pushed: false, data: null, looks: null, form: emptyForm(), office: emptyOffice() };
   const msg = (text, ok = false) => { const m = $('s-msg'); m.textContent = text || ''; m.classList.toggle('ok', !!ok && !!text); m.classList.toggle('bad', !ok && !!text); };
   const here = () => getOffice()?.id || 'main';
@@ -180,10 +185,26 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
   const hashOf = (section, sub = null) => `#settings/${section}${sub ? `/${encodeURIComponent(sub)}` : ''}`;
   const titleOf = (section, sub = null) => (sub && section === 'plugins' ? plugins?.list?.find((p) => p.id === sub)?.name || sub : sub && partsOf(section, sub)[0] ? t(`settings.parts.${partsOf(section, sub)[0]}`) : N(section));
 
-  /** Opens the area on a section (the last one seen, if none is given). */
-  async function open(tab = st.tab, sub = null) {
-    const section = SETTINGS_SECTIONS.includes(tab) ? tab : 'general';
-    const hash = hashOf(section, sub);
+  // On a narrow screen (a phone, or an engine's one) it is as any phone's settings: first the list of sections, and each
+  // one is a page you go into and come back from. The list is the menu itself; which one is seen is of the stylesheet.
+  const HOME = '#settings';
+  /** The list is what is seen now: there is only room for one of the two. */
+  const listed = () => st.home && getComputedStyle($('cfg-content')).display === 'none';
+  /** There is only room for one: the menu is not beside the section. */
+  const alone = () => !st.home && getComputedStyle($('cfg-nav')).display === 'none';
+  function atHome(on) { st.home = on; $('settings').toggleAttribute('data-home', on); }
+
+  // From somewhere else than the office's computer only General is changed; whatever leads to another one (the menu, a
+  // link, an address, a button of a dialog) says where it is done.
+  const there = (id) => away() && id !== 'general';
+  function saidThere(id) { if (!there(id)) return false; elsewhere({ label: N(id), path: [t('settings.name'), N(id)] }); return true; }
+
+  /** Opens the area on a section (none given: the list of them, where there is no room for both). */
+  async function open(tab = null, sub = null) {
+    const section = SETTINGS_SECTIONS.includes(tab) ? tab : tab ? 'general' : there(st.tab) ? 'general' : st.tab;
+    if (tab && saidThere(section)) return;
+    atHome(!tab);
+    const hash = tab ? hashOf(section, sub) : HOME;
     if (location.hash !== hash) {
       if (st.open) history.replaceState(history.state, '', hash);
       else { history.pushState({ settings: 0 }, '', hash); st.pushed = true; }
@@ -233,6 +254,11 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
     const m = location.hash.match(/^#settings(?:\/([\w-]+))?(?:\/([\w-]+))?/);
     // the sections of before go to where their part is now (settings-sections.js)
     const [id, page] = SETTINGS_MOVED[m?.[1]] || [m?.[1], m?.[2] || null];
+    if (m && SETTINGS_SECTIONS.includes(id) && saidThere(id)) {
+      history.replaceState(history.state, '', st.open ? (st.home ? HOME : hashOf(st.tab, st.sub)) : location.pathname + location.search);
+      return;
+    }
+    if (m) atHome(!m[1]);
     if (m && SETTINGS_MOVED[m[1]]) history.replaceState(history.state, '', hashOf(id, page || null)); // the address says where it is now
     if (m) enter(SETTINGS_SECTIONS.includes(id) ? id : st.tab, SETTINGS_SECTIONS.includes(id) ? page : null);
     else if (st.open) hide();
@@ -240,14 +266,16 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
 
   /** Goes to a section, or a page inside it (from the menu, the search, a link): a step back can undo it. */
   function go(section, sub = null) {
-    if (!SETTINGS_SECTIONS.includes(section)) return;
+    if (!SETTINGS_SECTIONS.includes(section) || saidThere(section)) return;
     msg('');
     const hash = hashOf(section, sub);
     if (location.hash !== hash) {
-      history.pushState({ settings: (st.depth || 0) + 1, from: titleOf(st.tab, st.sub) }, '', hash);
+      const from = listed() ? t('settings.name') : titleOf(st.tab, st.sub);
+      history.pushState({ settings: (st.depth || 0) + 1, from }, '', hash);
       st.depth = (st.depth || 0) + 1;
-      st.from = titleOf(st.tab, st.sub);
+      st.from = from;
     }
+    atHome(false);
     st.tab = section;
     st.sub = sub;
     show(section);
@@ -257,6 +285,7 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
   /** ←: the page before (a step of the history), or the office from the first one. */
   function back() {
     if (st.open && st.depth > 0) history.back();
+    else if (st.open && alone()) { history.replaceState(history.state, '', HOME); atHome(true); show(st.tab); }
     else close();
   }
 
@@ -281,11 +310,10 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
     const hit = (id) => !q || fold(`${N(id)} ${t(`settings.desc.${id}`)} ${t(`settings.words.${id}`)}`).includes(q);
     const groups = SETTINGS_GROUPS.map(([g, ids]) => [g, ids.filter(hit)]).filter(([, ids]) => ids.length);
     put($('cfg-nav'), groups.length ? groups.map(([g, ids]) => el('div', { class: 'cfg-group' },
-      el('h3', {}, t(`settings.groups.${g}`)),
+      el('h3', {}, t(`settings.groups.${g}`), ids.every(there) ? el('small', { class: 'cfg-there' }, `🖥 ${t('where.mark')}`) : null),
       ids.map((id) => el('button', { type: 'button', class: 'cfg-item', 'data-section': id, 'aria-current': id === st.tab ? 'page' : undefined, title: t(`settings.desc.${id}`), onclick: () => go(id) },
-        el('span', { class: 'cfg-ic', 'aria-hidden': 'true' }, ICON[id]), el('span', {}, N(id))))))
+        el('span', { class: 'cfg-ic', 'aria-hidden': 'true' }, ICON[id]), el('span', { class: 'cfg-word' }, N(id), el('small', {}, t(`settings.desc.${id}`)))))))
       : el('p', { class: 'hint cfg-none' }, t('settings.noMatch')));
-    put($('cfg-jump'), SETTINGS_GROUPS.map(([g, ids]) => el('optgroup', { label: t(`settings.groups.${g}`) }, ids.map((id) => option(id, `${ICON[id]} ${N(id)}`, id === st.tab)))));
     st.found = groups.flatMap(([, ids]) => ids);
   }
 
@@ -302,10 +330,10 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
     $('cfg-title').textContent = titleOf(tab, st.sub);
     $('cfg-desc').textContent = st.sub ? '' : t(`settings.desc.${tab}`);
     // ← only when there is a page before; the office button always goes back to the office
-    const canBack = st.depth > 0 && !!st.from;
-    $('settings-close').hidden = !canBack;
+    const canBack = st.depth > 0 && !!st.from, only = alone();
+    $('settings-close').hidden = listed() || !(canBack || only);
     const label = $('settings-close').querySelector('[data-i18n="settings.backStep"]') || $('settings-close').lastElementChild;
-    if (label) label.textContent = canBack ? t('settings.backTo', { page: st.from }) : t('settings.back');
+    if (label) label.textContent = canBack ? t('settings.backTo', { page: st.from }) : t('settings.name');
     for (const p of body.children) p.hidden = p.dataset.panel !== tab;
     for (const box of panelOfSection(tab).children) box.hidden = !parts.includes(box.dataset.part);
     $('settings-save').hidden = !parts.some((x) => DRAFTS.has(x));
@@ -368,7 +396,8 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
   }
   /** The watched office's characters changed (another office chosen, or saved): Characters shows them. */
   function appearanceChanged() {
-    if (!showing('look') || (!st.pendingLook && !st.saved)) return;
+    // (what you have changed and not saved is not lost; if you have not, it shows what there is: opened before it arrived)
+    if (!showing('look') || (!st.pendingLook && !st.saved && JSON.stringify(st.looks) !== st.looksWere)) return;
     st.pendingLook = st.saved = false;
     st.looks = null;
     renderLook();
@@ -409,7 +438,7 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
         check(p.weather, `${G('weather')}: ${G(p.weather ? 'weatherOn' : 'weatherOff')}`, (e) => setPref({ weather: e.target.checked }))),
       // the activity log (server/activity.js): whether it is kept and for how long; its report is read with
       // `dev-team-office activity` or by an agent (MCP get_activity), never here
-      card(G('cardActivity'),
+      away() ? null : card(G('cardActivity'),
         check(p.activity?.record !== false, G('activityRecord'), (e) => setPref({ activity: { record: e.target.checked } })),
         el('label', { class: 'b-field' }, el('span', {}, G('activityKeep')),
           el('select', { onchange: (e) => setPref({ activity: { keep: Number(e.target.value) } }) }, [30, 90, 180, 365].map((d) => option(String(d), G('activityDays', { n: d }), d === (p.activity?.keep || 90))))),
@@ -521,7 +550,7 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
     const p = prefs();
     if (!p) return;
     put(panel,
-      card(G('cardView'),
+      away() ? null : card(G('cardView'),
         el('label', { class: 'b-field' }, el('span', {}, G('viewMode')),
           el('select', { 'aria-label': G('viewMode'), onchange: (e) => setPref({ view: { mode: e.target.value } }) }, ['flat', 'iso'].map((m) => option(m, G(`view_${m}`), m === (p.view?.mode || 'flat'))))),
         // the engine that draws it and how the people look: the installed ones (more in ⚙ › Plugins)
@@ -530,18 +559,25 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
         el('label', { class: 'b-field' }, el('span', {}, G('theme')),
           el('select', { 'aria-label': G('theme'), onchange: (e) => setPref({ theme: e.target.value }) }, installedAddons('themes').map((x) => option(x.id, x.name, x.id === p.theme)))),
         el('p', { class: 'hint' }, G('themeHint')), el('p', { class: 'hint' }, el('button', { type: 'button', class: 'cfg-link', onclick: () => go('plugins') }, G('addonsLink')))),
-      card(G('cardLog'),
+      away() ? null : card(G('cardLog'),
         check(p.log?.life, G('life'), (e) => setPref({ log: { life: e.target.checked } }))),
-      // when they wait for you (this browser's own: a sound, a system notification)
-      alerts ? card(G('cardAlerts'),
-        el('p', { class: 'hint' }, G('alertsHint')),
-        check(alerts.get().sound, t('attention.sound'), (e) => alerts.set({ sound: e.target.checked })),
-        'Notification' in window ? check(alerts.get().notify, t('attention.notify'), async (e) => {
+      // when they wait for you, and talking aloud: the same on every screen you open the office on
+      carried ? card(G('cardAlerts'),
+        check(carried.get('alerts').sound, t('attention.sound'), (e) => carry('alerts', { ...carried.get('alerts'), sound: e.target.checked })),
+        'Notification' in window ? check(carried.get('alerts').notify && Notification.permission === 'granted', t('attention.notify'), async (e) => {
           const on = e.target.checked && (Notification.permission === 'granted' || (await Notification.requestPermission()) === 'granted');
-          alerts.set({ notify: on });
+          if (e.target.checked && !on) msg(G('notifyDenied'));
           e.target.checked = on;
-        }) : null) : null);
+          await carry('alerts', { ...carried.get('alerts'), notify: on }, !on);
+        }) : null,
+        'Notification' in window ? el('p', { class: 'hint' }, G('alertsHint')) : null) : null,
+      carried && voice?.canSpeak() ? card(G('cardVoice'),
+        el('label', { class: 'b-field' }, el('span', {}, G('voice')),
+          el('select', { 'aria-label': G('voice'), onchange: (e) => carry('voice', e.target.value) }, VOICE_MODES.map((m) => option(m, G(`voice_${m}`), m === carried.get('voice'))))),
+        el('p', { class: 'hint' }, G('voiceHint'))) : null);
   }
+  /** Something that goes with you: here at once, and in the office. */
+  async function carry(key, value, quiet = false) { await carried.set(key, value); if (!quiet) msg(t('settings.saved'), true); }
 
   /** 🤖 Autonomy: the analyst reviews each brief first, and the agents work to the end on their own. */
   function renderAutonomy() {
@@ -872,6 +908,20 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
       msg(said ? said(r.plugin) : t('settings.saved'), true);
       renderPlugins();
     };
+    // what is yours of a persona: it goes over what she brings, and no update touches it
+    const mineForm = (x, slug, mine) => {
+      const send = async (b, said) => {
+        const r = await api('PUT', `/v1/plugins/${encodeURIComponent(x.id)}/personas/${slug || '-'}/mine`, b);
+        msg(r.ok ? said : r.error, !!r.ok);
+        if (r.ok) renderPlugins();
+      };
+      const text = el('textarea', { rows: 3, maxlength: 2000, placeholder: P('minePh'), 'aria-label': P('mine') }, mine.instructions);
+      return [el('p', { class: 'hint' }, P('mineHint')), text,
+        mine.skills.length ? el('p', { class: 'hint' }, P(mine.skills.some((s) => s.news) ? 'mineSkillsNews' : 'mineSkills', { date: new Date(mine.at).toLocaleString() })) : null,
+        el('div', { class: 's-row' }, el('button', { type: 'button', class: 'btn ghost', onclick: () => send({ instructions: text.value }, t('settings.saved')) }, t('settings.save')),
+          mine.undo ? el('button', { type: 'button', class: 's-mini', onclick: () => send({ undo: true }, P('mineUndone')) }, P('mineUndo')) : null,
+          mine.instructions || mine.skills.length ? el('button', { type: 'button', class: 's-mini', onclick: () => send({ original: true }, P('mineOriginalNow')) }, P('mineOriginal')) : null)];
+    };
     const cardOf = (x) => {
       const on = el('input', { type: 'checkbox', checked: x.enabled, disabled: !!x.error && !x.enabled, 'aria-label': x.name, onchange: (e) => save(x.id, { enabled: e.target.checked }, (p) => P(p.enabled ? 'enabledNow' : 'disabledNow', { name: p.name })) });
       // where it works: automatic (the existing departments of its kinds), or the ones you tick
@@ -919,14 +969,17 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
               msg(r.ok ? P('personaRemoved', { name: y.name }) : r.error, !!r.ok);
               renderPlugins();
             } }, P('personaRemove'))),
-          connections(y.agent));
+          connections(y.agent),
+          el('details', {}, el('summary', {}, P('mine')), mineForm(x, y.slug, y.mine)));
       };
+      const needs = x.needs && needsForm({ el, plugin: x.id, needs: x.needs, send: api, changed: renderPlugins, say: (text) => msg(text) });
       return card(`${x.icon} ${x.name}`,
         el('p', { class: 'hint' }, x.description),
         el('div', { class: 's-row' },
           el('label', { class: 's-check' }, on, ` ${x.enabled ? P('on') : P('off')}`),
           el('span', { class: 's-tag' }, P('version', { v: x.version })), el('span', { class: 's-tag' }, x.builtin ? P('builtin') : P('yours')), page),
         x.error ? el('p', { class: 'hint bad' }, P('error', { error: x.error })) : null,
+        needs?.box ? [el('h4', {}, t('keys.ui.needs')), needs.box, x.needs.keys.length ? el('div', { class: 's-row' }, el('button', { type: 'button', class: 'btn ghost', onclick: async () => { if (await needs.save()) { msg(t('settings.saved'), true); renderPlugins(); } } }, t('keys.ui.save'))) : null] : null,
         el('h4', {}, P('where')),
         el('label', { class: 's-check' }, auto, ` ${autoWhere}`),
         x.chosen ? [el('div', { class: 's-checks' }, picks), x.departments.length ? null : el('p', { class: 'hint' }, P('nowhere'))] : null,
@@ -934,6 +987,7 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
           x.running ? el('p', { class: `hint${x.workers.length ? '' : ' bad'}` }, x.workers.length ? P('workerNow', { list: x.workers.map(agentName).join(', ') }) : P('workerNone')) : null,
           x.running && x.workers.length === 1 ? connections(x.workers[0]) : null] : null,
         persona ? [el('h4', {}, P('persona')), el('div', { class: 's-row' }, persona, el('button', { type: 'button', class: 'btn ghost', onclick: () => save(x.id, { persona: { ...(x.persona.look || {}), name: persona.value.trim() || undefined } }) }, t('settings.save')))] : null,
+        x.persona && x.personas?.length ? [el('h4', {}, P('mine')), mineForm(x, '', x.personas[0].mine)] : null,
         x.persona && x.running ? [el('h4', {}, P('personas')), el('p', { class: 'hint' }, P('personasHint')),
           others.map(personaRow),
           el('div', { class: 's-row' }, addName, addAgent, el('button', { type: 'button', class: 'btn ghost', onclick: addPersona }, P('personaAdd')))] : null,
@@ -994,7 +1048,7 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
   }
   /** The plugins changed (turned on or off somewhere else): ⚙ › Plugins is drawn again, unless you are typing in it. */
   function pluginsChanged() {
-    const typing = document.activeElement?.closest?.('[data-panel="plugins"] input[type="text"]');
+    const typing = document.activeElement?.closest?.('[data-panel="plugins"] :is(input[type="text"], input[type="password"], textarea)');
     if (showing('plugins') && !typing) renderPlugins();
     // its own page, drawn before its browser part loaded (a link opened as the page loads): drawn again
     else if (showing('plugin') && document.querySelector('.s-plugin-own[data-empty]')) renderPluginPage(st.sub);
@@ -1482,7 +1536,7 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
       el('form', { method: 'dialog', class: 's-repo-form', onsubmit: (e) => { e.preventDefault(); save(); } },
         el('header', { class: 'brief-head' }, el('span', { class: 'pin', 'aria-hidden': 'true' }), el('h2', { id: 's-form-title' }, f.id ? A('editTitle', { name: f.name || f.id }) : A('add')),
           el('button', { type: 'button', class: 'brief-x', 'aria-label': A('cancel'), onclick: () => dlg.close() }, '✕')),
-        el('div', { class: 's-repo-body', id: 's-agent-form' },
+        el('div', { class: 's-repo-body', id: 's-agent-form', 'data-form': 'stays' },
           el('fieldset', { class: 's-fs' }, el('legend', {}, A('basics')),
             el('label', { class: 'b-field' }, el('span', {}, A('path')), pathInput),
             el('p', { class: 'hint', id: 's-detected' }, !d ? A('detectHint') : !d.exists ? A('detectNone')
@@ -1588,7 +1642,10 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
    * they look, and its tools: random, back to default, export, import). Light: one character at a time.
    */
   function renderLook() {
-    st.looks ||= Object.fromEntries(ROLE_ORDER.map((r) => [r, Object.fromEntries(APPEARANCE_KEYS.map((k) => [k, personOf(r)[k]]))]));
+    if (!st.looks) {
+      st.looks = Object.fromEntries(ROLE_ORDER.map((r) => [r, Object.fromEntries(APPEARANCE_KEYS.map((k) => [k, personOf(r)[k]]))]));
+      st.looksWere = JSON.stringify(st.looks);
+    }
     if (!ROLE_ORDER.includes(st.lookRole)) st.lookRole = ROLE_ORDER[0];
     const panel = panelOf('look');
     const role = st.lookRole;
@@ -1631,7 +1688,9 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
         el('fieldset', { class: 's-fs' }, el('legend', {}, LK('looks')),
           currentTheme() === 'anime' ? null : el('div', { class: 'pair' }, select('sex', SEXES, (v) => LK(`sexes.${v}`))),
           el('div', { class: 'colors' }, colorField(look, 'skin', set), colorField(look, 'hair', set), colorField(look, 'shirt', set), colorField(look, 'pants', set)),
-          el('div', { class: 'toggles' }, toggle('long'), currentTheme() === 'anime' ? null : toggle('beard'), toggle('glasses')))));
+          el('div', { class: 'toggles' }, toggle('long'), currentTheme() === 'anime' ? null : toggle('beard'), toggle('glasses'))),
+        el('fieldset', { class: 's-fs' }, el('legend', {}, t('body.label')),
+          bodyField({ el, value: look.body, name: look.name, onPick: (id, said, ok) => { look.body = id || false; redraw(); if (said) msg(said, ok); } }))));
     // keep the scroll and the focus where they were (a swatch redraws the panel)
     const box = $('cfg-content'), top = box?.scrollTop, focus = document.activeElement?.getAttribute('aria-label');
     put(panel,
@@ -1751,7 +1810,6 @@ export function createSettings({ getTargets = () => [], getOffices = () => [], g
   $('settings-office').onclick = close;
   $('settings-save').onclick = () => (showing('look') ? saveLook() : showing('models') ? setPref({ models: st.models }) : null);
   $('settings-form').onsubmit = (e) => e.preventDefault();
-  $('cfg-jump').onchange = (e) => go(e.target.value);
   const search = $('cfg-search');
   search.oninput = renderNav;
   // Enter goes to the first section found; Escape clears the search

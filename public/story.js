@@ -35,19 +35,19 @@ const thingOf = (ev) => String(ev.badge || '').split(' ').slice(1).join(' ').tri
 /** A commit's message, from what the agent is doing («fix the cart»). */
 const messageOf = (text) => String(text || '').match(/[«"“]([^»"”]+)[»"”]/)?.[1] || '';
 
-/** One verb said in words: "reads 3 files", "runs the tests", "saves the changes: «fix the cart»". */
-export function phrase(verb, { n = 1, things = 0, msg = '', name = '' } = {}) {
+/** One verb said in words: "reads 3 files", "runs the tests", "saves the changes: «fix the cart»". `as`: 'story', or 'did' (they tell it: "I read 3 files"). */
+export function phrase(verb, { n = 1, things = 0, msg = '', name = '' } = {}, as = 'story') {
   const count = BY_THING.has(verb) ? Math.max(things, 1) : n;
-  if (verb === 'commit' && msg) return t('story.commitMsg', { msg: msg.length > 50 ? `${msg.slice(0, 49)}…` : msg });
-  if (verb === 'mine' && name) return t('story.mineName', { name });
-  if (COUNTED.has(verb) && count > 1) return t(`story.${verb}N`, { n: count });
-  return t(`story.${verb}`);
+  if (verb === 'commit' && msg) return t(`${as}.commitMsg`, { msg: msg.length > 50 ? `${msg.slice(0, 49)}…` : msg });
+  if (verb === 'mine' && name) return t(`${as}.mineName`, { name });
+  if (COUNTED.has(verb) && count > 1) return t(`${as}.${verb}N`, { n: count });
+  return t(`${as}.${verb}`);
 }
 
 /** The verbs of a line, joined the way one says a list ("reads 3 files, searches the code and runs the tests"). */
-export function sentence(verbs) {
-  const parts = [...verbs].map(([verb, v]) => phrase(verb, { n: v.n, things: v.things.size, msg: v.msg, name: v.name }));
-  const shown = parts.length > MAX_VERBS ? [...parts.slice(0, MAX_VERBS - 1), t('story.more', { n: parts.length - MAX_VERBS + 1 })] : parts;
+export function sentence(verbs, as = 'story') {
+  const parts = [...verbs].map(([verb, v]) => phrase(verb, { n: v.n, things: v.things.size, msg: v.msg, name: v.name }, as));
+  const shown = parts.length > MAX_VERBS ? [...parts.slice(0, MAX_VERBS - 1), t(`${as}.more`, { n: parts.length - MAX_VERBS + 1 })] : parts;
   if (shown.length < 2) return shown[0] || '';
   return t('narrate.list', { first: shown.slice(0, -1).join(', '), last: shown.at(-1) });
 }

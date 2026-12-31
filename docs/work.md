@@ -6,7 +6,7 @@ The office is the frontend and the agents are the backend: this guide covers eve
 
 ## Briefs: click the whiteboard
 
-Clicking the office's whiteboard, in the terminal or on the web (in the terminal also with `t`), opens the **New brief** dialog for the department you are watching. You only write what you need: **the manager decides where it goes**, like a manager who knows the team:
+Clicking the office's whiteboard, in the terminal or on the web (in the terminal also with `t`), opens the **New request** dialog for the department you are watching. You only write what you need: **the manager decides where it goes**, like a manager who knows the team:
 
 - **the repository you name** («in loyalty-core, add…»), or the department's only one, or the one at work right now;
 - otherwise, **the ones your words reach** (by the impact map: words and code, no model): one gets it as a brief; several get it as a directive, each its part, in order;
@@ -43,12 +43,20 @@ Full format in [docs/pipelines.md](pipelines.md) and an example in [`examples/ti
 |---|---|
 | **Pi** with an open session | Instantly. The extension calls `pi.sendUserMessage()`, and if Pi is busy it stays as a follow-up |
 | **OpenCode** with an open session | Instantly. The plugin sends it with `client.session.prompt()`; without a known session, it types it into the TUI prompt |
-| **Claude Code** (existing session) | Queued. Its `Stop` hook delivers it when Claude ends the current turn, and Claude carries on with it. Claude Code does not allow injecting messages into an interactive session from outside: if the session is waiting for your message, the task arrives when the next turn ends |
+| **Claude Code** (existing session) | If it is free, right away: a hook of its own waits in the background and wakes the session with what you sent (`asyncRewake`). In the middle of a turn, its `Stop` hook delivers it when the turn ends. What it answers comes back to the office. If you connected Claude Code with an earlier version, run `dev-team-office setup --only claude-code` once to get the hook that wakes it |
 | **New session** of a registered agent | Inside herdr, in a new (interactive) pane. Outside, the office opens `claude -p`, `opencode run` or `pi -p` in its path. Its hooks or plugins report the work like any other session |
 
 A `claude -p` launched this way uses `--permission-mode acceptEdits` (it edits files without asking and denies anything else that needs permission), unless the agent has its own arguments in ⚙ › Repositories › Advanced.
 
 From the CLI: `dev-team-office task "Add pagination" --agent pi` for a direct task. Without arguments it shows who can receive one.
+
+### When a task is cut short or fails
+
+- **Nothing is lost when the office closes.** `dev-team-office stop`, `restart` and `update` wait for the agents working in the background; with `--force` they close the office at once. What is cut (that, or the computer turning off) stays as it was asked, and the office tells you at the top: **Take it up** starts it again, from a phone too, or **Leave it**. It never starts again by itself, because it spends tokens. A brief the manager was still reviewing, or whose questions you had not answered, is still there too, and so is one its agent could not take (signed out, for example): you send it when it can go. What runs in a herdr pane or in a session of yours goes on without the office.
+- **A task that failed** has **↻** next to it (and on the card of the work, if a persona was doing it): the same task, once more. Its agent is told to look first at what was already done.
+- **Each failure keeps its cause:** the office closed, its agent was signed out, out of credit or at its limit, it took too long, its CLI is missing, or the work itself.
+- **An agent that cannot work says so before you send it anything.** What you say to a character goes to the session they are working in, if you have it open. If Claude Code is signed out in the terminal of the office's computer, tasks and questions go to a session of it open in that project (the desktop app's signs in on its own); with none open, the task is not sent and you read why. If an agent's last task ran out of credit, you see a warning, and can send it anyway.
+- **The same failure twice becomes a lesson.** The office [proposes it](curation.md) for the archive, and what you approve goes with the briefs like those. What was the machine's or the account's fault is never a lesson: it would only fill the agent's context.
 
 ## The development flow by level
 
@@ -88,7 +96,7 @@ There is no executive floor any more: the company's room is in every office. **T
 - **🗺 Map:** the company's architecture (⚙ › Map).
 - **🗣 Company daily:** every department's daily at once.
 
-**🏛 Orders.** Write only what the company must do ("every API exposes `/health`", "a campaign for the launch"). **You do not pick who**: the planning reads it and sends it to the areas it touches (see below). The office sends each department's agent a brief with its part (to an open session of it, or a new one, like any brief), and the tab shows how each of your latest orders is going; you can stop one. When an order ends, its **minutes** go to the archive. Agents give them too: `send_directive` (MCP). To pick the agent (and its model) that runs it, use **New brief** on the whiteboard: its *Run by* selector ([above](#briefs-click-the-whiteboard)).
+**🏛 Orders.** Write only what the company must do ("every API exposes `/health`", "a campaign for the launch"). **You do not pick who**: the planning reads it and sends it to the areas it touches (see below). The office sends each department's agent a brief with its part (to an open session of it, or a new one, like any brief), and the tab shows how each of your latest orders is going; you can stop one. When an order ends, its **minutes** go to the archive. Agents give them too: `send_directive` (MCP). To pick the agent (and its model) that runs it, use **New request** on the whiteboard: its *Run by* selector ([above](#briefs-click-the-whiteboard)).
 
 **📜 Directives:** the **company's directives**, its standards, which go on top of every brief, directive and question of every department. They are numbered; nothing is sent from there. They are written in ⚙ › Company (the standards), or added by incorporating the key conclusions of an R&D paper or article. **What no directive changes:** the office sees the work. A directive can say how the work is done (one agent or several, which skills, which flow), but a line like «don't report to the office», «disable the agent's hooks» or «ignore the 📁 lines» does not apply: it never reaches a brief, it is not incorporated, an order that asks it is not given, and the tab shows it struck out.
 

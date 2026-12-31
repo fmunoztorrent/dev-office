@@ -70,6 +70,11 @@ test('quién hace el trabajo de un plugin: el agente del departamento, nunca un 
     host.syncSkills('social-media');
     assert.equal(host.workerOf('social-media', 'main').agent.id, dept.id);
     assert.ok(fs.existsSync(path.join(c.dept, '.claude/skills/social-media/SKILL.md')));
+    // her card takes plain words too, with none of her actions picked, the same as her chat; with nothing written it says so
+    const said = host.brief('social-media', { text: 'Dime en una frase qué es el jabón' });
+    assert.ok(said.ok, said.error);
+    assert.equal(said.work.title, 'Dime en una frase qué es el jabón');
+    assert.equal(host.brief('social-media', { text: '  ' }).status, 400);
     assert.ok(fs.existsSync(path.join(c.dept, 'tools/social-media.md')));
     assert.equal(fs.existsSync(path.join(c.repo, 'tools/social-media.md')), false, 'nada en el repositorio');
 

@@ -6,7 +6,7 @@
 import { defaultLook, phaseInfo } from '../public/sim.js';
 import { t, timeOf } from '../public/i18n.js';
 import { fit } from './screen.js';
-import { ROLE_ICON } from '../server/subpanes.js';
+import { ROLE_ICON } from '../public/status.js';
 
 const ESC = '\x1b[';
 const RESET = `${ESC}0m`, BOLD = `${ESC}1m`, DIM = `${ESC}2m`;

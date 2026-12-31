@@ -10,6 +10,7 @@
 import { t } from './i18n.js';
 import { netError } from './net.js';
 import { renderMarkdown } from './markdown.js';
+import { filesOf, talkPart } from './request-ui.js';
 
 /** The works a plugin asks itself (reading your networks, its tool's balance): not shown as something she made. */
 export const HOUSEKEEPING = new Set(['channels', 'balance']);
@@ -73,20 +74,12 @@ export async function nextSteps(box, { kind, source, office = null, next = null,
   return box;
 }
 
-/** A work's files: its images as thumbnails (click: full size), the rest by name. */
-function files(w) {
-  if (!w.files?.length) return null;
-  return el('div', { class: 'pw-files' }, w.files.map((f) => (f.image
-    ? el('a', { href: f.url, target: '_blank', rel: 'noopener', title: f.path }, el('img', { src: f.url, alt: f.name, loading: 'lazy' }))
-    : el('code', { title: f.path, text: f.name }))));
-}
-
 /**
  * One work: what it is, how it is going, what it delivered, what came out of it and who goes on from it.
  *   extra    (box, work) => the part its plugin adds, or null
  *   hhmm     (ts) => the time, in the office's zone
  */
-export function workCard(w, { office = null, extra = null, hhmm = (ts) => new Date(ts).toLocaleTimeString(), onChange = () => {}, onSent = () => {} } = {}) {
+function workCard(w, { office = null, extra = null, hhmm = (ts) => new Date(ts).toLocaleTimeString(), onChange = () => {}, onSent = () => {} } = {}) {
   const status = t(`works.status.${w.status}`);
   const editForm = el('div', { class: 'pw-edit-form', hidden: true });
   const head = el('div', { class: 'pw-head' },
@@ -132,7 +125,7 @@ export function workCard(w, { office = null, extra = null, hhmm = (ts) => new Da
     w.children.map((c) => el('div', { class: 'pw-kid' },
       el('span', { text: `${c.icon} ${c.who} · ${c.title}` }), el('span', { class: `pw-status ${c.status}`, text: t(`works.status.${c.status}`) }),
       c.status === 'failed' && c.error ? el('span', { class: 'hint bad', text: c.error }) : null,
-      files(c)))) : null;
+      filesOf(c)))) : null;
   const own = el('div', { class: 'pw-extra' });
   if (extra) { try { extra(own, w); } catch { /* its part, not the card's */ } }
   const next = el('div');
@@ -141,7 +134,23 @@ export function workCard(w, { office = null, extra = null, hhmm = (ts) => new Da
     head, editForm,
     w.data?.note ? el('p', { class: 'pw-note fl-dim', text: w.data.note }) : null,
     w.status === 'failed' && w.error ? el('p', { class: 'hint bad', text: w.error }) : null,
-    text, toggle, files(w), kids, own, next);
+    w.canResume ? resumeRow(w, onChange) : null,
+    // while it goes on, how; what it asks you and your answer (the same for every character)
+    talkPart(w, { changed: onChange }), w.open ? null : [text, toggle, filesOf(w)], kids, own, next);
+}
+
+/** A work that failed is taken up again from its card: the same task, once more. */
+function resumeRow(w, onChange) {
+  const msg = el('span', { class: 'hint bad', role: 'status' });
+  const go = el('button', { type: 'button', class: 'btn', text: `↻ ${W('resume')}` });
+  go.onclick = async () => {
+    go.disabled = true;
+    const out = await call('POST', `/v1/tasks/${encodeURIComponent(w.taskId)}/resume`);
+    if (out.ok) { onChange(); return; }
+    go.disabled = false;
+    msg.textContent = out.error || '?';
+  };
+  return el('div', { class: 's-row pw-resume' }, go, msg);
 }
 
 /** A work's first image: its own, or one of what came out of it (a post's picture). */
@@ -169,29 +178,32 @@ function tile(w, onOpen) {
 
 /**
  * A plugin's works, newest first (GET /v1/works?plugin=), as a gallery; a click on one opens it whole (workCard),
- * with a way back. `extra(w)` gives the part a work's plugin adds to it (or null). Returns { refresh } so the dialog
+ * with a way back. `extra(w)` gives the part a work's plugin adds to it (or null). What still goes on is shown whole in
+ * `now`, wherever the dialog puts it: her question is never behind a click. Returns { refresh } so the dialog
  * redraws them when one changes.
  */
-export function worksList(box, { plugin, persona, office = null, extra = () => null, hhmm, onSent = () => {}, limit = 30 } = {}) {
+export function worksList(box, { plugin, persona, office = null, extra = () => null, hhmm, onSent = () => {}, onSeen = () => {}, now = null, limit = 30 } = {}) {
   const grid = el('ul', { class: 'pw-grid' });
   const detail = el('div', { class: 'pw-detail' });
   box.replaceChildren(el('h3', { class: 'pw-h', text: W('title') }), grid, detail);
   let later = null, works = [], opened = null;
   // while you write or tick something in it, a change waits (a redraw would take what you were doing)
-  const busy = () => { const a = document.activeElement; return box.contains(a) && /^(TEXTAREA|SELECT|INPUT)$/.test(a?.tagName || ''); };
+  const busy = () => { const a = document.activeElement; return (box.contains(a) || now?.contains(a)) && /^(TEXTAREA|SELECT|INPUT)$/.test(a?.tagName || ''); };
   const openOne = (id) => { opened = id; draw(); };
   function draw() {
-    const w = opened && works.find((x) => x.id === opened);
+    const w = opened && works.find((x) => x.id === opened), rest = now ? works.filter((x) => !x.open) : works;
+    now?.replaceChildren(...works.filter((x) => x.open).map((x) => el('section', { class: 'rq-open' }, el('h4', {}, `${W('asked')}: ${x.asked || x.title}`), talkPart(x, { changed: refresh }))));
     if (opened && !w) opened = null;
     grid.hidden = !!w;
     detail.hidden = !w;
     if (w) {
+      onSeen(w);
       detail.replaceChildren(
         el('button', { type: 'button', class: 'link pw-back', text: `← ${W('gallery')}`, onclick: () => openOne(null) }),
         el('ul', { class: 'pw-list' }, workCard(w, { office, extra: extra(w), hhmm, onChange: refresh, onSent: (r, step) => { onSent(r, step); refresh(); } })));
       return;
     }
-    grid.replaceChildren(...(works.length ? works.map((x) => tile(x, openOne)) : [el('li', { class: 'hint pw-none', text: W('none') })]));
+    grid.replaceChildren(...(rest.length ? rest.map((x) => tile(x, openOne)) : [el('li', { class: 'hint pw-none', text: W('none') })]));
   }
   async function refresh() {
     clearTimeout(later);

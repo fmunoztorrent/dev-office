@@ -4,6 +4,7 @@
 import './es.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { ACTIONS } from '../public/interface.js';
 import fs from 'node:fs';
 import { ICONS, PALETTE, EMOJI, MONO, EXTRA, SIZE, EMOJI_RE, iconOf, iconSVG, iconURL, drawIcon, leadingIcon, selectIcons, KEEP } from '../public/pixel-icons.js';
 import en from '../public/locales/en.js';
@@ -56,11 +57,11 @@ test('todos los emoji de la interfaz tienen su ícono: los textos, el HTML, los 
   for (const m of humanize.matchAll(/tag\('([^']+)'/g)) if (!iconOf(m[1])) missing.push(`${m[1]} (badge)`);
   for (const icon of Object.values(STATUS_ICON)) if (!iconOf(icon)) missing.push(`${icon} (estado)`);
   // the phases, the visiting specialists, the kinds of repository and of infrastructure
-  for (const [what, icons] of [['fase', Object.values(PHASES).map((p) => p.icon)], ['visita', Object.values(VISITORS).map((v) => v.icon)], ['tipo', Object.values(KIND_ICON)], ['infra', Object.values(RESOURCE_ICON)]]) {
+  for (const [what, icons] of [['fase', Object.values(PHASES).map((p) => p.icon)], ['visita', Object.values(VISITORS).map((v) => v.icon)], ['tipo', Object.values(KIND_ICON)], ['infra', Object.values(RESOURCE_ICON)], ['acción', ACTIONS.map((a) => a.icon)]]) {
     for (const icon of icons) if (!iconOf(icon)) missing.push(`${icon} (${what})`);
   }
   // and every emoji the interface's code writes (its icon maps, its labels), outside comments
-  const ui = ['main.js', 'brief.js', 'targets.js', 'settings-ui.js', 'settings-sections.js', 'impact.js', 'architecture.js',
+  const ui = ['main.js', 'targets.js', 'settings-ui.js', 'settings-sections.js', 'impact.js', 'architecture.js',
     ...fs.readdirSync(new URL('../public/', import.meta.url)).filter((f) => f.endsWith('-ui.js'))];
   for (const f of new Set(ui)) {
     const code = fs.readFileSync(new URL(`../public/${f}`, import.meta.url), 'utf8').split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).map((l) => l.replace(/\s\/\/ .*$/, '')).join('\n');

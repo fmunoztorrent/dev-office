@@ -26,7 +26,7 @@ const quiet = { port: 0, socket: null, weather: false, places: false, standup: {
 test('los que vienen con la oficina: su carpeta lo trae todo y ninguno importa nada del juego', async () => {
   const root = new URL('../', import.meta.url).pathname;
   const store = openStore(':memory:');
-  assert.deepEqual(store.addons.ids('engine'), ['canvas', 'blocks', 'plan']);
+  assert.deepEqual(store.addons.ids('engine'), ['canvas']);
   assert.deepEqual(store.addons.ids('theme'), ['pixel', 'anime']);
   for (const x of store.addons.found.values()) {
     assert.equal(x.error, null, x.id);
@@ -78,15 +78,15 @@ test('instalar, encender, actualizar y desinstalar: el base siempre está, y es 
   // the base one and the office's: never replaced, never deleted
   assert.equal(A.uninstall('engine', 'canvas').status, 409);
   assert.equal(A.uninstall('theme', 'pixel').status, 409);
-  const copy = path.join(dir, 'src', 'plan');
-  fs.cpSync(new URL('../engines/plan', import.meta.url).pathname, copy, { recursive: true });
-  assert.equal(A.install('engine', copy).status, 409);
-  assert.deepEqual(A.uninstall('engine', 'plan'), { ok: true, id: 'plan', deleted: false });
-  assert.ok(fs.existsSync(new URL('../engines/plan/engine.json', import.meta.url)));
-  assert.equal(A.usable('engine', 'plan'), false);
-  assert.equal(A.file('engine', 'plan', 'client/index.js'), null);
-  assert.equal(A.restore('engine', 'plan').ok, true);
-  assert.equal(A.usable('engine', 'plan'), true);
+  const copy = path.join(dir, 'src', 'anime');
+  fs.cpSync(new URL('../themes/anime', import.meta.url).pathname, copy, { recursive: true });
+  assert.equal(A.install('theme', copy).status, 409);
+  assert.deepEqual(A.uninstall('theme', 'anime'), { ok: true, id: 'anime', deleted: false });
+  assert.ok(fs.existsSync(new URL('../themes/anime/theme.json', import.meta.url)));
+  assert.equal(A.usable('theme', 'anime'), false);
+  assert.equal(A.file('theme', 'anime', 'client/index.js'), null);
+  assert.equal(A.restore('theme', 'anime').ok, true);
+  assert.equal(A.usable('theme', 'anime'), true);
   // a folder you put there yourself is never deleted, nor written over
   const mine = scaffold('engine', A.folder('engine'), 'casero').dir;
   A.scan();
@@ -99,16 +99,18 @@ test('instalar, encender, actualizar y desinstalar: el base siempre está, y es 
 });
 
 test('por la API: se encienden, se desinstalan y la oficina lo cuenta; sus archivos se sirven sólo instalados', async (t) => {
-  const server = await startServer({ ...quiet, db: ':memory:' });
+  const dir = tmp(t);
+  scaffold('engine', path.join(dir, 'engines'), 'voxel');
+  const server = await startServer({ ...quiet, db: path.join(dir, 'office.db') });
   t.after(async () => { await server.close(); setTheme('pixel'); });
   const call = (method, p, body) => fetch(`${server.url}${p}`, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) }).then(async (r) => ({ status: r.status, body: await r.json() }));
   const get = async (p) => (await fetch(`${server.url}${p}`)).status;
   const active = async (kind) => (await call('GET', `/v1/${kind}`)).body[kind].filter((x) => x.active).map((x) => x.id);
   assert.deepEqual(await active('engines'), ['canvas']);
-  assert.equal((await call('PUT', '/v1/engines/plan', { active: true })).body.engine.active, true);
-  assert.deepEqual(await active('engines'), ['plan'], 'uno a la vez');
-  assert.equal(server.fullState().prefs.engine, 'plan');
-  await call('PUT', '/v1/engines/plan', { active: false });
+  assert.equal((await call('PUT', '/v1/engines/voxel', { active: true })).body.engine.active, true);
+  assert.deepEqual(await active('engines'), ['voxel'], 'uno a la vez');
+  assert.equal(server.fullState().prefs.engine, 'voxel');
+  await call('PUT', '/v1/engines/voxel', { active: false });
   assert.deepEqual(await active('engines'), ['canvas'], 'sin ninguno, el base');
   await call('PUT', '/v1/engines/canvas', { active: false });
   assert.deepEqual(await active('engines'), ['canvas'], 'el base no se apaga');

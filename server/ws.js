@@ -14,7 +14,7 @@ import { EventEmitter } from 'node:events';
 
 const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const OP = { cont: 0x0, text: 0x1, binary: 0x2, close: 0x8, ping: 0x9, pong: 0xa };
-export const CONNECTING = 0, OPEN = 1, CLOSING = 2, CLOSED = 3;
+export const OPEN = 1, CLOSING = 2, CLOSED = 3;
 
 /** The Sec-WebSocket-Accept value for a Sec-WebSocket-Key. */
 export const acceptKey = (key) => crypto.createHash('sha1').update(`${key}${GUID}`).digest('base64');

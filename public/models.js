@@ -10,7 +10,7 @@ export const MODEL_ROLES = ['default', 'manager', 'backend', 'frontend', 'qa', '
 const RETIRED_ROLES = { tl: 'manager', analyst: 'manager', designer: 'frontend', po: 'manager' };
 export const PROFILE_HARNESSES = ['claude-code', 'pi', 'opencode', 'codex'];
 
-export const DEFAULT_PROFILES = {
+const DEFAULT_PROFILES = {
   anthropic: {
     label: 'Anthropic',
     harnesses: ['claude-code', 'pi', 'opencode'],

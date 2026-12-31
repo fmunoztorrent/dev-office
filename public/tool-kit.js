@@ -19,7 +19,8 @@ export const VIAS = ['cli', 'http', 'mcp'];
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH'];
 
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
-const str = (v, max) => String(v ?? '').trim().slice(0, max);
+const str = (v, max) => (['string', 'number', 'boolean'].includes(typeof v) ? String(v) : '').trim().slice(0, max);
+const presetOf = (presets, id) => (typeof id === 'string' && Object.hasOwn(presets, id) ? presets[id] : null);
 // a header that carries a credential: its value must come from an environment variable, never be written here
 const SECRET_HEADER = /auth|key|token|secret|password|cookie/i;
 
@@ -32,20 +33,20 @@ export function cleanTool(v, presets = {}) {
   const bad = (key, extra = {}) => ({ ok: false, error: { key, ...extra } });
   if (v === null || v === undefined || v === '' || v === 'off') return { ok: true, tool: null };
   if (typeof v === 'string') {
-    const p = presets[v];
+    const p = presetOf(presets, v);
     return p ? { ok: true, tool: { preset: v, ...structuredClone(p) } } : bad('preset', { preset: v, presets: Object.keys(presets).join(', ') });
   }
   if (!isObj(v)) return bad('field', { field: 'tool' });
-  const base = v.preset && presets[v.preset] ? structuredClone(presets[v.preset]) : {};
+  const of = presetOf(presets, v.preset), base = of ? structuredClone(of) : {};
   const x = { ...base, ...v };
   if (!VIAS.includes(x.via)) return bad('via', { vias: VIAS.join(', ') });
   const tool = { via: x.via, name: str(x.name, 40).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '') || x.via };
-  if (v.preset && presets[v.preset]) tool.preset = v.preset;
+  if (of) tool.preset = v.preset;
   if (x.via === 'cli') {
     tool.command = str(x.command, 2000);
     if (!tool.command) return bad('field', { field: 'command' });
   } else if (x.via === 'http') {
-    tool.method = String(x.method || 'POST').toUpperCase();
+    tool.method = (str(x.method, 10) || 'POST').toUpperCase();
     if (!METHODS.includes(tool.method)) return bad('field', { field: 'method' });
     tool.url = str(x.url, 500);
     if (!/^https?:\/\/\S+$/i.test(tool.url)) return bad('field', { field: 'url' });
@@ -62,7 +63,7 @@ export function cleanTool(v, presets = {}) {
   } else {
     tool.url = str(x.url, 500);
     tool.command = str(x.command, 300);
-    tool.args = (Array.isArray(x.args) ? x.args : String(x.args ?? '').split(/\s+/)).map((a) => str(a, 300)).filter(Boolean).slice(0, 30);
+    tool.args = (Array.isArray(x.args) ? x.args : str(x.args, 9000).split(/\s+/)).map((a) => str(a, 300)).filter(Boolean).slice(0, 30);
     // one the agent already has (a connector of your account): its name as its tools carry it
     const server = str(x.server, 64);
     if (server && !/^[A-Za-z0-9_.-]+$/.test(server)) return bad('field', { field: 'server' });

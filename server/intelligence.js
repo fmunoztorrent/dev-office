@@ -19,13 +19,13 @@ import { childEnv } from './tasks.js';
 import { getLanguage, LANGUAGES } from '../public/i18n.js';
 import { RESOURCE_KINDS } from '../public/impact.js';
 
-export const INTEL_DEFAULTS = {
+const INTEL_DEFAULTS = {
   anthropic: { url: 'https://api.anthropic.com/v1', model: 'claude-opus-5-5' },
   openai: { url: 'https://api.openai.com/v1', model: '' },
   ollama: { url: 'http://127.0.0.1:11434', model: 'llama3.1' },
 };
 // the narrator's (a short sentence, often): the fast ones
-export const NARRATOR_DEFAULTS = {
+const NARRATOR_DEFAULTS = {
   anthropic: { url: 'https://api.anthropic.com/v1', model: 'claude-haiku-5-5' },
   openai: { url: 'https://api.openai.com/v1', model: '' },
   ollama: { url: 'http://127.0.0.1:11434', model: 'llama3.1' },
@@ -116,7 +116,7 @@ export function mapForModel({ company = [], known = [], first = null } = {}) {
 }
 
 /** What the model is asked about an order: { system, user }. */
-export function impactPrompt({ order, mapText, lang = getLanguage(), schemaInText = false }) {
+function impactPrompt({ order, mapText, lang = getLanguage(), schemaInText = false }) {
   const language = LANGUAGES[lang] || 'English';
   const system = [
     'You size the impact of a work order on a company\'s code, before anyone works on it. You get the order and the company\'s map: its departments, their projects (git repositories, each with an id), the components of each, the stack detected in each, the infrastructure on the map (queues, topics, databases, caches, storage, services, third-party APIs, schedulers, external repositories) and its systems (products made of several repositories, with what each one uses). A first pass by the order\'s words is included: correct and complete it.',

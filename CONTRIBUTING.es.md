@@ -58,6 +58,24 @@ Y abre `http://127.0.0.1:4320`. Con `dev-team-office demo --pi --port 4320` corr
 - **Las integraciones no rompen al agente:** con la oficina apagada no hacen nada, siempre con un tope de tiempo y sin escribir en la salida del agente.
 - **El mensaje del commit** con prefijo convencional: `feat(herdr): …`, `fix(office): …`, `docs: …`.
 
+**Antes de subirlo,** prueba el commit como quien lo clona: `node scripts/clean-check.mjs`. Los cuatro pasos, y lo que se le pide a un contrato, en [Contratos](docs/contracts.es.md#antes-de-subir).
+
+**¿Por dónde empiezo?** `node scripts/guide.mjs <archivo>` dice qué leer y qué tests cubren lo que vas a tocar; con `--run`, los corre. [AGENTS.md](AGENTS.md) tiene la tabla «qué me piden → qué toco».
+
+**Si trabajas con un agente,** esos pasos ya están como skills en [`.agents/skills/`](.agents/skills), y [AGENTS.md](AGENTS.md) le dice cuándo leer cada uno.
+
+## Dónde va un cambio
+
+El proyecto está hecho de capas que sólo usan lo que les toca, y casi todo lo nuevo es un archivo y una línea en una lista. [Cómo está hecha](docs/internals.es.md#las-capas) dice qué capa usa a cuál, y [Cómo hacerla crecer](docs/internals.es.md#cómo-hacerla-crecer) dónde se enchufa cada cosa. En corto:
+
+- **Busca primero su fila en esa tabla.** Una ruta, un mensaje, un botón, una fuente de ideas, un plugin o un motor nunca necesitan que cambien los demás.
+- **`server/server.js` sólo junta las piezas.** Una ruta va en `server/routes/`, un mensaje en `server/messages.js`, y lo que hacen, en el módulo de su tema.
+- **Un cliente le pregunta a la oficina; nunca mete la mano en ella.** El navegador, la terminal y las integraciones de los agentes usan su API.
+- **Lo que necesita un agregado es un puerto de su contrato,** nunca una excepción con su nombre en el núcleo.
+- **Después de agregar o cambiar una ruta,** `node scripts/routes.mjs --write` pone al día la tabla de [docs/api.es.md](docs/api.es.md), en los dos idiomas.
+
+`test/structure.test.js` lo revisa todo, y dice qué hacer cuando falla.
+
 ## Lo más común
 
 | Quiero… | Dónde |
@@ -66,6 +84,10 @@ Y abre `http://127.0.0.1:4320`. Con `dev-team-office demo --pi --port 4320` corr
 | Conectar otro agente | [docs/connect-a-harness.es.md](docs/connect-a-harness.es.md): adaptador, integración, `setup` |
 | Un evento nuevo | [`server/office.js`](server/office.js) (`#enrich`), la simulación ([`public/sim.js`](public/sim.js)) y [docs/api.es.md](docs/api.es.md) |
 | Algo nuevo en la oficina (un mueble, una reacción) | [`public/sim.js`](public/sim.js) para la lógica y [`engines/canvas/client/index.js`](engines/canvas/client/index.js) para dibujarlo en las dos vistas (la cenital usa [`iso.js`](engines/canvas/client/iso.js)). La terminal está en [`tui/view.js`](tui/view.js) |
+| Algo que contesta la oficina | Un archivo en [`server/routes/`](server/routes/index.js) y una línea en `FEATURES`; después, `node scripts/routes.mjs --write` |
+| Un botón, o una pantalla del juego | `ACTIONS` en [`public/interface.js`](public/interface.js) y sus textos; un diálogo, con [`public/dom.js`](public/dom.js). Sus palabras son para alguien que no programa ([convenciones](docs/conventions.es.md#palabras-que-entiende-cualquiera)) |
+| Una tarea que la oficina recomiende | Una fuente en [`server/ideas/`](server/ideas/index.js), o una línea de `CHECKS` en [`checkup.js`](server/ideas/checkup.js) |
+| Una tabla o una columna | Un paso al final de `MIGRATIONS` en [`server/migrations.js`](server/migrations.js) |
 | Un ajuste | [`server/store.js`](server/store.js), [`public/settings-ui.js`](public/settings-ui.js) (una sección nueva: su id en [`public/settings-sections.js`](public/settings-sections.js) y sus `settings.nav`, `settings.desc` y `settings.words` en los dos idiomas), [`tui/settings.js`](tui/settings.js), `dev-team-office config` y [docs/settings.es.md](docs/settings.es.md) |
 | Una guía nueva | `docs/<nombre>.md` y `docs/<nombre>.es.md`, en la lista de [docs/README.es.md](docs/README.es.md) y de su versión en inglés |
 | Una herramienta MCP | [`server/mcp.js`](server/mcp.js) y [docs/mcp.es.md](docs/mcp.es.md) |

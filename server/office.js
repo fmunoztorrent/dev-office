@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { adapt } from './adapters.js';
 import { ALL_ROLE_IDS, roleForTool, roleForText, describe, clip, normRole, agentRole, normPhase, filePathOf } from './roles.js';
+import { roleStatus } from '../public/status.js';
 import { t } from '../public/i18n.js';
 import { realDir, insideDir } from './paths.js';
 import { unguided } from './guides.js';
@@ -36,6 +37,7 @@ function normTodos(list) {
   return list.filter((t) => t && t.status !== 'dropped').slice(0, 50).map((t, i) => ({
     id: String(t.id ?? i + 1),
     content: clip(t.content ?? t.subject ?? t.title ?? t.text ?? '', 120),
+    ...(t.activeForm ? { activeForm: clip(t.activeForm, 120) } : {}), // how the agent itself says it is doing it
     status: TODO_STATUS.has(t.status) ? t.status : t.status === 'done' ? 'completed' : 'pending',
   }));
 }
@@ -59,15 +61,9 @@ function excerpt(text, { max = 1200, lines = 14, head = false } = {}) {
   if (!kept) return undefined;
   return kept.length > max ? (head ? `${kept.slice(0, max - 1)}…` : `…${kept.slice(-(max - 1))}`) : kept;
 }
-/** Announcements: they are logged but do not change any role's state. */
-const ANNOUNCEMENTS = new Set(['dispatch', 'clarify', 'standup', 'retro', 'narrate', 'pane_open', 'pane_close', 'pane_state', 'service_up', 'service_down', 'autocompact', 'loop', 'e2e']);
-/** What state a character ends up in after one of its events (shared by the office and the monitor).
- *  A failed tool is not "blocked": the agent reads the error and goes on, so it keeps working.
- *  `null` for announcements, which do not change the state (nor set it to idle). */
 // Ends of a turn: what a role did before one is not what it is doing now (Office.working).
 const TURN_MARKS = new Set(['turn_end', 'done', 'session_end']);
 const WORKING_MS = 30 * 60_000;
-export const roleStatus = (ev) => (ANNOUNCEMENTS.has(ev.kind) ? null : ev.phase === 'red' ? 'red' : ev.kind === 'waiting' ? 'waiting' : ev.kind === 'done' ? 'done' : ['turn_end', 'session_end', 'resumed'].includes(ev.kind) ? 'idle' : 'working');
 const SUB_TOOLS = new Set(['task', 'agent', 'subagent', 'subagent_run', 'subagent_continue']);
 const COMMAND_TOOLS = new Set(['bash', 'shell', 'exec', 'exec_command', 'local_shell', 'unified_exec', 'bash_background']);
 
@@ -215,7 +211,7 @@ export class Office extends EventEmitter {
       }
       if (tl === 'taskcreate') {
         if (!start) return null;
-        s.todos.push({ id: String(s.todos.length + 1), content: clip(input.subject || input.description, 120), status: 'pending' });
+        s.todos.push({ id: String(s.todos.length + 1), content: clip(input.subject || input.description, 120), ...(input.activeForm ? { activeForm: clip(input.activeForm, 120) } : {}), status: 'pending' });
         return { ...ev, kind: 'todos', role: 'manager', text: clip(t('events.newCard', { text: input.subject || '' })) };
       }
       if (tl === 'taskupdate') {
@@ -298,6 +294,7 @@ export class Office extends EventEmitter {
         s.title = clip(r.text, 300);
         s.level = level;
         s.taskAt = ev.ts;
+        s.askedIn = clip(r.cwd || s.cwd || '', 200); // (an agent moves around: what you asked is of the folder you asked it in)
         s.turn = s.phase = null;
         s.flow = [];
         s.todos = s.status === 'done' ? [] : s.todos;
