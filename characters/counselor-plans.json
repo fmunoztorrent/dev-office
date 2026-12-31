@@ -1,0 +1,8 @@
+{
+  "sdk": 1, "id": "counselor-plans", "version": "1.0.0", "icon": "🧭",
+  "name": {"en": "Planning counselor", "es": "Consejero de planes"},
+  "description": {"en": "Reads what you are about to ask an agent directly and tells you before it goes if it is too much at once or something important is missing.", "es": "Lee lo que estás por pedirle directo a un agente y te avisa antes de que salga si es demasiado de una vez o le falta algo importante."},
+  "look": {"name": "Gabriel", "sex": "m", "style": "concise", "shirt": "#2a6f97", "hair": "#5c4033"},
+  "wakes": [{ "on": "prompt" }],
+  "does": [{ "do": "advise", "about": "the size and clarity of the work: several big things asked at once, or a decision missing without which the result would be a guess", "ask": "Speak only if the agent would most likely deliver the wrong thing; say what to start with, or the one thing that is missing. A short or informal prompt is not a problem by itself. Otherwise, say nothing." }]
+}

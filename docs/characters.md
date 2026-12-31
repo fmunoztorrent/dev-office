@@ -25,6 +25,7 @@ They wait as available until you hire them.
 | Elena, the secretary | Before the day ends, what is still waiting for your answer |
 | Amaro, the archivist | What the archive has to review |
 | Pilar, the counselor | Reads what you are about to ask an agent directly and speaks only if there is a better way ([more](#who-advises-you-before-it-goes)) |
+| Ernesto, Clara and Gabriel | Advise like Pilar, each on their subject: what it will cost, what cannot be undone or should not get out, and whether it is too much at once |
 
 ## Who does each part
 
@@ -131,7 +132,9 @@ Hire **Pilar, the counselor** (💬 Contacts), and when you ask an agent for wor
 - What she offers always exists: a character that works for you, an app that is on, an agent you have. What the model makes up is left out.
 - If you name someone of the office, or ask for something «every Monday», she answers at once and without the model. The rest uses the office's model ([settings](settings.md)), up to her daily limit and for 6 seconds at most. With no model, no time or an error, what you wrote goes.
 
-In a recipe it is `"wakes": [{ "on": "prompt" }]` with one step, `{ "do": "advise", "ask": "when to speak" }`. If several do it, the first one that works for that office speaks.
+In a recipe it is `"wakes": [{ "on": "prompt" }]` with one step, `{ "do": "advise", "ask": "when to speak" }`. With `"about": "what things cost"` they speak only of that.
+
+**Several counselors.** Ernesto (spending), Clara (risks) and Gabriel (planning) come with the office too, and you can make your own. Hire the ones you want: one speaks at most, the one whose subject is what matters most in what you wrote, and whoever has no `about` (Pilar) speaks of the rest. All of them together ask the model once, and that once counts in the daily limit of each. Up to 8 read at a time.
 
 ### Acting on the scene
 

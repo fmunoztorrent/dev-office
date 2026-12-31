@@ -51,7 +51,8 @@ export type Step =
   | { do: 'save'; title: Localized; line?: Localized; kind?: 'note' | 'decision' | 'doc' }
   | { do: 'propose'; title: Localized; line?: Localized }
   /** One sentence before a prompt goes, only if it is worth it. The only step of whoever wakes with 'prompt'. */
-  | { do: 'advise'; ask: string }
+  /** `about`: the one subject they know about. Of several, the one whose subject it is speaks; without it, of the rest. */
+  | { do: 'advise'; ask: string; about?: string }
   /** One of the user's agents does it with its own tools and talks with the office by talk.d.ts. Last, and only if every wake is a request. */
   | { do: 'agent'; ask: string; uses?: AgentUse[] };
 

@@ -336,7 +336,7 @@ export async function startServer({ port = DEFAULT_PORT, host = DEFAULT_HOST, so
   const intel = new Intelligence({ getPrefs: () => store.getPrefs(), onUsage, ...intelOpt });
   // the lightweight triage of direct prompts when the words are ambiguous (server/triage.js)
   const triage = new TriageDesk({ intelligence: intel });
-  const advice = new AdviceDesk({ intelligence: intel, log, adviser: (office) => kernel.adviser(office), around: () => ({ cards: ours(), apps: apps.list(), agents: capabilities.list() }) });
+  const advice = new AdviceDesk({ intelligence: intel, log, advisers: (office) => kernel.advisers(office), around: () => ({ cards: ours(), apps: apps.list(), agents: capabilities.list() }) });
   // the narrator: a fast model of yours (prefs.narrator) or the rules, from the real log (server/narrator.js)
   const narrator = new Narrator({ model: new Intelligence({ getPrefs: () => store.getPrefs(), onUsage, ...intelOpt, prefKey: 'narrator' }), company });
   const directives = new DirectiveDesk({ store, registry, hub, pipelines, archive, company, intel });

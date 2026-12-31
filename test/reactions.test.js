@@ -80,3 +80,14 @@ test('quien te aconseja: contratada, lee antes de que salga; despedida o en paus
   assert.ok((await call('POST', '/v1/crew/counselor/rest')).ok);
   const n = m.heard.length; assert.equal((await look('arregla el botón del pie')).say, ''); assert.equal(m.heard.length, n);
 });
+
+test('varios te aconsejan: habla el del tema, y el modelo se consulta una vez', async (t) => {
+  const { m, call } = await open(t);
+  for (const id of ['counselor', 'counselor-costs', 'counselor-risks', 'counselor-plans']) {
+    const card = (await call('GET', '/v1/crew')).crew.find((c) => c.id === id);
+    assert.ok((await call('POST', `/v1/crew/${id}/hire`, { needs: card.needs.map((n) => n.id) })).ok, id);
+  }
+  m.says = (all) => ({ who: /(c\d) Clara/.exec(all)?.[1], say: 'Eso no se puede deshacer: guarda una copia antes.', ways: [] });
+  const n = m.heard.length, out = await call('POST', '/v1/advise', { text: 'borra los clientes antiguos', agent: 'claude-code' });
+  assert.deepEqual([out.who.id, out.who.name, out.ways, m.heard.length - n], ['counselor-risks', 'Clara', [], 1]);
+});

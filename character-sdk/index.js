@@ -129,7 +129,10 @@ export const VERBS = Object.freeze({
   advise: {
     does: 'reads what the user is about to send straight to an agent and, only if it is worth stopping them, tells them in one sentence, with what the office has to do it better. It never changes nor stops what they wrote. Only for who wakes with { "on": "prompt" }, and it is all they do: it costs',
     needs: () => ['advise', 'think'], writes: true, gives: 'advice',
-    args: { ask: [true, (v) => isStr(v, 2000), 'when to speak and what to look at'] },
+    args: {
+      ask: [true, (v) => isStr(v, 2000), 'when to speak and what to look at'],
+      about: [false, (v) => isStr(v, 200), 'the one subject they know about ("what things cost"). Several may advise: the one whose subject it is speaks, and who has none speaks of the rest'],
+    },
   },
   agent: {
     does: 'hands it to one of the user\'s agents, which uses its own tools, one after another, for as long as it takes, asks if something is missing and delivers the result. Only for who is asked (every wake is { "on": "request" }) and only as the last step: it costs',

@@ -347,16 +347,17 @@ export class Kernel extends EventEmitter {
     return 0;
   }
 
-  /** Who reads what you are about to send in an office, or null (server/advice.js). `spend()`: whether they may ask the model once more today. */
-  adviser(office = null) {
+  /** Who reads what you are about to send in an office (server/advice.js). `about`: their subject, '' for any. `spend()`: whether they may ask the model once more today. */
+  advisers(office = null) {
+    const out = [];
     for (const row of this.store.listCrew()) {
       const raw = row.status === 'working' && (!row.office || !office || row.office === office) && this.#recipe(row);
       if (!raw || !advises(raw)) continue;
       const { recipe, missing } = fillInputs(raw, row.inputs);
       if (missing.length || needsOf(recipe).some((n) => !row.granted.includes(n))) continue;
-      return { id: row.id, name: say(recipe.look.name), ask: recipe.does[0].ask, spend: () => !this.#spend(row, recipe) };
+      out.push({ id: row.id, name: say(recipe.look.name), title: say(recipe.name), about: recipe.does[0].about || '', ask: recipe.does[0].ask, spend: () => !this.#spend(row, recipe) });
     }
-    return null;
+    return out;
   }
 
   // ---------------------------------------------------------------- the ports
@@ -415,7 +416,7 @@ export class Kernel extends EventEmitter {
         if (!out?.ok) throw new Error(out?.error || '?');
         return out.task;
       },
-      advise: () => { may('advise'); }, // (they speak when a prompt is about to go: `adviser`)
+      advise: () => { may('advise'); }, // (they speak when a prompt is about to go: `advisers`)
       propose: (m) => { may('propose'); return told || this.notify({ ...m, kind: 'work', crew: row.id, who: who.name, icon: who.icon, office: row.office }); },
     };
   }

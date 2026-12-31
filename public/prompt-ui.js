@@ -104,7 +104,7 @@ export function createPrompt({ getSessions = () => new Map(), getLive = () => []
   function tell(out) {
     advice.hidden = !out;
     go.textContent = out ? t('advice.anyway') : P('send');
-    advice.replaceChildren(...(out ? [el('b', '', out.who.name), el('p', '', out.say), ...(out.ways.length ? [ways(out.ways)] : [])] : []));
+    advice.replaceChildren(...(out ? [el('b', '', [out.who.name, out.who.title].filter(Boolean).join(' · ')), el('p', '', out.say), ...(out.ways.length ? [ways(out.ways)] : [])] : []));
   }
   function ways(list) {
     const row = el('div', 'dp-ways');

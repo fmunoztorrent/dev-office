@@ -25,6 +25,7 @@ Están disponibles hasta que los contratas.
 | Elena, la secretaria | Antes de que termine el día, lo que sigue esperando tu respuesta |
 | Amaro, el archivista | Lo que el archivo tiene por revisar |
 | Pilar, la consejera | Lee lo que estás por pedirle directo a un agente y habla sólo si hay una forma mejor ([más](#quien-te-aconseja-antes-de-que-salga)) |
+| Ernesto, Clara y Gabriel | Aconsejan como Pilar, cada uno de su tema: lo que va a costar, lo que no se puede deshacer o no debería salir, y si es demasiado de una vez |
 
 ## Quién hace cada parte
 
@@ -131,7 +132,9 @@ Contrata a **Pilar, la consejera** (💬 Contactos) y, cuando le pidas trabajo d
 - Lo que ofrece siempre existe: un personaje que trabaja para ti, una app encendida, un agente que tienes. Lo que el modelo invente se descarta.
 - Si nombras a alguien de la oficina, o pides algo «cada lunes», contesta al instante y sin el modelo. Lo demás usa el modelo de la oficina ([ajustes](settings.es.md)), hasta su tope diario y por 6 segundos a lo más. Sin modelo, sin tiempo o con un error, lo que escribiste sale.
 
-En una receta es `"wakes": [{ "on": "prompt" }]` con un paso, `{ "do": "advise", "ask": "cuándo hablar" }`. Si lo hacen varios, habla el primero que trabaje para esa oficina.
+En una receta es `"wakes": [{ "on": "prompt" }]` con un paso, `{ "do": "advise", "ask": "cuándo hablar" }`. Con `"about": "lo que cuestan las cosas"` habla sólo de eso.
+
+**Varios consejeros.** Ernesto (gastos), Clara (riesgos) y Gabriel (planes) también vienen con la oficina, y puedes crear los tuyos. Contrata a los que quieras: habla uno a lo más, el del tema que más importa en lo que escribiste, y quien no tiene `about` (Pilar) habla de lo demás. Entre todos consultan al modelo una sola vez, y esa vez cuenta en el tope diario de cada uno. Leen hasta 8 a la vez.
 
 ### Actuar en la escena
 
