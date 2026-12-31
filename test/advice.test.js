@@ -1,6 +1,7 @@
 // Whoever advises you before a prompt goes to an agent (server/advice.js): silent most of the time, never in the way, and
 // what they offer is always something the office has.
 
+import './fixtures/awake.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ADVICE, AdviceDesk, advicePrompt, optionsOf, plainAdvice, readAdvice, toThem, whoSpeaks } from '../server/advice.js';
