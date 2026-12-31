@@ -15,18 +15,18 @@ import { t, ta } from './i18n.js';
 import { renderMarkdown } from './markdown.js';
 import { callWorks, resultPart } from './request-ui.js';
 
-/** How many of what you asked someone are read: the conversation goes back that far. */
-const WORKS = 12;
+/** How many of what you asked someone are read at first, and how many more each time you go up (`older`), to what the office gives. */
+const WORKS = 12, MORE = 24, MOST = 500;
 
 /**
- * What a conversation made of requests says, oldest first: [{ key, sign, who, text?, work?, ts }]. `key` is always the
+ * What a conversation made of requests says, the oldest first and the last thing said at the end, whatever it answers: [{ key, sign, who, text?, work?, ts }]. `key` is always the
  * same for a line; `sign` changes when it has to be drawn again (how far they are is not that: it is written in its place).
  */
 export function linesOf(works) {
   return [...works].reverse().filter((w) => w.status !== 'cancelled').flatMap((w) => [
     { key: `${w.id}:you`, sign: 'you', who: 'you', text: w.asked || w.title, ts: w.createdAt },
     { key: `${w.id}:them`, sign: `${w.status}:${w.answers?.length || 0}`, who: 'them', work: w, ts: w.updatedAt },
-  ]);
+  ]).sort((a, b) => a.ts - b.ts);
 }
 
 /** How a line of theirs is: 'thinking', 'asking' (they wait for you) or ''. */
@@ -38,7 +38,9 @@ export function nowOf(lines) {
   const i = [at('asking'), at('thinking'), lines.length - 1].find((n) => n >= 0) ?? -1;
   if (i < 0) return { you: null, them: null };
   if (lines[i].who === 'you') return { you: lines[i], them: null };
-  return { you: lines.slice(0, i).findLast((x) => x.who === 'you') || null, them: lines[i] };
+  // (what they answer is not always the last thing you said)
+  const w = lines[i].work;
+  return { you: (w && lines.find((x) => x.key === `${w.id}:you`)) || lines.slice(0, i).findLast((x) => x.who === 'you') || null, them: lines[i] };
 }
 
 /** The words of the last thing they said to you, and which one it is: to say it aloud, once. */
@@ -51,7 +53,7 @@ export function lastHeard(lines) {
 /** What you could say after what they delivered: what they suggest and, if nothing, what is usually asked of something like it. */
 export function nextOf(x) {
   const w = x?.work, usual = w ? { image: 'image', publication: '', channels: '' }[w.kind] ?? 'work' : 'talk';
-  return w?.next?.length ? w.next : usual ? ta(`contacts.next.${usual}`) : [];
+  return w?.follow?.length ? w.follow : usual ? ta(`contacts.next.${usual}`) : [];
 }
 /** Whether it is something you can have an opinion of: what they delivered, or what they answered to a question. */
 export const isResult = (x) => x?.who === 'them' && (x.work ? x.work.status === 'done' : x.status === 'answered' && !!x.said?.ask);
@@ -83,15 +85,18 @@ export function greetingOf({ person, lines, did = null }) {
 /**
  * @param find     (id) => that person, as the contacts have them (`everyone` in main.js), or null
  * @param lines    (id) => what was said with someone of via 'talk': [{ who, text, ts, status, pick, guide }]
+ * @param past     (id) => brings to `lines` what was said with someone of 'talk' before this page opened → why it could not, or ''
  * @param say      (id, text) => you write to one of 'talk'
  * @param office   () => the office you watch
  * @param mark     (id of what you asked, { mark, why }) => you say what you think of an answer of the team's
  * @param voice    their voice (voice.js), to hear a message
  * @param ways     () => who else can help, when a line says to ask someone else (`guide`): [{ label, run }]
+ * @param open     (id) => you go and talk to someone else: whoever they made because you asked for them
  * @param requests what you asked, while it goes on (request-ui.js)
  */
-export function createConversation({ find, lines, say, office = () => 'main', ways = () => [], requests, mark = async () => ({ ok: false }), voice = null }) {
+export function createConversation({ find, lines, past = async () => '', say, office = () => 'main', ways = () => [], open = () => {}, requests, mark = async () => ({ ok: false }), voice = null }) {
   const works = new Map(), turns = new Map(), heard = new Set(), keys = new WeakMap(), dropped = new Set();
+  const wanted = new Map(), whole = new Set(); // how far back each one is read, and with whom there is nothing older
   let count = 0;
   const tell = (id) => { for (const fn of heard) fn(id); };
   const keyOf = (x) => { if (!keys.has(x)) keys.set(x, `t${++count}`); return keys.get(x); };
@@ -111,15 +116,26 @@ export function createConversation({ find, lines, say, office = () => 'main', wa
   /** Reads what you asked someone: → the reason it could not, or ''. */
   async function load(id) {
     const p = find(id), n = (turns.get(id) || 0) + 1;
-    if (p?.via !== 'work') return '';
+    if (!p) return '';
+    if (p.via !== 'work') { const error = await past(id); tell(id); return error; }
     turns.set(id, n);
+    const limit = wanted.get(id) || WORKS;
     const [, name, slug = ''] = id.split(':'), plugin = id.startsWith('plugin:');
-    const out = await callWorks('GET', `?plugin=${encodeURIComponent(plugin ? name : id)}${plugin ? `&persona=${encodeURIComponent(slug)}` : ''}&limit=${WORKS}`);
+    const out = await callWorks('GET', `?plugin=${encodeURIComponent(plugin ? name : id)}${plugin ? `&persona=${encodeURIComponent(slug)}` : ''}&limit=${limit}`);
     if (turns.get(id) !== n) return '';
     if (!out.works) return out.error || '';
     works.set(id, out.works);
+    whole[out.works.length < limit || limit >= MOST ? 'add' : 'delete'](id);
     tell(id);
     return '';
+  }
+  /** You went up to the first thing that is read: what was said before it. → whether there was more to ask for. */
+  async function older(id) {
+    if (find(id)?.via !== 'work' || whole.has(id) || !works.has(id)) return false;
+    const was = wanted.get(id) || WORKS;
+    wanted.set(id, Math.min(MOST, was + MORE));
+    if (await load(id)) { wanted.set(id, was); return false; }
+    return true;
   }
   /** You have it in front of you: how it ended is not news any more. */
   function read(id) {
@@ -169,7 +185,7 @@ export function createConversation({ find, lines, say, office = () => 'main', wa
     return {
       mark: was?.v || null, like: () => say_('up'), dislike: () => { dropped.delete(x.key); say_('down'); }, undo: () => say_(null),
       wrong: can && was?.v === 'down' && !was.why && !dropped.has(x.key) ? [...WRONG.map((k) => ({ label: t(`contacts.wrong.${k}.0`), run: () => { say_('down', t(`contacts.wrong.${k}.0`)); go(t(`contacts.wrong.${k}.1`)); } })), { label: t('contacts.wrong.no'), run: () => { dropped.add(x.key); tell(p.id); } }] : [],
-      next: can ? nextOf(x).map((label) => ({ label, run: () => go(label) })) : [],
+      next: [...(w?.made && find(w.made.character) ? [{ label: t('contacts.talkTo', { name: w.made.name }), run: () => open(w.made.character) }] : []), ...(can ? nextOf(x).map((label) => ({ label, run: () => go(label) })) : [])],
     };
   }
 
@@ -217,12 +233,12 @@ export function createConversation({ find, lines, say, office = () => 'main', wa
     const list = works.get(w.character), i = list ? list.findIndex((x) => x.id === w.id) : -1;
     if (w.removed) { if (i >= 0) works.set(w.character, list.filter((x) => x.id !== w.id)); }
     else if (i >= 0) works.set(w.character, list.with(i, w));
-    else works.set(w.character, [w, ...(list || [])].slice(0, WORKS));
+    else works.set(w.character, [w, ...(list || [])].slice(0, (wanted.get(w.character) || WORKS) + 1));
     tell(w.character);
   });
 
   return {
-    of, how, question, load, read, write, told, tune, after,
+    of, how, question, load, older, read, write, told, tune, after,
     /** What you asked someone, the last one first. */
     works: (id) => works.get(id) || [],
     /** What someone is doing with you: 'thinking', 'asking' or ''. */

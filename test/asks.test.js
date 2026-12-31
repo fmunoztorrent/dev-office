@@ -70,7 +70,7 @@ test('btw al agente de turno: su sesión de Claude Code, bifurcada; la respuesta
   assert.equal(server.company.get('main').roles.backend.text, 'POST /payments/qr', 'una pregunta al margen no cambia en qué está el rol');
   // guardada
   const saved = (await fetch(`${server.url}/v1/asks`).then((r) => r.json())).asks;
-  assert.deepEqual(saved.map((a) => [a.question, a.status]), [['¿en qué está el equipo?', 'answered']]);
+  assert.deepEqual(saved.map((a) => [a.question, a.status, a.role, a.mark]), [['¿en qué está el equipo?', 'answered', 'backend', null]], 'con a quién se le preguntó: su conversación sigue ahí');
 }));
 
 test('sin sesión abierta contesta el agente registrado de esa oficina (con el contexto en el texto); sin ninguno, avisa', () => withServer(async (server, log) => {

@@ -14,6 +14,12 @@ Someone in the office who looks after something for you: they read one of your d
 
 While it writes, the model sees the names of a source's fields, never their values. If what you ask for is in no source, it says so: connect it on the switch ([data sources](sources.md)).
 
+## Asking another character for one
+
+You can also ask anyone you already talk with: "with those videos, make a character who is an expert in house plants". When they finish, the new one **is already in the office** and in Contacts, and the answer brings the button **Talk to…**. You do not have to hire them.
+
+What you asked covers only this: they work when you write to them, one of your agents does it in a folder of its own, and they get no connection nor data source of yours. If they need more, or have to work by themselves, change them in Contacts. A guest, an app or a character of another office cannot add anyone.
+
 ## The ones that come with the office
 
 They wait as available until you hire them.

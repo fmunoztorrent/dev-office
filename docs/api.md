@@ -166,7 +166,7 @@ The persona plugins (`server/plugins.js`): which there are, on or off, where the
 | `POST` | `/v1/works/<id>/answer` | `{ text }` or `{ skip: true }` | `{ ok, work }`: your answer to their question (or let them decide) |
 | `POST` | `/v1/works/<id>/cancel` · `/v1/works/<id>/seen` | | `{ ok, work }`: you do not want it any more · you saw how it ended |
 | `POST` | `/v1/works/<id>/react` | `{ mark: "up" \| "down" \| null, why? }` | `{ ok, work }`: what you think of what they delivered (`null` takes it back). They are reminded of the last ones the next time |
-| `POST` | `/v1/works/<id>/deliver` | `{ title?, text, files?, data?, next? }` | `{ ok, work }`: what the agent delivered (MCP `deliver_work`); files inside its folder; `next`, up to 3 things you may want to ask them after |
+| `POST` | `/v1/works/<id>/deliver` | `{ title?, text, files?, data?, next?, character? }` | `{ ok, work }`: what the agent delivered (MCP `deliver_work`); files inside its folder; `next`, up to 3 things you may want to ask them after |
 | `GET` | `/v1/works/<id>/files/<n>` | | One of its images |
 | any | `/v1/plugins/<id>/api/…` | | The plugin's own routes (`409` when it is off). The YouTube researcher's: [Plugins](plugins.md#her-routes) |
 | `GET` | `/plugins/<id>/client/…` · `locales/…` · `assets/…` | | Its browser part (never its server code) |

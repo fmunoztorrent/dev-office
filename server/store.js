@@ -1277,12 +1277,13 @@ export class Store {
     return this.getWork(w.id);
   }
   /** Changes some of it: status, text, files, data, error, title, taskId, talk. */
-  updateWork(id, patch = {}) {
+  /** `still`: nothing new was said (you read it, you liked it), so its time stays. */
+  updateWork(id, patch = {}, { still = false } = {}) {
     const cur = this.getWork(id);
     if (!cur) return null;
     const n = { ...cur, ...patch };
     this.db.prepare('UPDATE works SET title = ?, status = ?, task_id = ?, text = ?, files = ?, data = ?, error = ?, talk = ?, updated_at = ? WHERE id = ?')
-      .run(n.title || '', n.status, n.taskId || null, n.text || '', JSON.stringify(n.files || []), n.data ? JSON.stringify(n.data) : null, n.error || '', n.talk ? JSON.stringify(n.talk) : null, Date.now(), cur.id);
+      .run(n.title || '', n.status, n.taskId || null, n.text || '', JSON.stringify(n.files || []), n.data ? JSON.stringify(n.data) : null, n.error || '', n.talk ? JSON.stringify(n.talk) : null, still ? cur.updatedAt : Date.now(), cur.id);
     return this.getWork(cur.id);
   }
   /** A work and the ones made from it. */

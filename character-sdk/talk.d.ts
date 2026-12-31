@@ -41,13 +41,25 @@ export interface CharacterRequest {
   at: number;
 }
 
+/** A character made because the person asked for one. They only work when asked, and get no connection nor data of the person's. */
+export interface Newcomer {
+  name: string; does: string;
+  /** How they do what they are asked and what they deliver, told to them. */
+  job: string;
+  description?: string | null; action?: string | null; icon?: string | null; sex?: 'f' | 'm' | null;
+  /** The archive entry with all they know: they read it before they start. */
+  knowledge?: string | null;
+}
+
 export type Message =
   | { say: 'progress'; text: string }
   /** One question at a time. The turn ends here: the answer comes in a new one. */
   | { say: 'ask'; text: string; options?: string[] | null }
   | { say: 'deliver'; title?: string | null; text?: string | null; files?: string[] | null; data?: Record<string, unknown> | null;
       /** Up to 3 things the person may want to ask you next, as they would say them. Without them, the office offers its usual ones. */
-      next?: string[] | null }
+      next?: string[] | null;
+      /** Somebody new, only when the person asked for a character: they join the office with this delivery. */
+      character?: Newcomer | null }
   | { say: 'fail'; text: string };
 /** How a turn ends. */
 export type Outcome = Exclude<Message, { say: 'progress' }>;

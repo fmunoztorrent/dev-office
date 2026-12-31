@@ -384,35 +384,61 @@ export function createDesk(ctx) {
 
   // ---------------------------------------------------------------- 🔎 videos about a topic
 
-  /** You write a topic and pick among what she found. What was found stays while you look at the other tabs. */
+  /**
+   * You write a topic and pick among what your playlists have about it. All of YouTube is another button, after having
+   * looked in yours: only you press it. What was found stays while you look at the other tabs.
+   */
   async function search(box) {
     const topic = el('input', { type: 'search', maxlength: '120', value: st.topic, placeholder: U('topicPh'), 'aria-label': U('topic'), enterkeyhint: 'search' });
     const go = el('button', { type: 'submit', class: 'btn' }, U('search'));
     const form = el('form', { class: 'yt-find yt-topic' }, topic, go);
-    const hint = el('p', { class: 'fl-dim', role: 'status' }, U('searchHint'));
+    const hint = el('p', { class: 'fl-dim', role: 'status' });
     const found = el('div', { class: 'yt-found' });
     add(box, form, hint, found);
     topic.oninput = () => { st.topic = topic.value; };
+    /** The other place to look for the same topic. */
+    const other = (words, where) => el('button', { type: 'button', class: 'btn ghost yt-where', onclick: () => look(words, where) }, U(where === 'youtube' ? 'searchAll' : 'searchMine'));
     const show = async () => {
       found.innerHTML = '';
       hint.hidden = !!st.found?.videos.length;
-      if (!st.found) return;
-      if (!st.found.videos.length) { hint.textContent = U('searchNone', { topic: st.found.playlist.topic }); return; }
-      await picker(found, st.found, { topic: st.found.playlist.topic }, [form]);
+      if (!st.found) { hint.textContent = U('searchHint'); return; }
+      const out = st.found, words = out.playlist.topic, all = out.where === 'youtube';
+      const skipped = out.skipped ? el('p', { class: 'fl-dim' }, U('searchSkipped', { names: out.skipped.join(', ') })) : null;
+      if (!out.videos.length) {
+        hint.textContent = U(all ? 'searchNone' : 'searchNoneMine', { topic: words });
+        add(found, skipped, other(words, all ? 'mine' : 'youtube'));
+        return;
+      }
+      const from = el('div', { class: 'ar-row yt-tools yt-from' }, el('b', {}, U(all ? 'fromAll' : 'fromMine')), other(words, all ? 'mine' : 'youtube'));
+      add(found, from, skipped);
+      await picker(found, out, { topic: words }, [form, from, skipped].filter(Boolean));
     };
-    form.onsubmit = async (e) => {
-      e.preventDefault();
-      const words = topic.value.trim();
-      if (!words) { topic.focus(); return; }
+    async function look(words, where) {
       say('');
-      go.disabled = true;
+      const buttons = [go, ...found.querySelectorAll('.yt-where')];
+      for (const b of buttons) b.disabled = true;
       go.textContent = U('searching');
-      const out = await api(`/search?q=${encodeURIComponent(words)}`);
-      go.disabled = false;
+      const out = await api(`/search?q=${encodeURIComponent(words)}${where === 'youtube' ? '&where=youtube' : ''}`);
+      for (const b of buttons) b.disabled = false;
       go.textContent = U('search');
+      if (!form.isConnected) { if (out.ok) st.found = out; return; }
+      // your playlists need your account: signing in, or all of YouTube if that is what you want
+      if (out.code === 'signIn' || out.code === 'reauth') {
+        const status = await api('');
+        st.found = null;
+        hint.hidden = true;
+        found.innerHTML = '';
+        add(found, status.ok ? signIn(status) : null, other(words, 'youtube'));
+        return;
+      }
       if (!out.ok) { say(out.error || '?'); return; } // what was found before stays
       st.found = out;
-      if (form.isConnected) await show();
+      await show();
+    }
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const words = topic.value.trim();
+      if (words) look(words, 'mine'); else topic.focus();
     };
     await show();
     if (!st.found && !matchMedia('(pointer: coarse)').matches) topic.focus();
@@ -443,7 +469,7 @@ export function createDesk(ctx) {
       const state = v.state === 'yes' ? el('button', { type: 'button', class: 'yt-state-btn', onclick: (e) => { e.preventDefault(); transcript(v, reader); } }, badge) : ranked && v.state === 'unknown' ? null : badge; // (of what was found nobody knows yet: saying it on every one is noise)
       // touching a video ticks it for the article (never leaves for YouTube)
       return el('li', {}, el('label', { class: 'yt-video' }, c, el('span', { class: 'yt-video-text' }, el('b', {}, v.title),
-        el('span', { class: 'fl-dim' }, [v.channel && ranked ? v.channel : '', v.ago || (v.addedAt || v.publishedAt || '').slice(0, 10), v.duration || ''].filter(Boolean).join(' · '), ' ', state))));
+        el('span', { class: 'fl-dim' }, [v.channel && ranked ? v.channel : '', v.playlists ? U('inPlaylist', { names: v.playlists.join(', ') }) : '', v.ago || (v.addedAt || v.publishedAt || '').slice(0, 10), v.duration || ''].filter(Boolean).join(' · '), ' ', state))));
     });
     // a few at a time: the rest on demand, or by searching
     let shown = ranked ? videos.length : VIDEOS_PAGE;

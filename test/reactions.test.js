@@ -44,6 +44,8 @@ test('te gustó o no: queda con el trabajo, se puede deshacer, y se lo recuerda 
   assert.equal((await react(w.id, { mark: 'up', why: 'x'.repeat(5000) })).work.mark.why.length <= TALK.why, true);
   for (const [id, b] of [['w-nada', { mark: 'up' }], [w.id, { mark: 'meh' }], [w.id, { mark: { v: 'up' } }]]) assert.equal((await react(id, b)).ok, false, JSON.stringify(b));
   assert.equal(second.after, null);
+  const last = (await call('GET', '/v1/works')).works.find((x) => x.id === w.id);
+  assert.equal(last.updatedAt, w.updatedAt, 'decir si te gustó no le cambia la hora: en el chat sigue en su lugar');
 });
 
 test('seguir desde lo que te entregó: lo recibe entero; de otro personaje o inventado, no', async (t) => {

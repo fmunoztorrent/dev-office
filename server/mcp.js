@@ -23,6 +23,7 @@ import { RESOURCE_KINDS, RESOURCE_LINKS } from '../public/impact.js';
 import { guideFor, guideText } from './guides.js';
 import { spawnOffice } from './lifecycle.js';
 import { KNOWLEDGE_KINDS } from './store.js';
+import { TALK } from '../character-sdk/talk.js';
 import { toolSpec, toolNamed, runTool } from './mine.js';
 import { setupDepartment } from './departments.js';
 import { Archive } from './archive.js';
@@ -497,6 +498,21 @@ const TOOLS = [
         files: { type: 'array', items: { type: 'string' }, description: 'Absolute paths of the files you made, inside your folder' },
         data: { type: 'object', description: 'What the brief asks for as data (a JSON object), if anything' },
         next: { type: 'array', items: { type: 'string' }, maxItems: 3, description: 'Up to 3 things the user may want to ask you next about this, as they would say them, in their language and up to 40 characters each ("Make it shorter"): they are buttons under your answer' },
+        character: {
+          type: 'object', description: 'Only when the user asked you to make a character (an expert, an assistant…): the office adds them right away, and the user can write to them. Never leave it as a step for the user',
+          properties: {
+            name: { type: 'string', description: 'Their first name (up to 30 characters)' },
+            does: { type: 'string', description: 'What they do, in a few words (up to 60 characters)' },
+            job: { type: 'string', description: `How they do what they are asked and what they deliver, told to them (up to ${TALK.job} characters). Longer: save it with save_knowledge and give its id in knowledge` },
+            description: { type: 'string', description: 'One sentence for the user' },
+            action: { type: 'string', description: 'The text of their button, starting with a verb (up to 28 characters)' },
+            icon: { type: 'string', description: 'One emoji' },
+            sex: { type: 'string', enum: ['f', 'm'] },
+            knowledge: { type: 'string', description: 'The id of the archive entry with all they know' },
+          },
+          required: ['name', 'does', 'job'],
+          additionalProperties: false,
+        },
       },
       required: ['work'],
       additionalProperties: false,
@@ -1224,13 +1240,13 @@ export function createMcp({ base = 'http://127.0.0.1:4317', socket = null, versi
       return { text: say === 'ask' ? 'Asked. End your turn now, without doing anything else: you will be called again with the answer.' : say === 'fail' ? 'Noted. End your turn.' : 'Noted. Go on.', data: { work, status: out.work.status } };
     },
 
-    async deliver_work({ work, title, text, files, data, next } = {}) {
+    async deliver_work({ work, title, text, files, data, next, character } = {}) {
       need(/^w-[\w-]+$/.test(String(work || '')), 'work is required: the id the brief gives (w-…)');
       need(await running(), 'the office is not running');
-      const out = await api(`/v1/works/${encodeURIComponent(work)}/deliver`, { title, text, files, data, next });
+      const out = await api(`/v1/works/${encodeURIComponent(work)}/deliver`, { title, text, files, data, next, character });
       if (!out?.ok) throw new ToolError(out?.error || 'no answer from the office');
       const w = out.work;
-      return { text: `📦 Delivered "${w.title}" (${w.kind}${w.files.length ? `, ${w.files.length} file${w.files.length > 1 ? 's' : ''}` : ''}). The user sees it in the office and chooses who goes on with it.`, data: { work: w.id, status: w.status } };
+      return { text: `📦 Delivered "${w.title}" (${w.kind}${w.files.length ? `, ${w.files.length} file${w.files.length > 1 ? 's' : ''}` : ''}). The user sees it in the office and chooses who goes on with it.${w.made ? ` ${w.made.name} (${w.made.character}) is in the office now and can be asked for things: nothing is left to do.` : ''}`, data: { work: w.id, status: w.status } };
     },
 
     async get_work({ work } = {}) {

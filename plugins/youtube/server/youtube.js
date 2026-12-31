@@ -46,6 +46,14 @@ const LANGS = ['es', 'en'];      // the captions preferred, in order (then whate
 
 const fail = (code, vars) => ({ ok: false, code, error: t(`youtube.err.${code}`, vars) });
 
+/** A topic as it is searched, or an error that says what is wrong with it. */
+export function cleanTopic(topic) {
+  const q = String(topic ?? '').replace(/\s+/g, ' ').trim();
+  if (!q) throw Object.assign(new Error(t('youtube.err.noTopic')), { code: 'noTopic' });
+  if (q.length > SEARCH.topic) throw Object.assign(new Error(t('youtube.err.longTopic', { n: SEARCH.topic })), { code: 'longTopic' });
+  return q;
+}
+
 /** A video's or a playlist's id from a URL or an id: { kind: 'video' | 'playlist', id } or null. */
 export function parseYouTube(ref) {
   const s = String(ref ?? '').trim();
@@ -388,13 +396,11 @@ export class YouTube {
     return out;
   }
 
-  // ---------------------------------------------------------------- videos about a topic (public, no key)
+  // ---------------------------------------------------------------- videos about a topic, in all of YouTube (public, no key)
 
   /** Videos about a topic, the most relevant first: { topic, url, videos }. Kept for an hour, like a playlist's. */
   async search(topic, { lang = 'es' } = {}) {
-    const q = String(topic ?? '').replace(/\s+/g, ' ').trim();
-    if (!q) throw Object.assign(new Error(t('youtube.err.noTopic')), { code: 'noTopic' });
-    if (q.length > SEARCH.topic) throw Object.assign(new Error(t('youtube.err.longTopic', { n: SEARCH.topic })), { code: 'longTopic' });
+    const q = cleanTopic(topic);
     const key = q.toLowerCase(), had = this.searchCache.get(key);
     const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`;
     if (had && this.now() - had.at < PLAYLIST_TTL) return { topic: q, url, videos: had.videos.map((v) => ({ ...v })) };

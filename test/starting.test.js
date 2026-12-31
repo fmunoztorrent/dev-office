@@ -41,3 +41,47 @@ test('la página parte cubierta desde su HTML, antes de que corra nada', () => {
   assert.match(read('index.html'), /id="screen" data-starting/);
   assert.match(read('style.css'), /\.screen\[data-starting\] > \* \{ visibility: hidden/);
 });
+
+/** The page around public/first.js: what it asks for, says and reloads. */
+const firstPage = ({ memory = new Map(), language = 'es-CL' } = {}) => {
+  const out = { links: [], notes: [], reloads: 0, timers: [], covered: true, memory };
+  const element = (tag) => ({ tag, setAttribute() {}, replaceChildren(...kids) { this.kids = kids; }, remove() { out.notes.splice(out.notes.indexOf(this), 1); } });
+  const heard = {};
+  const document = {
+    head: { append: (x) => out.links.push(x) }, body: { append: (x) => out.notes.push(x) }, createElement: element, getElementById: () => ({}),
+    querySelector: (q) => (q === '.first-note' ? out.notes[0] : out.covered ? {} : null), addEventListener: (name, fn) => { heard[name] = fn; },
+  };
+  const sessionStorage = memory && { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => memory.set(k, v), removeItem: (k) => memory.delete(k) };
+  class MutationObserver { constructor(fn) { out.changed = () => fn([], { disconnect() {} }); } observe() {} }
+  new Function('document', 'navigator', 'sessionStorage', 'location', 'MutationObserver', 'setTimeout', fs.readFileSync(new URL('../public/first.js', import.meta.url), 'utf8'))(
+    document, { language }, sessionStorage, { reload: () => { out.reloads += 1; } }, MutationObserver, (fn) => out.timers.push(fn));
+  return Object.assign(out, { fail: (id = 'game') => heard.error({ target: { id } }) });
+};
+
+test('las letras son de otro servidor: el juego nunca las espera para abrir', () => {
+  const html = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  for (const [tag] of html.matchAll(/<(?:link[^>]*rel="stylesheet"|script)[^>]*>/g)) assert.doesNotMatch(tag, /https?:/, tag);
+  assert.match(html, /<script type="module" id="game" src="\/main\.js">/);
+  assert.match(firstPage().links[0].href, /^https:\/\/fonts\.googleapis\.com\//);
+});
+
+test('si un archivo del juego no llega se pide otra vez, una sola; después se dice, con un botón, y nunca queda cargando para siempre', () => {
+  const memory = new Map(), one = firstPage({ memory });
+  one.fail('otra-cosa'); assert.equal(one.reloads, 0);
+  one.fail(); assert.deepEqual([one.reloads, one.notes.length], [1, 0]);
+  const two = firstPage({ memory }); two.fail();
+  assert.deepEqual([two.reloads, two.notes.length], [0, 1], 'no se queda recargando');
+  const [p, button] = two.notes[0].kids;
+  assert.match(p.textContent, /no terminó de abrir/); button.onclick(); assert.equal(two.reloads, 1);
+  two.timers[0](); assert.match(two.notes[0].kids[0].textContent, /no terminó de abrir/, 'lo que se dijo no se cambia por «está tardando»');
+  const blocked = firstPage({ memory: null }); blocked.fail();
+  assert.deepEqual([blocked.reloads, blocked.notes.length], [0, 1], 'sin dónde recordarlo, no recarga sola');
+});
+
+test('si tarda demasiado se dice, y se quita cuando abre; si abrió bien, la próxima vez puede volver a intentar', () => {
+  const slow = firstPage({ language: 'en-US' }); slow.timers[0]();
+  assert.match(slow.notes[0].kids[0].textContent, /longer than usual/);
+  slow.covered = false; slow.changed(); assert.equal(slow.notes.length, 0);
+  const memory = new Map([['dto.first.again', 'yes']]), fine = firstPage({ memory }); fine.covered = false; fine.timers[0]();
+  assert.deepEqual([fine.notes.length, memory.size], [0, 0]);
+});

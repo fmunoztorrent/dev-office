@@ -41,7 +41,7 @@ import { localAnswer, LOCAL_ASKS } from './answers.js';
 import { askKey, goalLine, lower } from './goal.js';
 import { whyOf } from './why.js';
 import { createCast } from './cast.js';
-import { waitingAsks } from './ask.js';
+import { waitingAsks, withPast } from './ask.js';
 import { createContacts } from './contacts-ui.js';
 import { createConversation } from './conversation.js';
 import { createFace } from './face-ui.js';
@@ -1366,7 +1366,7 @@ function talk(role, line) {
   const list = talks.get(role) || [];
   const entry = { ts: Date.now(), ...line };
   list.push(entry);
-  while (list.length > 30) list.shift();
+  while (list.length > 400) list.shift();
   talks.set(role, list);
   if (selected === role) renderTalk();
   contacts.refresh(); face.refresh();
@@ -1774,11 +1774,19 @@ async function callExpert(id, text) {
   Object.assign(line, { status: out.ok ? undefined : 'failed', text: out.text });
   contacts.refresh();
 }
+/** What you asked someone of the team before this page opened: the office keeps it. */
+async function pastTalk(id) {
+  const out = await fetch(`/v1/asks?office=${encodeURIComponent(office?.id || 'main')}&limit=200`).then((r) => r.json()).catch(() => null);
+  const list = talks.get(id) || [], next = withPast(list, out?.asks, id, (error) => t('ui.btwFailed', { error }));
+  if (next !== list) { talks.set(id, next); for (const x of next) if (x.ask && x.ask !== 'pending') asked.set(x.ask, id); if (selected === id) renderTalk(); }
+  return '';
+}
 // what was said with each one: the same conversation in the contacts and in front of them
 const conversation = createConversation({
   find: (id) => everyone().find((p) => p.id === id) || null, requests, office: () => office?.id || 'main',
-  lines: (id) => talks.get(id) || [], say: (id, text, after) => (id.startsWith('expert:') ? callExpert(id, text) : say(text, id, after)), voice,
+  lines: (id) => talks.get(id) || [], past: pastTalk, say: (id, text, after) => (id.startsWith('expert:') ? callExpert(id, text) : say(text, id, after)), voice,
   mark: (id, body) => fetch(`/v1/asks/${encodeURIComponent(id)}/react`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json()).catch((err) => ({ ok: false, error: netError(err) })),
+  open: (id) => contacts.open(id),
   ways: () => [
     { label: t('ui.route.now', { name: who('manager').cfg.name }), run: () => { contacts.close(); select('manager'); } },
     { label: t('ui.route.board'), run: () => { contacts.close(); select(null); openBrief(); } },

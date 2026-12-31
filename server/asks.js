@@ -167,7 +167,11 @@ export class AskDesk extends EventEmitter {
     this.company.ingest('generic', { kind: 'btw', session: 'office', office: officeId, phase, role, askId: ask.id, agent: ask.agent, from: ask.from, text, ...(this.#subs.get(ask.id) ? { subId: this.#subs.get(ask.id) } : {}) });
   }
 
-  list(office, limit = 20) { return this.store.listAsks({ office, limit }); }
+  /** `role`: who you asked, so that the conversation with each one is there the next time; `mark`: what you thought of it. */
+  list(office, limit = 20) {
+    const of = (kind) => new Map(this.store.records(kind).all().map((x) => [x.id, x])), who = of('ask-who'), marks = of('ask-mark');
+    return this.store.listAsks({ office, limit }).map((a) => ({ ...a, role: who.get(a.id)?.role || null, mark: marks.has(a.id) ? { v: marks.get(a.id).v, why: marks.get(a.id).why } : null }));
+  }
 
   /** What you think of an answer (as in Works.react): it stays, and whoever answered is reminded of it the next time. */
   react(id, { mark = null, why = '' } = {}) {
@@ -220,6 +224,8 @@ export class AskDesk extends EventEmitter {
     };
     this.running.set(officeId, ask);
     this.store.saveAsk(ask);
+    // (a subagent leaves, and its conversation with it)
+    if (!subId) { const who = this.store.records('ask-who'); who.save({ id: ask.id, role }); for (const old of who.all().slice(0, -200)) who.remove(old.id); }
     if (subId) this.#subs.set(ask.id, String(subId));
     this.#emit(officeId, 'ask', ask, role, ask.question);
     this.emit('change', ask);

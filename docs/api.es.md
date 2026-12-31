@@ -166,7 +166,7 @@ Los plugins de personas (`server/plugins.js`): cuáles hay, encendidos o apagado
 | `POST` | `/v1/works/<id>/answer` | `{ text }` o `{ skip: true }` | `{ ok, work }`: tu respuesta a su pregunta (o que decida) |
 | `POST` | `/v1/works/<id>/cancel` · `/v1/works/<id>/seen` | | `{ ok, work }`: ya no lo quieres · ya viste cómo terminó |
 | `POST` | `/v1/works/<id>/react` | `{ mark: "up" \| "down" \| null, why? }` | `{ ok, work }`: qué te pareció lo que entregó (`null` lo deshace). La próxima vez se le recuerdan las últimas |
-| `POST` | `/v1/works/<id>/deliver` | `{ title?, text, files?, data?, next? }` | `{ ok, work }`: lo que entregó el agente (MCP `deliver_work`); archivos dentro de su carpeta; `next`, hasta 3 cosas que quizás quieras pedirle después |
+| `POST` | `/v1/works/<id>/deliver` | `{ title?, text, files?, data?, next?, character? }` | `{ ok, work }`: lo que entregó el agente (MCP `deliver_work`); archivos dentro de su carpeta; `next`, hasta 3 cosas que quizás quieras pedirle después |
 | `GET` | `/v1/works/<id>/files/<n>` | | Una de sus imágenes |
 | cualquiera | `/v1/plugins/<id>/api/…` | | Las rutas propias del plugin (`409` si está apagado). Las de la investigadora de YouTube: [Plugins](plugins.es.md#sus-rutas) |
 | `GET` | `/plugins/<id>/client/…` · `locales/…` · `assets/…` | | Su parte del navegador (nunca su código de servidor) |

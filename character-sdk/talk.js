@@ -6,6 +6,7 @@
 //   the character → the office    { say: 'progress', text }            how it is going, in words, as often as it wants
 //                                 { say: 'ask', text, options? }       what only the person knows. One question at a time
 //                                 { say: 'deliver', title?, text?, files?, data?, next? }   the result. It ends the request
+//                                   … character?                       and somebody new, when that is what was asked for: they join the office
 //                                 { say: 'fail', text }                it could not, and why. It ends the request
 //
 //   working ⇄ asking → done | failed | cancelled       (STATES; the last three are the end: what comes later is refused)
@@ -32,13 +33,29 @@ export const ASKERS = Object.freeze(['you', 'character', 'guest']);
  */
 export const TALK = Object.freeze({
   request: 8000, progress: 160, said: 20, ask: 700, options: 4, option: 40, asks: 5, answer: 2000, next: 3, why: 200, taste: 6,
-  title: 200, text: 20_000, files: 12, data: 50_000, reason: 500, open: 10, silentMs: 12 * 60_000,
+  title: 200, text: 20_000, files: 12, job: 1700, data: 50_000, reason: 500, open: 10, silentMs: 12 * 60_000,
 });
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const isText = (v, max) => typeof v === 'string' && v.trim() !== '' && v.length <= max;
 const opt = (ok) => (v) => v === undefined || v === null || ok(v);
 const size = (v) => { try { return JSON.stringify(v).length; } catch { return Infinity; } };
+
+/**
+ * Somebody new, made because the person asked for a character: who they are and the job one of the person's agents does each
+ * time they are asked. They only work when asked, and get nothing else of the person's (server/newcomer.js).
+ */
+export const NEWCOMER = Object.freeze({
+  name: [(v) => isText(v, 30), 'their first name, up to 30 characters'],
+  does: [(v) => isText(v, 60), 'what they do, in a few words, up to 60 characters'],
+  job: [(v) => isText(v, TALK.job), `how they do what they are asked and what they deliver, told to them, up to ${TALK.job} characters (longer: keep it in the archive and give its id in knowledge)`],
+  description: [opt((v) => isText(v, 500)), 'one sentence, up to 500 characters'],
+  action: [opt((v) => isText(v, 28)), 'their button: what you ask them, starting with a verb, up to 28 characters'],
+  icon: [opt((v) => isText(v, 8)), 'one emoji'],
+  sex: [opt((v) => ['f', 'm'].includes(v)), 'f | m'],
+  knowledge: [opt((v) => isText(v, 60)), 'the id of the archive entry with all they know (k…): they read it before they start'],
+});
+const newcomerErrors = (c) => (isObj(c) ? [...Object.keys(c).filter((k) => !Object.hasOwn(NEWCOMER, k)).map((k) => `character.${k}: unknown (there are: ${Object.keys(NEWCOMER).join(', ')})`), ...Object.entries(NEWCOMER).filter(([k, [ok]]) => !ok(c[k])).map(([k, [, what]]) => `character.${k}: ${what}`)] : ['character: an object']);
 
 /** What a character may say: [the check of each field, what goes there]. */
 const text = (max, what) => [(v) => isText(v, max), `${what}, up to ${max} characters`];
@@ -54,6 +71,7 @@ export const MESSAGES = Object.freeze({
     files: [opt((v) => Array.isArray(v) && v.every((x) => typeof x === 'string')), 'a list of absolute paths'],
     data: [opt((v) => isObj(v) && size(v) <= TALK.data), `a JSON object of up to ${TALK.data / 1000} KB`],
     next: [opt((v) => Array.isArray(v) && v.length <= TALK.next && v.every((x) => isText(x, TALK.option)) && new Set(v).size === v.length), `up to ${TALK.next} different things the user may want to ask you next, as they would say them, up to ${TALK.option} characters each`],
+    character: [opt(isObj), 'the character they asked you to make, if they did'],
   },
   fail: { text: text(2000, 'why, in words') },
 });
@@ -66,6 +84,7 @@ export function checkMessage(m) {
   const errors = [];
   for (const k of Object.keys(m)) if (k !== 'say' && !Object.hasOwn(kind, k)) errors.push(`${k}: unknown in ${m.say} (there are: ${Object.keys(kind).join(', ')})`);
   for (const [k, [ok, what]] of Object.entries(kind)) if (!ok(m[k])) errors.push(`${k}: ${what}`);
+  if (m.say === 'deliver' && isObj(m.character)) errors.push(...newcomerErrors(m.character));
   if (m.say === 'deliver' && !errors.length && !(typeof m.text === 'string' && m.text.trim()) && !m.files?.length && !isObj(m.data)) errors.push('deliver: something of text, files or data');
   return { ok: !errors.length, errors };
 }

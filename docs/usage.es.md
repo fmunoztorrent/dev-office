@@ -174,6 +174,7 @@ Lo que la oficina no puede responder por ti (un login que pide el agente, una pr
 
 En Contactos es un chat; en la oficina estás frente a una persona, como en un juego de rol. Es la misma conversación: lo que pides en un lado sigue en el otro.
 
+- **En Contactos, lo último va al final,** y el chat se abre ahí. Sube para ver lo más antiguo: va llegando a medida que subes, y lo que llegue mientras tanto no te mueve. Lo que le preguntaste al equipo sigue ahí al recargar la página.
 - **Lo que te entregan, lo puedes juzgar.** En Contactos, 👍 y 👎 debajo; en persona respondes «Me gustó, gracias» o «No era lo que quería…». Si dices qué falló, lo hace de nuevo, y en los dos casos se le recuerda la próxima vez.
 - **Cómo seguir** viene en botones: lo que te propone para eso mismo («Hazlo más corto»), o lo que suele servir. Siempre puedes escribir otra cosa.
 - **Frente a alguien, todo pasa ahí:** la respuesta entera, lo que han hablado antes, y lo que un agente tuyo necesita de ti (te lo dice el manager). Nada de la charla abre el teléfono, un diálogo ni Contactos.

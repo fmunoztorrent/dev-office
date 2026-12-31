@@ -26,6 +26,26 @@ export function inOrder(people) {
 const hour = (ts) => { const d = new Date(ts), today = d.toDateString() === new Date().toDateString(); return d.toLocaleString([], today ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short' }); };
 
 /**
+ * The end of a conversation: whoever is there stays there when something is said, the keyboard takes its place or it comes in
+ * sight; whoever went up to read is never moved. Where you are is only believed while nothing changed its size (tested in Node).
+ */
+export function createEnd(box) {
+  let there = true, due = true, tall = 0, high = 0;
+  const same = () => box.scrollHeight === tall && box.clientHeight === high;
+  return {
+    get there() { return there; },
+    /** You are taken to the end, now or as soon as it is in sight. */
+    go() { there = due = true; },
+    look() { if (box.clientHeight && !due && same()) there = box.scrollHeight - box.scrollTop - box.clientHeight < 60; },
+    settle() {
+      if (!box.clientHeight) return;
+      if (there && (due || !same())) box.scrollTop = box.scrollHeight;
+      due = false; tall = box.scrollHeight; high = box.clientHeight;
+    },
+  };
+}
+
+/**
  * @param people  () => everyone: { id, look, name, title, now: what they are on, why: what it is for, as a line, busy, waits: they ask you something,
  *                last: { text, ts } of the conversation, via: 'talk' | 'work', can: you can write to them, ph: what the box says,
  *                does: { label, run } the one button of who is not written to, notes: what they came to tell you
@@ -35,7 +55,8 @@ const hour = (ts) => { const d = new Date(ts), today = d.toDateString() === new 
  * @param more    () => what goes under the list: [{ label, hint, icon, run }] (creating someone, who else there is)
  */
 export function createContacts({ people, talk, more = () => [], voice = null }) {
-  let dlg = null, ui = null, pages = null, at = null;
+  let dlg = null, ui = null, pages = null, at = null, end = null;
+  let going = false, loaded = null; // what is older is on its way; whose conversation is read already
   const before = new Map(); // id → the last thing you two said, when nothing of it is going on
   const drafts = new Map(), drawn = {};
 
@@ -49,6 +70,11 @@ export function createContacts({ people, talk, more = () => [], voice = null }) 
       h('div', { class: 'lp-card' }, h('header', { class: 'brief-head' }, h('span', { class: 'pin', 'aria-hidden': 'true' }), ui.title, ui.close), h('div', { class: 'lp-panes' }, ui.list, ui.chat)));
     dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
     dlg.addEventListener('close', () => voice?.hush());
+    end = createEnd(ui.log);
+    ui.log.addEventListener('scroll', () => { end.look(); reach(); }, { passive: true });
+    // it comes in sight (on a phone, after it is drawn), the keyboard takes its place, or a picture arrives: the last thing is still there
+    if (globalThis.ResizeObserver) new ResizeObserver(() => end.settle()).observe(ui.log);
+    ui.log.addEventListener('load', () => end.settle(), true);
     document.body.append(dlg);
     pages = createPages({ dialog: dlg, pages: { list: [ui.list], detail: [ui.chat] }, back: 'list', word: () => t('ui.pageBack') });
   }
@@ -97,26 +123,41 @@ export function createContacts({ people, talk, more = () => [], voice = null }) 
     } }]);
   }
 
+  /** You are at the first thing there is (or everything fits): what was said before comes, and what you read stays where it is. */
+  async function reach() {
+    if (going || !at || !ui.log.clientHeight || (ui.log.scrollTop > 120 && ui.log.scrollHeight > ui.log.clientHeight)) return;
+    going = true;
+    const more = await talk.older(at).catch(() => false);
+    going = false;
+    if (more) reach();
+  }
+
   function drawChat() {
     const p = at && find(at);
     dlg.classList.toggle('ct-none', !p);
     if (!p) { keep(ui.who, []); ui.foot.replaceChildren(); keep(ui.log, [{ key: 'none', make: () => h('li', { class: 'ct-empty', text: C('pick') }) }]); drawn.foot = null; drawn.with = null; return; }
     drawWho(p);
     const all = talk.of(p), notes = p.notes || [], was = drawn.with;
-    const end = ui.log.scrollHeight - ui.log.scrollTop - ui.log.clientHeight < 60;
-    const news = keep(ui.log, [
-      ...all.map((x) => ({ key: `${p.id}|${x.key}`, sign: `${x.sign}${talk.how(x)}`, make: () => bubble(`${x.who}${x.status ? ` ${x.status}` : ''}`, x.ts, ...talk.told(x, fail)), tune: (e) => talk.tune(e, x) })),
-      ...notes.map((n, i) => ({ key: `${p.id}|note${i}`, sign: `${n.key || ''}${n.title}${n.items?.length}`, make: () => note(n) })),
+    if (was !== p.id) end.go(); else end.look();
+    const top = ui.log.scrollTop, seen = end.there ? null : [...ui.log.children].find((e) => e.offsetTop + e.offsetHeight > top), y = seen?.offsetTop;
+    const said = [
+      ...all.map((x) => ({ key: `${p.id}|${x.key}`, sign: `${x.sign}${talk.how(x)}`, make: () => bubble(`${x.who}${x.status ? ` ${x.status}` : ''}`, x.ts, ...talk.told(x, fail)), tune: (e) => talk.tune(e, x), ts: x.ts })),
+      // (what waits for you now is the last thing)
+      ...notes.map((n, i) => ({ key: `${p.id}|note${i}`, sign: `${n.key || ''}${n.title}${n.items?.length}`, make: () => note(n), ts: n.now || !n.ts ? Infinity : n.ts })),
+    ].sort((a, b) => (a.ts === b.ts ? 0 : a.ts - b.ts));
+    keep(ui.log, [
+      ...said,
       ...(all.length || notes.length ? [] : [{ key: `${p.id}|empty`, sign: p.name, make: () => h('li', { class: 'ct-empty', text: p.can ? C('hello', { name: p.name }) : p.does ? C('button', { name: p.name }) : C('away', { name: p.name }) }) }]),
     ]);
     drawn.with = p.id;
     hear(p, all);
-    if (was !== p.id || (news && end)) ui.log.scrollTop = ui.log.scrollHeight;
+    if (seen?.isConnected && seen.offsetTop !== y) ui.log.scrollTop = top + seen.offsetTop - y;
+    end.settle();
     drawFoot(p);
   }
 
-  /** What they have just answered is said aloud, if you talked to them (or always want to hear them). */
-  const hear = (p, all) => { const { key, text } = lastHeard(all); voice?.heard(p.id, key, text); };
+  /** What they have just answered is said aloud, if you talked to them (or always want to hear them): not what was there when you came. */
+  const hear = (p, all) => { const { key, text } = lastHeard(all); voice?.heard(p.id, key, loaded === p.id ? text : ''); };
 
   /** Where you write; or the one button of who does always the same. The box is not drawn again while you write. */
   function drawFoot(p) {
@@ -139,7 +180,7 @@ export function createContacts({ people, talk, more = () => [], voice = null }) 
   const fail = (error) => { if (ui?.msg) ui.msg.textContent = error || ''; };
 
   async function write(p, text) {
-    fail('');
+    fail(''); end.go();
     const error = await talk.write(p, text);
     if (!error) { refresh(); return; }
     // (what you wrote is not lost: it goes back to the box, unless you are writing something else)
@@ -147,7 +188,7 @@ export function createContacts({ people, talk, more = () => [], voice = null }) 
   }
 
   /** What you asked whoever you are with. */
-  async function load() { const id = at, error = id && await talk.load(id); if (error && id === at) fail(error); }
+  async function load() { const id = at, error = id && await talk.load(id); if (id === at) loaded = id; if (error && id === at) fail(error); if (id && id === at) reach(); }
   talk.on((id) => { remember(talk.works(id)); if (!dlg?.open) return; if (id && id === at) talk.read(id); refresh(); });
 
   /** Opens it: the list, or the conversation with someone (`words`: already written, for you to send). */
@@ -160,7 +201,7 @@ export function createContacts({ people, talk, more = () => [], voice = null }) 
       for (const k of Object.keys(drawn)) delete drawn[k];
       callWorks('GET', '?limit=60').then((out) => { remember(out.works || []); refresh(); });
     }
-    if (id && find(id)) { at = id; load(); }
+    if (id && find(id)) { at = id; end.go(); loaded = null; load(); }
     refresh();
     ui.list.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' });
     pages.go(id && at === id ? 'detail' : 'list');

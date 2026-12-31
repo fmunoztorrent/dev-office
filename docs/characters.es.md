@@ -14,6 +14,12 @@ Alguien en la oficina que se ocupa de algo por ti: lee una de tus fuentes de dat
 
 Mientras escribe, el modelo ve los nombres de los campos de una fuente, nunca sus valores. Si lo que pides no está en ninguna, lo dice: conéctala en el switch ([fuentes de datos](sources.es.md)).
 
+## Pedírselo a otro personaje
+
+También puedes pedírselo a cualquiera con quien ya hablas: «con esos videos, crea un personaje experto en plantas». Cuando termina, el nuevo **ya está en la oficina** y en Contactos, y su respuesta trae el botón **Hablar con…**. No tienes que contratarlo.
+
+Tu pedido alcanza sólo para eso: trabaja cuando le escribes, lo hace uno de tus agentes en una carpeta propia, y no recibe ninguna conexión ni fuente de datos tuya. Si necesita algo más, o que trabaje solo, cámbialo en Contactos. Un invitado, una app o un personaje de otra oficina no pueden sumar a nadie.
+
 ## Los que vienen con la oficina
 
 Están disponibles hasta que los contratas.

@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { YouTube, parseYouTube, isoSeconds, clock, parseCaptions, flatten, pickTrack, importVideos, transcriptDoc, playlistTag, topicTag, useTexts as ytTexts } from '../server/youtube.js';
+import { rankVideos, FOUND } from '../server/find.js';
 import { YoutubeDesk, transcriptState, isSocial, PRESETS, BUILTIN, LIMITS, useTexts as deskTexts } from '../server/desk.js';
 import { openStore } from '../../../server/store.js';
 import { startServer } from '../../../server/server.js';
@@ -710,6 +711,50 @@ test('la etiqueta de un tema: con tildes, largo o en otro alfabeto, es una que e
   assert.notEqual(topicTag('机器学习'), topicTag('日本語'));
 });
 
+test('un tema en tus playlists: en los dos idiomas, sin las palabras de relleno, lo más cercano primero', () => {
+  const v = (title, channel = '') => ({ id: title, title, channel });
+  const mine = [v('AI news of the week'), v('Cooking pasta'), v('Making animated films from the terminal'), v('AI for lawyers'), v('Animation styles for AI agents'), v('What is AI?'), v('機械学習入門'), v('Una charla', 'Fazt'), v('Content machine'), v('El contexto de un modelo'), v('AI agents at work'), v('More AI agents'), v('AI agents again'), ...Array.from({ length: 30 }, (_, i) => v(`AI diary ${i}`))];
+  const titles = (q) => rankVideos(mine, q).map((x) => x.title);
+  assert.deepEqual(titles('videos de hacer animaciones con agentes de IA'), ['Animation styles for AI agents', 'Making animated films from the terminal', 'AI agents at work', 'More AI agents', 'AI agents again'], 'primero lo que pocos tienen; lo que sólo dice «AI» sobra');
+  assert.deepEqual(titles('context'), ['El contexto de un modelo'], '«content» es otra cosa');
+  assert.equal(titles('IA').length, FOUND);
+  assert.deepEqual(titles('機械学習'), ['機械学習入門']);
+  assert.deepEqual(titles('fazt'), ['Una charla']);
+  for (const q of ['jardinería', '!!!', 'constructor']) assert.deepEqual(titles(q), [], q);
+  assert.equal(rankVideos(Array.from({ length: 90 }, (_, i) => v(`Agentes ${i}`)), 'agentes').length, FOUND);
+});
+
+test('buscar sale de tus playlists; a todo YouTube, sólo si lo pides', async () => {
+  const OTHER = 'PLzzzzzzzzzzzz', BAD = 'PLmalmalmalma', HIDDEN = 'PLocultaoculta';
+  const g = fakeGoogle({ videos: VIDEOS, playlists: { [PL]: { title: 'IA', items: ['aaaaaaaaaaa', 'bbbbbbbbbbb'] }, [OTHER]: { title: 'Pendiente', items: ['bbbbbbbbbbb'] }, [HIDDEN]: { title: 'Oculta', items: ['ccccccccccc'] } },
+    mine: [{ id: PL, title: 'IA', items: [1] }, { id: OTHER, title: 'Pendiente', items: [1] }, { id: BAD, title: 'Rota', items: [1] }, { id: HIDDEN, title: 'Oculta', items: [1] }] });
+  const outside = [];
+  const fetch = async (url, o) => (String(url).startsWith('https://www.youtube.com/youtubei/v1/search') ? (outside.push(JSON.parse(o.body).query), res(RESULTS)) : g.fetch(url, o));
+  const dir = tmp(), tokenFile = path.join(dir, 'token.json');
+  const s = await startServer({ port: 0, socket: null, db: ':memory:', weather: false, places: false, standup: { every: 0 }, loops: { autostart: false }, departments: { dir }, ...opts({ fetch, env: {}, tokenFile }) });
+  const call = (method, p, body) => globalThis.fetch(`${s.url}${p}`, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) }).then((r) => r.json());
+  const API = '/v1/plugins/youtube/api', tool = (args) => call('POST', '/v1/plugins/tools/youtube_search', { args });
+  try {
+    const none = await call('GET', `${API}/search?q=agentes`);
+    assert.deepEqual([none.ok, none.code], [false, 'signIn'], 'sin tu cuenta se dice: no se sale a buscar afuera');
+    s.plugins.live.get('youtube').youtube.accessToken = async () => 'at';
+    await call('PUT', `${API}/playlists/${HIDDEN}/hidden`, { hidden: true });
+    const got = await call('GET', `${API}/search?q=agente`);
+    assert.deepEqual([got.where, got.videos.map((v) => [v.id, v.playlists]), got.skipped], ['mine', [['bbbbbbbbbbb', ['IA', 'Pendiente']]], ['Rota']], got.error);
+    assert.deepEqual((await call('GET', `${API}/search?q=video+sin+subtitulos`)).videos, [], 'las que ocultaste no se miran');
+    const said = (await tool({ topic: 'agents' })).text;
+    assert.match(said, /^From the user's playlists \(could not read: Rota\):\n1\. "Agentes y skills".*in "IA", "Pendiente"/);
+    assert.match((await tool({ topic: 'jardinería' })).text, /ask whether to search all of YouTube/);
+    for (const where of ['mine', 'todo', '1', '']) assert.equal((await call('GET', `${API}/search?q=agentes&where=${where}`)).where, 'mine');
+    await tool({ topic: 'agentes', all_youtube: 'false' });
+    assert.deepEqual(outside, [], 'nada salió a todo YouTube');
+    const all = await call('GET', `${API}/search?q=agentes&where=youtube`);
+    assert.deepEqual([all.where, all.videos.length], ['youtube', 3]);
+    assert.match((await tool({ topic: 'agentes', all_youtube: true })).text, /^From all of YouTube:/);
+    assert.deepEqual(outside, ['agentes']);
+  } finally { await s.close(); }
+});
+
 test('de un tema al contenido: por la API se eligen videos y se pide cualquiera de los de la galería; el artículo vuelve a su pedido, y se puede reintentar', async () => {
   const dir = tmp(), { fetch } = searching(() => RESULTS);
   const s = await startServer({ port: 0, socket: null, db: ':memory:', weather: false, places: false, standup: { every: 0 }, loops: { autostart: false }, departments: { dir }, ...opts({ fetch, env: {}, tokenFile: null }) });
@@ -719,7 +764,7 @@ test('de un tema al contenido: por la API se eligen videos y se pide cualquiera 
   const API = '/v1/plugins/youtube/api';
   try {
     await call('POST', '/v1/offices', { name: 'I+D', kind: 'research', harness: 'claude-code', bin });
-    const got = await call('GET', `${API}/search?q=${encodeURIComponent('agentes de código')}`);
+    const got = await call('GET', `${API}/search?q=${encodeURIComponent('agentes de código')}&where=youtube`);
     assert.equal(got.status, 200, got.body.error);
     assert.deepEqual(got.body.videos.map((v) => v.state), ['unknown', 'unknown', 'unknown']);
     assert.equal((await call('GET', `${API}/search?q=`)).status, 400);
@@ -741,8 +786,8 @@ test('de un tema al contenido: por la API se eligen videos y se pide cualquiera 
     assert.equal(again.status, 202, again.body.error);
     assert.equal(again.body.request.playlist.topic, 'agentes de código');
     // any agent, through the MCP tool
-    const tool = await call('POST', '/v1/plugins/tools/youtube_search', { args: { topic: 'agentes de código' } });
-    assert.match(tool.body.text, /^1\. "Prompts que funcionan" · Canal · 10:00 · hace 2 meses · https:/);
+    const tool = await call('POST', '/v1/plugins/tools/youtube_search', { args: { topic: 'agentes de código', all_youtube: true } });
+    assert.match(tool.body.text, /\n1\. "Prompts que funcionan" · Canal · 10:00 · hace 2 meses · https:/);
     // and she can be asked for it like anyone else
     assert.ok((await call('GET', '/v1/plugins')).body.plugins.find((p) => p.id === 'youtube').persona.actions.some((a) => a.id === 'search'));
   } finally { await s.close(); }

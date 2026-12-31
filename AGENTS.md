@@ -152,6 +152,7 @@ Los pasos que se repiten están en `.agents/skills/`, versionados y para cualqui
 1. **No toques la instalación real del usuario.**
    - Los tests y las pruebas usan una base `:memory:` o temporal, `port: 0` (o uno distinto de 4317), `socket: null` (o uno temporal) y `weather: false`.
    - Su oficina (puerto 4317) no se detiene ni se reinicia sin su sí.
+   - **Lo que el usuario crea o pide dentro de su oficina es suyo** (un personaje, una app, un encargo, lo que guarda): queda ahí. Nunca llega al repositorio, ni como ejemplo de un test o de un documento: inventa otro.
    - Nunca uses `~/.dev-team-office/office.db`, `~/.claude`, `~/.pi`, `~/.codex` ni `~/.config/opencode` de verdad.
 2. **Los agentes reales y herdr se prueban aislados**, con `scripts/dev-session.sh`.
    - Un `HOME` temporal en `/tmp`, un puerto propio y `herdr --session <nombre>`; nunca la sesión de herdr por defecto.

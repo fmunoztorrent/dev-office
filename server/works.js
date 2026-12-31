@@ -23,6 +23,7 @@ import { ASKERS, MARKS, OPEN_STATES, TALK, checkMessage, newTalk } from '../char
 import { t } from '../public/i18n.js';
 import { insideDir } from './paths.js';
 import { closingQuestion } from './questions.js';
+import { welcome } from './newcomer.js';
 
 const IMAGE_FILE = /\.(png|jpe?g|webp|gif)$/i;
 export const WORK_KIND = /^[a-z][a-z0-9-]{1,30}$/;
@@ -376,14 +377,14 @@ export class Works extends EventEmitter {
     if (mark !== null && !MARKS.includes(mark)) return fail(400, t('works.err.mark'));
     if (w.status !== 'done') return fail(409, t('works.err.notDone', { title: w.title }));
     const talk = w.talk || { ...newTalk({ kind: 'you', id: 'you', name: t('events.you') }), inside: 'agent' };
-    return this.#said(this.store.updateWork(id, { talk: { ...talk, seen: true, mark: mark ? { v: mark, why: clip(line(why), TALK.why), at: Date.now() } : undefined } }), { seen: true });
+    return this.#said(this.store.updateWork(id, { talk: { ...talk, seen: true, mark: mark ? { v: mark, why: clip(line(why), TALK.why), at: Date.now() } : undefined } }, { still: true }), { seen: true });
   }
 
   /** You have seen how it ended (and whatever else that character had finished): it is not news any more. */
   seen(id) {
     const w = this.store.getWork(id);
     if (!w) return fail(404, t('works.err.unknown', { id }));
-    for (const x of this.#news().filter((x) => x.plugin === w.plugin && x.persona === w.persona)) this.emit('change', this.store.updateWork(x.id, { talk: { ...x.talk, seen: true } }), { seen: true });
+    for (const x of this.#news().filter((x) => x.plugin === w.plugin && x.persona === w.persona)) this.emit('change', this.store.updateWork(x.id, { talk: { ...x.talk, seen: true } }, { still: true }), { seen: true });
     return { ok: true, work: this.view(this.store.getWork(id)) };
   }
   /** What ended and you have not seen: what a plugin asks for itself is not yours to see. */
@@ -428,10 +429,10 @@ export class Works extends EventEmitter {
   /**
    * What the agent delivered for a work (MCP deliver_work, POST /v1/works/<id>/deliver): its text, its files (inside
    * its folder: the browser shows them), its data (for the plugin: the channels, what was published…) and what you may want to
-   * ask next (`next`).
+   * ask next (`next`), and the character you asked them to make (`character`): they join the office (newcomer.js).
    * { ok, work } or { ok: false, status, error }.
    */
-  deliver(id, { text = '', title = '', files = [], data = null, next: then = [] } = {}) {
+  deliver(id, { text = '', title = '', files = [], data = null, next: then = [], character = null } = {}) {
     const w = this.store.getWork(id);
     if (!w) return fail(404, t('works.err.unknown', { id }));
     if (w.status === 'cancelled') return fail(409, t('works.err.over', { status: t('works.status.cancelled') }));
@@ -450,9 +451,19 @@ export class Works extends EventEmitter {
     }
     const body = clip(String(text ?? '').trim(), TALK.text);
     if (!body && !list.length && !keep) return fail(400, t('works.err.empty'));
+    let made = w.talk?.made || null;
+    if (character && !made) {
+      const { ok, errors } = checkMessage({ say: 'deliver', text: 'x', character });
+      if (!ok) return fail(400, errors[0], { errors });
+      // only for you, who asked for it: not in a step of an app, nor for a guest, nor from another office
+      if (!w.talk || w.talk.by?.kind !== 'you' || w.talk.app || w.talk.far || w.talk.inside !== 'agent') return fail(403, t('crew.newcomer.no'));
+      const came = welcome({ kernel: this.host.services?.kernel, store: this.store }, character, { office: w.office });
+      if (!came.ok) return came;
+      made = { character: came.id, name: came.name };
+    }
     // (what they suggest to ask next is only that: one that does not fit is left out, the work is not refused for it)
     const follow = [...new Set((Array.isArray(then) ? then : []).filter((x) => typeof x === 'string').map(line).filter((x) => x && x.length <= TALK.option))].slice(0, TALK.next);
-    const next = this.store.updateWork(id, { status: 'done', text: body, files: list, data: keep ? { ...(w.data || {}), ...keep } : w.data, error: '', ...(w.talk ? { talk: { ...w.talk, question: null, pending: undefined, next: follow } } : {}), ...(line(title) ? { title: clip(line(title), TALK.title) } : {}) });
+    const next = this.store.updateWork(id, { status: 'done', text: body, files: list, data: keep ? { ...(w.data || {}), ...keep } : w.data, error: '', ...(w.talk ? { talk: { ...w.talk, question: null, pending: undefined, next: follow, ...(made ? { made } : {}) } } : {}), ...(line(title) ? { title: clip(line(title), TALK.title) } : {}) });
     this.emit('change', next);
     return { ok: true, work: this.view(next) };
   }
@@ -516,11 +527,12 @@ export class Works extends EventEmitter {
       who: who.name, icon: who.icon, character: characterOf(w),
       // the conversation (talk.js): who asked, how it is going, what it asks and what you answered
       by: talk?.by || null, progress: isOpen(w) ? talk?.said.at(-1)?.text || '' : '', said: talk?.said || [], question: talk?.question || null,
-      answers: talk?.answers || [], open: isOpen(w), asked: talk?.text || '', from: talk?.from || null, after: talk?.after || null, next: talk?.next || [], mark: talk?.mark ? { v: talk.mark.v, why: talk.mark.why } : null, seen: isOpen(w) ? false : !talk || !!talk.seen || !!talk.app || !(w.action || sortOf(w)),
+      answers: talk?.answers || [], open: isOpen(w), asked: talk?.text || '', from: talk?.from || null, after: talk?.after || null, follow: w.status === 'done' ? talk?.next || [] : [], made: talk?.made || null, mark: talk?.mark ? { v: talk.mark.v, why: talk.mark.why } : null, seen: isOpen(w) ? false : !talk || !!talk.seen || !!talk.app || !(w.action || sortOf(w)),
       files: w.files.map((f, i) => ({ path: f, name: path.basename(f), image: IMAGE_FILE.test(f), url: `/v1/works/${encodeURIComponent(w.id)}/files/${i}` })),
       children: children ? this.store.listWorks({ parent: w.id, limit: 50 }).reverse().map((c) => this.view(c, { children: false })) : undefined,
       // it failed with its task still known: it can be taken up again (POST /v1/tasks/<id>/resume)
       canResume: w.status === 'failed' && this.hub?.tasks?.get(w.taskId)?.status === 'failed',
+      // (who can take it from here, as buttons that send it; what they suggest you ask next is `follow`, words)
       next: w.status === 'done' ? this.host.nextFor(w.kind) : [],
     };
   }

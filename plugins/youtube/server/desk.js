@@ -25,7 +25,8 @@
 
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
-import { parseYouTube, importVideos, sourceTag, watchUrl } from './youtube.js';
+import { parseYouTube, importVideos, sourceTag, watchUrl, cleanTopic } from './youtube.js';
+import { rankVideos } from './find.js';
 
 // its texts (the plugin's) and the office's: server/index.js gives them (`useTexts`)
 let T = (key) => key, C = (key) => key;
@@ -39,6 +40,8 @@ export const BUILTIN = 'builtin:';
 export const LIMITS = { name: 80, description: 200, body: 4000, prompt: 2000 };
 const MAX_VIDEOS = 50;
 const MAX_REQUESTS = 60;
+const MAX_FOUND = 300; // videos found that are remembered
+const READERS = 4;     // playlists read at once
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 
 /** Words that make a template or a request one for social media (the image for it is then proposed). */
@@ -68,6 +71,7 @@ export class YoutubeDesk extends EventEmitter {
   constructor({ ctx, youtube, transcriber = () => null }) {
     super();
     Object.assign(this, { ctx, youtube, transcriber });
+    this.found = new Map(); // video id → what a search said of it (the last MAX_FOUND)
   }
 
   #state() {
@@ -189,10 +193,34 @@ export class YoutubeDesk extends EventEmitter {
     return { ok: true, id, hidden: !!hidden };
   }
 
-  /** Videos about a topic, each with its transcript's entry and state: the same shape as a playlist's (`playlist.topic`). */
-  async search(topic, o) {
-    const out = await this.youtube.search(topic, o);
-    return this.#withState({ playlist: { id: null, topic: out.topic, title: out.topic, url: out.url }, videos: out.videos });
+  /**
+   * Videos about a topic, each with its transcript's entry and state: the same shape as a playlist's (`playlist.topic`).
+   * They come from your playlists. All of YouTube is only searched when you say so: `where: 'youtube'`, and nothing else.
+   */
+  async search(topic, { where = 'mine', lang } = {}) {
+    const q = cleanTopic(topic), out = where === 'youtube' ? { where, ...(await this.youtube.search(q, { lang })) } : { where: 'mine', topic: q, url: '', ...(await this.#mine(q)) };
+    // what was found is remembered, to know the titles of what you pick (#ofTopic)
+    for (const v of out.videos) { this.found.delete(v.id); this.found.set(v.id, v); }
+    while (this.found.size > MAX_FOUND) this.found.delete(this.found.keys().next().value);
+    return this.#withState({ where: out.where, ...(out.skipped?.length ? { skipped: out.skipped } : {}), playlist: { id: null, topic: q, title: q, url: out.url }, videos: out.videos.map((v) => ({ ...v })) });
+  }
+
+  /** The ones of your playlists (not of those you hid): { videos (each with the `playlists` it is in), skipped: the ones that could not be read }. */
+  async #mine(topic) {
+    const lists = (await this.playlists()).filter((p) => p.count !== 0), read = [], errors = [], skipped = [];
+    const queue = lists.map((p, i) => [p, i]);
+    const reader = async () => {
+      for (let next = queue.shift(); next; next = queue.shift()) {
+        const [p, i] = next;
+        try { read[i] = (await this.youtube.playlist(p.id)).videos; } catch (err) { errors.push(err); skipped.push(p.title); }
+      }
+    };
+    await Promise.all(Array.from({ length: READERS }, reader));
+    // none could be read: that is not «there are none»
+    if (errors.length && errors.length === lists.length) throw errors[0];
+    const all = new Map();
+    lists.forEach((p, i) => { for (const v of read[i] || []) { const had = all.get(v.id); if (had) had.playlists.push(p.title); else all.set(v.id, { ...v, playlists: [p.title] }); } });
+    return { videos: rankVideos([...all.values()], topic), skipped };
   }
 
   /** Whether each video's transcript is there, or could be. */
@@ -206,14 +234,13 @@ export class YoutubeDesk extends EventEmitter {
   }
 
   /**
-   * The videos picked of a topic. What was found is kept for a while; one that is not there any more (the office was
-   * restarted, another search) is still a video: its title comes with its captions.
+   * The videos picked of a topic: nothing is searched again. One that is not remembered any more (the office was
+   * restarted) is still a video: its title comes with its captions.
    */
-  async #ofTopic(topic, ids) {
-    const found = await this.search(topic).catch((err) => { if (['noTopic', 'longTopic'].includes(err.code)) throw err; return { playlist: { id: null, topic: String(topic).trim(), title: String(topic).trim(), url: '' }, videos: [] }; });
-    const known = new Map(found.videos.map((v) => [v.id, v]));
-    const videos = [...ids].filter((id) => /^[\w-]{11}$/.test(id)).map((id) => known.get(id) || { id, title: id, channel: '', seconds: 0, duration: '', captions: false, url: watchUrl(id) });
-    return this.#withState({ ...found, videos });
+  #ofTopic(topic, ids) {
+    const q = cleanTopic(topic);
+    const videos = [...ids].filter((id) => /^[\w-]{11}$/.test(id)).map((id) => ({ ...(this.found.get(id) || { id, title: id, channel: '', seconds: 0, duration: '', captions: false, url: watchUrl(id) }) }));
+    return this.#withState({ playlist: { id: null, topic: q, title: q, url: '' }, videos });
   }
 
   /** A playlist and its videos, each with its transcript's entry and state. */
@@ -265,7 +292,7 @@ export class YoutubeDesk extends EventEmitter {
     }
 
     let pl;
-    try { pl = topic ? await this.#ofTopic(topic, want) : await this.videos(ref.id); } catch (err) { return { ok: false, status: 400, code: err.code, error: err.message }; }
+    try { pl = topic ? this.#ofTopic(topic, want) : await this.videos(ref.id); } catch (err) { return { ok: false, status: 400, code: err.code, error: err.message }; }
     const chosen = pl.videos.filter((v) => want.has(v.id));
     if (!chosen.length) return { ok: false, status: 400, error: tr('desk.err.noVideos') };
     // the quote: the videos already known to have no captions. Not accepted → nothing happens.

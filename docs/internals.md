@@ -229,6 +229,7 @@ The people who bring something, and their data
   server/domain/own.js         what is yours of a character you installed: its layers, how they are put together and undone
   server/keys.js           the plugins' keys, in the system's keychain
   server/hands.js           the agent that does the work of one of them when you ask
+  server/newcomer.js        somebody new, because you asked a character for one: hired as their work is delivered
   server/bodies.js         the 3D bodies someone brings for their characters
   server/sources.js        the data sources (the network switch): databases, APIs, commands, MCP servers, files
 
@@ -243,6 +244,7 @@ The browser (public/)
                            conformance kit; kit.js, what the game lends to an add-on (ways.js, walking; pace.js, how sharp to draw); manifest.js, the check of its manifest
   public/game.js · pan.js · tour.js  the game's host: the simulation, the loop, the pointer and the engine that draws; moving over the
                            office on a phone; following an order to the office that took it
+  public/first.js               the first thing that runs: the letters, and if the game does not come, trying again and saying so
   public/starting.js            the screen, covered until the engine that is on has drawn
   public/addons.js · themes.js  loads the engine and the theme that are on (or the base ones), and the themes there are
   public/dialogs.js        what the game opens, described for an engine (host.ui.dialogs): what it is, its parts and its forms

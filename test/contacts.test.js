@@ -3,7 +3,8 @@ import './es.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { inOrder } from '../public/contacts-ui.js';
+import { inOrder, createEnd } from '../public/contacts-ui.js';
+import { withPast } from '../public/ask.js';
 import { createConversation, greetingOf, linesOf, moodOfLine, nowOf } from '../public/conversation.js';
 import { buildScene } from '../public/scene.js';
 import { createSim } from '../public/sim.js';
@@ -144,7 +145,7 @@ test('al contestarle se pone en eso al instante; si no llegó, te lo vuelve a pr
 test('de lo que te entrega dices si te gustó, y te propone cómo seguir: sólo en lo último, y nunca si espera tu respuesta', async (t) => {
   const calls = [], real = globalThis.fetch;
   const of = (...x) => work(...x.slice(0, 3), { character: 'crew:x', ...x[3] });
-  let works = [of('a', 'done', 1000, { next: ['Hazlo más corto'] })];
+  let works = [of('a', 'done', 1000, { follow: ['Hazlo más corto'] })];
   globalThis.fetch = async (url, o = {}) => {
     calls.push([o.method || 'GET', url, o.body && JSON.parse(o.body)]);
     const out = /react$/.test(url) ? { ok: calls.at(-1)[2].mark !== 'up', error: 'sin conexión', work: works[0] } : o.method === 'POST' ? { ok: true, work: of('b', 'working', 2000) } : { works };
@@ -172,4 +173,47 @@ test('en persona, todo lo de la charla pasa ahí: nada abre los contactos, un di
   const face = read('face-ui.js');
   assert.doesNotMatch(face, /contacts\.open|openContacts|showModal|\.launch\(/);
   for (const l of [es, en]) for (const k of ['liked', 'not', 'bye', 'glad', 'sorry', 'noted']) assert.ok(l.contacts.meet[k]?.length, k);
+});
+
+test('como en cualquier chat: lo último dicho va al final, aunque conteste algo de antes; y lo tuyo es lo que contesta', () => {
+  const lines = linesOf([work('b', 'done', 20, { updatedAt: 25 }), work('a', 'done', 10, { updatedAt: 40 })]);
+  assert.deepEqual(lines.map((x) => x.key), ['a:you', 'b:you', 'b:them', 'a:them']);
+  assert.deepEqual([nowOf(lines).you.text, nowOf(lines).them.key], ['pedido a', 'a:them']);
+});
+
+test('al subir llega lo más antiguo, hasta que no hay más; si falla, se puede volver a pedir', async (t) => {
+  const real = globalThis.fetch, asked = []; let down = false;
+  const all = Array.from({ length: 50 }, (_, i) => work(`w${i}`, 'done', 1000 - i, { character: 'crew:x' }));
+  globalThis.fetch = async (url) => { const n = Number(/limit=(\d+)/.exec(url)[1]); asked.push(n); return { ok: !down, status: down ? 500 : 200, json: async () => (down ? { ok: false, error: 'x' } : { works: all.slice(0, n) }) }; };
+  t.after(() => { globalThis.fetch = real; });
+  const p = { id: 'crew:x', via: 'work' }, c = createConversation({ find: () => p, lines: () => [], say() {}, requests: { hear() {}, seen() {}, listen() {} } });
+  assert.equal(await c.older(p.id), false, 'nada que subir antes de leer');
+  await c.load(p.id); assert.equal(c.works(p.id).length, 12);
+  down = true; assert.equal(await c.older(p.id), false); assert.equal(c.works(p.id).length, 12); down = false;
+  while (await c.older(p.id));
+  assert.equal(c.works(p.id).length, 50); assert.equal(c.of(p)[0].key, 'w49:you');
+  const n = asked.length; assert.equal(await c.older(p.id), false); assert.equal(asked.length, n, 'ya está todo: no se vuelve a pedir');
+});
+
+test('lo que le preguntaste a alguien del equipo sigue ahí al volver a abrir el juego, en su lugar y una sola vez', () => {
+  const a = (id, role, at, more = {}) => ({ id, role, question: `¿${id}?`, answer: `r ${id}`, status: 'answered', createdAt: at, updatedAt: at + 1, ...more });
+  const now = [{ who: 'you', text: 'hola', ts: 50 }, { who: 'them', ask: 'q3', text: 'r', ts: 52 }];
+  const asks = [a('q3', 'qa', 51), a('q2', 'qa', 20, { status: 'failed', error: 'sin red' }), a('q1', 'qa', 10, { mark: { v: 'up' } }), a('q0', 'backend', 5), a('vieja', null, 1)];
+  const out = withPast(now, asks, 'qa', (e) => `no: ${e}`);
+  assert.deepEqual(out.map((x) => x.text), ['¿q1?', 'r q1', '¿q2?', 'no: sin red', 'hola', 'r']);
+  assert.equal(out[1].mark.v, 'up');
+  assert.equal(withPast(out, asks, 'qa'), out, 'nada nuevo, la misma');
+  for (const bad of [null, undefined, 'x', []]) assert.equal(withPast(now, bad, 'qa'), now);
+});
+
+test('abajo te quedas abajo, aunque se vea después, llegue algo o salga el teclado; si subiste, nadie te mueve', () => {
+  const box = { scrollHeight: 0, clientHeight: 0, at: 0, get scrollTop() { return this.at; }, set scrollTop(v) { this.at = Math.max(0, Math.min(v, this.scrollHeight - this.clientHeight)); } };
+  const end = createEnd(box), left = () => box.scrollHeight - box.scrollTop - box.clientHeight;
+  end.go(); end.look(); end.settle(); assert.equal(box.at, 0, 'en un celular se dibuja antes de que se vea');
+  Object.assign(box, { scrollHeight: 2000, clientHeight: 600 }); end.look(); end.settle(); assert.equal(left(), 0);
+  box.scrollHeight = 2200; end.look(); end.settle(); assert.equal(left(), 0, 'llegó algo');
+  box.clientHeight = 300; end.look(); end.settle(); assert.equal(left(), 0, 'el teclado');
+  box.at -= 40; end.look(); end.settle(); assert.equal(left(), 40, 'empezar a subir no te devuelve');
+  box.at = 500; end.look(); end.settle(); box.scrollHeight = 2600; end.look(); end.settle(); assert.equal(box.at, 500);
+  end.go(); end.settle(); assert.equal(left(), 0, 'escribir te lleva al final');
 });

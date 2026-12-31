@@ -229,6 +229,7 @@ La gente que trae algo, y sus datos
   server/domain/own.js         lo que es tuyo de un personaje que instalaste: sus capas, cómo se unen y cómo se deshace
   server/keys.js           las claves de los plugins, en el llavero del sistema
   server/hands.js           el agente que hace el trabajo de uno de ellos cuando se lo pides
+  server/newcomer.js        alguien nuevo, porque se lo pediste a un personaje: entra al entregarse su trabajo
   server/bodies.js         los cuerpos 3D que alguien trae para sus personajes
   server/sources.js        las fuentes de datos (el switch de red): bases, APIs, comandos, servidores MCP, archivos
 
@@ -243,6 +244,7 @@ El navegador (public/)
                            kit de conformidad; kit.js, lo que el juego le presta a un agregado (ways.js, caminar; pace.js, con cuánta nitidez dibujar); manifest.js, la revisión de su manifiesto
   public/game.js · pan.js · tour.js  el anfitrión del juego: la simulación, el bucle, el puntero y el motor que dibuja; moverse por la
                            oficina en el celular; seguir una orden hasta la oficina que la tomó
+  public/first.js               lo primero que corre: las letras, y si el juego no llega, reintentar y decirlo
   public/starting.js            la pantalla, cubierta hasta que el motor encendido dibujó
   public/addons.js · themes.js  carga el motor y el tema encendidos (o los base), y los temas que hay
   public/dialogs.js        lo que abre el juego, descrito para un motor (host.ui.dialogs): qué es, sus partes y sus formularios

@@ -16,6 +16,7 @@ import { Works } from '../server/works.js';
 import { briefFor, createHands } from '../server/hands.js';
 import { createMcp } from '../server/mcp.js';
 import { checkCharacter } from '../character-sdk/index.js';
+import { nextOf } from '../public/conversation.js';
 import { createRequests } from '../public/request-ui.js';
 
 const dirs = [];
@@ -122,6 +123,60 @@ test('a cualquiera se le pide sólo con palabras: la acción que calza, y con va
     const own = ask({ text: 'hola' }).work.id;
     return until(() => w.get(own).status === 'done').then(() => assert.equal(w.get(own).text, 'null hola')).finally(() => { w.close(); store.close(); });
   } catch (err) { w.close(); store.close(); throw err; }
+});
+
+test('lo que te sugiere pedirle después llega con sus palabras, aunque haya quien pueda seguir desde ahí', () => {
+  const store = openStore(':memory:'), agent = store.createAgent({ path: tmp(), harness: 'claude-code', office: 'main', bin: '/no/existe' }).agent;
+  const step = { plugin: 'y', persona: '', action: 'post', label: 'Imágenes para el post', icon: '🎨', name: 'Valentina', count: 4 };
+  const host = { live: new Map([['x', {}]]), found: new Map(), persona: () => ({ look: { name: 'Ana' } }), nextFor: () => [step], actions: () => [], departmentsOf: () => [], workerOf: () => ({ agent, office: null }), services: { registry: { run: () => ({ ok: true, task: { id: 't1' } }) } } };
+  const w = new Works({ store, host, hub: Object.assign(new EventEmitter(), { tasks: new Map() }) });
+  const give = (next) => { const { id } = w.create({ character: 'plugin:x', text: 'algo' }).work; return w.deliver(id, { text: 'listo', next }).work; };
+  try {
+    const work = give(['Hazlo más corto', 'Enséñame a usarlo']);
+    assert.deepEqual([work.follow, work.next], [['Hazlo más corto', 'Enséñame a usarlo'], [step]]);
+    assert.deepEqual(nextOf({ work }), work.follow);
+    const usual = nextOf({ work: give([]) });
+    assert.ok(usual.length && usual.every((x) => typeof x === 'string'), 'sin sugerencias, lo de siempre: palabras, nunca un objeto');
+  } finally { w.close(); store.close(); }
+});
+
+test('le pides un personaje y pasa: entra a la oficina con la entrega, y se le puede pedir algo ahí mismo', async () => {
+  const o = await office();
+  const nora = { name: 'Nora', does: 'Experta en plantas', job: 'Di cómo cuidar la planta que te nombran.', action: 'Preguntar por una planta', sex: 'f', icon: '🪴' };
+  try {
+    await o.hire(asker('lupe'));
+    const { work } = await o.ask('crew:lupe', 'crea un personaje experto en plantas');
+    await o.at(work.id, 'done');
+    // what is wrong is said, and nothing is delivered nor made
+    assert.equal((await o.call('deliver_work', { work: work.id, text: 'listo', character: { ...nora, needs: ['use:mcp:gmail'] } })).error, true, 'no puede pedir permisos');
+    assert.equal((await o.call('deliver_work', { work: work.id, text: 'listo', character: { ...nora, knowledge: 'no-existe' } })).error, true);
+    assert.equal((await o.api('GET', '/v1/crew')).crew.some((c) => c.look.name === 'Nora'), false);
+    const out = await o.call('deliver_work', { work: work.id, text: 'listo', character: nora });
+    assert.equal(out.error, false, out.text);
+    assert.match(out.text, /Nora \(crew:nora\) is in the office/);
+    const crew = async () => (await o.api('GET', '/v1/crew')).crew.filter((c) => c.look.name === 'Nora');
+    const [who] = await crew();
+    assert.deepEqual([who.status, who.words, who.needs.map((n) => n.id), who.recipe.wakes], ['working', true, ['agent'], [{ on: 'request' }]]);
+    assert.deepEqual((await o.work(work.id)).made, { character: 'crew:nora', name: 'Nora' });
+    await o.call('deliver_work', { work: work.id, text: 'otra vez', character: nora });
+    assert.equal((await crew()).length, 1, 'entregar de nuevo no la repite');
+    const asked = await o.ask('crew:nora', 'un helecho que se seca');
+    assert.ok(asked.ok, asked.error);
+    assert.equal((await o.at(asked.work.id, 'done')).text, 'hecho: listo');
+  } finally { await o.s.close(); }
+});
+
+test('nadie más que tú suma un personaje: ni un paso de una app, ni un invitado, ni otra oficina', () => {
+  const store = openStore(':memory:'), hired = [];
+  const w = new Works({ store, host: { live: new Map(), found: new Map(), persona: () => null, nextFor: () => [], services: { kernel: { get: () => null, save: (r) => { hired.push(r); return { ok: true }; }, hire: () => ({ ok: true }) } } } });
+  const you = { kind: 'you', id: 'you', name: 'Tú' }, character = { name: 'Nora', does: 'Cuida plantas', job: 'Di cómo cuidar la planta.' };
+  const of = (id, talk) => { store.createWork({ id, plugin: 'crew:x', kind: 'report', title: 'x', status: 'working', talk: { v: 1, said: [], question: null, answers: [], inside: 'agent', by: you, ...talk } }); return w.deliver(id, { text: 'listo', character }); };
+  try {
+    for (const [id, talk] of Object.entries({ 'w-app': { app: 'r1' }, 'w-guest': { by: { kind: 'guest', id: 'g', name: 'G' } }, 'w-other': { by: { kind: 'character', id: 'plugin:x', name: 'X' } }, 'w-far': { far: true, inside: 'peer' } })) assert.equal(of(id, talk).status, 403, id);
+    assert.equal(hired.length, 0);
+    assert.equal(of('w-you', {}).work.made.name, 'Nora');
+    assert.equal(hired.length, 1);
+  } finally { w.close(); store.close(); }
 });
 
 test('lo que terminó te espera hasta que lo ves, también si la página se abre después', async () => {

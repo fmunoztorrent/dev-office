@@ -38,7 +38,7 @@ Sólo cuando te lo piden, y en una rama, nunca directo a `main`. «Deja todo en 
 Una revisión en verde no es un permiso. Léelo tú con estas preguntas:
 
 - **¿Nombra o describe algo que no se ha anunciado?** Tampoco se dice que «no va»: eso ya lo cuenta.
-- **¿Un ejemplo salió de datos reales?** Un cliente, un proyecto, una conversación o una captura se cambian por algo inventado.
+- **¿Un ejemplo salió de datos reales?** Un cliente, un proyecto, una conversación, una captura, o un personaje o una app que alguien creó en su oficina, se cambian por algo inventado.
 - **¿Una prueba puede llegar a la oficina de verdad?** Corre los tests con `npm test`, que les da una carpeta personal vacía; un archivo suelto, con `node --import ./test/fixtures/isolate.mjs --test <archivo>`. Lo que una prueba lee de tu oficina puede terminar en un registro o en el commit.
 
 ## Lo que no se hace

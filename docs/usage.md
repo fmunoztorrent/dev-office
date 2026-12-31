@@ -168,6 +168,7 @@ What the office cannot answer for you (a login the agent asks for, a question ou
 
 In Contacts it is a chat; in the office you are in front of a person, as in a role-playing game. It is the same conversation: what you ask in one place goes on in the other.
 
+- **In Contacts, the last thing said is at the bottom,** and the chat opens there. Scroll up for what is older: it comes as you go up, and what arrives meanwhile does not move you. What you asked the team is still there after you reload the page.
 - **What they gave you, you can judge.** In Contacts, 👍 and 👎 under it; in person you answer «I liked it, thanks» or «Not what I wanted…». If you say what was wrong, they do it again, and either way they are reminded of it the next time.
 - **How to go on** comes as buttons: what they suggest for that very thing («Make it shorter»), or what usually helps. You can always write something else.
 - **In front of someone, everything happens there:** the whole answer, what you have said before, and what an agent of yours needs from you (the manager tells you). Nothing of the talk opens the phone, a dialog or Contacts.

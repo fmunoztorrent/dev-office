@@ -1,11 +1,11 @@
 {
   "id": "youtube",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "icon": "🎬",
   "name": { "en": "YouTube researcher", "es": "Investigadora de YouTube" },
   "description": {
-    "en": "Finds videos about a topic for you to pick from, keeps your YouTube playlists in the archive (each video's transcript, free from its captions) and has the articles her department's agent writes from them, with key conclusions you incorporate into the instructions or turn into a skill.",
-    "es": "Busca videos de un tema para que elijas, guarda tus playlists de YouTube en el archivo (la transcripción de cada video, gratis desde sus subtítulos) y tiene los artículos que escribe con ellas el agente de su departamento, con conclusiones clave que incorporas a las indicaciones o vuelves una skill."
+    "en": "Finds videos about a topic in your playlists (in all of YouTube only if you ask) for you to pick from, keeps your YouTube playlists in the archive (each video's transcript, free from its captions) and has the articles her department's agent writes from them, with key conclusions you incorporate into the instructions or turn into a skill.",
+    "es": "Busca videos de un tema en tus playlists (en todo YouTube sólo si se lo pides) para que elijas, guarda tus playlists de YouTube en el archivo (la transcripción de cada video, gratis desde sus subtítulos) y tiene los artículos que escribe con ellas el agente de su departamento, con conclusiones clave que incorporas a las indicaciones o vuelves una skill."
   },
   "persona": {
     "skill": "youtube-research",
@@ -14,7 +14,7 @@
   "departments": { "kinds": ["research"] },
   "actions": [
     { "id": "search", "makes": "article", "label": { "en": "Find videos about a topic", "es": "Buscar videos de un tema" },
-      "prompt": { "en": "Use the youtube-research skill. If this is a topic, do its \"Search\" action: bring me the related videos, let me pick, and make what I choose with them. What I ask you: ", "es": "Usa la skill youtube-research. Si esto es un tema, haz su acción «Search»: tráeme los videos relacionados, déjame elegir y haz con ellos lo que yo escoja. Lo que te pido: " } }
+      "prompt": { "en": "Use the youtube-research skill. If this is a topic, do its \"Search\" action: bring me the related videos from my playlists, let me pick, and make what I choose with them. What I ask you: ", "es": "Usa la skill youtube-research. Si esto es un tema, haz su acción «Search»: tráeme los videos relacionados de mis playlists, déjame elegir y haz con ellos lo que yo escoja. Lo que te pido: " } }
   ],
   "screen": { "blocks": [
     { "id": "search", "label": { "en": "Search", "es": "Buscar" }, "folds": false },

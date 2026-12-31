@@ -159,6 +159,19 @@ export function composeAsk(question, input = null, { history = [], max = ASK_MAX
 const SKEW_MS = 60_000; // the page's clock and the office's are not the same one (a phone)
 
 /**
+ * The conversation with someone and, in its place, what you asked them before this page opened. The same list if there is nothing
+ * new. `failed(error)`: how an answer that did not come is told.
+ */
+export function withPast(lines, asks, role, failed = (e) => e) {
+  const have = new Set(lines.map((x) => x.ask).filter(Boolean)), waiting = new Set(lines.filter((x) => x.ask === 'pending').map((x) => x.question));
+  const past = (Array.isArray(asks) ? asks : []).filter((a) => a.role === role && !have.has(a.id) && !waiting.has(a.question)).flatMap((a) => [
+    { who: 'you', text: a.question, ts: a.createdAt },
+    { who: 'them', ask: a.id, question: a.question, status: a.status, text: a.status === 'answered' ? a.answer : a.status === 'failed' ? failed(a.error || '') : '', mark: a.mark || null, ts: a.status === 'asking' ? a.createdAt : a.updatedAt || a.createdAt },
+  ]);
+  return past.length ? [...lines, ...past].sort((a, b) => a.ts - b.ts) : lines;
+}
+
+/**
  * The questions still waiting for their answer (`lines`, the chat's) and what the office says of them (`asks`, its
  * snapshot's): → [[line, ask]]. A page that was away when the answer came learns it on coming back. A line knows its
  * ask by its id; one whose confirmation was lost too, by its words, among the asks no other line has.
